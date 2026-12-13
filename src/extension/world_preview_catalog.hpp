@@ -737,7 +737,7 @@ struct preview_catalog {
 		double building_budget = 1.0; }; // building_budget_multiplier (the AI's army budget, preview_ai_recruit_month)
 	std::vector<personality_def> personality_defs;
 	// common/ai_personalities: event_documents index and the chance block (factor and modifier blocks).
-	struct ai_personality_def { std::string key; uint32_t document = 0, chance = 0; };
+	struct ai_personality_def { std::string key; uint32_t document = 0, chance = 0; int icon = 0; }; // icon: GFX_personality_icons_strip frame
 	std::vector<ai_personality_def> ai_personality_defs;
 	// common/factions: monarch power (0 adm, 1 dip, 2 mil) and the modifier of the faction in power.
 	struct faction_def { int power = 0; std::vector<std::pair<std::string, double>> modifiers; };
@@ -987,6 +987,7 @@ struct preview_catalog {
 	// common/professionalism: each shown level's army_professionalism and marker_sprite (the military view's markers).
 	std::vector<std::pair<double, std::string>> professionalism_markers;
 	std::unordered_set<std::string> religion_misguided; // religions with misguided_heretic = yes
+	std::vector<std::string> tech_group_order; // common/technology.txt groups in file order (GFX_tech_group_strip frame = index + 1)
 	std::unordered_set<std::string> primitive_tech_groups; // common/technology.txt groups with is_primitive = yes
 	std::unordered_set<std::string> religion_uses; // "religion:uses_X" for each uses_X = yes in common/religions
 	mutable std::unordered_set<std::string> goods_keys_seen; // trade goods on the map (filled when first asked)
@@ -1007,6 +1008,7 @@ struct preview_catalog {
 	// common/subject_types trust_on_start: extra trust overlord and subject each get with the other at the game start
 	// (copy_from applied in order).
 	std::unordered_map<std::string, double> subject_trust_on_start;
+	std::unordered_map<std::string, bool> subject_takes_diplo_slot; // common/subject_types takes_diplo_slot
 	// common/subject_types joins_overlords_wars (default block: yes; copy_from applied in order): the subject joins its
 	// overlord's wars on the overlord's side.
 	std::unordered_map<std::string, bool> subject_joins_overlord_wars;

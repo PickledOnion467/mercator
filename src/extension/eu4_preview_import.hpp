@@ -540,6 +540,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				std::pair<bool, bool> transfer{false, false};
 				double forcelimit_share = 0, pays = 0, trust_on_start = 0;
 				bool joins_wars = false, military_focus = false;
+				bool takes_slot = true; // takes_diplo_slot (the default type's "yes"; the march says "no")
 				preview_catalog::subject_liberty_info liberty;
 				std::pair<bool, double> annex{false, 8.0}; // can_be_annexed, annex_cost_per_development (default's)
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
@@ -548,6 +549,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!f.block && f.key == "pays_overlord") pays = std::atof(f.value.c_str());
 					if(!f.block && f.key == "trust_on_start") trust_on_start = std::atof(f.value.c_str());
 					if(!f.block && f.key == "joins_overlords_wars") joins_wars = f.value == "yes";
+					if(!f.block && f.key == "takes_diplo_slot") takes_slot = f.value == "yes";
+					if(!f.block && f.key == "copy_from")
+						if(const auto base = catalog.subject_takes_diplo_slot.find(f.value); base != catalog.subject_takes_diplo_slot.end()) takes_slot = base->second;
 					if(!f.block && f.key == "uses_military_focus") military_focus = f.value == "yes";
 					if(!f.block && f.key == "copy_from")
 						if(const auto base = catalog.subject_military_focus.find(f.value); base != catalog.subject_military_focus.end()) military_focus = base->second;
@@ -580,6 +584,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.subject_pays_overlord.insert_or_assign(document.nodes[top].key, pays);
 				catalog.subject_trust_on_start.insert_or_assign(document.nodes[top].key, trust_on_start);
 				catalog.subject_joins_overlord_wars.insert_or_assign(document.nodes[top].key, joins_wars);
+				catalog.subject_takes_diplo_slot.insert_or_assign(document.nodes[top].key, takes_slot);
 				catalog.subject_military_focus.insert_or_assign(document.nodes[top].key, military_focus);
 				catalog.subject_liberty.insert_or_assign(document.nodes[top].key, liberty);
 				catalog.subject_annex.insert_or_assign(document.nodes[top].key, annex);
@@ -1223,10 +1228,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		// Technology groups with is_primitive = yes (the `primitives` trigger).
 		for(auto top = technology_doc.nodes.empty() ? 0 : technology_doc.nodes[0].first_child; top; top = technology_doc.nodes[top].next_sibling) {
 			if(!technology_doc.nodes[top].block || technology_doc.nodes[top].key != "groups") continue;
-			for(auto group = technology_doc.nodes[top].first_child; group; group = technology_doc.nodes[group].next_sibling)
+			for(auto group = technology_doc.nodes[top].first_child; group; group = technology_doc.nodes[group].next_sibling) {
+				if(technology_doc.nodes[group].block) catalog.tech_group_order.push_back(technology_doc.nodes[group].key);
 				for(auto child = technology_doc.nodes[group].first_child; child; child = technology_doc.nodes[child].next_sibling)
 					if(!technology_doc.nodes[child].block && technology_doc.nodes[child].key == "is_primitive" && technology_doc.nodes[child].value == "yes")
 						catalog.primitive_tech_groups.insert(technology_doc.nodes[group].key);
+			}
 		}
 		// "Production Efficiency +10%" lines, one per modifier, under EU4's own modifier names.
 		const auto effect_text = [&](preview_modifier_list const& modifiers) {
@@ -1827,6 +1834,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				preview_catalog::ai_personality_def def{document.nodes[top].key, document_index, 0};
 				for(auto part = document.nodes[top].first_child; part; part = document.nodes[part].next_sibling)
 					if(document.nodes[part].key == "chance" && document.nodes[part].block) def.chance = part;
+					else if(document.nodes[part].key == "icon" && !document.nodes[part].block) def.icon = std::atoi(document.nodes[part].value.c_str());
 				catalog.ai_personality_defs.push_back(std::move(def));
 			}
 		}
@@ -2137,7 +2145,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		// (FUN_141350e10: NO_CURRRENT_EDICT, as spelled in eu4.exe; FUN_141351fd0: NO_EDICT_PLAIN).
 		for(auto key : {"CULTURE", "VIEW_STATE_EDICTS", "NO_CURRRENT_EDICT", "NO_EDICT_PLAIN"}) catalog.event_texts.try_emplace(key);
 		// The court view's (FUN_140ed2be0, FUN_140ecd760, FUN_140a524e0; countrycourtview.gui SELECT_ADVISOR, DOMESTIC_BACK).
-		for(auto key : {"HEIR_AGE", "HEIR_CLAIM", "CLAIM_WEAK", "CLAIM_AVERAGE", "CLAIM_STRONG", "NO_HEIR", "NO_QUEEN", "NO_ADVISOR",
+		for(auto key : {"HEIR_AGE", "HEIR_CLAIM", "HEIR_INFO", "HEIR", "CLAIM_WEAK", "CLAIM_AVERAGE", "CLAIM_STRONG", "NO_HEIR", "NO_QUEEN", "NO_ADVISOR",
 				"COUVIEW_MCOST", "CV_COURT_POWER", "SELECT_ADVISOR", "DOMESTIC_BACK"})
 			catalog.event_texts.try_emplace(key);
 		// The government view's promoted-culture count (FUN_140f35910: accepted_culture_slots).

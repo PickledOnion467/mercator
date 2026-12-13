@@ -94,18 +94,23 @@ struct bitmap_font_metrics {
 		}
 		return width;
 	}
-	// The label cut to `limit` font units with a trailing ellipsis (as EU4 truncates), or nullopt if a glyph is missing.
+	// The label cut to `limit` font units with EU4's " ..." appended, or nullopt if a glyph is missing. eu4.exe
+	// FUN_14159ec30 keeps the positions of the last four characters drawn (a deque) and, when a character overflows the
+	// box, cuts the text at the oldest of them and appends the string at 0x141d267f0, a space and three periods: the
+	// capture's heir line "Age: 21 Claim: Strong (100.00)" becomes "Age: 21 Claim: Stron ...". A cut still too wide with
+	// the dots backs off further.
 	std::optional<std::wstring> fit(std::wstring_view label, int limit) const {
 		const int full = measure(label);
 		if(full < 0) return std::nullopt;
 		if(full <= limit) return std::wstring(label);
-		const std::wstring_view dots = glyphs[0x85].advance ? std::wstring_view(L"\u2026") : std::wstring_view(L"...");
-		std::wstring cut(label);
-		while(!cut.empty()) {
-			cut.pop_back();
-			while(!cut.empty() && cut.back() == L' ') cut.pop_back();
-			const auto candidate = cut + std::wstring(dots);
+		const std::wstring_view dots = L" ...";
+		size_t overflow = 0;
+		while(overflow < label.size() && measure(label.substr(0, overflow + 1)) <= limit) ++overflow;
+		size_t keep = overflow >= 4 ? overflow - 4 : 0;
+		for(;; --keep) {
+			const auto candidate = std::wstring(label.substr(0, keep)) + std::wstring(dots);
 			if(const int width = measure(candidate); width >= 0 && width <= limit) return candidate;
+			if(keep == 0) break;
 		}
 		return measure(dots) <= limit ? std::optional<std::wstring>(std::wstring(dots)) : std::optional<std::wstring>(std::wstring{});
 	}

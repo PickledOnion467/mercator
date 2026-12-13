@@ -51,6 +51,7 @@ Kinds:
 | diplomacy feedback: Manage Attitude, Neutral / Friendly / Hostile / Threatened, join offensive wars | Setting the AI's attitude towards a country by hand | Sim |
 | diplomacy feedback (own country): Provinces of Interest | Clicking a province on the map to add or remove it; clicking a row to go to it | UI |
 | diplomacy actions: Favors category | Its actions (none are listed yet) | Sim |
+| diplomacy header: attitude icons, score | The attitude icons beside another country's opinions (needs the hostile/outraged attitudes) and the country score | Sim |
 | diplomacy_filter_1-5, search box | Filtering (neighbours, enemies, friends) and search in the opinion list (Name and Opinion sorting work) | UI |
 | diplomacy opinion rows | Clicking a country opens its diplomacy view | UI |
 | diplomacy_create_vassals | Releasing nations as vassals | Sim |

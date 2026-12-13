@@ -547,7 +547,11 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 			if(k == "was_tag") return false; // tag changes are not modelled
 			if(k == "has_country_modifier") return preview_has_country_modifier(c, value);
 			if(k == "primary_culture") return c.culture_key == value;
-			if(k == "has_reform") return std::ranges::find(c.reform_keys, value) != c.reform_keys.end();
+			if(k == "has_reform") { // with the government's basic reform, as the trigger below
+				if(std::ranges::find(c.reform_keys, value) != c.reform_keys.end()) return true;
+				const auto basic = catalog.basic_reform_of.find(c.government_key);
+				return basic != catalog.basic_reform_of.end() && basic->second == value;
+			}
 			if(k == "culture_group") return c.culture_group_key == value;
 			if(k == "religion_group") return c.religion_group_key == value;
 		}
@@ -2232,6 +2236,10 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 	if(node.key == "religion") return c.religion_key == value;
 	if(node.key == "religion_group") return c.religion_group_key == value;
 	if(node.key == "primary_culture") return c.culture_key == value;
+	// culture = X in a country scope: the primary culture (the trigger's documented country reading; the eu4.exe handler is
+	// not traced). 01_government_names.txt's norse entry asks it of every monarchy, so leaving it undecided ended the title
+	// search for England and others ("King Henry VI Lancaster" in 09_diplo_england_opinions).
+	if(node.key == "culture") return c.culture_key == value;
 	if(node.key == "culture_group") return c.culture_group_key == value;
 	if(node.key == "government") return c.government_key == value;
 	if(node.key == "technology_group") return c.technology_group_key == value;
@@ -2481,7 +2489,13 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 		auto const& subjects = catalog.economy_constants.is_subject;
 		return (scope.country < subjects.size() && subjects[scope.country]) == yes;
 	}
-	if(node.key == "has_reform") return std::ranges::find(c.reform_keys, value) != c.reform_keys.end();
+	// has_reform also holds for the government's basic reform (common/governments basic_reform: monarchy_mechanic ...), which
+	// every country of that government has without listing it; zz_default_government_names.txt names monarchies by it.
+	if(node.key == "has_reform") {
+		if(std::ranges::find(c.reform_keys, value) != c.reform_keys.end()) return true;
+		const auto basic = catalog.basic_reform_of.find(c.government_key);
+		return basic != catalog.basic_reform_of.end() && basic->second == value;
+	}
 	if(node.key == "exists") {
 		if(yes || no) return (c.owned > 0) == yes;
 		for(auto const& other : catalog.countries) if(other.tag == value) return other.owned > 0;
@@ -8023,7 +8037,8 @@ inline std::wstring preview_court_title(preview_catalog const& catalog, unsigned
 		const auto holds = entry.trigger ? preview_eval_trigger(*catalog.event_documents[entry.document], entry.trigger, {&catalog, country, 1444}) : std::optional<bool>(true);
 		if(!holds) return {};
 		if(!*holds) continue;
-		const auto rank = std::clamp(nation.rank, 1u, 3u);
+		// An unset rank is a kingdom, as the diplomacy view shows it (England, Scotland, Norway: no government_rank in history).
+		const auto rank = nation.rank ? std::clamp(nation.rank, 1u, 3u) : 2u;
 		auto const& male_list = member == preview_court_member::ruler ? entry.ruler_male : member == preview_court_member::heir ? entry.heir_male : entry.consort_male;
 		auto const& female_list = member == preview_court_member::ruler ? entry.ruler_female : member == preview_court_member::heir ? entry.heir_female : entry.consort_female;
 		auto const& title_key = (female && !female_list[rank].empty() ? female_list : male_list)[rank];

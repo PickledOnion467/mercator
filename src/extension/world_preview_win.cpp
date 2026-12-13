@@ -7198,6 +7198,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					preview_management_page::missions, preview_management_page::subjects,
 					preview_management_page::trade, preview_management_page::stability, preview_management_page::decisions,
 					preview_management_page::estates};
+				// The country window is captured with the start armies back (EU4's captures have them: the military view's regiment
+				// counts, the diplomacy view's men and ships); they are parked again for the province clicks after.
+				const bool armies_back = !parked_armies.empty();
+				if(armies_back) data.catalog.armies = std::move(parked_armies);
 				for(const auto page : management_pages) {
 					const auto tab = view.frontend.point({preview_ui_action::management, unsigned(page)});
 					// A replacement layout (MERCATOR_UI_LAYOUT) may author only the four record pages.
@@ -7245,6 +7249,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							"Wheel input over the diplomacy list reached the map or did not scroll it");
 					}
 				}
+				if(armies_back) parked_armies = std::exchange(data.catalog.armies, {});
 				// The ledger starts closed; its minimap-bar button opens it and its close button hides it again.
 				if(const auto ledger = catalog.interface_layouts.at("mercator_campaign").find(0, "ledger")) {
 					require(view.frontend.widget_collapsed(ledger), "The ledger should start closed");
@@ -7290,6 +7295,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					require(view.frontend.visible_management() == preview_management_page::diplomacy &&
 						view.frontend.diplomacy_country() == england && view.frontend.playing_country() == france,
 						"Right-clicking England did not open its diplomacy view");
+					// England's view is captured with the start armies too (its men and ships, 27k and 33 in EU4's capture).
+					const bool england_armies = !parked_armies.empty();
+					if(england_armies) data.catalog.armies = std::move(parked_armies);
 					// Another country's view keeps the chosen sub-tab (opinions here); the actions tab opens its list.
 					if(const auto actions_tab = view.frontend.point({preview_ui_action::diplomacy_tab, 0u})) {
 						click(*actions_tab);
@@ -7318,6 +7326,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						if(view.width == 3440 || view.width == 1100)
 							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-diplomacy-england-feedback.bmp"));
 					}
+					if(england_armies) parked_armies = std::exchange(data.catalog.armies, {});
 				}
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
 				require(view.frontend.playing_country() == france && view.frontend.visible_management() == preview_management_page::inspector,

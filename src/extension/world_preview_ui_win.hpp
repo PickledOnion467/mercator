@@ -1195,6 +1195,13 @@ class preview_world_interface {
 			const auto fitted = fit(source, MulDiv(int(rect.right - rect.left), line_height, pixels));
 			if(!fitted) return false;
 			const std::wstring_view label = *fitted;
+			// A cut label's " ..." is drawn in the colour the text had where it was cut (EU4's "Stron ..." stays green).
+			if(label.size() != source.size() && label.ends_with(L" ...") && !inks.empty()) {
+				const size_t kept = label.size() - 4;
+				const auto at_cut = inks[std::min(kept ? kept - 1 : 0, inks.size() - 1)];
+				inks.resize(kept);
+				inks.insert(inks.end(), 4, at_cut);
+			}
 			const int width = measure(label);
 			if(width < 0) return false;
 			const auto scaled = [&](int value) { return MulDiv(value, pixels, line_height); };
@@ -4406,7 +4413,18 @@ class preview_world_interface {
 					L", to 0 within a month). Each share removes " + fixed2(-preview_root_out_yearly(catalog)) + L" corruption a year and costs 0.05 ducats a month per point of autonomy-adjusted development (" +
 					fixed1(preview_autonomy_adjusted_development(catalog, viewed)) + L").");
 			}
-			owned_values.emplace_back("diplomacy_manpower_value", m.known ? grouped(std::llround(m.manpower)) : L"-");
+			// The diplomacy header's last row (FUN_140efa000): land_forcelimit_value the men in the country's armies, naval the
+			// ship count, manpower_value the current manpower, men and manpower in whole thousands ("25k", truncated).
+			{
+				const auto thousands = [](long long men) { return men < 1000 ? std::to_wstring(men) : std::to_wstring(men / 1000) + L"k"; };
+				double men = 0;
+				for(auto const& army : catalog.armies)
+					if(army.owner == viewed && !army.navy)
+						for(auto const& unit : army.units) men += unit.strength * 1000.0;
+				owned_values.emplace_back("diplomacy_land_men", thousands((long long)men));
+				owned_values.emplace_back("diplomacy_ship_count", std::to_wstring(fleet));
+				owned_values.emplace_back("diplomacy_manpower_value", m.known ? thousands((long long)m.manpower) : L"-");
+			}
 			// The selected province's military and income values (EU4's province view).
 			const bool has = province && province < catalog.province_tax.size();
 			const unsigned viewer = campaign_country ? campaign_country : viewed;
@@ -4927,6 +4945,79 @@ class preview_world_interface {
 				owned_values.emplace_back("cv_heir_claim", fill(loc("HEIR_CLAIM"), L"CLAIM", word + (is_weak ? L"\u00a7R" : is_average ? L"\u00a7Y" : L"\u00a7G") +
 					L" (" + cut2(nation.heir_claim) + L")\u00a7!"));
 			} else owned_values.emplace_back("cv_heir", loc("NO_HEIR"));
+			// Diplomacy header (eu4.exe FUN_140efd450).
+			{
+				// label_ruler: the ruler's title, a space and the monarch's name (FUN_140315ab0 + FUN_140a4b2c0), the name alone
+				// past 32 characters. monarch_gender / heir_gender: frame 2 - female.
+				const std::wstring monarch = join(nation.ruler, nation.ruler_dynasty);
+				const auto titled = named(preview_court_title(catalog, nation_country, preview_court_member::ruler, nation.ruler_female), L" ", monarch);
+				owned_values.emplace_back("diplomacy_ruler_label", nation.ruler.empty() ? std::wstring(L"(Interregnum)") : titled.size() > 32 ? monarch : titled);
+				owned_values.emplace_back("diplomacy_ruler_gender", nation.ruler_female ? L"1" : L"2");
+				// personality_icons_strip: the AI personality's icon (common/ai_personalities); the player's country is the
+				// "human" personality (FUN_14075cb10).
+				const std::string personality = nation_country == country ? std::string("human") : nation.ai_personality;
+				for(auto const& def : catalog.ai_personality_defs)
+					if(def.key == personality && def.icon > 0) owned_values.emplace_back("diplomacy_personality_frame", std::to_wstring(def.icon));
+				// The heir line: HEIR_INFO with the age and CLAIM_* + " (" + the claim, two decimals truncated, + ")" (FUN_140a524e0);
+				// no heir hides the label, the icon and the info and writes NO_HEIR where the name goes.
+				if(!nation.heir.empty()) {
+					owned_values.emplace_back("diplomacy_heir_shown", L"yes");
+					owned_values.emplace_back("diplomacy_heir_gender", nation.heir_female ? L"1" : L"2");
+					owned_values.emplace_back("diplomacy_heir_name", join(nation.heir, nation.heir_dynasty));
+					const int heir_age = nation.heir_birth != INT_MIN ? (int(catalog.today) - nation.heir_birth) / 365 : nation.heir_age;
+					const long long claim = (long long)(nation.heir_claim * 1000.0);
+					const char* word = claim < (long long)(catalog.defines.get("NCountry.CLAIM_STRENGTH_WEAK_THRESHOLD", 33.3) * 1000.0) ? "CLAIM_WEAK" :
+						claim < (long long)(catalog.defines.get("NCountry.CLAIM_STRENGTH_AVERAGE_THRESHOLD", 66.6) * 1000.0) ? "CLAIM_AVERAGE" : "CLAIM_STRONG";
+					owned_values.emplace_back("diplomacy_heir_info", fill(fill(loc("HEIR_INFO"), L"AGE", std::to_wstring(std::max(0, heir_age))), L"CLAIM",
+						loc(word) + L" (" + cut2(nation.heir_claim) + L")"));
+				} else owned_values.emplace_back("diplomacy_heir_name", loc("NO_HEIR"));
+				owned_values.emplace_back("loc_HEIR", loc("HEIR"));
+				if(nation_country == country) {
+					// The envoy boxes for the player's own country. num_relations_value: the relations in use / the diplomatic_upkeep
+					// modifier (0x9f) in whole units: alliances, royal marriages, guarantees given and subjects whose type
+					// takes_diplo_slot (France 1444: five appanages, Provence, Scotland = 7).
+					int used = int(nation.allies.size() + nation.royal_marriages.size()); // as preview_relations_used
+					for(unsigned x = 1; x < catalog.countries.size(); ++x)
+						if(std::ranges::find(catalog.countries[x].guaranteed_by, nation_country) != catalog.countries[x].guaranteed_by.end()) ++used;
+					for(auto const& [held, name] : nation.subjects)
+						if(held < catalog.countries.size())
+							if(const auto slot = catalog.subject_takes_diplo_slot.find(catalog.countries[held].subject_type);
+								slot == catalog.subject_takes_diplo_slot.end() || slot->second) ++used;
+					const long long upkeep = (long long)(preview_country_modifier(nation, "diplomatic_upkeep") * 1000.0) / 1000;
+					owned_values.emplace_back("diplomacy_relations_value", std::to_wstring(used) + L"/" + std::to_wstring(upkeep));
+					// reputation_value: diplomatic_reputation, signed and coloured, two decimals below 10 and one from 10 up
+					// (FUN_1414bca50; the threshold is the float 10.0 at 0x141dc181c).
+					const long long rep = (long long)(preview_country_modifier(nation, "diplomatic_reputation") * 1000.0);
+					const long long a = rep < 0 ? -rep : rep;
+					wchar_t rep_text[48];
+					if(a < 10000) std::swprintf(rep_text, 48, L"%s%s%lld.%02lld\u00a7!", rep > 0 ? L"\u00a7G+" : rep < 0 ? L"\u00a7R-" : L"\u00a7Y", L"", a / 1000, (a % 1000) / 10);
+					else std::swprintf(rep_text, 48, L"%s%lld.%lld\u00a7!", rep > 0 ? L"\u00a7G+" : L"\u00a7R-", a / 1000, (a % 1000) / 100);
+					owned_values.emplace_back("diplomacy_reputation_text", rep_text);
+					// improve_relation_value: improve_relation_modifier (0x94) in whole percent, signed and coloured (FUN_1414bbe90).
+					const long long improve = (long long)(preview_country_modifier(nation, "improve_relation_modifier") * 100.0);
+					owned_values.emplace_back("diplomacy_improve_text", std::wstring(improve > 0 ? L"\u00a7G+" : improve < 0 ? L"\u00a7R" : L"\u00a7Y") +
+						std::to_wstring(improve) + L"%\u00a7!");
+					owned_values.emplace_back("diplomacy_own", L"yes");
+				} else if(management_page == preview_management_page::diplomacy) {
+					// Another country: relation_value its opinion of the player, relation_value_2 the player's of it (FUN_140383860),
+					// "+" before a positive value. The attitude icons beside them are not drawn (Mercator's attitudes do not decide
+					// hostile or outraged yet).
+					const auto owned = preview_owned_provinces(catalog);
+					const auto signed_opinion = [](int v) { return (v > 0 ? L"+" : L"") + std::to_wstring(v); };
+					owned_values.emplace_back("diplomacy_relation_theirs", signed_opinion(preview_opinion_points(catalog, nation_country, country, &owned)));
+					owned_values.emplace_back("diplomacy_relation_ours", signed_opinion(preview_opinion_points(catalog, country, nation_country, &owned)));
+				}
+				// The grid: cultures_value the accepted cultures (FUN_1402faaf0, without the primary), stability whole with "+"
+				// above 0, prestige whole (truncated), spy_value "-" for the player's own country (no spy networks otherwise).
+				owned_values.emplace_back("diplomacy_accepted_cultures", std::to_wstring(nation.accepted_cultures.empty() ? 0 : nation.accepted_cultures.size() - 1));
+				const long long stability = (long long)nation.stability;
+				owned_values.emplace_back("diplomacy_stability_text", (stability > 0 ? L"+" : L"") + std::to_wstring(stability));
+				owned_values.emplace_back("diplomacy_prestige_text", std::to_wstring((long long)nation.prestige));
+				// techgroup_icon: the technology group's frame (group +0x34), the strip's order being technology.txt's.
+				if(const auto group = std::ranges::find(catalog.tech_group_order, nation.technology_group_key); group != catalog.tech_group_order.end())
+					owned_values.emplace_back("diplomacy_techgroup_frame", std::to_wstring(group - catalog.tech_group_order.begin() + 1));
+				owned_values.emplace_back("diplomacy_spy_text", nation_country == country ? L"-" : L"0");
+			}
 			// The heir buttons (FUN_140ed1ad0): disinherit with Leviathan (0x14233ff48) in a monarchy with heirs that is not
 			// elective (government +0xf0, +0xb8, +0xa8), unless FUN_1403d84e0 holds for the country (not identified; taken as
 			// false); support heir in an elective one (its DLC gates 0x14233fed4 / 0x14233ff40 are not identified).

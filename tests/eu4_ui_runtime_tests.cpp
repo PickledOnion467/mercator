@@ -497,8 +497,10 @@ int main(int argc, char** argv) {
 			words.kerning.assign(256 * 256, 0);
 			for(const unsigned c : {unsigned(' '), unsigned('a'), unsigned('b'), unsigned('.'), 0x92u}) words.glyphs[c] = {0, 0, 1, 1, 0, 0, 5};
 			expect(words.measure(L"a\u2019b") == 15 && words.measure(L"a\u4e2d") < 0, "Windows-1252 glyph mapping failed");
-			expect(words.fit(L"ab", 10) == std::optional<std::wstring>(L"ab") && words.fit(L"abab", 18) == std::optional<std::wstring>(L"...") &&
-				words.fit(L"ababab", 25) == std::optional<std::wstring>(L"ab...") && !words.fit(L"z", 50), "Ellipsis fitting failed");
+			// EU4's cut (FUN_14159ec30): " ..." after the text up to the oldest of the last four characters before the overflow.
+			expect(words.fit(L"ab", 10) == std::optional<std::wstring>(L"ab") && words.fit(L"ababab", 25) == std::optional<std::wstring>(L"a ...") &&
+				words.fit(L"abababab", 35) == std::optional<std::wstring>(L"aba ...") && words.fit(L"abab", 18) == std::optional<std::wstring>(L"") &&
+				!words.fit(L"z", 50), "Ellipsis fitting failed");
 			const auto lines = words.wrap(L"ab ab ab\r\nab", 26);
 			// A line that reaches the limit wraps, as EU4 breaks FULL_UNITY in the religion view.
 			const auto exact = words.wrap(L"ab ab", 25);
