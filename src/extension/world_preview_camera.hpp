@@ -69,6 +69,25 @@ struct preview_camera {
 		}
 	}
 
+	// EU4's in-game camera (FUN_14109b830 builds it with FUN_141581880: vertical field of view 0.785 rad, near 5, far 4000).
+	// Its eye stands `back` map units south of the point it looks at on the ground (FUN_14109d140 / FUN_14109ec30:
+	// camera_tilt x 0.3, the setting defaulting to 100 in FUN_140ad2380) at `height` above it, so the pitch from overhead
+	// is atan(back / height).
+	static constexpr float eu4_tan_half_fov = .41421356f; // tan(0.785 / 2)
+	static preview_camera eu4(glm::vec2 map_size, glm::vec2 window, float height, float back) {
+		preview_camera pose(map_size, window);
+		pose.perspective = true;
+		pose.distance = std::sqrt(height * height + back * back);
+		pose.sine = back / pose.distance;
+		pose.cosine = height / pose.distance;
+		pose.focus_height = 0.f;
+		pose.pixels_per_texel = window.y / (2.f * eu4_tan_half_fov * pose.distance);
+		pose.near_plane = 5.f;
+		pose.far_plane = 4000.f;
+		pose.set_perspective_clip();
+		return pose;
+	}
+
 	// Calibrated from the inverse projection of a horizontal map plane through the viewport center.
 	preview_camera(glm::vec2 map_size, glm::vec2 window, glm::vec2 units_per_pixel, float perspective_per_pixel)
 		: size(map_size), viewport(window), perspective(true) {
@@ -82,6 +101,8 @@ struct preview_camera {
 	}
 
 	float overhead_eye_height(float zoom) const { return size.y / (2.f * tan_half_fov * zoom); }
+
+	preview_camera(glm::vec2 map_size, glm::vec2 window) : size(map_size), viewport(window) {}
 
 	glm::vec3 eye() const { return {0.f, distance * sine, focus_height + distance * cosine}; }
 

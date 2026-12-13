@@ -542,12 +542,11 @@ struct preview {
 			selected = entry.capital;
 			state.map_state.set_selected_province(province::from_map_id(selected));
 			state.map_state.pos = entry.position;
-			// EU4 starts on the capital (FUN_141475db0 -> FUN_14139c6a0) and keeps the lobby camera's normalised zoom
-			// (FUN_14109db50 / FUN_14109d830: height = ground + z^2 (max - ground)); where that zoom comes from is not
-			// traced. The value is measured: Mercator's camera fitted to five coast landmarks of the live 3440x1440 FRA
-			// start (D:/eu4_ui_runs/mm_2_political.png, 5 landmarks, RMS 8.4 px; docs/NATIVE_REFERENCE_COMPARISONS.md).
-			constexpr float eu4_start_zoom = 8.336f;
-			state.map_state.zoom = std::max(fit_zoom(), eu4_start_zoom);
+			// EU4 starts on the capital: FUN_14081af10 sends the camera (FUN_14109d140) to the capital's map position at
+			// height DAT_141dc1904 = 310, its eye 30 units south (camera_tilt 100 x 0.3). camera_pose turns that height into
+			// EU4's perspective camera.
+			constexpr float eu4_start_height = 310.f;
+			state.map_state.zoom = std::max(fit_zoom(), eu4_zoom_for_height(eu4_start_height));
 		}
 		update_label();
 	}
@@ -560,10 +559,20 @@ struct preview {
 		state.map_state.pos = {0.5f, 0.5f};
 		state.map_state.zoom = fit_zoom();
 	}
+	// EU4's eye stands camera_tilt x 0.3 map units south of its target (FUN_14109d140); camera_tilt defaults to 100
+	// (FUN_140ad2380), as in the captures' settings.
+	static constexpr float eu4_camera_back = 100.f * .3f;
+	float eu4_zoom_for_height(float eye_height) const {
+		return float(state.map_state.map_data.size_y) / (2.f * preview_camera::eu4_tan_half_fov * eye_height);
+	}
 	preview_camera camera_pose() const {
 		if(reference_camera) return *reference_camera;
 		const auto& camera = state.map_state;
 		const auto& raster = camera.map_data;
+		// In EU4's interface the map is seen through EU4's camera (preview_camera::eu4); the zoom sets its height.
+		if(frontend.active && !perspective_view && !data.synthetic)
+			return preview_camera::eu4({float(raster.size_x), float(raster.size_y)}, {float(width), float(height)},
+				float(raster.size_y) / (2.f * preview_camera::eu4_tan_half_fov * camera.zoom), eu4_camera_back);
 		return {camera_settings, {float(raster.size_x), float(raster.size_y)}, {float(width), float(height)},
 			camera.zoom, terrain_amount() * relief.peak(), perspective_view};
 	}
