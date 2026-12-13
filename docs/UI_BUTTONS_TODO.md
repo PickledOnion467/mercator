@@ -184,3 +184,9 @@ Technology: technology_show_institutions now toggles the institution icons (EU4 
 | tax / production / manpower exploit, return province, client state, trade post | Already rule-gated; the actions themselves are not carried out | Sim |
 | state: concentrate development, centralize, core all, view edicts | State actions and edicts | Sim |
 | sort_state_devastation | Sorting the state's province list | UI |
+
+### Alerts
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| alert banners under the flag | The alert checks from eu4.exe (ids, frames, categories and layout are traced; docs/UI_DAYZERO_FINDINGS.md "Alert icons"), then each banner opening its view | UI, Sim |
