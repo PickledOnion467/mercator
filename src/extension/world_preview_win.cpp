@@ -639,6 +639,15 @@ struct preview {
 		level = std::clamp(level * multiplier, fit_zoom(), preview_camera::closest_zoom);
 		if(anchor) pin_anchor(*anchor, {x + .5f, y + .5f});
 	}
+	// The height FUN_140a412b0 gives a map icon: the heightmap code at the anchor's column in row 0 of EU4's height buffer
+	// (the call passes row 0, `xor r8d, r8d`; FUN_140890540 indexes column + width x row; row 0 is the north edge, as
+	// pdxmap.shader flips v), x 0.2 (DAT_141dc1540), at least 19 (DAT_141dc1840, sea level), plus 2 (DAT_141dc1728). In
+	// Mercator's surface units, which put sea level at the relief's coast datum.
+	float map_icon_height(float anchor_x) const {
+		const auto columns = relief.heights.empty() ? 0u : unsigned(map_size_texels().x);
+		const float code = columns ? float(relief.heights[std::min(unsigned(std::max(anchor_x + .5f, 0.f)), columns - 1)]) : 0.f;
+		return std::max(preview_height_code_scale * (code - float(relief.coast_height())), 0.f) + 2.f;
+	}
 	float terrain_amount_at(float zoom) const {
 		if(!raised_terrain || !relief.available()) return 0.f;
 		return std::clamp((zoom - 3.f) / 9.f, 0.f, 1.f);
@@ -3777,7 +3786,7 @@ struct preview {
 				if(pictures.empty()) continue;
 				const glm::vec2 uv = catalog.province_centroids[source] / texels;
 				const float amount = terrain_amount();
-				const float rise = amount > 0.f ? amount * (relief.at(glm::mod(uv.x, 1.f), uv.y) + 2.f) : 0.f;
+				const float rise = amount * map_icon_height(catalog.province_centroids[source].x);
 				const auto point = pose.screen(glm::vec3(map_displacement(uv, pose), rise));
 				icons.emplace_back(id, POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))},
 					std::move(pictures));
@@ -3806,7 +3815,7 @@ struct preview {
 				if(visibility.active() && visibility.target_unexplored(uint16_t(id))) continue;
 				const glm::vec2 uv = catalog.province_centroids[source] / texels;
 				const float amount = terrain_amount();
-				const float rise = amount > 0.f ? amount * (relief.at(glm::mod(uv.x, 1.f), uv.y) + 2.f) : 0.f;
+				const float rise = amount * map_icon_height(catalog.province_centroids[source].x);
 				const glm::vec3 at(map_displacement(uv, pose), rise);
 				const float view = pose.view_depth(at);
 				if(view <= 0.f) continue;
