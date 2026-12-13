@@ -6950,7 +6950,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				require(state.map_state.zoom > zoom_before_pan, "Minimap zoom-in did not change zoom");
 				click(*zoom_out);
 				require(std::abs(state.map_state.zoom - zoom_before_pan) < .001f, "Minimap zoom-out did not restore zoom");
-				for(const auto expected_mode : {preview_map_mode::terrain, preview_map_mode::trade, preview_map_mode::political}) {
+				for(const auto expected_mode : {preview_map_mode::religions, preview_map_mode::trade, preview_map_mode::political}) {
 					view.draw();
 					const auto mapmode = view.frontend.point({preview_ui_action::map_mode, unsigned(expected_mode)});
 					require(mapmode.has_value(), "Authored map-mode button is missing");

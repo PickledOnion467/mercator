@@ -18,6 +18,8 @@ Kinds:
 | great_power_button (shield, banner) | Great powers view (ranking, scores, great-power actions) | UI |
 | Mouse cursors besides normal.cur | selected, select_hint, friendly_move / attack_move / no_move over provinces with an army selected, build cursors | UI |
 | button_timeline, button_nextsong, button_outliner (clock) | Timeline view, music playback, collapsing the outliner | UI |
+| custom_mapmode slots: dynasty, coalition, empire, institutions | Those map modes | UI + Sim |
+| category_button_political / map / geographical / economical, history_button, menubar_modifiers_button, button_goto, button_pick_shortcut, OPENbutton | Map mode list window, history log, triggered modifiers view, go-to, hotkey picker, message log | UI |
 | government_reforms (realm HUD) | Reform view is there; picking reforms needs reform progress spending | Sim |
 | religion province list | EU4's list size, so it can take EU4's scrollbar (scrollbartype) without covering the frame | UI |
 | ledger_bookmark_economy / trade / relations, ledger_index, ledger_prev / next | The other ledger pages (economy, trade, relations tables) and paging | UI |

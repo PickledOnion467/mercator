@@ -317,7 +317,12 @@ class preview_world_interface {
 	std::array<authored_control, 2> menu_bar_controls{};
 	static constexpr std::array<std::pair<char const*, char const*>, 2> menu_bar_windows{
 		std::pair{"ledger_button", "ledger"}, std::pair{"menu_button", "ingame_menu"}};
-	std::array<authored_control, 6> map_mode_controls{};
+	std::array<authored_control, 10> map_mode_controls{};
+	// minimappanel.gui buttons Mercator has no screen for yet: drawn as EU4 draws them, without an action.
+	static constexpr std::array<char const*, 9> inert_navigation_names{"history_button", "menubar_modifiers_button", "button_goto",
+		"button_pick_shortcut", "OPENbutton", "category_button_political", "category_button_map", "category_button_geographical",
+		"category_button_economical"};
+	std::array<authored_control, 9> inert_navigation_controls{};
 	RECT navigation_bounds{}, minimap_bounds{}, clock_bounds{};
 	POINT minimap_frame_extent{};
 	std::vector<RECT> campaign_surfaces, campaign_opaque;
@@ -349,7 +354,7 @@ class preview_world_interface {
 	float navigation_scale = 1.f;
 	int navigation_width = 0, navigation_height = 0;
 	preview_map_mode rendered_navigation_mode = preview_map_mode::count;
-	std::array<image const*, 6> map_mode_art{};
+	std::array<image const*, 10> map_mode_art{};
 	preview_ui_document const* campaign_layout = nullptr;
 	uint32_t campaign_root = 0, lobby_root = 0;
 	// Authored mode: the campaign, or the country selection when the layout provides mercator_lobby.
@@ -970,27 +975,28 @@ class preview_world_interface {
 		for(size_t i = 0; i < menu_bar_windows.size(); ++i)
 			menu_bar_controls[i] = {navigation_layout->find(navigation_root, menu_bar_windows[i].first), preview_ui_action::none};
 		load_widget_images(catalog, *navigation_layout, menu_bar_controls, load_dds);
-		if(!lobby_layout) return;
-		const auto lobby = lobby_layout->find(0, "lobby");
-		const auto source_root = lobby ? lobby_layout->find(lobby, "top") : 0;
-		if(!source_root) return;
-		constexpr std::array sources{std::pair{"mapmode_terrain", preview_map_mode::terrain},
-			std::pair{"mapmode_political", preview_map_mode::political}, std::pair{"mapmode_trade", preview_map_mode::trade},
-			std::pair{"mapmode_religion", preview_map_mode::religions}, std::pair{"mapmode_region", preview_map_mode::regions},
-			std::pair{"mapmode_culture", preview_map_mode::cultures}};
-		std::array<authored_control, sources.size()> icon_sources{};
+		for(size_t i = 0; i < inert_navigation_names.size(); ++i)
+			inert_navigation_controls[i] = {navigation_layout->find(navigation_root, inert_navigation_names[i]), preview_ui_action::none};
+		load_widget_images(catalog, *navigation_layout, inert_navigation_controls, load_dds);
+		// The ten custom map mode slots as a fresh EU4 configuration fills them (the 01_map_hud capture, matched icon by
+		// icon): diplomatic, political, trade, dynasty, religion / coalition, empire, culture, institutions, trade goods.
+		// Each slot shows GFX_mapmode_<mode> (two frames, the second for the active mode); modes Mercator does not draw
+		// keep their art without an action.
+		constexpr std::array sources{std::pair{"GFX_mapmode_diplomatic", preview_map_mode::diplomatic},
+			std::pair{"GFX_mapmode_political", preview_map_mode::political}, std::pair{"GFX_mapmode_trade", preview_map_mode::trade},
+			std::pair{"GFX_mapmode_dynasty", preview_map_mode::count}, std::pair{"GFX_mapmode_religion", preview_map_mode::religions},
+			std::pair{"GFX_mapmode_coalition", preview_map_mode::count}, std::pair{"GFX_mapmode_empire", preview_map_mode::count},
+			std::pair{"GFX_mapmode_culture", preview_map_mode::cultures}, std::pair{"GFX_mapmode_institutions", preview_map_mode::count},
+			std::pair{"GFX_mapmode_trade_goods", preview_map_mode::goods}};
+		static_assert(sources.size() == std::tuple_size_v<decltype(map_mode_controls)>);
 		for(size_t i = 0; i < sources.size(); ++i) {
+			const bool drawn = sources[i].second != preview_map_mode::count;
 			map_mode_controls[i] = {navigation_layout->find(navigation_root, "custom_mapmode_" + std::to_string(i + 1)),
-				preview_ui_action::map_mode, unsigned(sources[i].second)};
-			icon_sources[i] = {lobby_layout->find(source_root, sources[i].first), preview_ui_action::none};
+				drawn ? preview_ui_action::map_mode : preview_ui_action::none, unsigned(sources[i].second)};
+			load_authored_image(catalog, sources[i].first, load_dds);
+			if(const auto found = authored_images.find(sources[i].first); found != authored_images.end()) map_mode_art[i] = &found->second;
 		}
 		load_widget_images(catalog, *navigation_layout, map_mode_controls, load_dds);
-		load_widget_images(catalog, *lobby_layout, icon_sources, load_dds);
-		for(size_t i = 0; i < icon_sources.size(); ++i) {
-			if(!icon_sources[i].widget) continue;
-			const auto image_data = authored_images.find(lobby_layout->widgets[icon_sources[i].widget].sprite);
-			if(image_data != authored_images.end()) map_mode_art[i] = &image_data->second;
-		}
 	}
 
 	void paint_navigation(preview_map_mode mode, bool terrain_available) {
@@ -1000,20 +1006,9 @@ class preview_world_interface {
 		navigation_hits.clear();
 		minimap_bounds = {};
 		const preview_ui_rect clip{0, 0, w, h};
-		int right = w, bottom = h;
-		if(minimap_frame_extent.x && minimap_frame_extent.y) {
-			const auto& frame = menubar_layout->widgets[minimap_controls.front().widget];
-			const auto& art = *artwork(frame.sprite);
-			const auto sprite_width = art.frame_width();
-			const auto placed = place_widget(frame, {{0, 0, 0, 0}, clip}, navigation_scale,
-				frame.width ? frame.width : sprite_width, frame.height ? frame.height : art.height).bounds;
-			// Shift the shared origin so the visible frame reaches both client edges.
-			const auto edge = [](int pixels, int source_pixels, int visible_pixels) {
-				return int((int64_t(pixels) * visible_pixels + source_pixels - 1) / source_pixels);
-			};
-			right -= placed.left + edge(placed.width(), sprite_width, int(minimap_frame_extent.x));
-			bottom -= placed.top + edge(placed.height(), art.height, int(minimap_frame_extent.y));
-		}
+		// minimappanel.gui and menubar.gui anchor LOWER_RIGHT at the screen corner; the frame's art runs past the edge there
+		// as in EU4 (01_map_hud: the panel's buttons sit at their gui offsets from the corner).
+		const int right = w, bottom = h;
 		const POINT screen_origin{navigation_bounds.left, navigation_bounds.top};
 		const preview_ui_rect origin{right, bottom, right, bottom};
 		const auto use = [&](auto definition, uint32_t root, std::span<const authored_control> bindings, auto presentation) {
@@ -1032,6 +1027,7 @@ class preview_world_interface {
 						window && menu_bar_controls[i].widget)
 					bar.emplace_back(menu_bar_controls[i].widget, preview_ui_action::toggle, window);
 			if(!bar.empty()) use(navigation_layout, navigation_root, std::span<const authored_control>(bar), standard);
+			use(navigation_layout, navigation_root, inert_navigation_controls, standard);
 			use(navigation_layout, navigation_root, map_mode_controls, [&](authored_control const& control) {
 				const auto desired = preview_map_mode(control.target.argument);
 				const auto index = size_t(&control - map_mode_controls.data());

@@ -124,6 +124,10 @@ than EU4's.
 | Outliner armies and navies | Armée royale 14,000, Armée des Flandres 11,000; two fleets | sections absent | rows are built (men grouped by thousands, ships), but Mercator raises its start armies in the first-day setup, after the start screen, so day zero has none | simulation / day zero |
 | Outliner estates | £icons with loyalty / influence / land | absent | ESTATE_OL_ENTRY with the estates view's colours; Mercator now draws EU4 "£name" text icons (GFX_text_<name>) inline in any bitmap-font text | layout |
 | Outliner row text | names end at x 3413 | 3416 | 2-3 px further right; EU4 also draws a thin orange line at the outliner's left edge that Mercator lacks | layout |
+| Map mode slots | 10: diplomatic, political (active), trade, dynasty, religion / coalition, empire, culture, institutions, trade goods | 6 (terrain, political, trade, religion, region, culture) + 4 empty | EU4's ten defaults, GFX_mapmode_<mode>; dynasty, coalition, empire and institutions have no Mercator map mode, so their slots do nothing | layout; map modes |
+| Minimap panel buttons | 4 blue category buttons, 6-button bar (menu, ledger, history, modifiers, goto, hotkeys), round log button | ledger and menu only, empty slots | all of minimappanel.gui drawn; history, modifiers, goto, hotkeys, log and categories have no action yet | layout |
+| Minimap panel position | anchored at the screen corner | 5 px left, 4 px up (shifted so the frame art met the edges) | corner-anchored; every part aligns at 0,0 | layout |
+| Minimap picture | political colours of the world with the camera rectangle | the parchment world picture with a cross | unchanged | layout |
 | Mouse cursor | gfx/cursors/normal.cur | Windows arrow | normal.cur through the mod overlay; EU4's other cursors (selected, select_hint, move, build) are not used yet | layout |
 
 The value rows are what EU4 shows after its setup; Mercator's start screen shows the state before its first-day setup
