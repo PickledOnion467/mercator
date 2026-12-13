@@ -580,7 +580,7 @@ void main() {
 		lighting[0] = scene_diffuse(macro_normal, map_light) * seasonal;
 		if(terrain_lighting) {
 			vec3 normal = reorient_terrain_normal(macro_normal, land.normal);
-			if(winter_snow > 0.0) {
+			if(snow_field) {
 				float altitude = textureGrad(bathymetry, uv, dx, dy).r * (255.0 * snow_height_scale);
 				land.diffuse.rgb = snow_surface(land.diffuse.rgb, normal, uv, dx, dy, vec2(size), altitude);
 			}

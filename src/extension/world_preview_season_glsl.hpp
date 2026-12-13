@@ -16,6 +16,8 @@ uniform sampler2D winter_field;
 uniform sampler2D snow_noise;
 uniform float season_mix;
 uniform float winter_snow;
+// Snow can show: the snow layer is on and the fog texture's field is loaded (its permanent base needs no winter).
+uniform bool snow_field;
 
 vec3 seasonal_tint(sampler2D first, vec2 uv, vec2 dx, vec2 dy) {
 	vec3 color = textureGrad(first, uv, dx, dy).rgb;
@@ -24,7 +26,9 @@ vec3 seasonal_tint(sampler2D first, vec2 uv, vec2 dx, vec2 dy) {
 }
 
 float winter_amount(vec2 uv, vec2 dx, vec2 dy) {
-	return textureGrad(winter_field, uv, dx, dy).r * winter_snow;
+	// FUN_1412ef5d0: the larger of the provinces' winter and the permanent-snow base (terrain index 16).
+	vec2 field = textureGrad(winter_field, uv, dx, dy).rg;
+	return max(field.g, field.r * winter_snow);
 }
 
 vec3 snow_surface(vec3 color, inout vec3 normal, vec2 uv, vec2 dx, vec2 dy, vec2 map_size, float altitude) {

@@ -66,26 +66,38 @@ struct preview_winter_field {
 	std::vector<uint8_t> pixels;
 };
 
+// EU4's snow lives in its fog-of-war texture, one texel per 8 x 8 map pixels (FUN_1412ef5d0). Each texel's snow is the
+// larger of its provinces' winter value (NGraphics MILD/NORMAL/SEVERE_WINTER_VALUE by winter level) and a fixed
+// permanent-snow base, which FUN_1412eebf0 sets to 2 x the number of the cell's terrain.bmp pixels with index 16
+// (at most 128). Two channels per texel: red the province winter strength (scaled by the season's snow in the shader),
+// green the permanent base.
 inline preview_winter_field build_preview_winter_field(unsigned width, unsigned height, std::span<const uint16_t> raster,
-		std::span<const uint8_t> provinces, std::array<uint8_t, 4> const& strength) {
-	if(!width || !height || size_t(width) * height != raster.size() ||
-			std::none_of(provinces.begin(), provinces.end(), [](auto zone) { return zone != 0; }))
+		std::span<const uint8_t> provinces, std::array<uint8_t, 4> const& strength, std::span<const uint8_t> terrain = {}) {
+	constexpr uint8_t permanent_snow_index = 16;
+	const bool winters = std::any_of(provinces.begin(), provinces.end(), [](auto zone) { return zone != 0; });
+	const bool has_terrain = terrain.size() == raster.size();
+	const bool permanent = has_terrain && std::ranges::find(terrain, permanent_snow_index) != terrain.end();
+	if(!width || !height || size_t(width) * height != raster.size() || (!winters && !permanent))
 		return {};
-	constexpr unsigned span = 4;
+	constexpr unsigned span = 8;
 	preview_winter_field field;
 	field.width = (width + span - 1) / span;
 	field.height = (height + span - 1) / span;
-	field.pixels.resize(size_t(field.width) * field.height);
+	field.pixels.resize(size_t(field.width) * field.height * 2);
 	for(unsigned y = 0; y < field.height; ++y) for(unsigned x = 0; x < field.width; ++x) {
-		const unsigned x0 = x * width / field.width, x1 = (x + 1) * width / field.width;
-		const unsigned y0 = y * height / field.height, y1 = (y + 1) * height / field.height;
-		unsigned total = 0;
+		const unsigned x0 = x * span, x1 = std::min(width, x0 + span);
+		const unsigned y0 = y * span, y1 = std::min(height, y0 + span);
+		unsigned total = 0, snow_pixels = 0;
 		for(unsigned py = y0; py < y1; ++py) for(unsigned px = x0; px < x1; ++px) {
-			const auto id = raster[size_t(py) * width + px];
+			const auto at = size_t(py) * width + px;
+			const auto id = raster[at];
 			if(id < provinces.size() && provinces[id] < strength.size()) total += strength[provinces[id]];
+			if(has_terrain && terrain[at] == permanent_snow_index) ++snow_pixels;
 		}
 		const auto count = (x1 - x0) * (y1 - y0);
-		field.pixels[size_t(y) * field.width + x] = uint8_t((total + count / 2) / count);
+		const auto cell = (size_t(y) * field.width + x) * 2;
+		field.pixels[cell] = uint8_t((total + count / 2) / count);
+		field.pixels[cell + 1] = uint8_t(std::min(255u, 2 * snow_pixels));
 	}
 	return field;
 }

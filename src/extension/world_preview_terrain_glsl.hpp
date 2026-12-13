@@ -40,8 +40,12 @@ uint terrain_id(ivec2 p, ivec2 size) {
 
 terrain_surface terrain_tile(uint id, vec2 tile_uv, int mip, vec2 level_size, vec3 tint, bool sample_normal) {
 	uint bit = 1u << (id & 31u);
-	if((snow_indices[id >> 5u] & bit) != 0u) return plain_surface(vec4(0.7, 0.7, 0.7, 1.0));
-	if(id >= 16u || (water_indices[id >> 5u] & bit) != 0u) return plain_surface(vec4(tint, 0.0));
+	if((water_indices[id >> 5u] & bit) != 0u) return plain_surface(vec4(tint, 0.0));
+	// EU4's terrain-ID texture (FUN_1412eebf0) rewrites index 16, permanent snow, to 6, the mountain tile; the shader's
+	// atlas lookup (pdxmap.shader calculate_index / sample_terrain, TerrainDiffuse wrapping) then shows any other index
+	// past the 4 x 4 atlas as tile id mod 16 (17 hills, 19 and 35 desert).
+	if(id == 16u) id = 6u;
+	id &= 15u;
 
 	vec2 span = level_size * 0.25;
 	vec2 cell = vec2(id % 4u, id / 4u);

@@ -27,9 +27,9 @@ void main() {
 		case 2: data = filter_terrain(ivec2(0), ivec2(2), vec2(0.5, 0.0), last, 0, vec2(32), plain, false).diffuse.rgb; break;
 		case 3: data = reorient_terrain_normal(geographic_normal(vec3(0.5, 0.5, 1.0)),
 			geographic_normal(vec3(0.75, 0.25, 1.0))); break;
-		case 4: data = terrain_tile(35u, last, 0, vec2(32.0), tint, false).diffuse.rgb; break;
+		case 4: data = terrain_tile(35u, last, 0, vec2(32.0), plain, false).diffuse.rgb; break;
 		case 5: data = terrain_tile(0u, last, 1, vec2(16.0), plain, false).diffuse.rgb; break;
-		case 6: data = terrain_tile(21u, last, 0, vec2(32.0), tint, false).diffuse.rgb; break;
+		case 6: data = terrain_tile(16u, last, 0, vec2(32.0), plain, false).diffuse.rgb; break;
 		case 7: data = terrain_tile(7u, last, 0, vec2(32.0), tint, false).diffuse.rgb; break;
 		case 8: data = vec3(float(terrain_id(ivec2(-1, 0), ivec2(2))), 0.0, 0.0); break;
 		case 9:
@@ -108,6 +108,7 @@ void main() {
 			if(tile == 0) pixel = {255, uint8_t(mip ? 255 : 0), 0, 0};
 			if(tile == 1) pixel = {0, 0, 255, 255};
 			if(tile == 4) pixel = {0, 255, 0, 255};
+			if(tile == 6) pixel = {255, 0, 255, 255};
 		}
 		glTexSubImage2D(GL_TEXTURE_2D, mip, 0, 0, width, width, GL_RGBA, GL_UNSIGNED_BYTE, texels.data());
 	}
@@ -116,8 +117,8 @@ void main() {
 	constexpr float political_blended_luminance = (.212671f + .072169f * 11.f) / 12.f;
 	constexpr std::array<glm::vec3, 18> expected{{
 		{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {1.f / 12.f, 0.f, 11.f / 12.f},
-		{.408248f, .816497f, -.408248f}, {.3f, .6f, .8f}, {1.f, 1.f, 0.f},
-		{.7f, .7f, .7f}, {.3f, .6f, .8f}, {1.f, 0.f, 0.f},
+		{.408248f, .816497f, -.408248f}, {0.f, 1.f, 1.f}, {1.f, 1.f, 0.f},
+		{1.f, 0.f, 1.f}, {.3f, .6f, .8f}, {1.f, 0.f, 0.f},
 		(glm::vec3(.8f, .2f, .4f) * .45f + glm::vec3(political_green_luminance * .40f)) * .75f,
 		glm::vec3(political_blended_luminance),
 		{-.04146f, 0.f, 0.f}, {-.00949f, -.00950f, 0.f}, {1.f, 1.f, 0.f},

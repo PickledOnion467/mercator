@@ -2720,7 +2720,7 @@ struct preview {
 		snow_noise = load_map_dds(L"Fogofwar.dds");
 		if(snow_noise) glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 	}
-	void load_seasonal_materials() {
+	void load_seasonal_materials(std::vector<unsigned char> const* terrain_pixels = nullptr) {
 		if(!data.catalog.seasons.loaded) return;
 		constexpr std::array colormaps{L"colormap_winter.dds", L"colormap_spring.dds", L"colormap_summer.dds", L"colormap_autumn.dds"};
 		for(unsigned i = 0; i < colormaps.size(); ++i)
@@ -2728,15 +2728,17 @@ struct preview {
 
 		const auto& raster = state.map_state.map_data;
 		if(!relief.depth_texture() || !ground_textures[0]) return;
+		std::span<const uint8_t> snow_terrain;
+		if(terrain_pixels && terrain_pixels->size() == raster.province_id_map.size()) snow_terrain = *terrain_pixels;
 		const auto field = build_preview_winter_field(raster.size_x, raster.size_y, raster.province_id_map,
-			data.catalog.winter_zones, lighting.winter_strength);
+			data.catalog.winter_zones, lighting.winter_strength, snow_terrain);
 		if(field.pixels.empty()) return;
 		load_surface_noise();
 		if(!snow_noise) return;
 		glGenTextures(1, &winter_field);
 		glBindTexture(GL_TEXTURE_2D, winter_field);
 		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, GLsizei(field.width), GLsizei(field.height), 0, GL_RED, GL_UNSIGNED_BYTE, field.pixels.data());
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RG8, GLsizei(field.width), GLsizei(field.height), 0, GL_RG, GL_UNSIGNED_BYTE, field.pixels.data());
 		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 		glGenerateMipmap(GL_TEXTURE_2D);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
@@ -3049,7 +3051,7 @@ struct preview {
 				refraction.tile = load_map_dds(L"underwater_terrain.dds");
 				if(refraction.tile) glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 			}
-			load_seasonal_materials();
+			load_seasonal_materials(terrain_pixels);
 			load_border_material();
 			boundaries.ribbon_available = border_material[0] && border_material[1];
 			upload_border_controllers();
@@ -3450,6 +3452,7 @@ struct preview {
 		const auto winter_amount = show_snow && winter_field ? season.snow : 0.f;
 		glUniform1f(glGetUniformLocation(active_program, "season_mix"), seasonal_mix);
 		glUniform1f(glGetUniformLocation(active_program, "winter_snow"), winter_amount);
+		glUniform1i(glGetUniformLocation(active_program, "snow_field"), show_snow && winter_field != 0);
 		glActiveTexture(GL_TEXTURE2);
 		glBindTexture(GL_TEXTURE_2D, drawn_terrain_palette);
 		glUniform1i(glGetUniformLocation(active_program, "terrain_color"), 2);
@@ -8049,8 +8052,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					std::fill_n(ids.begin() + row * 8 + 4, 2, uint16_t(2));
 				}
 				constexpr std::array<uint8_t, 3> zones{0, 1, 3};
-				const auto field = build_preview_winter_field(8, 4, ids, zones, {0, 90, 145, 255});
-				if(field.width != 2 || field.height != 1 || field.pixels != std::vector<uint8_t>{90, 128})
+				// One 8 x 8 cell per fog texel (here the whole 8 x 4 map): 16 province-1 pixels (mild 90), 8 province-2
+				// (severe 255) and 8 unzoned average to 109; 3 permanent-snow (index 16) pixels give 2 x 3.
+				std::array<uint8_t, 32> terrain{};
+				terrain[0] = terrain[9] = terrain[31] = 16;
+				const auto field = build_preview_winter_field(8, 4, ids, zones, {0, 90, 145, 255}, terrain);
+				if(field.width != 1 || field.height != 1 || field.pixels != std::vector<uint8_t>{109, 6})
 					throw std::runtime_error("Synthetic winter field orientation or averaging failed");
 			}
 			{
