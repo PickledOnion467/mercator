@@ -2569,14 +2569,18 @@ struct preview {
 	void advance_visuals(preview_clock::duration delta) {
 		visibility.advance(delta);
 		ease_zoom(std::chrono::duration<float>(delta).count());
-		// Names ease toward their target opacity with a 0.2 s time constant, so a zoom step does not snap them.
-		const float ease = 1.f - std::exp(-std::chrono::duration<float>(delta).count() / .2f);
+		// Names fade linearly at 1.0 per second (FUN_1410a59a0 steps its fades by the frame time, +0x1658, which
+		// FUN_1408137c0 smooths over ten frames and caps at 0.5 s; the fades are clamped to [0, 1], DAT_141dc1604).
+		const float step = std::min(std::chrono::duration<float>(delta).count(), .5f);
 		if(!ease_name_fades) {
 			country_name_fade = country_name_target;
 			province_name_fade = province_name_target;
 		}
-		country_name_fade += (country_name_target - country_name_fade) * ease;
-		province_name_fade += (province_name_target - province_name_fade) * ease;
+		const auto approach = [step](float fade, float target) {
+			return fade < target ? std::min(fade + step, target) : std::max(fade - step, target);
+		};
+		country_name_fade = approach(country_name_fade, country_name_target);
+		province_name_fade = approach(province_name_fade, province_name_target);
 		ease_name_fades = true;
 		clear_hidden_selection();
 		const float progress = float(delta.count()) / 180000.f;
@@ -3505,7 +3509,7 @@ struct preview {
 			const auto& owners_raster = state.map_state.map_data;
 			// Country names give way to province names below NGraphics.DRAW_DETAILED_CUTOFF (FUN_1410a59a0: with the eye
 			// height, camera +0x680, at or above the cutoff the country-name fade (+0x63c) rises and the province-name fade
-			// (+0x640) falls, and the reverse below it). The fade speed is not traced; advance_visuals eases over 0.2 s.
+			// (+0x640) falls, and the reverse below it); advance_visuals steps the fades.
 			const float eye_height = (pose.perspective ? pose.distance * pose.cosine + pose.focus_height + pose.eu4_ground
 				: pose.overhead_eye_height(camera.zoom)) * 2048.f / pose.size.y;
 			const float detailed_cutoff = float(data.catalog.defines.get_int("NGraphics.DRAW_DETAILED_CUTOFF", 400));
