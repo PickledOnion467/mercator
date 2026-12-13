@@ -2183,7 +2183,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "diplomacy_nation"
-					position = { x = 123 y = 136 } # label_nation (132, 123) - 20 (no secondary religion) + (7, 10) + borderSize (4, 3) as drawn in 09_diplo_opinions
+					position = { x = 123 y = 135 } # label_nation (132, 123) - 20 (no secondary religion) + (7, 10) + borderSize 4; drawn 2 px above that in 05_country_tab_2 and 09_diplo_* (France and England)
 					size = { x = 200 y = 26 }
 					font = "vic_22"
 					format = "left"
