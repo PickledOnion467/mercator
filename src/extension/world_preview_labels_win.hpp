@@ -525,8 +525,14 @@ void main() {
 		// points inside the province is kept, its first and last points becoming the line's ends. This is tried with the
 		// lines as fitted and shifted 3 texels either side along their normals (offsets -1, 0, +1 in that order; a shifted
 		// try needs all four shifted ends inside the map), a stretch replacing the kept one only when it has more points.
-		// For province names nothing outside the province counts as inside (FUN_1410af270 sets the sea byte +0x3a to 0);
-		// provinces with static flag +0x228 bit 0x10 would also count, which is not identified and not modelled.
+		// For province names the sea does not count as inside (FUN_1410af270 sets the sea byte +0x3a to 0), but lakes always
+		// do: FUN_140fd3120 counts any province with static flag +0x228 bit 0x10, which FUN_14087b9e0 sets for provinces in
+		// the map's list at +0x470, the third of default.map's sea_starts, only_used_for_random and lakes lists
+		// (+0x440 clears the land bit 0x08, +0x458 sets +0x229 bit 0x40).
+		const auto inside_province = [&](int x, int y, size_t id) {
+			const size_t at = size_t(province_at(x, y));
+			return at == id || (at < catalog.lakes.size() && catalog.lakes[at]);
+		};
 		std::vector<glm::ivec2> line_points;
 		glm::vec4 eu4_ends{};
 		const auto eu4_line_length = [&](size_t id) -> double {
@@ -557,7 +563,7 @@ void main() {
 					const auto point = line_points[i];
 					// Points off the map are skipped without ending a run (FUN_140fd3120).
 					if(point.x < 0 || point.y < 0 || point.x >= map_size.x || point.y >= map_size.y) continue;
-					const bool in = size_t(province_at(point.x, point.y)) == id;
+					const bool in = inside_province(point.x, point.y, id);
 					current = in ? current + 1 : 0;
 					if(current > best) { best = current; best_end = int(i); }
 				}
@@ -826,7 +832,7 @@ void main() {
 					for(size_t k = 0; k < line_points.size(); ++k) {
 						const auto point = line_points[k];
 						if(point.x < 0 || point.y < 0 || point.x >= map_size.x || point.y >= map_size.y) continue;
-						if(size_t(province_at(point.x, point.y)) == id) ++current;
+						if(inside_province(point.x, point.y, id)) ++current;
 						else { close_run(int(k)); current = 0; }
 					}
 					close_run(int(line_points.size()));
