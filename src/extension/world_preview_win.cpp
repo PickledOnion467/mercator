@@ -9049,7 +9049,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					for(const auto& [active, color] : {
 							std::pair{mode::province_ids, mode_category("183")},
 							std::pair{mode::countries, data.colors.at(paris)},
-							std::pair{mode::cultures, mode_category("cosmopolitan_french")},
+							std::pair{mode::cultures, mode_category("french")},
 							std::pair{mode::religions, rgb(204, 204, 0)},
 							std::pair{mode::development, rgb(153, 145, 58)},
 							std::pair{mode::administrative, rgb(125, 124, 72)},

@@ -94,6 +94,13 @@ inline void build_preview_palettes(mercator::eu4::DataFiles const& files, mercat
 	const auto continents = geography_colors("map/continent.txt");
 	const auto terrain = geography_colors("map/terrain.txt", "categories");
 	for(auto& palette : catalog.palettes) palette = political;
+	// Culture groups for the culture mode, from the resolved common/cultures (the catalog has them only with the front end).
+	auto culture_groups = catalog.culture_groups;
+	if(culture_groups.empty())
+		for(auto const& entry : files.list("common/cultures", ".txt")) {
+			const auto path = files.resolve(entry);
+			read_preview_culture_groups(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)), culture_groups);
+		}
 	const auto& geo = sdk.geography;
 	catalog.areas.assign(original_ids.size(), 0);
 	for(size_t compact = 1; compact < original_ids.size(); ++compact) {
@@ -113,7 +120,13 @@ inline void build_preview_palettes(mercator::eu4::DataFiles const& files, mercat
 		category(mode::continents, continents, geo.continents.at(geo.continent.at(id)));
 		category(mode::trade, nodes, trade.nodes.at(trade.province_node.at(id)).name);
 		if(water) continue;
-		set(mode::cultures, mode_category(history.culture));
+		// EU4's culture mode (case 0xb of FUN_1412f0b40) colours a province by its culture's group (culture +0x88) when no
+		// culture group is picked. common/cultures defines no colours and the group colour's generator is not yet traced,
+		// so the group keeps Mercator's own category colour.
+		{
+			const auto group = culture_groups.find(history.culture);
+			set(mode::cultures, mode_category(group == culture_groups.end() ? history.culture : group->second));
+		}
 		set(mode::religions, mode_authored_color(religions, history.religion));
 		set(mode::development, mode_development(int64_t(history.base_tax) + history.base_production + history.base_manpower, 40));
 		set(mode::administrative, mode_development(history.base_tax, 20));
