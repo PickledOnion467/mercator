@@ -1382,6 +1382,19 @@ guiTypes = {
 				font = "vic_29s"
 				format = "centre"
 				mercator_binding = "inspector_title"
+				mercator_when = "!page_estates"
+			}
+			# countryestatesview.gui sits 3 px left of the other views (its estate header at (13, 116) is drawn at (17, 126),
+			# +4 rather than +7), so its window_title (15, 78) is drawn at x 19.
+			instantTextBoxType = {
+				name = "country_window_title_estates"
+				position = { x = 19 y = 88 }
+				size = { x = 520 y = 37 }
+				mercator_padding = { x = 4 y = 4 }
+				font = "vic_29s"
+				format = "centre"
+				mercator_binding = "inspector_title"
+				mercator_when = "page_estates"
 			}
 			iconType = {
 				name = "country_tab_detail"
@@ -4026,7 +4039,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "economy_inflation_info"
-					position = { x = 197 y = 441 }
+					position = { x = 201 y = 441 } # EU4 borderSize 4: the centred text sits 4 px in, as drawn in 05_country_tab_3
 					size = { x = 77 y = 26 } # borderSize 4 around vic_18
 					font = "vic_18"
 					format = "centre"
@@ -4048,7 +4061,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "economy_war_exhaustion"
-					position = { x = 87 y = 470 }
+					position = { x = 91 y = 470 } # EU4 borderSize 4: the centred text sits 4 px in, as drawn in 05_country_tab_3
 					size = { x = 64 y = 26 } # borderSize 4 around vic_18
 					font = "vic_18"
 					format = "centre"
@@ -4062,7 +4075,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "economy_development_base"
-					position = { x = 201 y = 470 }
+					position = { x = 205 y = 470 } # EU4 borderSize 4: the centred text sits 4 px in, as drawn in 05_country_tab_3
 					size = { x = 66 y = 26 } # borderSize 4 around vic_18
 					font = "vic_18"
 					format = "center"
@@ -5263,7 +5276,8 @@ guiTypes = {
 						mercator_binding = "tech_adm_research"
 						mercator_tooltip = "Next: {tech_adm_next} (from {tech_adm_next_year}): {tech_adm_cost} administrative power."
 					}
-					# tech_researchitems (OverlappingElementsBox at tech_research + 12, 52; drawn 2 px right and 1 px down in the capture): the next level's items, 32 px apart; one
+					# tech_researchitems: the next level's items in 32 x 32 item windows 32 px apart, the slots at (37, 92); each icon is centred in its
+					# window (tech_<tree>_item<k>_offset, from the sprite's size and scale, less the 2 px these positions add); one
 					# widget per item scale (the item windows' scales: 1, 0.7 units, 0.6 buildings and flags, 0.5 morale and growth).
 					iconType = {
 						name = "technology_adm_item1_s100"
@@ -5272,6 +5286,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item1_sprite"
 						mercator_frame_binding = "tech_adm_item1_frame"
 						mercator_when = "tech_adm_item1_s100"
+						mercator_offset_binding = "tech_adm_item1_offset"
 					}
 					iconType = {
 						name = "technology_adm_item1_s70"
@@ -5280,6 +5295,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item1_sprite"
 						mercator_frame_binding = "tech_adm_item1_frame"
 						mercator_when = "tech_adm_item1_s70"
+						mercator_offset_binding = "tech_adm_item1_offset"
 					}
 					iconType = {
 						name = "technology_adm_item1_s60"
@@ -5288,6 +5304,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item1_sprite"
 						mercator_frame_binding = "tech_adm_item1_frame"
 						mercator_when = "tech_adm_item1_s60"
+						mercator_offset_binding = "tech_adm_item1_offset"
 					}
 					iconType = {
 						name = "technology_adm_item1_s50"
@@ -5296,6 +5313,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item1_sprite"
 						mercator_frame_binding = "tech_adm_item1_frame"
 						mercator_when = "tech_adm_item1_s50"
+						mercator_offset_binding = "tech_adm_item1_offset"
 					}
 					iconType = {
 						name = "technology_adm_item2_s100"
@@ -5304,6 +5322,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item2_sprite"
 						mercator_frame_binding = "tech_adm_item2_frame"
 						mercator_when = "tech_adm_item2_s100"
+						mercator_offset_binding = "tech_adm_item2_offset"
 					}
 					iconType = {
 						name = "technology_adm_item2_s70"
@@ -5312,6 +5331,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item2_sprite"
 						mercator_frame_binding = "tech_adm_item2_frame"
 						mercator_when = "tech_adm_item2_s70"
+						mercator_offset_binding = "tech_adm_item2_offset"
 					}
 					iconType = {
 						name = "technology_adm_item2_s60"
@@ -5320,6 +5340,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item2_sprite"
 						mercator_frame_binding = "tech_adm_item2_frame"
 						mercator_when = "tech_adm_item2_s60"
+						mercator_offset_binding = "tech_adm_item2_offset"
 					}
 					iconType = {
 						name = "technology_adm_item2_s50"
@@ -5328,6 +5349,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item2_sprite"
 						mercator_frame_binding = "tech_adm_item2_frame"
 						mercator_when = "tech_adm_item2_s50"
+						mercator_offset_binding = "tech_adm_item2_offset"
 					}
 					iconType = {
 						name = "technology_adm_item3_s100"
@@ -5336,6 +5358,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item3_sprite"
 						mercator_frame_binding = "tech_adm_item3_frame"
 						mercator_when = "tech_adm_item3_s100"
+						mercator_offset_binding = "tech_adm_item3_offset"
 					}
 					iconType = {
 						name = "technology_adm_item3_s70"
@@ -5344,6 +5367,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item3_sprite"
 						mercator_frame_binding = "tech_adm_item3_frame"
 						mercator_when = "tech_adm_item3_s70"
+						mercator_offset_binding = "tech_adm_item3_offset"
 					}
 					iconType = {
 						name = "technology_adm_item3_s60"
@@ -5352,6 +5376,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item3_sprite"
 						mercator_frame_binding = "tech_adm_item3_frame"
 						mercator_when = "tech_adm_item3_s60"
+						mercator_offset_binding = "tech_adm_item3_offset"
 					}
 					iconType = {
 						name = "technology_adm_item3_s50"
@@ -5360,6 +5385,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item3_sprite"
 						mercator_frame_binding = "tech_adm_item3_frame"
 						mercator_when = "tech_adm_item3_s50"
+						mercator_offset_binding = "tech_adm_item3_offset"
 					}
 					iconType = {
 						name = "technology_adm_item4_s100"
@@ -5368,6 +5394,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item4_sprite"
 						mercator_frame_binding = "tech_adm_item4_frame"
 						mercator_when = "tech_adm_item4_s100"
+						mercator_offset_binding = "tech_adm_item4_offset"
 					}
 					iconType = {
 						name = "technology_adm_item4_s70"
@@ -5376,6 +5403,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item4_sprite"
 						mercator_frame_binding = "tech_adm_item4_frame"
 						mercator_when = "tech_adm_item4_s70"
+						mercator_offset_binding = "tech_adm_item4_offset"
 					}
 					iconType = {
 						name = "technology_adm_item4_s60"
@@ -5384,6 +5412,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item4_sprite"
 						mercator_frame_binding = "tech_adm_item4_frame"
 						mercator_when = "tech_adm_item4_s60"
+						mercator_offset_binding = "tech_adm_item4_offset"
 					}
 					iconType = {
 						name = "technology_adm_item4_s50"
@@ -5392,6 +5421,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item4_sprite"
 						mercator_frame_binding = "tech_adm_item4_frame"
 						mercator_when = "tech_adm_item4_s50"
+						mercator_offset_binding = "tech_adm_item4_offset"
 					}
 					iconType = {
 						name = "technology_adm_item5_s100"
@@ -5400,6 +5430,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item5_sprite"
 						mercator_frame_binding = "tech_adm_item5_frame"
 						mercator_when = "tech_adm_item5_s100"
+						mercator_offset_binding = "tech_adm_item5_offset"
 					}
 					iconType = {
 						name = "technology_adm_item5_s70"
@@ -5408,6 +5439,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item5_sprite"
 						mercator_frame_binding = "tech_adm_item5_frame"
 						mercator_when = "tech_adm_item5_s70"
+						mercator_offset_binding = "tech_adm_item5_offset"
 					}
 					iconType = {
 						name = "technology_adm_item5_s60"
@@ -5416,6 +5448,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item5_sprite"
 						mercator_frame_binding = "tech_adm_item5_frame"
 						mercator_when = "tech_adm_item5_s60"
+						mercator_offset_binding = "tech_adm_item5_offset"
 					}
 					iconType = {
 						name = "technology_adm_item5_s50"
@@ -5424,6 +5457,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_adm_item5_sprite"
 						mercator_frame_binding = "tech_adm_item5_frame"
 						mercator_when = "tech_adm_item5_s50"
+						mercator_offset_binding = "tech_adm_item5_offset"
 					}
 					iconType = {
 						name = "technology_adm_power_progress"
@@ -5632,7 +5666,8 @@ guiTypes = {
 						mercator_binding = "tech_dip_research"
 						mercator_tooltip = "Next: {tech_dip_next} (from {tech_dip_next_year}): {tech_dip_cost} diplomatic power."
 					}
-					# tech_researchitems (OverlappingElementsBox at tech_research + 12, 52; drawn 2 px right and 1 px down in the capture): the next level's items, 32 px apart; one
+					# tech_researchitems: the next level's items in 32 x 32 item windows 32 px apart, the slots at (37, 92); each icon is centred in its
+					# window (tech_<tree>_item<k>_offset, from the sprite's size and scale, less the 2 px these positions add); one
 					# widget per item scale (the item windows' scales: 1, 0.7 units, 0.6 buildings and flags, 0.5 morale and growth).
 					iconType = {
 						name = "technology_dip_item1_s100"
@@ -5641,6 +5676,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item1_sprite"
 						mercator_frame_binding = "tech_dip_item1_frame"
 						mercator_when = "tech_dip_item1_s100"
+						mercator_offset_binding = "tech_dip_item1_offset"
 					}
 					iconType = {
 						name = "technology_dip_item1_s70"
@@ -5649,6 +5685,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item1_sprite"
 						mercator_frame_binding = "tech_dip_item1_frame"
 						mercator_when = "tech_dip_item1_s70"
+						mercator_offset_binding = "tech_dip_item1_offset"
 					}
 					iconType = {
 						name = "technology_dip_item1_s60"
@@ -5657,6 +5694,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item1_sprite"
 						mercator_frame_binding = "tech_dip_item1_frame"
 						mercator_when = "tech_dip_item1_s60"
+						mercator_offset_binding = "tech_dip_item1_offset"
 					}
 					iconType = {
 						name = "technology_dip_item1_s50"
@@ -5665,6 +5703,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item1_sprite"
 						mercator_frame_binding = "tech_dip_item1_frame"
 						mercator_when = "tech_dip_item1_s50"
+						mercator_offset_binding = "tech_dip_item1_offset"
 					}
 					iconType = {
 						name = "technology_dip_item2_s100"
@@ -5673,6 +5712,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item2_sprite"
 						mercator_frame_binding = "tech_dip_item2_frame"
 						mercator_when = "tech_dip_item2_s100"
+						mercator_offset_binding = "tech_dip_item2_offset"
 					}
 					iconType = {
 						name = "technology_dip_item2_s70"
@@ -5681,6 +5721,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item2_sprite"
 						mercator_frame_binding = "tech_dip_item2_frame"
 						mercator_when = "tech_dip_item2_s70"
+						mercator_offset_binding = "tech_dip_item2_offset"
 					}
 					iconType = {
 						name = "technology_dip_item2_s60"
@@ -5689,6 +5730,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item2_sprite"
 						mercator_frame_binding = "tech_dip_item2_frame"
 						mercator_when = "tech_dip_item2_s60"
+						mercator_offset_binding = "tech_dip_item2_offset"
 					}
 					iconType = {
 						name = "technology_dip_item2_s50"
@@ -5697,6 +5739,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item2_sprite"
 						mercator_frame_binding = "tech_dip_item2_frame"
 						mercator_when = "tech_dip_item2_s50"
+						mercator_offset_binding = "tech_dip_item2_offset"
 					}
 					iconType = {
 						name = "technology_dip_item3_s100"
@@ -5705,6 +5748,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item3_sprite"
 						mercator_frame_binding = "tech_dip_item3_frame"
 						mercator_when = "tech_dip_item3_s100"
+						mercator_offset_binding = "tech_dip_item3_offset"
 					}
 					iconType = {
 						name = "technology_dip_item3_s70"
@@ -5713,6 +5757,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item3_sprite"
 						mercator_frame_binding = "tech_dip_item3_frame"
 						mercator_when = "tech_dip_item3_s70"
+						mercator_offset_binding = "tech_dip_item3_offset"
 					}
 					iconType = {
 						name = "technology_dip_item3_s60"
@@ -5721,6 +5766,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item3_sprite"
 						mercator_frame_binding = "tech_dip_item3_frame"
 						mercator_when = "tech_dip_item3_s60"
+						mercator_offset_binding = "tech_dip_item3_offset"
 					}
 					iconType = {
 						name = "technology_dip_item3_s50"
@@ -5729,6 +5775,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item3_sprite"
 						mercator_frame_binding = "tech_dip_item3_frame"
 						mercator_when = "tech_dip_item3_s50"
+						mercator_offset_binding = "tech_dip_item3_offset"
 					}
 					iconType = {
 						name = "technology_dip_item4_s100"
@@ -5737,6 +5784,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item4_sprite"
 						mercator_frame_binding = "tech_dip_item4_frame"
 						mercator_when = "tech_dip_item4_s100"
+						mercator_offset_binding = "tech_dip_item4_offset"
 					}
 					iconType = {
 						name = "technology_dip_item4_s70"
@@ -5745,6 +5793,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item4_sprite"
 						mercator_frame_binding = "tech_dip_item4_frame"
 						mercator_when = "tech_dip_item4_s70"
+						mercator_offset_binding = "tech_dip_item4_offset"
 					}
 					iconType = {
 						name = "technology_dip_item4_s60"
@@ -5753,6 +5802,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item4_sprite"
 						mercator_frame_binding = "tech_dip_item4_frame"
 						mercator_when = "tech_dip_item4_s60"
+						mercator_offset_binding = "tech_dip_item4_offset"
 					}
 					iconType = {
 						name = "technology_dip_item4_s50"
@@ -5761,6 +5811,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item4_sprite"
 						mercator_frame_binding = "tech_dip_item4_frame"
 						mercator_when = "tech_dip_item4_s50"
+						mercator_offset_binding = "tech_dip_item4_offset"
 					}
 					iconType = {
 						name = "technology_dip_item5_s100"
@@ -5769,6 +5820,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item5_sprite"
 						mercator_frame_binding = "tech_dip_item5_frame"
 						mercator_when = "tech_dip_item5_s100"
+						mercator_offset_binding = "tech_dip_item5_offset"
 					}
 					iconType = {
 						name = "technology_dip_item5_s70"
@@ -5777,6 +5829,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item5_sprite"
 						mercator_frame_binding = "tech_dip_item5_frame"
 						mercator_when = "tech_dip_item5_s70"
+						mercator_offset_binding = "tech_dip_item5_offset"
 					}
 					iconType = {
 						name = "technology_dip_item5_s60"
@@ -5785,6 +5838,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item5_sprite"
 						mercator_frame_binding = "tech_dip_item5_frame"
 						mercator_when = "tech_dip_item5_s60"
+						mercator_offset_binding = "tech_dip_item5_offset"
 					}
 					iconType = {
 						name = "technology_dip_item5_s50"
@@ -5793,6 +5847,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_dip_item5_sprite"
 						mercator_frame_binding = "tech_dip_item5_frame"
 						mercator_when = "tech_dip_item5_s50"
+						mercator_offset_binding = "tech_dip_item5_offset"
 					}
 					iconType = {
 						name = "technology_dip_power_progress"
@@ -6129,7 +6184,8 @@ guiTypes = {
 						mercator_binding = "tech_mil_research"
 						mercator_tooltip = "Next: {tech_mil_next} (from {tech_mil_next_year}): {tech_mil_cost} military power."
 					}
-					# tech_researchitems (OverlappingElementsBox at tech_research + 12, 52; drawn 2 px right and 1 px down in the capture): the next level's items, 32 px apart; one
+					# tech_researchitems: the next level's items in 32 x 32 item windows 32 px apart, the slots at (37, 92); each icon is centred in its
+					# window (tech_<tree>_item<k>_offset, from the sprite's size and scale, less the 2 px these positions add); one
 					# widget per item scale (the item windows' scales: 1, 0.7 units, 0.6 buildings and flags, 0.5 morale and growth).
 					iconType = {
 						name = "technology_mil_item1_s100"
@@ -6138,6 +6194,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item1_sprite"
 						mercator_frame_binding = "tech_mil_item1_frame"
 						mercator_when = "tech_mil_item1_s100"
+						mercator_offset_binding = "tech_mil_item1_offset"
 					}
 					iconType = {
 						name = "technology_mil_item1_s70"
@@ -6146,6 +6203,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item1_sprite"
 						mercator_frame_binding = "tech_mil_item1_frame"
 						mercator_when = "tech_mil_item1_s70"
+						mercator_offset_binding = "tech_mil_item1_offset"
 					}
 					iconType = {
 						name = "technology_mil_item1_s60"
@@ -6154,6 +6212,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item1_sprite"
 						mercator_frame_binding = "tech_mil_item1_frame"
 						mercator_when = "tech_mil_item1_s60"
+						mercator_offset_binding = "tech_mil_item1_offset"
 					}
 					iconType = {
 						name = "technology_mil_item1_s50"
@@ -6162,6 +6221,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item1_sprite"
 						mercator_frame_binding = "tech_mil_item1_frame"
 						mercator_when = "tech_mil_item1_s50"
+						mercator_offset_binding = "tech_mil_item1_offset"
 					}
 					iconType = {
 						name = "technology_mil_item2_s100"
@@ -6170,6 +6230,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item2_sprite"
 						mercator_frame_binding = "tech_mil_item2_frame"
 						mercator_when = "tech_mil_item2_s100"
+						mercator_offset_binding = "tech_mil_item2_offset"
 					}
 					iconType = {
 						name = "technology_mil_item2_s70"
@@ -6178,6 +6239,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item2_sprite"
 						mercator_frame_binding = "tech_mil_item2_frame"
 						mercator_when = "tech_mil_item2_s70"
+						mercator_offset_binding = "tech_mil_item2_offset"
 					}
 					iconType = {
 						name = "technology_mil_item2_s60"
@@ -6186,6 +6248,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item2_sprite"
 						mercator_frame_binding = "tech_mil_item2_frame"
 						mercator_when = "tech_mil_item2_s60"
+						mercator_offset_binding = "tech_mil_item2_offset"
 					}
 					iconType = {
 						name = "technology_mil_item2_s50"
@@ -6194,6 +6257,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item2_sprite"
 						mercator_frame_binding = "tech_mil_item2_frame"
 						mercator_when = "tech_mil_item2_s50"
+						mercator_offset_binding = "tech_mil_item2_offset"
 					}
 					iconType = {
 						name = "technology_mil_item3_s100"
@@ -6202,6 +6266,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item3_sprite"
 						mercator_frame_binding = "tech_mil_item3_frame"
 						mercator_when = "tech_mil_item3_s100"
+						mercator_offset_binding = "tech_mil_item3_offset"
 					}
 					iconType = {
 						name = "technology_mil_item3_s70"
@@ -6210,6 +6275,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item3_sprite"
 						mercator_frame_binding = "tech_mil_item3_frame"
 						mercator_when = "tech_mil_item3_s70"
+						mercator_offset_binding = "tech_mil_item3_offset"
 					}
 					iconType = {
 						name = "technology_mil_item3_s60"
@@ -6218,6 +6284,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item3_sprite"
 						mercator_frame_binding = "tech_mil_item3_frame"
 						mercator_when = "tech_mil_item3_s60"
+						mercator_offset_binding = "tech_mil_item3_offset"
 					}
 					iconType = {
 						name = "technology_mil_item3_s50"
@@ -6226,6 +6293,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item3_sprite"
 						mercator_frame_binding = "tech_mil_item3_frame"
 						mercator_when = "tech_mil_item3_s50"
+						mercator_offset_binding = "tech_mil_item3_offset"
 					}
 					iconType = {
 						name = "technology_mil_item4_s100"
@@ -6234,6 +6302,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item4_sprite"
 						mercator_frame_binding = "tech_mil_item4_frame"
 						mercator_when = "tech_mil_item4_s100"
+						mercator_offset_binding = "tech_mil_item4_offset"
 					}
 					iconType = {
 						name = "technology_mil_item4_s70"
@@ -6242,6 +6311,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item4_sprite"
 						mercator_frame_binding = "tech_mil_item4_frame"
 						mercator_when = "tech_mil_item4_s70"
+						mercator_offset_binding = "tech_mil_item4_offset"
 					}
 					iconType = {
 						name = "technology_mil_item4_s60"
@@ -6250,6 +6320,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item4_sprite"
 						mercator_frame_binding = "tech_mil_item4_frame"
 						mercator_when = "tech_mil_item4_s60"
+						mercator_offset_binding = "tech_mil_item4_offset"
 					}
 					iconType = {
 						name = "technology_mil_item4_s50"
@@ -6258,6 +6329,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item4_sprite"
 						mercator_frame_binding = "tech_mil_item4_frame"
 						mercator_when = "tech_mil_item4_s50"
+						mercator_offset_binding = "tech_mil_item4_offset"
 					}
 					iconType = {
 						name = "technology_mil_item5_s100"
@@ -6266,6 +6338,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item5_sprite"
 						mercator_frame_binding = "tech_mil_item5_frame"
 						mercator_when = "tech_mil_item5_s100"
+						mercator_offset_binding = "tech_mil_item5_offset"
 					}
 					iconType = {
 						name = "technology_mil_item5_s70"
@@ -6274,6 +6347,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item5_sprite"
 						mercator_frame_binding = "tech_mil_item5_frame"
 						mercator_when = "tech_mil_item5_s70"
+						mercator_offset_binding = "tech_mil_item5_offset"
 					}
 					iconType = {
 						name = "technology_mil_item5_s60"
@@ -6282,6 +6356,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item5_sprite"
 						mercator_frame_binding = "tech_mil_item5_frame"
 						mercator_when = "tech_mil_item5_s60"
+						mercator_offset_binding = "tech_mil_item5_offset"
 					}
 					iconType = {
 						name = "technology_mil_item5_s50"
@@ -6290,6 +6365,7 @@ guiTypes = {
 						mercator_sprite_binding = "tech_mil_item5_sprite"
 						mercator_frame_binding = "tech_mil_item5_frame"
 						mercator_when = "tech_mil_item5_s50"
+						mercator_offset_binding = "tech_mil_item5_offset"
 					}
 					iconType = {
 						name = "technology_mil_power_progress"

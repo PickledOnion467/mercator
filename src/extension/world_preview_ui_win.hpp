@@ -1813,6 +1813,13 @@ class preview_world_interface {
 						tech_values.emplace_back(key + "sprite", sprite);
 						tech_values.emplace_back(key + "frame", frame);
 						tech_values.emplace_back(key + "s" + simple_fs::native_to_utf8(items[k].second), L"yes");
+						// Centred in the item's 32 x 32 window (countrytechnologyview_research*item size): the 24 px military tactics
+						// icon sits 4 px in, the 64 px land_moral at 0.5 at 0 (05_country_tab_5); the slots are placed 2 px in.
+						if(const auto* art = named_artwork(simple_fs::native_to_utf8(sprite))) {
+							const double scale = std::stod(items[k].second) / 100.0;
+							const auto inset = [&](int size) { return int(std::lround((32.0 - size * scale) / 2.0)) - 2; };
+							tech_values.emplace_back(key + "offset", std::to_wstring(inset(art->frame_width())) + L"," + std::to_wstring(inset(art->height)));
+						}
 					}
 				}
 				// time_value (FUN_141009350): the tree's cost modifiers + the institution penalty + TECH_AHEAD_OF_TIME per year
