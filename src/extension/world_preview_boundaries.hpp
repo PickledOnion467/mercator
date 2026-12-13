@@ -967,7 +967,9 @@ void main() {
 	// the province on either side, read from the raster, for the tint.
 	// State borders use the same strips, state_half texels to either side, between provinces of one owner whose EU4
 	// areas differ.
-	static constexpr float ribbon_half = .72f, ribbon_tile = 2.5f, state_half = .5f;
+	static constexpr float ribbon_tile = 2.5f, state_half = .5f;
+	// Every EU4 border strip is NGraphics.BORDER_WIDTH x 0.5 to either side (FUN_1412eaf80); set before initialize.
+	float ribbon_half = .75f;
 	// The selection strip's half width in texels, and how far EU4's bloom lifts its core (see selection_program).
 	static constexpr float selection_half = .5f;
 	static inline float selection_bloom = .2f; // ribbon_tile: 1 / BORDER_TILE (0.4)

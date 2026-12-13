@@ -2958,6 +2958,7 @@ struct preview {
 			}
 		}
 		boundaries.province_areas = data.catalog.areas;
+		boundaries.ribbon_half = .5f * float(data.catalog.defines.get("NGraphics.BORDER_WIDTH", 1.5));
 		boundaries.initialize(raster.province_id_map, raster.size_x, raster.size_y, data.catalog.owners, data.catalog.lakes,
 			province::to_map_id(state.province_definitions.first_sea_province), river_pixels, lighting,
 			use_height_coast && relief.heights.size() == size_t(raster.size_x) * raster.size_y ? &relief.heights : nullptr, height_coast_level);
