@@ -244,8 +244,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	// The diplomacy view's actions. Scripted ones (common/new_diplomatic_actions) name their category and carry an
 	// is_visible condition. The engine places its built-in actions itself; Mercator lists them under the category
 	// EU4 shows them in, named by their installed localisation.
-	static constexpr std::array<std::string_view, 8> action_categories{"alliance", "influence", "relation", "dynasty", "covert",
-		"economy", "access", "great_powers"};
+	static constexpr std::array<std::string_view, 9> action_categories{"alliance", "influence", "relation", "dynasty", "covert",
+		"economy", "access", "favors", "great_powers"};
 	struct builtin_action { unsigned category; std::string_view key; };
 	static constexpr std::array<builtin_action, 31> builtin_actions{{
 		{0, "ALLIANCETITLE"}, {0, "BREAKALLIANCETITLE"}, {0, "CALLTITLE"},
@@ -256,7 +256,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		{4, "FABRICATE_CLAIM"}, {4, "BUILDSPYNETWORKTITLE"}, {4, "SUPPORTREBELSTITLE"},
 		{5, "SENDGIFTTITLE"}, {5, "OFFERLOANTITLE"}, {5, "SELLPROVTITLE"}, {5, "TRANSFER_TRADE_POWER"}, {5, "knowledge_sharing"},
 		{6, "MILACCTITLE"}, {6, "OFFERMILACCTITLE"}, {6, "NAVALACCTITLE"}, {6, "OFFERNAVALACCTITLE"},
-		{7, "ENFORCEPEACETITLE"}, {7, "BREAKALLIANCE_FAVORTITLE"}}};
+		{8, "ENFORCEPEACETITLE"}, {8, "BREAKALLIANCE_FAVORTITLE"}}};
 	struct scripted_action { std::string key; unsigned category; preview_start_condition visible; };
 	// Generic national idea groups (common/ideas, `free = yes` with a trigger that is not one tag, in load order, then
 	// default_ideas): a country without its own national ideas takes the first whose trigger holds.
@@ -2016,6 +2016,45 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.power_projection_defs.insert_or_assign(document.nodes[top].key, def);
 			}
 		}
+		// Core order (catalog.core_order): history/provinces read again for when each core was added; the final cores are the
+		// scenario's (profile.core_countries), this only orders them.
+		{
+			std::unordered_map<unsigned, uint16_t> compact_of;
+			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) compact_of.emplace(catalog.province_profiles[p].original_id, uint16_t(p));
+			struct core_event { uint32_t date; unsigned original; std::string tag; bool add; };
+			std::vector<core_event> events;
+			for(auto const& entry : files.list("history/provinces", ".txt")) {
+				const auto name = std::filesystem::path(entry).filename().string();
+				unsigned original = 0;
+				if(std::from_chars(name.data(), name.data() + name.size(), original).ec != std::errc{} || !compact_of.contains(original)) continue;
+				const auto path = files.resolve(entry);
+				const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+				const auto take = [&](uint32_t date, uint32_t parent) {
+					for(auto part = document.nodes[parent].first_child; part; part = document.nodes[part].next_sibling)
+						if(!document.nodes[part].block && (document.nodes[part].key == "add_core" || document.nodes[part].key == "remove_core"))
+							events.push_back({date, original, document.nodes[part].value, document.nodes[part].key == "add_core"});
+				};
+				if(document.nodes.empty()) continue;
+				take(0, 0);
+				for(auto node = document.nodes[0].first_child; node; node = document.nodes[node].next_sibling)
+					if(document.nodes[node].block)
+						if(const auto when = mercator::eu4::script::date_key(document.nodes[node].key); when && when <= uint32_t(sdk.date)) take(when, node);
+			}
+			std::ranges::stable_sort(events, [](auto const& a, auto const& b) { return std::tie(a.date, a.original) < std::tie(b.date, b.original); });
+			catalog.core_order.assign(catalog.countries.size(), {});
+			for(auto const& event : events) {
+				const auto country = tags.find(event.tag);
+				if(country == tags.end() || country->second >= catalog.core_order.size()) continue;
+				auto& order = catalog.core_order[country->second];
+				const uint16_t province = compact_of.at(event.original);
+				std::erase(order, province);
+				if(event.add) order.push_back(province);
+			}
+			for(size_t country = 0; country < catalog.core_order.size(); ++country)
+				std::erase_if(catalog.core_order[country], [&](uint16_t p) {
+					return std::ranges::find(catalog.province_profiles[p].core_countries, unsigned(country)) == catalog.province_profiles[p].core_countries.end();
+				});
+		}
 		// Trade company regions (common/trade_companies): each listed province's region.
 		{
 			std::unordered_map<unsigned, uint16_t> compact_of;
@@ -2108,7 +2147,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		for(auto key : {"ENVOY_FREE", "INCOME_IN_TRADE2", "TRANSFER_IN_TRADE2", "OUTLINER_NUM_DAYS", "ESTATE_OL_ENTRY"}) catalog.event_texts.try_emplace(key);
 		// The treasury tooltip (FUN_140333750) and the ledger slot names (FUN_140af28a0 income, FUN_140af29f0 expenses).
 		for(auto key : {"NAT_FOCUS_DESC", "NAT_FOCUS_NOT_SET_DESC", "NAT_FOCUS_NOT_DESC", "NAT_FOCUS_CHANGE_DESC", "NAT_FOCUS_UNSET_DESC",
-				"NAT_FOCUS_COOLDOWN", "ADM", "DIP", "MIL", "January", "February", "March", "April", "May", "June", "July",
+				"NAT_FOCUS_COOLDOWN", "CV_IDEAS_UNLOCK_ADM_LEVEL", "CV_IDEAS_GROUP_UNLOCK", "BUTTON_TRUST", "BUTTON_FAVORS", "MANAGE_MANUAL", "WANTS_NEUTRAL", "WANTS_ALLY", "WANTS_ENEMY", "IS_THREAT", "VITAL_PROVINCES", "VITAL_PROVINCES_DESC", "ADM", "DIP", "MIL", "January", "February", "March", "April", "May", "June", "July",
 				"August", "September", "October", "November", "December", "CASH_IRO", "CASH_DRO", "YOU_HAVE_CASH", "THEY_HAVE_CASH", "INCOMETAX", "INCOMEPROD", "INCOMETRADE", "INCOMEGOLD",
 				"INCOMETARRIFFS", "INCOMEVASSAL", "INCOMEHARBORFEES", "INCOMESUBS", "INCOME_WAR_REPARATION", "INCOMELOAN", "INCOMEGIFT",
 				"INCOMEEVENT", "SPOILS_OF_WAR_ECOVIEW", "INCOME_TREASURE_FLEET", "SIPHON_INCOME", "CONDOTTIERI", "KNOWLEDGE_SHARING",

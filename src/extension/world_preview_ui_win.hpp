@@ -43,7 +43,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus, diplomacy_tab };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -291,6 +291,11 @@ class preview_world_interface {
 	unsigned inspected_country = 0, secondary_flag_country = 0;
 	// The country the diplomacy page describes: another country after a right-click on its land, else the player's.
 	unsigned diplomacy_target = 0;
+	// The diplomacy view's three sub-tabs (show_diploactions, show_opinions, show_diplofeedback): 0 actions, 1 opinions,
+	// 2 feedback; UINT_MAX until one is clicked, when EU4 opens opinions for the player's own country and actions for another.
+	// A chosen tab stays chosen for every country viewed after (as EU4 keeps it), except actions, which the player's own
+	// country does not have (show_diploactions does nothing there): opinions shows instead.
+	unsigned diplomacy_tab = UINT_MAX;
 	std::vector<std::wstring> peace_rows; // province name, peace cost, diplomatic power, prestige
 	std::array<std::wstring, 9> peace_texts; // owned storage for the peace window's values (values holds views)
 	// The event window (EU4's EventWindow): the player's first pending event; options are the visible ones.
@@ -299,7 +304,7 @@ class preview_world_interface {
 	std::vector<uint16_t> trade_row_nodes; // the trade page's rows: their node indices
 	std::vector<std::wstring> diplomacy_texts, diplomacy_enemy_tags;
 	// The action list: Declare War, then each category, its actions listed under it while it is open, as in EU4.
-	std::array<bool, 8> diplomacy_open_categories{};
+	std::array<bool, 9> diplomacy_open_categories{};
 	struct diplomacy_action_row { int category = -1; bool action = false; std::wstring label; std::string sprite; };
 	std::vector<diplomacy_action_row> diplomacy_action_rows;
 	// The opinion list (diploopinion_list, countryactionentry rows filled by FUN_140ef3d70): every other country the
@@ -1830,6 +1835,13 @@ class preview_world_interface {
 		// allowed_idea_groups past it; open slots read "Free Slot", the others "Unlocked at" over "<level name> (<level>)".
 		{
 			auto const& adm = catalog.technologies[0];
+			// CV_IDEAS_UNLOCK_ADM_LEVEL "Unlocked at\n$NAME$ " and CV_IDEAS_GROUP_UNLOCK "Free Slot". EU4 centres each line with
+			// its trailing space, so the second line sits half a space left of the first.
+			const auto loc = [&](std::string_view key, std::wstring_view fallback) {
+				const auto found = catalog.event_texts.find(std::string(key));
+				return found != catalog.event_texts.end() && !found->second.empty() ? found->second : std::wstring(fallback);
+			};
+			const auto unlock_text = loc("CV_IDEAS_UNLOCK_ADM_LEVEL", L"Unlocked at\n$NAME$ "), free_text = loc("CV_IDEAS_GROUP_UNLOCK", L"Free Slot");
 			double allowed = 0;
 			size_t slot = 0;
 			for(size_t level = 0; level < adm.size() && slot < 8; ++level)
@@ -1839,8 +1851,12 @@ class preview_world_interface {
 					while(slot < 8 && double(slot) < allowed - 1e-9) {
 						const bool open = nation.technology_group.size() && nation.tech[0] < adm.size() && level <= nation.tech[0];
 						tech_values.emplace_back("idea_slot_" + std::to_string(slot + 1) + "_free", open ? std::wstring(L"yes") : std::wstring{});
-						tech_values.emplace_back("idea_slot_" + std::to_string(slot + 1), open ? std::wstring(L"Free Slot") :
-							L"Unlocked at\n" + adm[level].name + L" (" + std::to_wstring(level) + L")");
+						tech_values.emplace_back("idea_slot_" + std::to_string(slot + 1), open ? free_text : [&] {
+							auto text = unlock_text;
+							if(const auto at = text.find(L"$NAME$"); at != text.npos)
+								text.replace(at, 6, adm[level].name + L" (" + std::to_wstring(level) + L")");
+							return text;
+						}());
 						++slot;
 					}
 				}
@@ -1948,6 +1964,15 @@ class preview_world_interface {
 			std::ranges::stable_sort(ledger_cache, std::greater{}, [&](unsigned i) { return catalog.countries[i].total_development; });
 		}
 		const std::wstring ledger_count = std::to_wstring(ledger_cache.size());
+		// "Provinces of Interest" (the diplomacy feedback tab for the player's own country, FUN_140efa000): the viewed country's
+		// cores another country owns, in the order its core list holds them (catalog.core_order).
+		const auto interest_provinces = [&] {
+			std::vector<uint16_t> provinces;
+			if(diplomacy_country() < catalog.core_order.size())
+				for(const auto p : catalog.core_order[diplomacy_country()])
+					if(p < catalog.owners.size() && catalog.owners[p] != diplomacy_country()) provinces.push_back(p);
+			return provinces;
+		};
 		// The ships still afloat on one side of the selected army's naval battle (the battle window's ship lists).
 		const auto battle_ships = [&](bool attacker) {
 			std::vector<preview_regiment const*> ships;
@@ -1978,6 +2003,7 @@ class preview_world_interface {
 			if(list == "diplomacy_rows") return catalog.management.at(nation_country).diplomacy.size();
 			if(list == "diplomacy_actions") return diplomacy_action_rows.size();
 			if(list == "diplomacy_opinions") return diplomacy_opinion_rows.size();
+			if(list == "diplomacy_interest") return interest_provinces().size();
 			if(list == "peace_provinces") return peace_rows.size();
 			if(list == "event_options") return event_option_rows.size();
 			if(list == "advisor_pool") return court_pool_country && court_pool_country < catalog.countries.size() ? catalog.countries[court_pool_country].advisor_pool.size() : 0u;
@@ -2002,7 +2028,7 @@ class preview_world_interface {
 			return unsigned(row + 1);
 		};
 		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, &decision_rows, &religion_other_rows, &religion_modifiers, home_node, battle_ships, this,
-			culture_state_development, state_core_development, accepted_order, other_order](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			culture_state_development, state_core_development, accepted_order, other_order, interest_provinces](std::string_view list, size_t row, std::string_view field) -> std::wstring {
 			if(list == "advisor_pool") {
 				if(!court_pool_country || court_pool_country >= catalog.countries.size()) return {};
 				auto const& nation_of = catalog.countries[court_pool_country];
@@ -2111,6 +2137,11 @@ class preview_world_interface {
 				if(field == "row_entry") return entry.action ? L"yes" : std::wstring{};
 				if(field == "row_expand") return category_row ? (diplomacy_open_categories[unsigned(entry.category)] ? L"2" : L"1") : std::wstring{};
 				return {};
+			}
+			if(list == "diplomacy_interest") {
+				const auto provinces = interest_provinces();
+				if(row >= provinces.size() || field != "row_name") return {};
+				return provinces[row] < catalog.names.size() ? catalog.names[provinces[row]] : std::wstring{};
 			}
 			if(list == "diplomacy_opinions") {
 				if(row >= diplomacy_opinion_rows.size()) return {};
@@ -2766,8 +2797,46 @@ class preview_world_interface {
 		values.emplace_back("diplomacy_foreign", diplomacy_texts[7]);
 		// show_diploactions / show_opinions (two frames each, the second the open one): EU4 opens the opinion list for the
 		// player's own country and the action list for another.
-		values.emplace_back("diplomacy_actions_frame", nation_country != country ? std::wstring_view(L"2") : std::wstring_view(L"1"));
-		values.emplace_back("diplomacy_opinions_frame", nation_country != country ? std::wstring_view(L"1") : std::wstring_view(L"2"));
+		{
+			const unsigned tab = diplomacy_tab == UINT_MAX ? (nation_country != country ? 0u : 1u) :
+				diplomacy_tab == 0 && nation_country == country ? 1u : diplomacy_tab;
+			values.emplace_back("diplomacy_actions_frame", tab == 0 ? std::wstring_view(L"2") : std::wstring_view(L"1"));
+			values.emplace_back("diplomacy_opinions_frame", tab == 1 ? std::wstring_view(L"2") : std::wstring_view(L"1"));
+			values.emplace_back("diplomacy_feedback_frame", tab == 2 ? std::wstring_view(L"2") : std::wstring_view(L"1"));
+			values.emplace_back("diplomacy_tab_actions", tab == 0 ? std::wstring_view(L"yes") : std::wstring_view{});
+			// GFX_diploaction_sub_buttons: frame 1 (green) when war can be declared on the viewed country, 2 (red) when not: in
+			// the first NDiplomacy.DAYS_TO_DECLARE_WAR days, at war already, or allied or in a subject relation with it.
+			{
+				const unsigned target = nation_country;
+				const bool early = double(catalog.today) < catalog.defines.get("NDiplomacy.DAYS_TO_DECLARE_WAR", 30.0);
+				const bool bound = target != country && (preview_at_war(catalog, country, target) || preview_allied(catalog, country, target) ||
+					std::ranges::any_of(catalog.countries[country].subjects, [&](auto const& s) { return s.first == target; }) ||
+					std::ranges::any_of(catalog.countries[target].subjects, [&](auto const& s) { return s.first == country; }));
+				values.emplace_back("diplomacy_declare_frame", early || bound || target == country ? std::wstring_view(L"2") : std::wstring_view(L"1"));
+			}
+			values.emplace_back("diplomacy_tab_opinions", tab == 1 ? std::wstring_view(L"yes") : std::wstring_view{});
+			// Trust and favors: 50 and 0 for every pair (not simulated yet; EU4 shows England's trust in France as 40 on day zero).
+			values.emplace_back("diplomacy_trust_value", L"50");
+			values.emplace_back("diplomacy_favors_value", L"0");
+			// The bars are drawn full (only the indicator moves), as the capture shows them.
+			values.emplace_back("diplomacy_trust_share", L"1");
+			values.emplace_back("diplomacy_favors_share", L"1");
+			values.emplace_back("diplomacy_progress_none", L"gfx/interface/diplomacy_progress_bar_none.dds");
+			values.emplace_back("diplomacy_progress_fill", L"gfx/interface/diplomacy_progress_bar.dds");
+			// The feedback tab (FUN_140efa000, tab 2): for the player's own country "Provinces of Interest" with its list (empty at
+			// the start, so VITAL_PROVINCES_DESC shows); for another, trust and favors with it and the manual attitude checkboxes.
+			values.emplace_back("diplomacy_tab_feedback_own", tab == 2 && nation_country == country ? std::wstring_view(L"yes") : std::wstring_view{});
+			values.emplace_back("diplomacy_interest_empty", interest_provinces().empty() ? std::wstring_view(L"yes") : std::wstring_view{});
+			values.emplace_back("diplomacy_tab_feedback_foreign", tab == 2 && nation_country != country ? std::wstring_view(L"yes") : std::wstring_view{});
+			// Their labels, from the localisation (keys are views: each binding name is a literal).
+			static constexpr std::array<std::pair<std::string_view, std::string_view>, 9> feedback_labels{{
+				{"loc_BUTTON_TRUST", "BUTTON_TRUST"}, {"loc_BUTTON_FAVORS", "BUTTON_FAVORS"}, {"loc_MANAGE_MANUAL", "MANAGE_MANUAL"},
+				{"loc_WANTS_NEUTRAL", "WANTS_NEUTRAL"}, {"loc_WANTS_ALLY", "WANTS_ALLY"}, {"loc_WANTS_ENEMY", "WANTS_ENEMY"},
+				{"loc_IS_THREAT", "IS_THREAT"}, {"loc_VITAL_PROVINCES", "VITAL_PROVINCES"}, {"loc_VITAL_PROVINCES_DESC", "VITAL_PROVINCES_DESC"}}};
+			for(auto const& [binding, key] : feedback_labels)
+				if(const auto found = catalog.event_texts.find(std::string(key)); found != catalog.event_texts.end())
+					values.emplace_back(binding, std::wstring_view(found->second));
+		}
 		values.emplace_back("diplomacy_rank_frame", diplomacy_texts[8]);
 		values.emplace_back("diplomacy_ruler_adm", diplomacy_texts[9]);
 		values.emplace_back("diplomacy_ruler_dip", diplomacy_texts[10]);
@@ -2778,9 +2847,9 @@ class preview_world_interface {
 		static constexpr std::array<std::string_view, 8> enemy_keys{"diplomacy_enemy_1", "diplomacy_enemy_2", "diplomacy_enemy_3",
 			"diplomacy_enemy_4", "diplomacy_enemy_5", "diplomacy_enemy_6", "diplomacy_enemy_7", "diplomacy_enemy_8"};
 		for(size_t i = 0; i < enemy_keys.size(); ++i) values.emplace_back(enemy_keys[i], diplomacy_enemy_tags[i]);
-		static constexpr std::array<std::string_view, 8> category_sprites{"GFX_diplomacy_action_alliance", "GFX_diplomacy_action_influence",
+		static constexpr std::array<std::string_view, 9> category_sprites{"GFX_diplomacy_action_alliance", "GFX_diplomacy_action_influence",
 			"GFX_diplomacy_action_relation", "GFX_diplomacy_action_dynasty", "GFX_diplomacy_action_covert", "GFX_diplomacy_action_economy",
-			"GFX_diplomacy_action_access", "GFX_diplomacy_action_great_powers"};
+			"GFX_diplomacy_action_access", "GFX_diplomacy_action_favors", "GFX_diplomacy_action_great_powers"};
 		if(management_page == preview_management_page::diplomacy && nation_country == country) {
 			if(diplomacy_opinion_country != nation_country || diplomacy_opinion_day != uint32_t(catalog.today)) {
 				diplomacy_opinion_country = nation_country;
@@ -2806,9 +2875,9 @@ class preview_world_interface {
 			}
 		} else diplomacy_opinion_rows.clear(), diplomacy_opinion_country = 0;
 		diplomacy_action_rows.clear();
-		// At war with the viewed country, EU4's Declare War button becomes the peace offer.
-		diplomacy_action_rows.push_back({-1, false, campaign_country && diplomacy_target && preview_at_war(catalog, campaign_country, diplomacy_target) ?
-			L"Offer Peace" : L"Declare War", "GFX_diplomacy_action_declarewar"});
+		// The first entry reads Declare War even at war (the capture of England's view, at war with France on day zero), drawn red
+		// when war cannot be declared (diplomacy_declare_frame); at war its click still opens Mercator's peace offer.
+		diplomacy_action_rows.push_back({-1, false, L"Declare War", "GFX_diplomacy_action_declarewar"});
 		for(unsigned c = 0; c < category_sprites.size(); ++c) {
 			diplomacy_action_rows.push_back({int(c), false, catalog.diplomatic_categories[c], std::string(category_sprites[c])});
 			if(!diplomacy_open_categories[c]) continue;
@@ -5705,7 +5774,7 @@ public:
 			lobby_root = campaign_layout->find(0, "mercator_lobby");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech}, std::pair{"embrace_institution", preview_ui_action::embrace_institution}, std::pair{"make_core", preview_ui_action::make_core}, std::pair{"buy_development", preview_ui_action::buy_development}, std::pair{"idea_slot", preview_ui_action::idea_slot}, std::pair{"idea_choose", preview_ui_action::idea_choose}, std::pair{"idea_select_close", preview_ui_action::idea_select_close}, std::pair{"build_open", preview_ui_action::build_open}, std::pair{"build_choose", preview_ui_action::build_choose}, std::pair{"build_close", preview_ui_action::build_close}, std::pair{"advisor_hire", preview_ui_action::advisor_hire}, std::pair{"advisor_fire", preview_ui_action::advisor_fire}, std::pair{"reform_open", preview_ui_action::reform_open}, std::pair{"reform_choose", preview_ui_action::reform_choose}, std::pair{"reform_close", preview_ui_action::reform_close}, std::pair{"add_trade_company", preview_ui_action::add_trade_company}, std::pair{"area_view", preview_ui_action::area_view}, std::pair{"invest", preview_ui_action::invest}, std::pair{"make_state", preview_ui_action::make_state}, std::pair{"abandon_state", preview_ui_action::abandon_state}, std::pair{"send_missionary", preview_ui_action::send_missionary}, std::pair{"change_autonomy", preview_ui_action::change_autonomy}, std::pair{"state_sort", preview_ui_action::state_sort}, std::pair{"idea_abandon", preview_ui_action::idea_abandon}, std::pair{"building_demolish", preview_ui_action::building_demolish}, std::pair{"advisor_promote", preview_ui_action::advisor_promote}, std::pair{"root_out", preview_ui_action::root_out}, std::pair{"maintenance", preview_ui_action::maintenance}, std::pair{"diplomacy_sort", preview_ui_action::diplomacy_sort}, std::pair{"set_focus", preview_ui_action::set_focus},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech}, std::pair{"embrace_institution", preview_ui_action::embrace_institution}, std::pair{"make_core", preview_ui_action::make_core}, std::pair{"buy_development", preview_ui_action::buy_development}, std::pair{"idea_slot", preview_ui_action::idea_slot}, std::pair{"idea_choose", preview_ui_action::idea_choose}, std::pair{"idea_select_close", preview_ui_action::idea_select_close}, std::pair{"build_open", preview_ui_action::build_open}, std::pair{"build_choose", preview_ui_action::build_choose}, std::pair{"build_close", preview_ui_action::build_close}, std::pair{"advisor_hire", preview_ui_action::advisor_hire}, std::pair{"advisor_fire", preview_ui_action::advisor_fire}, std::pair{"reform_open", preview_ui_action::reform_open}, std::pair{"reform_choose", preview_ui_action::reform_choose}, std::pair{"reform_close", preview_ui_action::reform_close}, std::pair{"add_trade_company", preview_ui_action::add_trade_company}, std::pair{"area_view", preview_ui_action::area_view}, std::pair{"invest", preview_ui_action::invest}, std::pair{"make_state", preview_ui_action::make_state}, std::pair{"abandon_state", preview_ui_action::abandon_state}, std::pair{"send_missionary", preview_ui_action::send_missionary}, std::pair{"change_autonomy", preview_ui_action::change_autonomy}, std::pair{"state_sort", preview_ui_action::state_sort}, std::pair{"idea_abandon", preview_ui_action::idea_abandon}, std::pair{"building_demolish", preview_ui_action::building_demolish}, std::pair{"advisor_promote", preview_ui_action::advisor_promote}, std::pair{"root_out", preview_ui_action::root_out}, std::pair{"maintenance", preview_ui_action::maintenance}, std::pair{"diplomacy_sort", preview_ui_action::diplomacy_sort}, std::pair{"set_focus", preview_ui_action::set_focus}, std::pair{"diplomacy_tab", preview_ui_action::diplomacy_tab},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},
@@ -6251,6 +6320,12 @@ void main() {
 		if(!campaign_country) return;
 		open_management(preview_management_page::diplomacy);
 		diplomacy_target = target == campaign_country ? 0 : target;
+	}
+	unsigned diplomacy_subtab() const { return diplomacy_tab; }
+	void select_diplomacy_tab(unsigned tab) {
+		if(tab > 2) return;
+		diplomacy_tab = tab;
+		invalidate();
 	}
 	void toggle_diplomacy_category(unsigned category) {
 		if(category >= diplomacy_open_categories.size()) return;

@@ -2663,6 +2663,9 @@ guiTypes = {
 					quadTextureSprite = "GFX_diplomatic_actions_button"
 					mercator_frame_binding = "diplomacy_actions_frame"
 					mercator_tooltip = "Diplomatic actions"
+					mercator_action = "diplomacy_tab"
+					mercator_argument = "0"
+					mercator_enabled_when = "diplomacy_foreign"
 				}
 				guiButtonType = {
 					name = "diplomacy_show_opinions"
@@ -2670,13 +2673,319 @@ guiTypes = {
 					quadTextureSprite = "GFX_diplomatic_opinions_button"
 					mercator_frame_binding = "diplomacy_opinions_frame"
 					mercator_tooltip = "Opinions"
+					mercator_action = "diplomacy_tab"
+					mercator_argument = "1"
 				}
 				guiButtonType = {
 					name = "diplomacy_show_feedback"
 					position = { x = 447 y = 307 }
 					quadTextureSprite = "GFX_diplomatic_feedback_button"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Diplomatic feedback: not simulated yet."
+					mercator_frame_binding = "diplomacy_feedback_frame"
+					mercator_tooltip = "Diplomatic feedback"
+					mercator_action = "diplomacy_tab"
+					mercator_argument = "2"
+				}
+				# The feedback tab (interface/countrydiplomacyview.gui at this window's +7, +10; FUN_140efa000 fills it). Another country:
+				# trust and favors with it, each indicator at bar.x - 12 + (94 - 20) x value / 100 and its value at bar.x - 5 + the same,
+				# 8 and 4 px above the bar (trust starts at 50, favors at 0); then the manual attitude checkboxes, unticked and disabled
+				# while the attitude is managed automatically (FUN_140a758c0). The player's own country: "Provinces of Interest", empty at
+				# the start, so its description shows.
+				iconType = {
+					name = "diplomacy_feedback_bg"
+					position = { x = 312 y = 351 }
+					spriteType = "GFX_diplomacy_feedback_bg"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_trust_label"
+					position = { x = 326 y = 360 }
+					size = { x = 100 y = 20 }
+					mercator_padding = { x = 0 y = 0 }
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "loc_BUTTON_TRUST"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				iconType = {
+					name = "diplomacy_trust_bar_none"
+					position = { x = 416 y = 364 }
+					size = { x = 94 y = 12 }
+					mercator_sprite_binding = "diplomacy_progress_none"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				iconType = {
+					name = "diplomacy_trust_bar"
+					position = { x = 416 y = 364 }
+					size = { x = 94 y = 12 }
+					mercator_sprite_binding = "diplomacy_progress_fill"
+					mercator_progress = "diplomacy_trust_share"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				iconType = {
+					name = "diplomacy_trust_frame"
+					position = { x = 409 y = 360 }
+					spriteType = "GFX_diplomacy_progress_frame"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				iconType = {
+					name = "diplomacy_trust_indicator"
+					position = { x = 441 y = 356 }
+					spriteType = "GFX_diplomacy_progress_indicator"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_trust_value"
+					position = { x = 448 y = 360 }
+					size = { x = 30 y = 20 }
+					mercator_padding = { x = 0 y = 0 }
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "diplomacy_trust_value"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_favors_label"
+					position = { x = 326 y = 390 }
+					size = { x = 100 y = 20 }
+					mercator_padding = { x = 0 y = 0 }
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "loc_BUTTON_FAVORS"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				iconType = {
+					name = "diplomacy_favors_bar_none"
+					position = { x = 416 y = 394 }
+					size = { x = 94 y = 12 }
+					mercator_sprite_binding = "diplomacy_progress_none"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				iconType = {
+					name = "diplomacy_favors_bar"
+					position = { x = 416 y = 394 }
+					size = { x = 94 y = 12 }
+					mercator_sprite_binding = "diplomacy_progress_fill"
+					mercator_progress = "diplomacy_favors_share"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				iconType = {
+					name = "diplomacy_favors_frame"
+					position = { x = 409 y = 390 }
+					spriteType = "GFX_diplomacy_progress_frame"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				iconType = {
+					name = "diplomacy_favors_indicator"
+					position = { x = 404 y = 386 }
+					spriteType = "GFX_diplomacy_progress_indicator"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_favors_value"
+					position = { x = 411 y = 390 }
+					size = { x = 30 y = 20 }
+					mercator_padding = { x = 0 y = 0 }
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "diplomacy_favors_value"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_manual_label"
+					position = { x = 323 y = 429 }
+					size = { x = 130 y = 20 }
+					mercator_padding = { x = 0 y = 0 }
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "loc_MANAGE_MANUAL"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_manual_checkbox"
+					position = { x = 457 y = 426 }
+					quadTextureSprite = "GFX_checkbox_gold_24"
+					mercator_tooltip = "Manage Attitude"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				iconType = {
+					name = "diplomacy_neutral_icon"
+					position = { x = 323 y = 454 }
+					spriteType = "GFX_attitude_icons_strip"
+					frame = 2
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_neutral_label"
+					position = { x = 349 y = 456 }
+					size = { x = 100 y = 20 }
+					mercator_padding = { x = 0 y = 0 }
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "loc_WANTS_NEUTRAL"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_neutral_checkbox"
+					position = { x = 457 y = 452 }
+					quadTextureSprite = "GFX_checkbox_gold_24"
+					mercator_enabled_when = "diplomacy_never"
+					mercator_tooltip = "Set manually once Manage Attitude is ticked"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				iconType = {
+					name = "diplomacy_friendly_icon"
+					position = { x = 323 y = 478 }
+					spriteType = "GFX_attitude_icons_strip"
+					frame = 7
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_friendly_label"
+					position = { x = 349 y = 482 }
+					size = { x = 100 y = 20 }
+					mercator_padding = { x = 0 y = 0 }
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "loc_WANTS_ALLY"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_friendly_checkbox"
+					position = { x = 457 y = 478 }
+					quadTextureSprite = "GFX_checkbox_gold_24"
+					mercator_enabled_when = "diplomacy_never"
+					mercator_tooltip = "Set manually once Manage Attitude is ticked"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				iconType = {
+					name = "diplomacy_hostile_icon"
+					position = { x = 323 y = 506 }
+					spriteType = "GFX_attitude_icons_strip"
+					frame = 3
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_hostile_label"
+					position = { x = 349 y = 510 }
+					size = { x = 100 y = 20 }
+					mercator_padding = { x = 0 y = 0 }
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "loc_WANTS_ENEMY"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_hostile_checkbox"
+					position = { x = 457 y = 506 }
+					quadTextureSprite = "GFX_checkbox_gold_24"
+					mercator_enabled_when = "diplomacy_never"
+					mercator_tooltip = "Set manually once Manage Attitude is ticked"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				iconType = {
+					name = "diplomacy_threat_icon"
+					position = { x = 325 y = 534 }
+					spriteType = "GFX_attitude_icons_strip"
+					frame = 12
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_threat_label"
+					position = { x = 349 y = 538 }
+					size = { x = 100 y = 20 }
+					mercator_padding = { x = 0 y = 0 }
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "loc_IS_THREAT"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				guiButtonType = {
+					name = "diplomacy_threat_checkbox"
+					position = { x = 457 y = 534 }
+					quadTextureSprite = "GFX_checkbox_gold_24"
+					mercator_enabled_when = "diplomacy_never"
+					mercator_tooltip = "Set manually once Manage Attitude is ticked"
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				# join_offensive_wars_checkbox (490, 503): frame 2 when the AI joins the player's offensive wars (FUN_140411bf0).
+				guiButtonType = {
+					name = "diplomacy_join_offensive"
+					position = { x = 497 y = 513 }
+					quadTextureSprite = "GFX_join_war_offense"
+					mercator_tooltip = "Join offensive wars"
+					mercator_enabled_when = "diplomacy_never" # drawn disabled in the capture (FUN_140a68d50)
+					mercator_when = "diplomacy_tab_feedback_foreign"
+				}
+				instantTextBoxType = {
+					name = "diplomacy_interest_label"
+					position = { x = 352 y = 359 } # provincelist_label (345, 348) + (7, 10), drawn 1 px lower in 09_diplo_feedback
+					size = { x = 150 y = 20 }
+					mercator_padding = { x = 0 y = 0 }
+					mercator_valign = "top"
+					font = "vic_22"
+					format = "center"
+					mercator_binding = "loc_VITAL_PROVINCES"
+					mercator_when = "diplomacy_tab_feedback_own"
+				}
+				# provincelist (320, 374) and its province_overview_entry rows (150 x 30: prov_button GFX_button_straight_213_29 at -8, 3,
+				# info_text at 23, 10), 205 x 480 at 1440 px.
+				listBoxType = {
+					name = "diplomacy_interest"
+					position = { x = 327 y = 384 }
+					size = { x = 205 y = 160 }
+					if_resolution = {
+						min_height = 868
+						max_height = 1047
+						size = { x = 205 y = 310 }
+					}
+					if_resolution = {
+						min_height = 1048
+						size = { x = 205 y = 480 }
+					}
+					mercator_repeat = "diplomacy_interest"
+					scrollbartype = "standardlistbox_slider"
+					clipping = "yes"
+					mercator_when = "diplomacy_tab_feedback_own"
+					containerWindowType = {
+						name = "diplomacy_interest_row"
+						position = { x = 0 y = 0 }
+						size = { x = 150 y = 30 }
+						guiButtonType = {
+							name = "diplomacy_interest_row_button"
+							position = { x = -8 y = 3 }
+							quadTextureSprite = "GFX_button_straight_213_29"
+						}
+						instantTextBoxType = {
+							name = "diplomacy_interest_row_name"
+							position = { x = 23 y = 10 }
+							size = { x = 210 y = 26 }
+							mercator_padding = { x = 0 y = 0 }
+							mercator_valign = "top"
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_name"
+						}
+					}
+				}
+				instantTextBoxType = {
+					name = "diplomacy_interest_desc"
+					position = { x = 322 y = 390 }
+					size = { x = 210 y = 36 }
+					mercator_padding = { x = 0 y = 0 }
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "loc_VITAL_PROVINCES_DESC"
+					mercator_when = "diplomacy_tab_feedback_own&diplomacy_interest_empty"
 				}
 				# The opinion view (interface/countrydiplomacyview.gui: sort_search, sort_search_edit, sort_opinion_1-5, sort_name,
 				# sort_opinion, diploopinion_list of countryactionentry rows, button_createvassals), at EU4's positions with this
@@ -2686,7 +2995,7 @@ guiTypes = {
 					name = "diplomacy_search_icon"
 					position = { x = 322 y = 353 }
 					spriteType = "GFX_country_diplomacy_view_search"
-					mercator_when = "!diplomacy_foreign"
+					mercator_when = "diplomacy_tab_opinions"
 				}
 				instantTextBoxType = {
 					name = "diplomacy_search"
@@ -2696,37 +3005,37 @@ guiTypes = {
 					font = "vic_18"
 					format = "left"
 					text = "Search here..."
-					mercator_when = "!diplomacy_foreign"
+					mercator_when = "diplomacy_tab_opinions"
 				}
 				guiButtonType = {
 					name = "diplomacy_filter_1"
 					position = { x = 325 y = 385 }
 					quadTextureSprite = "GFX_ledger_income_sort_button_neighbors"
-					mercator_when = "!diplomacy_foreign"
+					mercator_when = "diplomacy_tab_opinions"
 				}
 				guiButtonType = {
 					name = "diplomacy_filter_2"
 					position = { x = 365 y = 385 }
 					quadTextureSprite = "GFX_ledger_income_sort_button_enemies"
-					mercator_when = "!diplomacy_foreign"
+					mercator_when = "diplomacy_tab_opinions"
 				}
 				guiButtonType = {
 					name = "diplomacy_filter_3"
 					position = { x = 405 y = 385 }
 					quadTextureSprite = "GFX_ledger_income_sort_button_friends"
-					mercator_when = "!diplomacy_foreign"
+					mercator_when = "diplomacy_tab_opinions"
 				}
 				guiButtonType = {
 					name = "diplomacy_filter_4"
 					position = { x = 445 y = 385 }
 					quadTextureSprite = "GFX_ledger_income_sort_button_neighbors"
-					mercator_when = "!diplomacy_foreign"
+					mercator_when = "diplomacy_tab_opinions"
 				}
 				guiButtonType = {
 					name = "diplomacy_filter_5"
 					position = { x = 485 y = 385 }
 					quadTextureSprite = "GFX_ledger_income_sort_button_clear"
-					mercator_when = "!diplomacy_foreign"
+					mercator_when = "diplomacy_tab_opinions"
 				}
 				guiButtonType = {
 					name = "diplomacy_sort_name"
@@ -2734,7 +3043,7 @@ guiTypes = {
 					quadTextureSprite = "GFX_sort_94"
 					buttonText = "Name"
 					buttonFont = "vic_18"
-					mercator_when = "!diplomacy_foreign"
+					mercator_when = "diplomacy_tab_opinions"
 					mercator_action = "diplomacy_sort"
 					mercator_argument = "1"
 				}
@@ -2744,7 +3053,7 @@ guiTypes = {
 					quadTextureSprite = "GFX_sort_94"
 					buttonText = "Opinion"
 					buttonFont = "vic_18"
-					mercator_when = "!diplomacy_foreign"
+					mercator_when = "diplomacy_tab_opinions"
 					mercator_action = "diplomacy_sort"
 					mercator_argument = "2"
 				}
@@ -2765,7 +3074,7 @@ guiTypes = {
 					mercator_repeat = "diplomacy_opinions"
 					scrollbartype = "standardlistbox_slider"
 					clipping = "yes"
-					mercator_when = "!diplomacy_foreign"
+					mercator_when = "diplomacy_tab_opinions"
 					containerWindowType = {
 						name = "diplomacy_opinions_row"
 						position = { x = 0 y = 0 }
@@ -2828,65 +3137,91 @@ guiTypes = {
 						position = { x = 401 y = 835 }
 					}
 					quadTextureSprite = "GFX_button_homecountry"
-					mercator_when = "!diplomacy_foreign"
+					mercator_when = "diplomacy_tab_opinions"
 					mercator_enabled_when = "simulation_available"
 					mercator_tooltip = "Release vassals: not simulated yet."
 				}
+				# diploaction_list (300, 344) at this window's +7, +10: 166 tall, plus countrydiploview_scaling_large_min_inc (114 from
+				# 900 px) or _huge_ (304 from 1080 px). Rows are EU4's diploactionentry_category (220 x 26: GFX_list_button at 11, -4,
+				# category_icon at 180, 1, expand at 21, 6) and diploactionentry (GFX_diploaction_sub_buttons at 15, -2, green while the
+				# action is possible and red when not; action_icon at 180, 1; cb_list_icon at 20, 1). Declare War is an action entry.
 				listBoxType = {
 					name = "diplomacy_actions"
-					position = { x = 307 y = 348 }
-					size = { x = 220 y = 216 }
+					position = { x = 307 y = 354 }
+					size = { x = 213 y = 166 }
+					if_resolution = {
+						min_height = 900
+						max_height = 1079
+						size = { x = 213 y = 280 }
+					}
+					if_resolution = {
+						min_height = 1080
+						size = { x = 213 y = 470 }
+					}
 					mercator_repeat = "diplomacy_actions"
 					clipping = "yes"
-					mercator_when = "diplomacy_foreign"
+					mercator_when = "diplomacy_tab_actions"
 					containerWindowType = {
 						name = "diplomacy_actions_row"
 						position = { x = 0 y = 0 }
-						size = { x = 220 y = 23 }
+						size = { x = 220 y = 26 }
 						guiButtonType = {
 							name = "diplomacy_action_declare"
-							position = { x = 4 y = 0 }
-							size = { x = 196 y = 22 }
-							quadTextureSprite = "GFX_list_button"
-							font = "vic_18"
-							format = "center"
-							mercator_binding = "row_label"
+							position = { x = 15 y = -2 }
+							quadTextureSprite = "GFX_diploaction_sub_buttons"
+							mercator_frame_binding = "diplomacy_declare_frame"
 							mercator_when = "row_heading&!row_category"
 							mercator_action = "declare_war"
 							mercator_tooltip = "Declare War: start a war with this country. Not in the first 30 days (DAYS_TO_DECLARE_WAR), nor on an ally or a subject. Casus belli, war goals and calls to arms (allies decide by the AI, which is not simulated) are not modelled: only the two countries fight."
 						}
-						guiButtonType = {
-							name = "diplomacy_action_category"
-							position = { x = 4 y = 0 }
-							size = { x = 196 y = 22 }
-							quadTextureSprite = "GFX_list_button"
+						# Its label: centred on the 195 x 27 button, 1 px left of Mercator's centring (measured on 09_diplo_england_actions).
+						instantTextBoxType = {
+							name = "diplomacy_action_declare_label"
+							position = { x = 14 y = -2 }
+							size = { x = 195 y = 27 }
+							mercator_padding = { x = 0 y = 0 }
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_label"
+							mercator_when = "row_heading&!row_category"
+						}
+						iconType = {
+							name = "diplomacy_action_cb_list"
+							position = { x = 20 y = 1 }
+							spriteType = "GFX_icon_casus_belli_small"
+							mercator_when = "row_heading&!row_category"
+						}
+						guiButtonType = {
+							name = "diplomacy_action_category"
+							position = { x = 11 y = -4 }
+							quadTextureSprite = "GFX_list_button"
 							mercator_when = "row_category"
 							mercator_action = "diplomacy_category"
 							mercator_argument = "row"
 							mercator_tooltip = "{row_label}: show or hide its actions."
 						}
+						# The category's name: centred on the 202 x 32 button but 2 px higher than its middle (measured on
+						# 09_diplo_england_actions; the 27 px action buttons centre exactly).
+						instantTextBoxType = {
+							name = "diplomacy_action_category_label"
+							position = { x = 11 y = -4 }
+							size = { x = 202 y = 28 }
+							mercator_padding = { x = 0 y = 0 }
+							font = "vic_18"
+							format = "center"
+							mercator_binding = "row_label"
+							mercator_when = "row_category"
+						}
 						iconType = {
 							name = "diplomacy_action_expand"
-							position = { x = 14 y = 6 }
+							position = { x = 21 y = 6 }
 							spriteType = "GFX_diplo_expand_contract"
 							mercator_frame_binding = "row_expand"
 							mercator_when = "row_category"
 						}
-						iconType = {
-							name = "diplomacy_action_icon"
-							position = { x = 177 y = 1 }
-							size = { x = 22 y = 20 }
-							mercator_style = "contain"
-							mercator_sprite_binding = "row_icon"
-							mercator_when = "row_heading"
-						}
 						guiButtonType = {
 							name = "diplomacy_action_entry"
-							position = { x = 18 y = 0 }
-							size = { x = 182 y = 22 }
+							position = { x = 15 y = -2 }
 							quadTextureSprite = "GFX_diploaction_sub_buttons"
 							font = "vic_18"
 							format = "center"
@@ -2894,6 +3229,12 @@ guiTypes = {
 							mercator_when = "row_entry"
 							mercator_enabled_when = "simulation_available"
 							mercator_tooltip = "{row_label}: diplomacy is not simulated yet."
+						}
+						iconType = {
+							name = "diplomacy_action_icon"
+							position = { x = 180 y = 1 }
+							mercator_sprite_binding = "row_icon"
+							mercator_when = "row_heading"
 						}
 					}
 				}
@@ -6348,7 +6689,7 @@ guiTypes = {
 				mercator_when = "page_ideas"
 				iconType = {
 					name = "ideas_shield"
-					position = { x = 22 y = 140 } # EU4 unique_ideas_category (15, 130) + (7, 10)
+					position = { x = 22 y = 141 } # EU4 unique_ideas_category (15, 130) + (7, 10)
 					size = { x = 92 y = 92 }
 					mercator_binding = "player_flag"
 					mercator_style = "masked_shield"
@@ -6357,7 +6698,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_title"
-					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top; centred at x + border + maxWidth/2, so x is 4 px right
 					mercator_valign = "top"
 					position = { x = 92 y = 138 }
 					format = "left"
@@ -6387,7 +6728,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_tradition_1_value"
-					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top; centred at x + border + maxWidth/2, so x is 4 px right
 					mercator_valign = "top"
 					position = { x = 327 y = 140 }
 					format = "left"
@@ -6408,7 +6749,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_tradition_2_value"
-					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top; centred at x + border + maxWidth/2, so x is 4 px right
 					mercator_valign = "top"
 					position = { x = 405 y = 140 }
 					format = "left"
@@ -6422,7 +6763,7 @@ guiTypes = {
 					name = "ideas_idea_1"
 					# Locked national ideas: EU4 draws them with buttonstate's PixelShaderDisable (greyscale).
 					mercator_enabled_when = "nation_idea_1_taken"
-					position = { x = 106 y = 171 }
+					position = { x = 105 y = 171 }
 					size = { x = 64 y = 64 }
 					mercator_sprite_binding = "nation_idea_1_picture"
 					mercator_style = "contain"
@@ -6433,7 +6774,7 @@ guiTypes = {
 					name = "ideas_idea_2"
 					# Locked national ideas: EU4 draws them with buttonstate's PixelShaderDisable (greyscale).
 					mercator_enabled_when = "nation_idea_2_taken"
-					position = { x = 159 y = 171 }
+					position = { x = 158 y = 171 }
 					size = { x = 64 y = 64 }
 					mercator_sprite_binding = "nation_idea_2_picture"
 					mercator_style = "contain"
@@ -6444,7 +6785,7 @@ guiTypes = {
 					name = "ideas_idea_3"
 					# Locked national ideas: EU4 draws them with buttonstate's PixelShaderDisable (greyscale).
 					mercator_enabled_when = "nation_idea_3_taken"
-					position = { x = 212 y = 171 }
+					position = { x = 211 y = 171 }
 					size = { x = 64 y = 64 }
 					mercator_sprite_binding = "nation_idea_3_picture"
 					mercator_style = "contain"
@@ -6455,7 +6796,7 @@ guiTypes = {
 					name = "ideas_idea_4"
 					# Locked national ideas: EU4 draws them with buttonstate's PixelShaderDisable (greyscale).
 					mercator_enabled_when = "nation_idea_4_taken"
-					position = { x = 265 y = 171 }
+					position = { x = 264 y = 171 }
 					size = { x = 64 y = 64 }
 					mercator_sprite_binding = "nation_idea_4_picture"
 					mercator_style = "contain"
@@ -6466,7 +6807,7 @@ guiTypes = {
 					name = "ideas_idea_5"
 					# Locked national ideas: EU4 draws them with buttonstate's PixelShaderDisable (greyscale).
 					mercator_enabled_when = "nation_idea_5_taken"
-					position = { x = 318 y = 171 }
+					position = { x = 317 y = 171 }
 					size = { x = 64 y = 64 }
 					mercator_sprite_binding = "nation_idea_5_picture"
 					mercator_style = "contain"
@@ -6477,7 +6818,7 @@ guiTypes = {
 					name = "ideas_idea_6"
 					# Locked national ideas: EU4 draws them with buttonstate's PixelShaderDisable (greyscale).
 					mercator_enabled_when = "nation_idea_6_taken"
-					position = { x = 371 y = 171 }
+					position = { x = 370 y = 171 }
 					size = { x = 64 y = 64 }
 					mercator_sprite_binding = "nation_idea_6_picture"
 					mercator_style = "contain"
@@ -6488,7 +6829,7 @@ guiTypes = {
 					name = "ideas_idea_7"
 					# Locked national ideas: EU4 draws them with buttonstate's PixelShaderDisable (greyscale).
 					mercator_enabled_when = "nation_idea_7_taken"
-					position = { x = 424 y = 171 }
+					position = { x = 423 y = 171 }
 					size = { x = 64 y = 64 }
 					mercator_sprite_binding = "nation_idea_7_picture"
 					mercator_style = "contain"
@@ -6525,9 +6866,9 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_1_text"
-					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top; centred at x + border + maxWidth/2, so x is 4 px right
 					mercator_valign = "top"
-					position = { x = 47 y = 272 }
+					position = { x = 51 y = 272 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
 					format = "centre"
@@ -6555,9 +6896,9 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_2_text"
-					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top; centred at x + border + maxWidth/2, so x is 4 px right
 					mercator_valign = "top"
-					position = { x = 298 y = 272 }
+					position = { x = 302 y = 272 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
 					format = "centre"
@@ -6585,9 +6926,9 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_3_text"
-					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top; centred at x + border + maxWidth/2, so x is 4 px right
 					mercator_valign = "top"
-					position = { x = 47 y = 352 }
+					position = { x = 51 y = 352 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
 					format = "centre"
@@ -6615,9 +6956,9 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_4_text"
-					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top; centred at x + border + maxWidth/2, so x is 4 px right
 					mercator_valign = "top"
-					position = { x = 298 y = 352 }
+					position = { x = 302 y = 352 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
 					format = "centre"
@@ -6645,9 +6986,9 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_5_text"
-					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top; centred at x + border + maxWidth/2, so x is 4 px right
 					mercator_valign = "top"
-					position = { x = 47 y = 432 }
+					position = { x = 51 y = 432 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
 					format = "centre"
@@ -6675,9 +7016,9 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_6_text"
-					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top; centred at x + border + maxWidth/2, so x is 4 px right
 					mercator_valign = "top"
-					position = { x = 298 y = 432 }
+					position = { x = 302 y = 432 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
 					format = "centre"
@@ -6705,9 +7046,9 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_7_text"
-					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top; centred at x + border + maxWidth/2, so x is 4 px right
 					mercator_valign = "top"
-					position = { x = 47 y = 512 }
+					position = { x = 51 y = 512 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
 					format = "centre"
@@ -6735,9 +7076,9 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "ideas_slot_8_text"
-					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top; centred at x + border + maxWidth/2, so x is 4 px right
 					mercator_valign = "top"
-					position = { x = 298 y = 512 }
+					position = { x = 302 y = 512 }
 					size = { x = 220 y = 44 }
 					font = "vic_18"
 					format = "centre"

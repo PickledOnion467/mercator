@@ -1054,7 +1054,7 @@ struct preview_catalog {
 	std::vector<preview_historical_management> management;
 	// The diplomacy view's action categories (alliance, influence, relation, dynasty, covert, economy, access,
 	// great powers), localized, and the actions under them.
-	std::array<std::wstring, 8> diplomatic_categories;
+	std::array<std::wstring, 9> diplomatic_categories;
 	std::vector<preview_diplomatic_action> diplomatic_actions;
 	std::vector<preview_label_path> label_paths;
 	std::vector<glm::vec2> label_points;
@@ -1067,6 +1067,10 @@ struct preview_catalog {
 	// Province graph (compact ids) for movement: land neighbours exclude wasteland; sea zones link to sea zones and
 	// to the coastal land they touch. water: sea or lake.
 	std::vector<std::vector<uint16_t>> neighbors;
+	// Each country's cores in the order EU4's setup adds them (the country's core list, which the diplomacy view's
+	// "Provinces of Interest" walks): every province's undated history by province id, then dated entries up to the start in
+	// date order. Indexed by country; compact province ids. Filled for the interface only.
+	std::vector<std::vector<uint16_t>> core_order;
 	std::vector<int> original_development; // each province's development when first read by the AI (eu4.exe province +0x3f4)
 	std::vector<uint8_t> water_province, impassable;
 	// Wars at the start date and declared in play: each side's country indices.

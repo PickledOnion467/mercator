@@ -1049,6 +1049,10 @@ struct preview {
 			else { frontend.state_sort_column = target.argument; frontend.state_sort_descending = false; }
 			frontend.invalidate();
 			break;
+		case preview_ui_action::diplomacy_tab:
+			// The diplomacy view's sub-tabs: 0 actions, 1 opinions, 2 feedback.
+			frontend.select_diplomacy_tab(target.argument);
+			break;
 		case preview_ui_action::diplomacy_sort:
 			// The diplomacy view's opinion list headers: the same header again flips the direction.
 			if(target.argument == frontend.diplomacy_sort_column) frontend.diplomacy_sort_descending = !frontend.diplomacy_sort_descending;
@@ -7215,6 +7219,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						view.capture(detail_capture);
 					}
 					if(page == preview_management_page::diplomacy) {
+						// The sub-tabs: feedback, then back to opinions (actions is inactive for the player's own country).
+						for(unsigned sub : {2u, 1u}) {
+							const auto sub_tab = view.frontend.point({preview_ui_action::diplomacy_tab, sub});
+							if(!sub_tab && std::getenv("MERCATOR_UI_LAYOUT")) break; // a mod layout without the sub-tabs
+							const auto missing = "Diplomacy sub-tab " + std::to_string(sub) + " has no button (window " + std::to_string(view.width) + "x" + std::to_string(view.height) + ")";
+							require(sub_tab.has_value(), missing.c_str());
+							click(*sub_tab);
+							view.draw();
+							require(view.frontend.diplomacy_subtab() == sub, "A diplomacy sub-tab did not open");
+							if(sub != 1 && (view.width == 3440 || view.width == 1100))
+								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-Diplomacy-feedback.bmp"));
+						}
 						// The relations list follows EU4's rows; it scrolls when a country's rows overflow it, and the
 						// wheel over it never reaches the map.
 						auto history_point = view.frontend.scrollable_history_point();
@@ -7274,6 +7290,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					require(view.frontend.visible_management() == preview_management_page::diplomacy &&
 						view.frontend.diplomacy_country() == england && view.frontend.playing_country() == france,
 						"Right-clicking England did not open its diplomacy view");
+					// Another country's view keeps the chosen sub-tab (opinions here); the actions tab opens its list.
+					if(const auto actions_tab = view.frontend.point({preview_ui_action::diplomacy_tab, 0u})) {
+						click(*actions_tab);
+						view.draw();
+						require(view.frontend.diplomacy_subtab() == 0, "The actions sub-tab did not open for another country");
+					} else require(std::getenv("MERCATOR_UI_LAYOUT") != nullptr, "The diplomacy view has no actions sub-tab button");
+					if(view.width == 3440 || view.width == 1100)
+						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-diplomacy-england-actions.bmp"));
 					// A category opens to list its actions beneath it, and closes again.
 					if(catalog.interface_layouts.at("mercator_campaign").find(0, "diplomacy_actions")) {
 						const auto alliance = view.frontend.point({preview_ui_action::diplomacy_category, 1});
@@ -7288,6 +7312,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					if(view.width == 3440 || view.width == 1100)
 						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-diplomacy-england.bmp"));
+					if(const auto feedback = view.frontend.point({preview_ui_action::diplomacy_tab, 2u})) {
+						click(*feedback);
+						view.draw();
+						if(view.width == 3440 || view.width == 1100)
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-diplomacy-england-feedback.bmp"));
+					}
 				}
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
 				require(view.frontend.playing_country() == france && view.frontend.visible_management() == preview_management_page::inspector,
