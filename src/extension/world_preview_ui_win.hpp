@@ -3051,7 +3051,7 @@ class preview_world_interface {
 		}
 		// Military page with Cradle of Civilization (flag 0x14233ff24, FUN_140fbc0a0): the view moves down by the
 		// army_professionalism window's height (16) and shows CoCbackground; title and close button stay. Markers
-		// (FUN_140fac8b0) sit at professionalism_marker_template (5, -1) + floor(level x the bar's 483 width), enabled
+		// (FUN_140fac8b0) sit at professionalism_marker_template (5, -1) + level x the bar's 483 width (fixed point, below), enabled
 		// once the country's professionalism reaches the level.
 		if(nation_country < catalog.countries.size() &&
 				std::ranges::find(catalog.active_dlcs, std::string("Cradle of Civilization")) != catalog.active_dlcs.end()) {
@@ -3065,7 +3065,11 @@ class preview_world_interface {
 				auto const& [level, sprite] = catalog.professionalism_markers[m];
 				const auto key = "mil_marker_" + std::to_string(m + 1);
 				tech_values.emplace_back(key + "_sprite", simple_fs::utf8_to_native(sprite));
-				tech_values.emplace_back(key + "_offset", std::to_wstring(int(std::floor(level * 483.0))) + L",0");
+				// FUN_140fac8b0 in eu4.exe's fixed point: the level is held in 1/32768ths, read back as whole thousandths
+				// (x 0x1f40000 >> 0x1e, truncated), then x 483 / 1000: 0.4 gives 399 -> 192, not floor(193.2).
+				const long long fixed = (long long)(level * 32768.0);
+				const long long thousandths = fixed * 1000 / 32768;
+				tech_values.emplace_back(key + "_offset", std::to_wstring(thousandths * 483 / 1000) + L",0");
 				if(k.army_professionalism >= level) tech_values.emplace_back(key + "_enabled", L"yes");
 			}
 		}

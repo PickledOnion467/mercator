@@ -4198,7 +4198,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_naval_unit_types_label"
-						position = { x = 51 y = 213 }
+						position = { x = 55 y = 214 } # as drawn in 05_country_tab_11
 						size = { x = 232 y = 24 }
 						font = "vic_18"
 						format = "centre"
@@ -4251,7 +4251,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_infantry_cost"
-						position = { x = 290 y = 150 }
+						position = { x = 290 y = 148 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 35 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4260,7 +4260,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_infantry_power"
-						position = { x = 332 y = 150 }
+						position = { x = 332 y = 148 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 52 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4269,7 +4269,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_infantry_fire"
-						position = { x = 389 y = 150 }
+						position = { x = 389 y = 148 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 40 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4278,7 +4278,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_infantry_shock"
-						position = { x = 431 y = 150 }
+						position = { x = 431 y = 148 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 40 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4287,7 +4287,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_infantry_count"
-						position = { x = 477 y = 150 }
+						position = { x = 477 y = 148 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 30 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4312,7 +4312,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_cavalry_cost"
-						position = { x = 293 y = 171 }
+						position = { x = 293 y = 169 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 32 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4321,7 +4321,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_cavalry_power"
-						position = { x = 332 y = 171 }
+						position = { x = 332 y = 169 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 52 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4330,7 +4330,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_cavalry_fire"
-						position = { x = 389 y = 171 }
+						position = { x = 389 y = 169 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 40 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4339,7 +4339,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_cavalry_shock"
-						position = { x = 431 y = 171 }
+						position = { x = 431 y = 169 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 40 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4348,7 +4348,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_cavalry_count"
-						position = { x = 477 y = 171 }
+						position = { x = 477 y = 169 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 30 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4373,7 +4373,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_artillery_cost"
-						position = { x = 283 y = 192 }
+						position = { x = 283 y = 190 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 42 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4382,7 +4382,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_artillery_power"
-						position = { x = 332 y = 192 }
+						position = { x = 332 y = 190 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 52 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4391,7 +4391,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_artillery_fire"
-						position = { x = 389 y = 192 }
+						position = { x = 389 y = 190 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 40 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4400,7 +4400,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_artillery_shock"
-						position = { x = 431 y = 192 }
+						position = { x = 431 y = 190 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 40 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4409,7 +4409,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_artillery_count"
-						position = { x = 477 y = 192 }
+						position = { x = 477 y = 190 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 30 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4425,7 +4425,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship1_type_label"
-						position = { x = 62 y = 238 }
+						position = { x = 62 y = 236 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 220 y = 22 }
 						font = "vic_18"
 						format = "centre"
@@ -4434,7 +4434,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship1_cost"
-						position = { x = 293 y = 238 }
+						position = { x = 293 y = 236 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 32 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4443,7 +4443,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship1_power"
-						position = { x = 332 y = 238 }
+						position = { x = 332 y = 236 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 52 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4452,7 +4452,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship1_fire"
-						position = { x = 389 y = 238 }
+						position = { x = 389 y = 236 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 40 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4462,7 +4462,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship1_shock"
-						position = { x = 431 y = 238 }
+						position = { x = 431 y = 236 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 40 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4472,7 +4472,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship1_count"
-						position = { x = 477 y = 238 }
+						position = { x = 477 y = 236 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 30 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4488,7 +4488,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship2_type_label"
-						position = { x = 62 y = 258 }
+						position = { x = 62 y = 256 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 220 y = 22 }
 						font = "vic_18"
 						format = "centre"
@@ -4497,7 +4497,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship2_cost"
-						position = { x = 293 y = 258 }
+						position = { x = 293 y = 256 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 32 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4506,7 +4506,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship2_power"
-						position = { x = 332 y = 258 }
+						position = { x = 332 y = 256 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 52 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4515,7 +4515,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship2_fire"
-						position = { x = 389 y = 258 }
+						position = { x = 389 y = 256 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 40 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4525,7 +4525,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship2_shock"
-						position = { x = 431 y = 258 }
+						position = { x = 431 y = 256 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 40 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4535,7 +4535,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship2_count"
-						position = { x = 477 y = 258 }
+						position = { x = 477 y = 256 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 30 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4551,7 +4551,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship3_type_label"
-						position = { x = 62 y = 279 }
+						position = { x = 62 y = 277 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 220 y = 22 }
 						font = "vic_18"
 						format = "centre"
@@ -4560,7 +4560,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship3_cost"
-						position = { x = 293 y = 279 }
+						position = { x = 293 y = 277 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 32 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4569,7 +4569,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship3_power"
-						position = { x = 332 y = 279 }
+						position = { x = 332 y = 277 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 52 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4578,7 +4578,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship3_fire"
-						position = { x = 389 y = 279 }
+						position = { x = 389 y = 277 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 40 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4588,7 +4588,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship3_shock"
-						position = { x = 431 y = 279 }
+						position = { x = 431 y = 277 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 40 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4598,7 +4598,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship3_count"
-						position = { x = 477 y = 279 }
+						position = { x = 477 y = 277 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 30 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4614,7 +4614,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship4_type_label"
-						position = { x = 62 y = 301 }
+						position = { x = 62 y = 299 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 220 y = 22 }
 						font = "vic_18"
 						format = "centre"
@@ -4623,7 +4623,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship4_cost"
-						position = { x = 293 y = 301 }
+						position = { x = 293 y = 299 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 32 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4632,7 +4632,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship4_power"
-						position = { x = 332 y = 301 }
+						position = { x = 332 y = 299 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 52 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4641,7 +4641,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship4_fire"
-						position = { x = 389 y = 301 }
+						position = { x = 389 y = 299 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 40 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4651,7 +4651,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship4_shock"
-						position = { x = 431 y = 301 }
+						position = { x = 431 y = 299 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 40 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4661,7 +4661,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_ship4_count"
-						position = { x = 477 y = 301 }
+						position = { x = 477 y = 299 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 30 y = 22 }
 						font = "vic_18"
 						format = "right"
@@ -4670,7 +4670,7 @@ guiTypes = {
 					}
 					guiButtonType = {
 						name = "military_button_recruit_general"
-						position = { x = 215 y = 838 }
+						position = { x = 215 y = 840 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_recruit_general"
 						mercator_enabled_when = "mil_can_recruit_general"
 						mercator_tooltip = "Recruit a general: not simulated yet."
@@ -4678,7 +4678,7 @@ guiTypes = {
 					}
 					guiButtonType = {
 						name = "military_button_recruit_conquistador"
-						position = { x = 267 y = 838 }
+						position = { x = 267 y = 840 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_recruit_conquistador"
 						mercator_enabled_when = "mil_can_recruit_conquistador"
 						mercator_tooltip = "Recruit a conquistador: not simulated yet."
@@ -4686,7 +4686,7 @@ guiTypes = {
 					}
 					guiButtonType = {
 						name = "military_button_recruit_admiral"
-						position = { x = 319 y = 838 }
+						position = { x = 319 y = 840 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_recruit_admiral"
 						mercator_enabled_when = "mil_can_recruit_admiral"
 						mercator_tooltip = "Recruit an admiral: not simulated yet."
@@ -4694,7 +4694,7 @@ guiTypes = {
 					}
 					guiButtonType = {
 						name = "military_button_recruit_explorer"
-						position = { x = 371 y = 838 }
+						position = { x = 371 y = 840 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_recruit_explorer"
 						mercator_enabled_when = "mil_can_recruit_explorer"
 						mercator_tooltip = "Recruit an explorer: not simulated yet."
@@ -4702,7 +4702,7 @@ guiTypes = {
 					}
 					guiButtonType = {
 						name = "military_button_makerulergeneral"
-						position = { x = 423 y = 838 }
+						position = { x = 423 y = 840 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_convert_ruler_to_general"
 						mercator_enabled_when = "mil_can_ruler_general"
 						mercator_tooltip = "Make the ruler a general: not simulated yet."
@@ -4710,7 +4710,7 @@ guiTypes = {
 					}
 					guiButtonType = {
 						name = "military_button_makeheirgeneral"
-						position = { x = 475 y = 838 }
+						position = { x = 475 y = 840 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_convert_heir_to_general"
 						mercator_enabled_when = "mil_can_heir_general"
 						mercator_tooltip = "Make the heir a general: not simulated yet."
@@ -4718,7 +4718,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_army_label"
-						position = { x = 218 y = 327 }
+						position = { x = 218 y = 325 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 128 y = 22 }
 						font = "vic_18"
 						format = "centre"
@@ -4727,7 +4727,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "military_navy_label"
-						position = { x = 338 y = 327 }
+						position = { x = 338 y = 325 } # 2 px higher, as drawn in 05_country_tab_11
 						size = { x = 128 y = 22 }
 						font = "vic_18"
 						format = "centre"
@@ -4802,7 +4802,7 @@ guiTypes = {
 							}
 							instantTextBoxType = {
 								name = "military_leader_name"
-								position = { x = 57 y = 4 }
+								position = { x = 57 y = 2 } # 2 px higher, as drawn in 05_country_tab_11
 								size = { x = 140 y = 22 }
 								font = "vic_18"
 								mercator_binding = "row_name"
@@ -5055,14 +5055,14 @@ guiTypes = {
 					}
 					guiButtonType = {
 						name = "military_mothball_all"
-						position = { x = 18 y = 519 }
+						position = { x = 18 y = 521 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_mothball_all_forts_button"
 						mercator_enabled_when = "mil_forts_can_mothball"
 						mercator_tooltip = "Mothball all forts: not simulated yet."
 					}
 					guiButtonType = {
 						name = "military_activate_all"
-						position = { x = 65 y = 519 }
+						position = { x = 65 y = 521 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_activate_all_forts_button"
 						mercator_enabled_when = "mil_forts_can_activate"
 						mercator_tooltip = "Activate all forts: not simulated yet."
