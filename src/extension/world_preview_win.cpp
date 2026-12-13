@@ -2281,13 +2281,14 @@ struct preview {
 			for(size_t id = 1; id < stripes.size() && id < catalog.owners.size(); ++id) stripes[id] = empire_stripe(id);
 		// Trade goods mode (0x17) is stripe pass 0xf (FUN_1406ec450): with no good picked, a province whose latent goods
 		// list (+0x468, FUN_140a03880) is not empty stripes in its first latent good's colour (good +0x98..+0xa0, x 255).
-		// EU4 writes the stripe alpha 200; Mercator's stripe layer has no per-province alpha. The picked-good view
+		// EU4 writes the stripe alpha 200, which calculate_secondary multiplies into the mask. The picked-good view
 		// (the bVar50 branch) and FUN_140a03880's filter arguments (0, 1) are not traced.
 		if(map_mode == preview_map_mode::goods)
 			for(size_t id = 1; id < stripes.size() && id < catalog.province_profiles.size(); ++id) {
 				auto const& latent = catalog.province_profiles[id].latent_goods;
 				if(latent.empty()) continue;
-				if(const auto color = catalog.goods_colors.find(latent.front()); color != catalog.goods_colors.end()) stripes[id] = color->second;
+				if(const auto color = catalog.goods_colors.find(latent.front()); color != catalog.goods_colors.end())
+					stripes[id] = (color->second & 0xffffffu) | 200u << 24;
 			}
 		state.map_state.map_data.gen_prov_color_texture(occupation_palette, stripes);
 	}

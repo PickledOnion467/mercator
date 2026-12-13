@@ -442,8 +442,9 @@ vec3 show_controller(vec3 color, int id, mat3x2 stripe) {
 	if(!show_occupation) return color;
 	vec4 controller = texelFetch(occupation_palette, palette_index(id), 0);
 	if(controller.a == 0.0) return color;
+	// pdxmap.shader calculate_secondary: lerp(colour, secondary.rgb, saturate(secondary.a * mask.a)).
 	float coverage = textureGrad(occupation_mask, stripe[0], stripe[1], stripe[2]).a;
-	return mix(color, controller.rgb, coverage);
+	return mix(color, controller.rgb, clamp(controller.a * coverage, 0.0, 1.0));
 }
 
 struct painted_water {
