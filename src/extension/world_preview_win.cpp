@@ -311,6 +311,9 @@ struct preview {
 			map_mode == mode::cultures || map_mode == mode::empire || map_mode == mode::relations || map_mode == mode::coalition ||
 			map_mode == mode::institutions || map_mode == mode::dynasty;
 	}
+	// Mercator's own diagnostic modes are drawn flat, without water, rivers, trees, objects or names. EU4 draws its map
+	// bar modes with the whole scene, as political.
+	bool flat_mode() const { return !lit_mode(); }
 	bool terrain_available() const { return map_layers[0] && map_layers[1]; }
 	preview_clock clock;
 	std::vector<unsigned char> development_pixels, government_pixels;
@@ -2319,6 +2322,18 @@ struct preview {
 	// amber by 1 - opinion / 200; at or above the threshold (0.5, 0.5, 0.5) blends to green by t. The colours are the
 	// NGraphics AGGRESSIVE_EXPANSION_GREEN / AMBER / RED defines (FUN_141513b10 blends). Unowned and water provinces keep
 	// their built colours. The stripe pass 0x1e (a relation flag at +0x45) is not identified and not drawn.
+	// Coalition stripes (FUN_1412fdcb0 pass 0x1e): another country's provinces are striped (25, 168, 25) while the selected
+	// country holds a truce with their owner (relation +0x45 bit 0, which FUN_140a675b0 keeps set until the truce ends).
+	uint32_t coalition_stripe(size_t id, unsigned focus) const {
+		auto const& catalog = data.catalog;
+		const unsigned owner = catalog.owners[id];
+		if(!owner || owner == focus) return 0u;
+		const bool truce = std::ranges::any_of(catalog.truces, [&](auto const& t) {
+			return ((t.first == focus && t.second == owner) || (t.first == owner && t.second == focus)) &&
+				state.current_date.value < t.until;
+		});
+		return truce ? rgb(25, 168, 25) : 0u;
+	}
 	uint32_t coalition_color(size_t id, unsigned focus) const {
 		auto const& catalog = data.catalog;
 		const auto owner = catalog.owners[id];
@@ -2438,6 +2453,7 @@ struct preview {
 			if(map_mode == preview_map_mode::dynasty) { colors[id] = dynasty_color(id); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
+			if(focus && coalition && id < stripes.size()) stripes[id] = coalition_stripe(id, focus);
 		}
 		auto& raster = state.map_state.map_data;
 		raster.gen_prov_color_texture(palette, colors);
@@ -3200,7 +3216,7 @@ struct preview {
 		const auto limits = pose.visible_bounds(displacement * relief.peak());
 		const bool has_visibility = visibility.active();
 		const auto first_water = province::to_map_id(state.province_definitions.first_sea_province);
-		const bool water_surface = !diagnostic_mode() && animate_water && (refraction.source_shading || wave_normal) &&
+		const bool water_surface = !flat_mode() && animate_water && (refraction.source_shading || wave_normal) &&
 			wave_noise && relief.depth_texture() && terrain_available();
 		const bool use_refraction = water_surface && (!probing || probe == preview_surface_probe::water_refraction) &&
 			prepare_water_refraction(pose, displacement, first_water);
@@ -3239,8 +3255,8 @@ struct preview {
 		const float contour_offset = smooth_contours ? glm::smoothstep(1.f, 2.5f, pixels_per_texel) : 0.f;
 		glUniform1f(glGetUniformLocation(active_program, "contour_offset_strength"), contour_offset);
 		glUniform1i(glGetUniformLocation(active_program, "refine_border_junctions"), refine_border_junctions);
-		const auto stroke = border_style(camera.zoom, terrain_mix, pixels_per_texel, overview_sea_borders && !diagnostic_mode(),
-			restore_mode != preview_restore_mode::off && !diagnostic_mode());
+		const auto stroke = border_style(camera.zoom, terrain_mix, pixels_per_texel, overview_sea_borders && !flat_mode(),
+			restore_mode != preview_restore_mode::off && !flat_mode());
 		glUniform1f(glGetUniformLocation(active_program, "texels_per_pixel"), 1.f / pixels_per_texel);
 		glUniform1f(glGetUniformLocation(active_program, "contour_mix"), contour_mix);
 		glUniform1i(glGetUniformLocation(active_program, "contour_strokes"), outlines);
@@ -3281,7 +3297,7 @@ struct preview {
 		glUniform1i(glGetUniformLocation(active_program, "border_tint_mask"), 17);
 		glUniform1i(glGetUniformLocation(active_program, "border_material_enabled"), border_material[0] != 0);
 		glUniform1i(glGetUniformLocation(active_program, "border_mip_filtering"), border_mip_filtering);
-		const auto water_color = diagnostic_mode() ? water_style{}.color : water.color;
+		const auto water_color = flat_mode() ? water_style{}.color : water.color;
 		glUniform3fv(glGetUniformLocation(active_program, "water_tint"), 1, &water_color.x);
 		const float material_weight = water_surface
 			? (use_refraction ? 1.f : glm::mix(.89f, 1.f, terrain_mix)) : terrain_mix;
@@ -3345,10 +3361,10 @@ struct preview {
 		}
 		const auto date = state.current_date.to_ymd(state.start_date);
 		const auto& seasons = data.catalog.seasons;
-		const bool seasonal = show_seasons && !diagnostic_mode() && seasons.loaded;
+		const bool seasonal = show_seasons && !flat_mode() && seasons.loaded;
 		const auto season = seasonal ? seasons.sample(date) : preview_season_sample{};
 		const float equator = 1.f - lighting.season_equator_y / float(state.map_state.map_data.size_y);
-		const bool restore_scene = !probing && !diagnostic_mode() && restore_mode != preview_restore_mode::off;
+		const bool restore_scene = !probing && !flat_mode() && restore_mode != preview_restore_mode::off;
 		const bool restore_profiles = restore_scene && restore_mode == preview_restore_mode::seasonal;
 		const bool scene_profiles = seasonal && show_season_light && equator > 0.f && equator < 1.f;
 		const bool seasonal_light = scene_profiles && light_terrain && !restore_profiles;
@@ -3451,7 +3467,7 @@ struct preview {
 			}
 			const auto& vector_stroke = stroke;
 			draw_calls += boundaries.draw(pose, limits, camera.pos, camera.zoom, terrain_mix,
-				displacement, relief.subdivisions(), outlines, !diagnostic_mode() && show_rivers, light_terrain && ground_textures[0],
+				displacement, relief.subdivisions(), outlines, !flat_mode() && show_rivers, light_terrain && ground_textures[0],
 				drawn_terrain_palette, second, seasonal_mix, animate_water ? wave_time : 0.f, vector_stroke,
 				1.f - contour_mix, contour_offset, vector_shore_strokes && (!align_shore_strokes || !fragment_owns_shore),
 				selected, country, vertical_clip, wave_time);
@@ -3464,9 +3480,9 @@ struct preview {
 		models.clear_draw_stats();
 		const bool close_models = show_models && camera.zoom >= preview_meshes::minimum_zoom;
 		const bool buildings = sites && close_models;
-		const bool ground_objects = close_models && show_ground_objects && !diagnostic_mode() && !data.catalog.ground_objects.empty();
+		const bool ground_objects = close_models && show_ground_objects && !flat_mode() && !data.catalog.ground_objects.empty();
 		const bool all_foliage = terrain_mix >= .5f;
-		const bool foliage = show_models && show_vegetation && !diagnostic_mode() &&
+		const bool foliage = show_models && show_vegetation && !flat_mode() &&
 			(light_terrain || all_foliage) && !data.catalog.foliage.empty();
 		// Province flags and capital crowns are drawn in a second pass after the province names, which EU4 draws them over.
 		const auto draw_models = [&](int flag_pass) {
@@ -3504,7 +3520,7 @@ struct preview {
 			++draw_calls;
 		}
 		if((markers || sites) && marker_program) draw_markers(pose);
-		if(captions && (!diagnostic_mode() || map_mode == preview_map_mode::countries)) {
+		if(captions && (!flat_mode() || map_mode == preview_map_mode::countries)) {
 			refresh_territory_labels();
 			const auto& owners_raster = state.map_state.map_data;
 			// Country names give way to province names below NGraphics.DRAW_DETAILED_CUTOFF (FUN_1410a59a0: with the eye
