@@ -537,7 +537,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				std::vector<std::string> modifiers;
 				std::pair<bool, bool> transfer{false, false};
 				double forcelimit_share = 0, pays = 0, trust_on_start = 0;
-				bool joins_wars = false;
+				bool joins_wars = false, military_focus = false;
 				preview_catalog::subject_liberty_info liberty;
 				std::pair<bool, double> annex{false, 8.0}; // can_be_annexed, annex_cost_per_development (default's)
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
@@ -546,6 +546,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!f.block && f.key == "pays_overlord") pays = std::atof(f.value.c_str());
 					if(!f.block && f.key == "trust_on_start") trust_on_start = std::atof(f.value.c_str());
 					if(!f.block && f.key == "joins_overlords_wars") joins_wars = f.value == "yes";
+					if(!f.block && f.key == "uses_military_focus") military_focus = f.value == "yes";
+					if(!f.block && f.key == "copy_from")
+						if(const auto base = catalog.subject_military_focus.find(f.value); base != catalog.subject_military_focus.end()) military_focus = base->second;
 					if(!f.block && f.key == "copy_from")
 						if(const auto base = catalog.subject_joins_overlord_wars.find(f.value); base != catalog.subject_joins_overlord_wars.end()) joins_wars = base->second;
 					if(!f.block && f.key == "copy_from")
@@ -575,6 +578,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.subject_pays_overlord.insert_or_assign(document.nodes[top].key, pays);
 				catalog.subject_trust_on_start.insert_or_assign(document.nodes[top].key, trust_on_start);
 				catalog.subject_joins_overlord_wars.insert_or_assign(document.nodes[top].key, joins_wars);
+				catalog.subject_military_focus.insert_or_assign(document.nodes[top].key, military_focus);
 				catalog.subject_liberty.insert_or_assign(document.nodes[top].key, liberty);
 				catalog.subject_annex.insert_or_assign(document.nodes[top].key, annex);
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {

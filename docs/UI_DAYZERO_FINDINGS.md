@@ -377,6 +377,25 @@ Differences left, all from the simulation or the capture state:
 | Land / naval morale | 2.76 / 2.16 | 2.58 / 2.10 | Morale modifiers missing (probably power projection and luck as well) |
 | Forts | 4/4 | 5/5 | Fort count differs by one |
 
+### Subjects tab (05_country_tab_12)
+
+Matches EU4: the list background (the striped overlay only shows in the overlord view, FUN_140f50d20, so the column
+dividers of GFX_country_subject_bg_huge show), the rows' text placement (EU4 text boxes span maxWidth + 2 x borderSize, text
+from the top inset even when the line is taller than maxHeight), the subject income per row (two decimals cut towards
+zero), the military focus icon (frame 1, no focus, for types that `uses_military_focus`), the income panel (vassal income
+35.0% from `vassal_income`, colony 0%), and the currency sign drawn as GFX_icon_font_gold centred in the line, as EU4 does
+for "\u00a4" in every font.
+
+Differences left:
+
+| Item | EU4 | Mercator | Cause |
+| --- | --- | --- | --- |
+| Opinion of France | +70 / +75 | - | preview_opinion_range leaves the subject relation's part undecided and returns nothing for a subject and its overlord |
+| Liberty desire | 45% / 30% / 30% / 27% / 35% | - | preview_update_liberty_desire first runs on the monthly tick; EU4 has it at load. It also counts regiments, which this capture state does not have |
+| Army size | 8 / 5 / 5 / 5 / 6 | 0 | No armies in the capture state |
+| Auvergne income, total | 0.47, 3.09 | 0.46, 3.08 | Monthly tax differs slightly |
+| Bonus column crown | a crown icon per row | none | Not found in subject_item's widgets; source not traced |
+
 ## Input
 
 - EU4's province window tabs need the button held (a 60 ms SendInput press did nothing; a press held for one second worked).

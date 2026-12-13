@@ -685,7 +685,9 @@ class preview_world_interface {
 				if(node.valign_top && font && glyph_pixels > 0) {
 					const int needed = wrap ? font->wrapped_height(style.text, int(text_rect.right - text_rect.left), glyph_pixels) : glyph_pixels;
 					if(needed > 0) {
-						text_rect.bottom = std::min(text_rect.bottom, LONG(text_rect.top + needed));
+						// A box shorter than the line (the subject row's name: maxHeight 15, vic_18 18 high) still draws from
+						// its top, as EU4 does; only the clip cuts it.
+						text_rect.bottom = LONG(text_rect.top + needed);
 						text_clip = native_rect(intersect(logical_rect(text_rect), visible));
 					}
 				}
@@ -906,6 +908,11 @@ class preview_world_interface {
 
 
 	template<class Dds>
+	image font_coin(preview_catalog const& catalog, Dds load_dds) {
+		const auto at = catalog.interface_sprites.find("GFX_icon_font_gold");
+		return at == catalog.interface_sprites.end() ? image{} : load_image(at->second, load_dds);
+	}
+	template<class Dds>
 	void load_authored_image(preview_catalog const& catalog, std::string const& name, Dds load_dds) {
 		if(name.empty() || authored_images.contains(name)) return;
 		const auto at = catalog.interface_sprites.find(name);
@@ -1066,6 +1073,16 @@ class preview_world_interface {
 
 	struct bitmap_font : ui::bitmap_font_metrics {
 		image atlas;
+		// EU4 draws the currency sign (0xa4) as the GFX_icon_font_gold sprite (interface/core.gfx) in its own colours, the
+		// image centred in the line (the subjects view's "0.92\u00a4" at 1:1); the font's own glyph is a plain sign.
+		image coin;
+		void attach_coin(image sprite) {
+			if(sprite.rgba.empty() || !line_height) return;
+			coin = std::move(sprite);
+			auto& g = glyphs[0xa4];
+			g.width = g.height = 0;
+			g.advance = coin.width;
+		}
 
 		template<class Dds>
 		bool load(preview_catalog const& catalog, std::filesystem::path const& definition, Dds load_dds) {
@@ -1125,6 +1142,24 @@ class preview_world_interface {
 					const auto id = ui::bitmap_font_code(character);
 					const auto& g = glyphs[id];
 					advance += kerning[previous * 256 + id];
+					if(id == 0xa4 && !coin.rgba.empty()) {
+						// The coin in its own colours (no ink); the shadow pass leaves it out.
+						if(coloured) {
+							const int left = origin + scaled(advance) + dx, w = scaled(coin.width), h = scaled(coin.height);
+							const int y0 = top + scaled(line_height - coin.height) / 2 + dy; // centred in the line
+							for(int y = std::max({y0, 0, int(rect.top)}); y < std::min({y0 + h, out.height, int(rect.bottom)}); ++y)
+								for(int x = std::max({left, 0, int(rect.left)}); x < std::min({left + w, out.width, int(rect.right)}); ++x) {
+									const auto index = size_t((y - y0) * coin.height / h) * coin.width + size_t((x - left) * coin.width / w);
+									const unsigned a = coin.rgba[4 * index + 3];
+									auto* dst = out.pixels + 4 * (size_t(y) * out.width + x);
+									for(int c = 0; c < 3; ++c)
+										dst[c] = static_cast<unsigned char>((coin.rgba[4 * index + size_t(2 - c)] * a + dst[c] * (255 - a) + 127) / 255);
+								}
+						}
+						advance += g.advance;
+						previous = id;
+						continue;
+					}
 					const int left = origin + scaled(advance + g.left) + dx;
 					const int y0 = top + scaled(g.top) + dy;
 					const int w = scaled(g.width), h = scaled(g.height);
@@ -2110,6 +2145,26 @@ class preview_world_interface {
 					unsigned regiments = 0;
 					for(auto const& army : catalog.armies) if(army.owner == index && !army.navy) regiments += unsigned(army.units.size());
 					return std::to_wstring(regiments);
+				}
+				// Subject row (FUN_140f5de90): income in two decimals cut towards zero and the ducat glyph (0xa4), hidden below
+				// 0; liberty desire (FUN_140af32c0) a whole percent, green under NCountry.HIGH_LIBERTY_DESIRE, yellow under 100,
+				// red at 100. The payment follows preview_pay_overlords: pays_overlord x the overlord's vassal_income x the
+				// subject's monthly tax, nothing at or above the high liberty desire.
+				if(field == "row_income") {
+					const double paid = preview_subject_payment(catalog, index);
+					return paid < 0 ? std::wstring{} : preview_two_decimals(paid) + L"\u00a4";
+				}
+				if(field == "row_liberty") {
+					if(other.liberty_desire < 0) return L"-";
+					const double ld = std::clamp(other.liberty_desire, 0.0, 100.0);
+					return (ld < catalog.defines.get("NCountry.HIGH_LIBERTY_DESIRE", 50.0) ? L"\u00a7G" : ld < 100 ? L"\u00a7Y" : L"\u00a7R") +
+						std::to_wstring(int(ld)) + L"%\u00a7!";
+				}
+				// icon_mil_focus: GFX_subject_focus_icons frame focus + 1 (no focus: 1), for a type that uses_military_focus.
+				if(field == "row_focus_frame") return L"1";
+				if(field == "row_has_focus") {
+					const auto found = catalog.subject_military_focus.find(other.subject_type);
+					return found != catalog.subject_military_focus.end() && found->second ? L"yes" : L"";
 				}
 				if(field == "row_development") return std::to_wstring(other.total_development);
 				if(field == "row_provinces") return std::to_wstring(other.owned);
@@ -3661,6 +3716,25 @@ class preview_world_interface {
 				owned_values.emplace_back("mil_forts_can_mothball", nation.forts > 0 ? L"yes" : L"");
 				owned_values.emplace_back("mil_auto_maintenance_frame", L"2");
 				owned_values.emplace_back("mil_slacken_frame", L"1");
+				// Subjects income panel (FUN_140f50d20): the efficiencies are the vassal_income and global_tariffs modifiers in
+				// one decimal (0 as "0%"); the incomes two decimals and the ducat glyph. Vassal income sums the subjects'
+				// payments; colonial tariffs are not simulated, so colony income counts 0.
+				{
+					const auto efficiency = [&](char const* key) {
+						const double v = std::trunc(preview_country_modifier(nation, key) * 1000.0 + 1e-6) / 10.0;
+						if(v == 0) return std::wstring(L"0%");
+						wchar_t b[32];
+						std::swprintf(b, 32, L"%.1f%%", v);
+						return std::wstring(b);
+					};
+					double vassal = 0;
+					for(auto const& [index, type] : nation.subjects) vassal += preview_subject_payment(catalog, index);
+					owned_values.emplace_back("subjects_vassal_efficiency", efficiency("vassal_income"));
+					owned_values.emplace_back("subjects_colony_efficiency", efficiency("global_tariffs"));
+					owned_values.emplace_back("subjects_vassal_income", preview_two_decimals(vassal) + L"\u00a4");
+					owned_values.emplace_back("subjects_colony_income", preview_two_decimals(0) + L"\u00a4");
+					owned_values.emplace_back("subjects_total_income", preview_two_decimals(vassal) + L"\u00a4");
+				}
 				// Leader rows: the start leaders are men without an army, so gender frame 2, "---", dismiss enabled.
 				owned_values.emplace_back("mil_leader_gender_frame", L"2");
 				owned_values.emplace_back("mil_leader_can_dismiss", L"yes");
@@ -4945,6 +5019,7 @@ public:
 			return catalog.countries[lhs].label < catalog.countries[rhs].label;
 		});
 		installed_date_font = date_font.load(catalog, catalog.ui_date_font, load_dds);
+		if(installed_date_font) date_font.attach_coin(font_coin(catalog, load_dds));
 		// Font audit: every name and text the interface can show, checked against vic_18's glyphs.
 		if(font_audit_enabled() && installed_date_font) {
 			const auto check = [&](std::string_view where, std::wstring_view value) {
@@ -5122,7 +5197,10 @@ public:
 					const auto font_file = alias != font_aliases.end() && !alias->second.empty()
 						? std::filesystem::path(simple_fs::utf8_to_native(alias->second + ".fnt"))
 						: std::filesystem::path(L"gfx/fonts") / (simple_fs::utf8_to_native(node.font) + L".fnt");
-					if(selected_font.load(catalog, font_file, load_dds)) campaign_fonts.emplace(node.font, std::move(selected_font));
+					if(selected_font.load(catalog, font_file, load_dds)) {
+						selected_font.attach_coin(font_coin(catalog, load_dds));
+						campaign_fonts.emplace(node.font, std::move(selected_font));
+					}
 				}
 				load_authored_image(catalog, campaign_layout->widgets[campaign_root].backdrop, load_dds);
 				if(lobby_root) load_authored_image(catalog, campaign_layout->widgets[lobby_root].backdrop, load_dds);

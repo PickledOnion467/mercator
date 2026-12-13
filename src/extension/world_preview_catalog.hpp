@@ -1006,6 +1006,7 @@ struct preview_catalog {
 	// common/subject_types joins_overlords_wars (default block: yes; copy_from applied in order): the subject joins its
 	// overlord's wars on the overlord's side.
 	std::unordered_map<std::string, bool> subject_joins_overlord_wars;
+	std::unordered_map<std::string, bool> subject_military_focus; // common/subject_types uses_military_focus (copy_from applied)
 	std::unordered_map<std::string, double> subject_pays_overlord; // common/subject_types pays_overlord (vassal 1, march 0; copy_from applied)
 	// Subject types' liberty desire parameters (common/subject_types, copy_from applied): base_liberty_desire,
 	// liberty_desire_development_ratio, liberty_desire_same_dynasty, liberty_desire_negative_prestige, relative_power_class.

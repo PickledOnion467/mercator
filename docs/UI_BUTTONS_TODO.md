@@ -126,6 +126,8 @@ Technology: technology_show_institutions now toggles the institution icons (EU4 
 | court_focus_adm / dip / mil | National focus (also needed for the right monthly power: France starts on DIP) | Sim |
 | subjects sort headers | Sorting the subject list | UI |
 | release colony, subject military focus | Releasing colonial nations, subject focus | Sim |
+| subject row (interactions_dropdown_button) | The selected-subject window: interactions, focus and tribute choices | Sim |
+| toggle_overlord | The overlord view (a subject looking at its overlord; it also shows the striped list overlay) | UI |
 
 ### Peace window
 

@@ -756,16 +756,31 @@ inline void preview_update_liberty_desire(preview_catalog& catalog) {
 		s.liberty_desire = std::clamp(ld, 0.0, 100.0);
 	}
 }
+// A subject's monthly payment to its overlord (as preview_pay_overlords pays it); 0 for a type that pays nothing.
+inline double preview_subject_payment(preview_catalog const& catalog, size_t id) {
+	auto const& s = catalog.countries[id];
+	if(!s.owned || !s.overlord || s.overlord >= catalog.countries.size() || s.overlord == id) return 0;
+	const auto pays = catalog.subject_pays_overlord.find(s.subject_type);
+	if(pays == catalog.subject_pays_overlord.end() || pays->second <= 0) return 0;
+	if(s.liberty_desire >= catalog.defines.get("NCountry.HIGH_LIBERTY_DESIRE", 50.0)) return 0;
+	auto const& o = catalog.countries[s.overlord];
+	const auto rate = o.start_modifiers.find("vassal_income");
+	return pays->second * std::max(0.0, rate == o.start_modifiers.end() ? 0.0 : rate->second) * std::max(0.0, s.economy.monthly_tax);
+}
+// A value in two decimals cut towards zero, as eu4.exe prints its fixed-point thousandths ("0.92").
+inline std::wstring preview_two_decimals(double v) {
+	wchar_t b[32];
+	std::swprintf(b, 32, L"%.2f", std::trunc(v * 100.0 + (v < 0 ? -1e-6 : 1e-6)) / 100.0);
+	return b;
+}
 inline void preview_pay_overlords(preview_catalog& catalog) {
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto& s = catalog.countries[id];
 		if(!s.owned || !s.overlord || s.overlord >= catalog.countries.size() || s.overlord == id) continue;
 		const auto pays = catalog.subject_pays_overlord.find(s.subject_type);
 		if(pays == catalog.subject_pays_overlord.end() || pays->second <= 0) continue;
-		if(s.liberty_desire >= 50.0) continue;
 		auto& o = catalog.countries[s.overlord];
-		const auto rate = o.start_modifiers.find("vassal_income");
-		const double fee = pays->second * std::max(0.0, rate == o.start_modifiers.end() ? 0.0 : rate->second) * std::max(0.0, s.economy.monthly_tax);
+		const double fee = preview_subject_payment(catalog, id);
 		if(fee <= 0) continue;
 		s.military.treasury -= fee;
 		s.military.expense_book[21] += fee;

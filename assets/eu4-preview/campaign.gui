@@ -9960,12 +9960,16 @@ guiTypes = {
 				# grows by 148 px and the income panel moves down as much, from 1080 px by 328 px.
 				iconType = {
 					name = "subjects_overlay_standard"
+					# EU4 shows the striped overlay only in the overlord view (FUN_140f50d20), not the subjects list.
+					mercator_when = "subjects_overlord_view"
 					position = { x = 17 y = 140 }
 					spriteType = "GFX_country_subject_list_overlay_bg"
 					mercator_max_viewport = { x = 0 y = 899 }
 				}
 				iconType = {
 					name = "subjects_overlay_large"
+					# EU4 shows the striped overlay only in the overlord view (FUN_140f50d20), not the subjects list.
+					mercator_when = "subjects_overlord_view"
 					position = { x = 17 y = 140 }
 					spriteType = "GFX_country_subject_list_overlay_bg_large"
 					mercator_min_viewport = { x = 0 y = 900 }
@@ -9973,6 +9977,8 @@ guiTypes = {
 				}
 				iconType = {
 					name = "subjects_overlay_huge"
+					# EU4 shows the striped overlay only in the overlord view (FUN_140f50d20), not the subjects list.
+					mercator_when = "subjects_overlord_view"
 					position = { x = 17 y = 140 }
 					spriteType = "GFX_country_subject_list_overlay_bg_huge"
 					mercator_min_viewport = { x = 0 y = 1080 }
@@ -10080,49 +10086,66 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "subjects_row_name"
 							position = { x = 51 y = 9 }
-							size = { x = 132 y = 22 }
+							size = { x = 140 y = 23 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "left"
 							mercator_binding = "row_name"
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 						}
 						instantTextBoxType = {
 							name = "subjects_row_relation"
 							position = { x = 181 y = 9 }
-							size = { x = 40 y = 22 }
+							size = { x = 48 y = 38 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "center"
 							text = "-"
 							mercator_color = "150 140 120"
 							mercator_tooltip = "Not simulated yet."
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 						}
 						instantTextBoxType = {
 							name = "subjects_row_income"
 							position = { x = 220 y = 9 }
-							size = { x = 57 y = 22 }
+							size = { x = 65 y = 38 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "center"
-							text = "-"
-							mercator_color = "150 140 120"
-							mercator_tooltip = "Not simulated yet."
+							mercator_binding = "row_income"
+							mercator_tooltip = "{row_name} pays {row_income} a month."
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 						}
 						instantTextBoxType = {
 							name = "subjects_row_liberty"
 							position = { x = 304 y = 9 }
-							size = { x = 50 y = 22 }
+							size = { x = 58 y = 38 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "center"
-							text = "-"
-							mercator_color = "150 140 120"
-							mercator_tooltip = "Not simulated yet."
+							mercator_binding = "row_liberty"
+							mercator_tooltip = "Liberty desire: {row_liberty}"
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 						}
 						instantTextBoxType = {
 							name = "subjects_row_armysize"
 							position = { x = 345 y = 9 }
-							size = { x = 30 y = 22 }
+							size = { x = 38 y = 38 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_armysize"
 							mercator_tooltip = "The subject's regiments."
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
+						}
+						iconType = {
+							name = "subjects_row_focus"
+							# icon_mil_focus (468, 7): GFX_subject_focus_icons, frame focus + 1 (FUN_140f5e650).
+							position = { x = 468 y = 7 }
+							spriteType = "GFX_subject_focus_icons"
+							mercator_frame_binding = "row_focus_frame"
+							mercator_when = "row_has_focus"
+							mercator_tooltip = "Military focus: none. Setting a focus is not available yet."
 						}
 					}
 				}
@@ -10163,49 +10186,66 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "subjects_row_name_large"
 							position = { x = 51 y = 9 }
-							size = { x = 132 y = 22 }
+							size = { x = 140 y = 23 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "left"
 							mercator_binding = "row_name"
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 						}
 						instantTextBoxType = {
 							name = "subjects_row_relation_large"
 							position = { x = 181 y = 9 }
-							size = { x = 40 y = 22 }
+							size = { x = 48 y = 38 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "center"
 							text = "-"
 							mercator_color = "150 140 120"
 							mercator_tooltip = "Not simulated yet."
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 						}
 						instantTextBoxType = {
 							name = "subjects_row_income_large"
 							position = { x = 220 y = 9 }
-							size = { x = 57 y = 22 }
+							size = { x = 65 y = 38 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "center"
-							text = "-"
-							mercator_color = "150 140 120"
-							mercator_tooltip = "Not simulated yet."
+							mercator_binding = "row_income"
+							mercator_tooltip = "{row_name} pays {row_income} a month."
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 						}
 						instantTextBoxType = {
 							name = "subjects_row_liberty_large"
 							position = { x = 304 y = 9 }
-							size = { x = 50 y = 22 }
+							size = { x = 58 y = 38 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "center"
-							text = "-"
-							mercator_color = "150 140 120"
-							mercator_tooltip = "Not simulated yet."
+							mercator_binding = "row_liberty"
+							mercator_tooltip = "Liberty desire: {row_liberty}"
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 						}
 						instantTextBoxType = {
 							name = "subjects_row_armysize_large"
 							position = { x = 345 y = 9 }
-							size = { x = 30 y = 22 }
+							size = { x = 38 y = 38 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_armysize"
 							mercator_tooltip = "The subject's regiments."
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
+						}
+						iconType = {
+							name = "subjects_row_focus_large"
+							# icon_mil_focus (468, 7): GFX_subject_focus_icons, frame focus + 1 (FUN_140f5e650).
+							position = { x = 468 y = 7 }
+							spriteType = "GFX_subject_focus_icons"
+							mercator_frame_binding = "row_focus_frame"
+							mercator_when = "row_has_focus"
+							mercator_tooltip = "Military focus: none. Setting a focus is not available yet."
 						}
 					}
 				}
@@ -10245,49 +10285,66 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "subjects_row_name_huge"
 							position = { x = 51 y = 9 }
-							size = { x = 132 y = 22 }
+							size = { x = 140 y = 23 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "left"
 							mercator_binding = "row_name"
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 						}
 						instantTextBoxType = {
 							name = "subjects_row_relation_huge"
 							position = { x = 181 y = 9 }
-							size = { x = 40 y = 22 }
+							size = { x = 48 y = 38 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "center"
 							text = "-"
 							mercator_color = "150 140 120"
 							mercator_tooltip = "Not simulated yet."
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 						}
 						instantTextBoxType = {
 							name = "subjects_row_income_huge"
 							position = { x = 220 y = 9 }
-							size = { x = 57 y = 22 }
+							size = { x = 65 y = 38 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "center"
-							text = "-"
-							mercator_color = "150 140 120"
-							mercator_tooltip = "Not simulated yet."
+							mercator_binding = "row_income"
+							mercator_tooltip = "{row_name} pays {row_income} a month."
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 						}
 						instantTextBoxType = {
 							name = "subjects_row_liberty_huge"
 							position = { x = 304 y = 9 }
-							size = { x = 50 y = 22 }
+							size = { x = 58 y = 38 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "center"
-							text = "-"
-							mercator_color = "150 140 120"
-							mercator_tooltip = "Not simulated yet."
+							mercator_binding = "row_liberty"
+							mercator_tooltip = "Liberty desire: {row_liberty}"
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
 						}
 						instantTextBoxType = {
 							name = "subjects_row_armysize_huge"
 							position = { x = 345 y = 9 }
-							size = { x = 30 y = 22 }
+							size = { x = 38 y = 38 } # maxWidth/maxHeight + 2 x borderSize
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_armysize"
 							mercator_tooltip = "The subject's regiments."
+							mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+							mercator_valign = "top"
+						}
+						iconType = {
+							name = "subjects_row_focus_huge"
+							# icon_mil_focus (468, 7): GFX_subject_focus_icons, frame focus + 1 (FUN_140f5e650).
+							position = { x = 468 y = 7 }
+							spriteType = "GFX_subject_focus_icons"
+							mercator_frame_binding = "row_focus_frame"
+							mercator_when = "row_has_focus"
+							mercator_tooltip = "Military focus: none. Setting a focus is not available yet."
 						}
 					}
 				}
@@ -10306,84 +10363,95 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "subjects_colony_income_label_standard"
 					position = { x = 72 y = 447 }
-					size = { x = 150 y = 26 }
+					size = { x = 158 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
 					text = "Colony Income:"
 					mercator_max_viewport = { x = 0 y = 899 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_vassal_income_label_standard"
 					position = { x = 72 y = 485 }
-					size = { x = 150 y = 26 }
+					size = { x = 158 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
 					text = "Vassal Income:"
 					mercator_max_viewport = { x = 0 y = 899 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_total_subjects_income_label_standard"
 					position = { x = 143 y = 533 }
-					size = { x = 180 y = 26 }
+					size = { x = 188 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
 					text = "Total Subject Income:"
 					mercator_max_viewport = { x = 0 y = 899 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_colony_income_efficiency_value_standard"
 					position = { x = 215 y = 449 }
-					size = { x = 90 y = 26 }
+					size = { x = 98 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_max_viewport = { x = 0 y = 899 }
+					mercator_binding = "subjects_colony_efficiency"
+					mercator_tooltip = "Colony tariffs: {subjects_colony_efficiency}"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_colony_income_value_standard"
 					position = { x = 330 y = 449 }
-					size = { x = 110 y = 26 }
+					size = { x = 118 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_max_viewport = { x = 0 y = 899 }
+					mercator_binding = "subjects_colony_income"
+					mercator_tooltip = "Colonial tariffs are not simulated yet."
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_vassal_income_efficiency_value_standard"
 					position = { x = 215 y = 485 }
-					size = { x = 90 y = 26 }
+					size = { x = 98 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_max_viewport = { x = 0 y = 899 }
+					mercator_binding = "subjects_vassal_efficiency"
+					mercator_tooltip = "Vassal income: {subjects_vassal_efficiency}"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_vassal_income_value_standard"
 					position = { x = 330 y = 484 }
-					size = { x = 110 y = 26 }
+					size = { x = 118 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_max_viewport = { x = 0 y = 899 }
+					mercator_binding = "subjects_vassal_income"
+					mercator_tooltip = "Monthly payments from vassals."
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_total_subjects_income_standard"
 					position = { x = 330 y = 534 }
-					size = { x = 110 y = 26 }
+					size = { x = 118 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_max_viewport = { x = 0 y = 899 }
+					mercator_binding = "subjects_total_income"
+					mercator_tooltip = "Monthly income from subjects."
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				guiButtonType = {
 					name = "subjects_release_colony_standard"
@@ -10418,92 +10486,103 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "subjects_colony_income_label_large"
 					position = { x = 72 y = 595 }
-					size = { x = 150 y = 26 }
+					size = { x = 158 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
 					text = "Colony Income:"
 					mercator_min_viewport = { x = 0 y = 900 }
 					mercator_max_viewport = { x = 0 y = 1079 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_vassal_income_label_large"
 					position = { x = 72 y = 633 }
-					size = { x = 150 y = 26 }
+					size = { x = 158 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
 					text = "Vassal Income:"
 					mercator_min_viewport = { x = 0 y = 900 }
 					mercator_max_viewport = { x = 0 y = 1079 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_total_subjects_income_label_large"
 					position = { x = 143 y = 681 }
-					size = { x = 180 y = 26 }
+					size = { x = 188 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
 					text = "Total Subject Income:"
 					mercator_min_viewport = { x = 0 y = 900 }
 					mercator_max_viewport = { x = 0 y = 1079 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_colony_income_efficiency_value_large"
 					position = { x = 215 y = 597 }
-					size = { x = 90 y = 26 }
+					size = { x = 98 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_min_viewport = { x = 0 y = 900 }
 					mercator_max_viewport = { x = 0 y = 1079 }
+					mercator_binding = "subjects_colony_efficiency"
+					mercator_tooltip = "Colony tariffs: {subjects_colony_efficiency}"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_colony_income_value_large"
 					position = { x = 330 y = 597 }
-					size = { x = 110 y = 26 }
+					size = { x = 118 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_min_viewport = { x = 0 y = 900 }
 					mercator_max_viewport = { x = 0 y = 1079 }
+					mercator_binding = "subjects_colony_income"
+					mercator_tooltip = "Colonial tariffs are not simulated yet."
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_vassal_income_efficiency_value_large"
 					position = { x = 215 y = 633 }
-					size = { x = 90 y = 26 }
+					size = { x = 98 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_min_viewport = { x = 0 y = 900 }
 					mercator_max_viewport = { x = 0 y = 1079 }
+					mercator_binding = "subjects_vassal_efficiency"
+					mercator_tooltip = "Vassal income: {subjects_vassal_efficiency}"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_vassal_income_value_large"
 					position = { x = 330 y = 632 }
-					size = { x = 110 y = 26 }
+					size = { x = 118 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_min_viewport = { x = 0 y = 900 }
 					mercator_max_viewport = { x = 0 y = 1079 }
+					mercator_binding = "subjects_vassal_income"
+					mercator_tooltip = "Monthly payments from vassals."
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_total_subjects_income_large"
 					position = { x = 330 y = 682 }
-					size = { x = 110 y = 26 }
+					size = { x = 118 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_min_viewport = { x = 0 y = 900 }
 					mercator_max_viewport = { x = 0 y = 1079 }
+					mercator_binding = "subjects_total_income"
+					mercator_tooltip = "Monthly income from subjects."
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				guiButtonType = {
 					name = "subjects_release_colony_large"
@@ -10538,84 +10617,95 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "subjects_colony_income_label_huge"
 					position = { x = 72 y = 775 }
-					size = { x = 150 y = 26 }
+					size = { x = 158 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
 					text = "Colony Income:"
 					mercator_min_viewport = { x = 0 y = 1080 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_vassal_income_label_huge"
 					position = { x = 72 y = 813 }
-					size = { x = 150 y = 26 }
+					size = { x = 158 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
 					text = "Vassal Income:"
 					mercator_min_viewport = { x = 0 y = 1080 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_total_subjects_income_label_huge"
 					position = { x = 143 y = 861 }
-					size = { x = 180 y = 26 }
+					size = { x = 188 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
 					text = "Total Subject Income:"
 					mercator_min_viewport = { x = 0 y = 1080 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_colony_income_efficiency_value_huge"
 					position = { x = 215 y = 777 }
-					size = { x = 90 y = 26 }
+					size = { x = 98 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_min_viewport = { x = 0 y = 1080 }
+					mercator_binding = "subjects_colony_efficiency"
+					mercator_tooltip = "Colony tariffs: {subjects_colony_efficiency}"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_colony_income_value_huge"
 					position = { x = 330 y = 777 }
-					size = { x = 110 y = 26 }
+					size = { x = 118 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_min_viewport = { x = 0 y = 1080 }
+					mercator_binding = "subjects_colony_income"
+					mercator_tooltip = "Colonial tariffs are not simulated yet."
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_vassal_income_efficiency_value_huge"
 					position = { x = 215 y = 813 }
-					size = { x = 90 y = 26 }
+					size = { x = 98 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_min_viewport = { x = 0 y = 1080 }
+					mercator_binding = "subjects_vassal_efficiency"
+					mercator_tooltip = "Vassal income: {subjects_vassal_efficiency}"
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_vassal_income_value_huge"
 					position = { x = 330 y = 812 }
-					size = { x = 110 y = 26 }
+					size = { x = 118 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_min_viewport = { x = 0 y = 1080 }
+					mercator_binding = "subjects_vassal_income"
+					mercator_tooltip = "Monthly payments from vassals."
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				instantTextBoxType = {
 					name = "subjects_total_subjects_income_huge"
 					position = { x = 330 y = 862 }
-					size = { x = 110 y = 26 }
+					size = { x = 118 y = 40 } # maxWidth/maxHeight + 2 x borderSize
 					font = "vic_22"
 					format = "centre"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Subject income: not simulated yet."
 					mercator_min_viewport = { x = 0 y = 1080 }
+					mercator_binding = "subjects_total_income"
+					mercator_tooltip = "Monthly income from subjects."
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 				}
 				guiButtonType = {
 					name = "subjects_release_colony_huge"
