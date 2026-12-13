@@ -85,6 +85,16 @@ Kinds:
 | decisions_row_info | The requirements/effects tooltip (EU4 shows potential/allow/effect text) | UI |
 | decisions_row_checkbox | The alert toggle (ignored-decisions list) | UI |
 
+### Stability
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| stability_reduce_warex | Reducing war exhaustion (cost, monthly limit) | Sim |
+| stability_overext_manage | The manage-overextension window (core all, sort columns) | UI + Sim |
+| stability_native_policy_* | Native policies | Sim |
+| stability_show_subject_revolts | Showing subjects' revolts in the rebel list (needs rebels) | UI + Sim |
+| Disaster icons | Disaster progress and tooltips | Sim + UI |
+
 ### Technology, religion, court, subjects
 
 Technology: technology_show_institutions now toggles the institution icons (EU4 opens institutions_window instead: UI).

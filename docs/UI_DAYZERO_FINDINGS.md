@@ -319,6 +319,25 @@ borderSize, so centred boxes here are maxWidth + 2 x border wide.
 | List height at other resolutions | decisions_listbox grows (large +144, huge +314) | fixed at the 1440 height | UI |
 | National/bonus headers | | 1 px left (rounding) | UI |
 
+
+### Stability tab (05_country_tab_9)
+
+Matched (same date, 11 November 1444): title HEADER_STABILITY_EXPANSION, every widget at countrystabilityview + (7, 10),
+WAREX_PROGRESS, the trend arrow frames (FUN_140f87e80; thresholds -0.1 / 0.1 at DAT_141dc19ec / DAT_141dc1528), the
+stability bars and the marker moving 16 px a point, the four disasters whose potential holds (FUN_140f86bd0), greyed
+like EU4's, GOVCAP_PROGRESS_VALUE, STATES_INFO_TEXT / TERRITORIES_INFO_TEXT, unrest with two decimals, the rebels header,
+break-country bar and the Show Subject Revolts checkbox. The shared window title was 4 px left on every tab (EU4 centres
+in maxWidth after borderSize); fixed.
+
+| Item | EU4 | Mercator | Kind |
+| --- | --- | --- | --- |
+| Stability | 0 | 1 | simulation (start value) |
+| National unrest | -2.00 | -5.00 | simulation (follows stability and modifiers) |
+| Governing capacity | 198/400 | 199/500 | simulation (capacity 100 high, used 1 high) |
+| War exhaustion trend | frame 2 (monthly change in [-0.1, 0)) | frame 3 (0) | simulation (the peace static modifier's war_exhaustion is not in the country's modifiers) |
+| Rebel list | empty | empty | rebels are not simulated |
+| Colonial growth | +25 | +25 (technology value; EU4 adds global_colonial_growth from every source) | UI |
+
 ## Input
 
 - EU4's province window tabs need the button held (a 60 ms SendInput press did nothing; a press held for one second worked).

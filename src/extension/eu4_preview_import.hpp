@@ -1557,6 +1557,25 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			catalog.event_documents.push_back(std::move(document));
 		}
+		// Disasters (common/disasters/*.txt, key = { potential can_start ... }).
+		for(auto const& entry : files.list("common/disasters", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto d = document->nodes[0].first_child; d; d = document->nodes[d].next_sibling) {
+				if(!document->nodes[d].block) continue;
+				preview_catalog::disaster_entry disaster{document->nodes[d].key, index};
+				for(auto f = document->nodes[d].first_child; f; f = document->nodes[f].next_sibling) {
+					if(!document->nodes[f].block) continue;
+					if(document->nodes[f].key == "potential") disaster.potential = f;
+					else if(document->nodes[f].key == "can_start") disaster.can_start = f;
+				}
+				catalog.disasters.push_back(std::move(disaster));
+			}
+			catalog.event_documents.push_back(std::move(document));
+		}
 		// Country events (events/*.txt) for the event engine (eu4_preview_events.hpp).
 		for(auto const& entry : files.list("events", ".txt")) {
 			const auto path = files.resolve(entry);
@@ -1610,6 +1629,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.event_documents.push_back(std::move(document));
 		}
 		catalog.event_texts.try_emplace("HEADER_DECISIONS"); // the decisions page title ("Decisions and Policies")
+		catalog.event_texts.try_emplace("HEADER_STABILITY_EXPANSION"); // the stability page title ("Stability and Expansion")
 		for(auto const& entry : files.list("common/estates", ".txt")) { // estate names for tooltips
 			const auto path = files.resolve(entry);
 			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));

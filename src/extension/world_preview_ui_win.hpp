@@ -527,7 +527,9 @@ class preview_world_interface {
 			auto style = present(*control);
 			// EU4's colour codes (§X ... §!, interface/core.gfx textcolors) around a whole bound value colour its ink.
 			std::optional<COLORREF> coded_ink;
-			if(style.text.size() >= 2 && style.text[0] == L'\u00a7') {
+			// Only when the code spans the whole value: "\u00a7Y9\u00a7! States" is left to the inline pass below.
+			const auto later_code = style.text.size() >= 2 ? style.text.find(L'\u00a7', 2) : std::wstring_view::npos;
+			if(style.text.size() >= 2 && style.text[0] == L'\u00a7' && (later_code == std::wstring_view::npos || later_code + 2 == style.text.size())) {
 				const auto font_colors = font_text_colors.find(node.font.empty() ? std::string("vic_18") : node.font);
 				if(font_colors != font_text_colors.end())
 					if(const auto found = font_colors->second.find(style.text[1]); found != font_colors->second.end()) coded_ink = found->second;
@@ -2304,9 +2306,11 @@ class preview_world_interface {
 		}
 		if(management) {
 			title_value = management_page_labels[unsigned(management_page)];
-			// countrydecisionsview window_title: HEADER_DECISIONS.
-			if(management_page == preview_management_page::decisions)
-				if(const auto header = catalog.event_texts.find("HEADER_DECISIONS"); header != catalog.event_texts.end() && !header->second.empty())
+			// window_title: countrydecisionsview HEADER_DECISIONS, countrystabilityview HEADER_STABILITY_EXPANSION.
+			const char* header_key = management_page == preview_management_page::decisions ? "HEADER_DECISIONS" :
+				management_page == preview_management_page::stability ? "HEADER_STABILITY_EXPANSION" : nullptr;
+			if(header_key)
+				if(const auto header = catalog.event_texts.find(header_key); header != catalog.event_texts.end() && !header->second.empty())
 					title_value = header->second;
 			// EU4 titles the missions view with the country's adjective ("French Missions").
 			if(management_page == preview_management_page::missions && !catalog.countries[subject].adjective.empty()) {
@@ -2602,6 +2606,83 @@ class preview_world_interface {
 					else if(k <= capacity) tech_values.emplace_back(slot + "_empty", L"yes");
 				}
 			}
+		}
+		// Stability and expansion page (countrystabilityview, FUN_140f87e80).
+		std::vector<size_t> disaster_rows;
+		if(nation_country < catalog.countries.size()) {
+			auto const& k = catalog.countries[nation_country];
+			const auto fixed = [](double v, int places) { wchar_t b[48]; std::swprintf(b, 48, L"%.*f", places, v); return std::wstring(b); };
+			const auto thousandths = [](double v) { return std::llround(v * 1000.0); };
+			// WAREX_PROGRESS "$CURRENT$/$MAX$": the war exhaustion with two decimals over NCountry.MAX_WAR_EXHAUSTION; the bar
+			// is their ratio.
+			const double max_we = catalog.defines.get("NCountry.MAX_WAR_EXHAUSTION", 20);
+			tech_values.emplace_back("stab_warex", fixed(k.war_exhaustion, 2) + L"/" + std::to_wstring(std::lround(max_we)));
+			tech_values.emplace_back("stab_warex_fill", fixed(max_we > 0 ? std::clamp(k.war_exhaustion / max_we, 0.0, 1.0) : 0.0, 3));
+			// warex_development_icon: the monthly war_exhaustion modifier; below -0.1 frame 1, below 0 frame 2, 0 frame 3,
+			// above 0.1 frame 5, else 4 (DAT_141dc19ec = -0.1, DAT_141dc1528 = 0.1).
+			const auto we_change = thousandths(preview_country_modifier(k, "war_exhaustion"));
+			tech_values.emplace_back("stab_warex_frame", we_change < -100 ? L"1" : we_change < 0 ? L"2" : we_change == 0 ? L"3" : we_change > 100 ? L"5" : L"4");
+			// Stability bars: below 0 the negative bar (black over red) shows 100 - |s|/3, else it is full and the positive
+			// (green over black) shows s/3; the value and stability_progress_threshold move 16 px a point
+			// (stability_progress_threshold_move).
+			const auto stab = thousandths(k.stability);
+			const auto share = [](long long a) { return double((std::llabs(a) * 100 / 3 + 500) / 1000) / 100.0; };
+			tech_values.emplace_back("stab_negative_fill", fixed(stab < 0 ? 1.0 - share(stab) : 1.0, 2));
+			tech_values.emplace_back("stab_positive_fill", fixed(stab < 0 ? 0.0 : share(stab), 2));
+			const long long stab_points = std::clamp<long long>(stab / 1000, -3, 3);
+			tech_values.emplace_back("stab_at_" + std::to_string(stab_points + 3), L"yes");
+			// overex_progress_value: overextension with one decimal and %.
+			tech_values.emplace_back("stab_overex", fixed(k.overextension * 100.0, 1) + L"%");
+			// administrative_efficiency_value: the modifier in whole percent (truncated).
+			tech_values.emplace_back("stab_admin_efficiency", std::to_wstring(thousandths(preview_country_modifier(k, "administrative_efficiency")) * 100 / 1000) + L"%");
+			// GOVCAP_PROGRESS_VALUE "$USED|0$/$CAP|0$" and govcap_progress.
+			const double used = preview_governing_used(catalog, unsigned(nation_country)), cap = preview_governing_capacity(k);
+			tech_values.emplace_back("stab_govcap", fixed(used, 0) + L"/" + fixed(cap, 0));
+			tech_values.emplace_back("stab_govcap_fill", fixed(cap > 0 ? std::clamp(used / cap, 0.0, 1.0) : 0.0, 3));
+			// STATES_INFO_TEXT / TERRITORIES_INFO_TEXT "$VAL|Y$ States": the owned areas that are states, and the rest.
+			std::set<std::string> owned_areas;
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+				if(catalog.owners[p] == nation_country && !catalog.province_profiles[p].area_key.empty()) owned_areas.insert(catalog.province_profiles[p].area_key);
+			size_t states = 0;
+			for(auto const& area : owned_areas) states += catalog.states.contains(area + "|" + std::to_string(nation_country)) ? 1 : 0;
+			tech_values.emplace_back("stab_states", L"§Y" + std::to_wstring(states) + L"§! States");
+			tech_values.emplace_back("stab_territories", L"§Y" + std::to_wstring(owned_areas.size() - states) + L"§! Territories");
+			// base_unrest_value: the global_unrest modifier with two decimals, "+" when positive.
+			const double unrest = preview_country_modifier(k, "global_unrest");
+			tech_values.emplace_back("stab_unrest", (thousandths(unrest) > 0 ? L"+" : L"") + fixed(unrest, 2));
+			// colonial_growth_value (FUN_1414bca50): signed, green when positive, red when negative.
+			for(auto const& [key, shown] : tech_values)
+				if(key == "tech_global_colonial_growth" && !shown.empty()) {
+					const double growth = std::wcstod(shown.c_str(), nullptr);
+					tech_values.emplace_back("stab_growth", growth > 0 ? L"§G+" + fixed(growth, 0) + L"§!" : growth < 0 ? L"§R" + fixed(growth, 0) + L"§!" : L"0");
+					break;
+				}
+			// The progress bars' textures (textureFile1 over textureFile2 of GFX_warex_progressbar, GFX_stability_*_progressbar,
+			// GFX_default_progressbar and GFX_rebelsView_progressbar).
+			tech_values.emplace_back("stab_tex_black", L"gfx/interface/default_progressbar_w256_h32_black.dds");
+			tech_values.emplace_back("stab_tex_brightred", L"gfx/interface/default_progressbar_w256_h32_brightred.dds");
+			tech_values.emplace_back("stab_tex_green", L"gfx/interface/default_progressbar_w256_h32_green.dds");
+			tech_values.emplace_back("stab_tex_warex", L"gfx/interface/warex_progressbar_w256_h32_green_to_red.dds");
+			tech_values.emplace_back("stab_tex_red_small", L"gfx/interface/provinceView_progressbar_w92_h11_red.dds");
+			tech_values.emplace_back("stab_tex_black_small", L"gfx/interface/provinceView_progressbar_w92_h11_black.dds");
+			tech_values.emplace_back("stab_break_fill", L"0"); // rebels are not simulated: they hold no provinces
+			// stability_boost is enabled below +3 (can_increase_stability) when the administrative power covers the cost;
+			// overex_manage only with overextended provinces (FUN_140f87e80). Reduce, the native policies and the disasters
+			// stay disabled: those actions and disaster progress are not simulated.
+			if(k.stability < 3.0 && preview_stability_cost(catalog.defines, k) <= k.military.power[0]) tech_values.emplace_back("stab_can_boost", L"yes");
+			if(k.overextension > 0) tech_values.emplace_back("stab_can_manage", L"yes");
+			tech_values.emplace_back("stab_checked_frame", L"2"); // show_subject_revolts starts on (frame = 2)
+			// disasters_box (FUN_140f86bd0): the disasters whose potential holds, in file order.
+			if(management_page == preview_management_page::stability) {
+				const preview_trigger_scope scope{&catalog, nation_country, event_year, 0, nation_country};
+				for(size_t d = 0; d < catalog.disasters.size(); ++d) {
+					auto const& disaster = catalog.disasters[d];
+					if(disaster.potential && preview_eval_trigger(*catalog.event_documents[disaster.document], disaster.potential, scope) != true) continue;
+					disaster_rows.push_back(d);
+				}
+			}
+			for(size_t slot = 0; slot < 7 && slot < disaster_rows.size(); ++slot)
+				tech_values.emplace_back("stab_disaster_" + std::to_string(slot + 1), L"GFX_disaster_" + simple_fs::utf8_to_native(catalog.disasters[disaster_rows[slot]].key));
 		}
 		// countrymissionsview_country_list: the viewed country, then its subjects (each has a mission tree to browse) in
 		// country-tag order (France: Armagnac, Auvergne, Bourbonnais, Foix, Orleans in the live view), the reverse of the

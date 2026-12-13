@@ -779,6 +779,9 @@ struct preview_catalog {
 	// event_documents[document], 0 when absent.
 	struct decision_entry { std::string key; uint32_t document = 0, potential = 0, allow = 0, effect = 0, ai_will_do = 0; std::wstring title; bool major = false; std::optional<std::array<int, 3>> color; };
 	std::vector<decision_entry> decisions;
+	// common/disasters: the stability view's disasters_box lists those whose potential holds (UI only for now).
+	struct disaster_entry { std::string key; uint32_t document = 0, potential = 0, can_start = 0; };
+	std::vector<disaster_entry> disasters;
 	std::vector<std::pair<unsigned, size_t>> decisions_taken; // (country, decision index), in order, for MERCATOR_PROVINCE_DUMP
 	// Per country event (same order), the tag its trigger requires at the top level (`tag = X`), empty when none: a
 	// filter that skips the trigger for every other country (filled on first use).

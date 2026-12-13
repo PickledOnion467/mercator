@@ -1258,8 +1258,8 @@ guiTypes = {
 				name = "country_window_title"
 				position = { x = 22 y = 88 }
 				# window_title (borderSize 4): EU4 draws the text at the border's top, so the box is 4 + vic_29s's
-				# lineHeight 29 + 4 tall, as Mercator centres text.
-				size = { x = 512 y = 37 }
+				# lineHeight 29 + 4 tall, as Mercator centres text. EU4 centres in maxWidth 512 after the border, so 520 wide.
+				size = { x = 520 y = 37 }
 				mercator_padding = { x = 4 y = 4 }
 				font = "vic_29s"
 				format = "centre"
@@ -10588,22 +10588,41 @@ guiTypes = {
 			containerWindowType = {
 				name = "country_stability"
 				position = { x = 0 y = 0 }
-				size = { x = 582 y = 600 }
+				size = { x = 582 y = 1000 }
 				mercator_when = "page_stability"
+				# EU4 interface/countrystabilityview.gui, each widget at its position + (7, 10).
 				instantTextBoxType = {
 					name = "stability_warex_label"
+					# warex (55, 114): WEXTITLE
 					position = { x = 62 y = 124 }
-					format = "left"
-					size = { x = 145 y = 20 }
+					size = { x = 145 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
+					format = "left"
 					text = "War Exhaustion"
 				}
 				iconType = {
 					name = "stability_warex_icon"
 					position = { x = 35 y = 120 }
 					spriteType = "GFX_icon_war_exhaustion"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "War exhaustion: not simulated yet."
+					mercator_tooltip = "War exhaustion: {stab_warex}; it is not simulated yet."
+				}
+				iconType = {
+					name = "stability_warex_progress_bg"
+					# GFX_warex_progressbar (122 x 17): green-to-red over black
+					position = { x = 45 y = 155 }
+					size = { x = 122 y = 17 }
+					mercator_sprite_binding = "stab_tex_black"
+					mercator_tooltip = "War exhaustion: {stab_warex}; it is not simulated yet."
+				}
+				iconType = {
+					name = "stability_warex_progress"
+					position = { x = 45 y = 155 }
+					size = { x = 122 y = 17 }
+					mercator_sprite_binding = "stab_tex_warex"
+					mercator_progress = "stab_warex_fill"
+					mercator_tooltip = "War exhaustion: {stab_warex}; it is not simulated yet."
 				}
 				iconType = {
 					name = "stability_warex_frame"
@@ -10612,34 +10631,121 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "stability_warex_value"
+					# WAREX_PROGRESS
 					position = { x = 43 y = 151 }
-					size = { x = 120 y = 20 }
+					size = { x = 128 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "centre"
+					mercator_binding = "stab_warex"
+					mercator_tooltip = "War exhaustion: {stab_warex}; it is not simulated yet."
+				}
+				guiButtonType = {
+					name = "stability_reduce_warex"
+					position = { x = 36 y = 176 }
+					quadTextureSprite = "GFX_standard_button_105"
 					font = "vic_18"
 					format = "center"
-					text = "-"
-					mercator_color = "150 140 120"
+					text = "Reduce"
+					mercator_enabled_when = "stab_can_reduce"
+					mercator_tooltip = "Reducing war exhaustion is not available yet."
+				}
+				iconType = {
+					name = "stability_warex_trend"
+					position = { x = 142 y = 175 }
+					spriteType = "GFX_inflation_arrows_strip"
+					mercator_frame_binding = "stab_warex_frame"
+					mercator_tooltip = "Monthly war exhaustion change."
 				}
 				instantTextBoxType = {
 					name = "stability_disasters_label"
 					position = { x = 254 y = 125 }
-					format = "left"
-					size = { x = 145 y = 20 }
+					size = { x = 145 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
+					format = "left"
 					text = "Disasters"
 				}
 				iconType = {
 					name = "stability_disasters_icon"
 					position = { x = 230 y = 126 }
 					spriteType = "GFX_disaster_icon"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Disasters: not simulated yet."
+					mercator_tooltip = "Disasters whose conditions this country meets; their progress is not simulated yet."
+				}
+				iconType = {
+					name = "stability_disaster_1"
+					# disaster_item in disasters_box (226, 146)
+					position = { x = 233 y = 156 }
+					size = { x = 44 y = 44 }
+					mercator_sprite_binding = "stab_disaster_1"
+					mercator_when = "stab_disaster_1"
+					mercator_enabled_when = "stab_disaster_1_progress"
+					mercator_tooltip = "Disaster: its progress is not simulated yet."
+				}
+				iconType = {
+					name = "stability_disaster_2"
+					position = { x = 278 y = 156 }
+					size = { x = 44 y = 44 }
+					mercator_sprite_binding = "stab_disaster_2"
+					mercator_when = "stab_disaster_2"
+					mercator_enabled_when = "stab_disaster_2_progress"
+					mercator_tooltip = "Disaster: its progress is not simulated yet."
+				}
+				iconType = {
+					name = "stability_disaster_3"
+					position = { x = 323 y = 156 }
+					size = { x = 44 y = 44 }
+					mercator_sprite_binding = "stab_disaster_3"
+					mercator_when = "stab_disaster_3"
+					mercator_enabled_when = "stab_disaster_3_progress"
+					mercator_tooltip = "Disaster: its progress is not simulated yet."
+				}
+				iconType = {
+					name = "stability_disaster_4"
+					position = { x = 368 y = 156 }
+					size = { x = 44 y = 44 }
+					mercator_sprite_binding = "stab_disaster_4"
+					mercator_when = "stab_disaster_4"
+					mercator_enabled_when = "stab_disaster_4_progress"
+					mercator_tooltip = "Disaster: its progress is not simulated yet."
+				}
+				iconType = {
+					name = "stability_disaster_5"
+					position = { x = 413 y = 156 }
+					size = { x = 44 y = 44 }
+					mercator_sprite_binding = "stab_disaster_5"
+					mercator_when = "stab_disaster_5"
+					mercator_enabled_when = "stab_disaster_5_progress"
+					mercator_tooltip = "Disaster: its progress is not simulated yet."
+				}
+				iconType = {
+					name = "stability_disaster_6"
+					position = { x = 458 y = 156 }
+					size = { x = 44 y = 44 }
+					mercator_sprite_binding = "stab_disaster_6"
+					mercator_when = "stab_disaster_6"
+					mercator_enabled_when = "stab_disaster_6_progress"
+					mercator_tooltip = "Disaster: its progress is not simulated yet."
+				}
+				iconType = {
+					name = "stability_disaster_7"
+					position = { x = 503 y = 156 }
+					size = { x = 44 y = 44 }
+					mercator_sprite_binding = "stab_disaster_7"
+					mercator_when = "stab_disaster_7"
+					mercator_enabled_when = "stab_disaster_7_progress"
+					mercator_tooltip = "Disaster: its progress is not simulated yet."
 				}
 				instantTextBoxType = {
 					name = "stability_label"
 					position = { x = 66 y = 212 }
-					format = "left"
-					size = { x = 130 y = 20 }
+					size = { x = 130 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
+					format = "left"
 					text = "Stability"
 				}
 				iconType = {
@@ -10649,17 +10755,164 @@ guiTypes = {
 					mercator_tooltip = "Stability: {nation_stability} (from -3 to +3)."
 				}
 				iconType = {
+					name = "stability_negative_bg"
+					# GFX_stability_negative_progressbar (61 x 17): black over bright red
+					position = { x = 48 y = 245 }
+					size = { x = 61 y = 17 }
+					mercator_sprite_binding = "stab_tex_brightred"
+				}
+				iconType = {
+					name = "stability_negative"
+					position = { x = 48 y = 245 }
+					size = { x = 61 y = 17 }
+					mercator_sprite_binding = "stab_tex_black"
+					mercator_progress = "stab_negative_fill"
+				}
+				iconType = {
+					name = "stability_positive_bg"
+					# GFX_stability_positive_progressbar (61 x 17): green over black
+					position = { x = 109 y = 245 }
+					size = { x = 61 y = 17 }
+					mercator_sprite_binding = "stab_tex_black"
+				}
+				iconType = {
+					name = "stability_positive"
+					position = { x = 109 y = 245 }
+					size = { x = 61 y = 17 }
+					mercator_sprite_binding = "stab_tex_green"
+					mercator_progress = "stab_positive_fill"
+				}
+				iconType = {
 					name = "stability_frame"
 					position = { x = 36 y = 240 }
 					spriteType = "GFX_stability_bar_frame"
+					mercator_tooltip = "Stability: {nation_stability} (from -3 to +3)."
+				}
+				iconType = {
+					name = "stability_threshold_0"
+					# stability_progress_threshold (84, 229), 16 px a point
+					position = { x = 43 y = 239 }
+					spriteType = "GFX_stability_boost_indicator"
+					mercator_when = "stab_at_0"
 				}
 				instantTextBoxType = {
-					name = "stability_value"
-					position = { x = 96 y = 240 }
-					size = { x = 22 y = 20 }
+					name = "stability_value_0"
+					position = { x = 48 y = 240 }
+					size = { x = 30 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
-					format = "center"
+					format = "centre"
 					mercator_binding = "nation_stability"
+					mercator_when = "stab_at_0"
+					mercator_tooltip = "Stability: {nation_stability} (from -3 to +3)."
+				}
+				iconType = {
+					name = "stability_threshold_1"
+					position = { x = 59 y = 239 }
+					spriteType = "GFX_stability_boost_indicator"
+					mercator_when = "stab_at_1"
+				}
+				instantTextBoxType = {
+					name = "stability_value_1"
+					position = { x = 64 y = 240 }
+					size = { x = 30 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "centre"
+					mercator_binding = "nation_stability"
+					mercator_when = "stab_at_1"
+					mercator_tooltip = "Stability: {nation_stability} (from -3 to +3)."
+				}
+				iconType = {
+					name = "stability_threshold_2"
+					position = { x = 75 y = 239 }
+					spriteType = "GFX_stability_boost_indicator"
+					mercator_when = "stab_at_2"
+				}
+				instantTextBoxType = {
+					name = "stability_value_2"
+					position = { x = 80 y = 240 }
+					size = { x = 30 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "centre"
+					mercator_binding = "nation_stability"
+					mercator_when = "stab_at_2"
+					mercator_tooltip = "Stability: {nation_stability} (from -3 to +3)."
+				}
+				iconType = {
+					name = "stability_threshold_3"
+					position = { x = 91 y = 239 }
+					spriteType = "GFX_stability_boost_indicator"
+					mercator_when = "stab_at_3"
+				}
+				instantTextBoxType = {
+					name = "stability_value_3"
+					position = { x = 96 y = 240 }
+					size = { x = 30 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "centre"
+					mercator_binding = "nation_stability"
+					mercator_when = "stab_at_3"
+					mercator_tooltip = "Stability: {nation_stability} (from -3 to +3)."
+				}
+				iconType = {
+					name = "stability_threshold_4"
+					position = { x = 107 y = 239 }
+					spriteType = "GFX_stability_boost_indicator"
+					mercator_when = "stab_at_4"
+				}
+				instantTextBoxType = {
+					name = "stability_value_4"
+					position = { x = 112 y = 240 }
+					size = { x = 30 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "centre"
+					mercator_binding = "nation_stability"
+					mercator_when = "stab_at_4"
+					mercator_tooltip = "Stability: {nation_stability} (from -3 to +3)."
+				}
+				iconType = {
+					name = "stability_threshold_5"
+					position = { x = 123 y = 239 }
+					spriteType = "GFX_stability_boost_indicator"
+					mercator_when = "stab_at_5"
+				}
+				instantTextBoxType = {
+					name = "stability_value_5"
+					position = { x = 128 y = 240 }
+					size = { x = 30 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "centre"
+					mercator_binding = "nation_stability"
+					mercator_when = "stab_at_5"
+					mercator_tooltip = "Stability: {nation_stability} (from -3 to +3)."
+				}
+				iconType = {
+					name = "stability_threshold_6"
+					position = { x = 139 y = 239 }
+					spriteType = "GFX_stability_boost_indicator"
+					mercator_when = "stab_at_6"
+				}
+				instantTextBoxType = {
+					name = "stability_value_6"
+					position = { x = 144 y = 240 }
+					size = { x = 30 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "centre"
+					mercator_binding = "nation_stability"
+					mercator_when = "stab_at_6"
 					mercator_tooltip = "Stability: {nation_stability} (from -3 to +3)."
 				}
 				guiButtonType = {
@@ -10670,6 +10923,7 @@ guiTypes = {
 					format = "center"
 					text = "Boost"
 					mercator_action = "boost_stability"
+					mercator_enabled_when = "stab_can_boost"
 					mercator_tooltip = "Boost stability by 1 for {nation_stability_cost} administrative power (PS_BOOST_STABILITY 100 x (1 + stability cost modifier)); at most +3."
 				}
 				iconType = {
@@ -10681,76 +10935,164 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "stability_overext_label"
 					position = { x = 255 y = 212 }
-					format = "left"
-					size = { x = 128 y = 20 }
+					size = { x = 128 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
+					format = "left"
 					text = "Overextension"
 					mercator_tooltip = "Overextension: development of owned provinces without a core ({stability_uncored_provinces} provinces), derived from province history."
 				}
+				iconType = {
+					name = "stability_admin_efficiency_icon"
+					position = { x = 229 y = 228 }
+					spriteType = "GFX_icon_administrative_efficiency"
+					scale = 0.82
+					mercator_tooltip = "Administrative efficiency: {stab_admin_efficiency}."
+				}
+				instantTextBoxType = {
+					name = "stability_admin_efficiency"
+					position = { x = 219 y = 268 }
+					size = { x = 72 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "centre"
+					mercator_binding = "stab_admin_efficiency"
+					mercator_tooltip = "Administrative efficiency: {stab_admin_efficiency}."
+				}
 				instantTextBoxType = {
 					name = "stability_overext_value"
-					position = { x = 259 y = 236 }
-					size = { x = 60 y = 26 }
+					position = { x = 289 y = 236 }
+					size = { x = 93 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_22"
-					format = "center"
-					mercator_binding = "stability_overextension"
-					mercator_color = "142 201 96"
+					format = "centre"
+					mercator_binding = "stab_overex"
 					mercator_tooltip = "Overextension: development of owned provinces without a core ({stability_uncored_provinces} provinces), derived from province history."
+				}
+				guiButtonType = {
+					name = "stability_overext_manage"
+					position = { x = 284 y = 262 }
+					quadTextureSprite = "GFX_standard_button_105"
+					font = "vic_18"
+					format = "center"
+					text = "Manage"
+					mercator_enabled_when = "stab_can_manage"
+					mercator_tooltip = "Managing overextension (coring provinces) is not available yet."
+				}
+				iconType = {
+					name = "stability_expansion_icon"
+					position = { x = 407 y = 206 }
+					spriteType = "GFX_icon_unjustified_demands"
+					scale = 0.65
 				}
 				instantTextBoxType = {
 					name = "stability_expansion_label"
 					position = { x = 441 y = 212 }
-					format = "left"
-					size = { x = 140 y = 20 }
+					size = { x = 140 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
-					text = "Colonial"
+					format = "left"
+					text = "Expansion"
 				}
 				iconType = {
 					name = "stability_colonial_range_icon"
 					position = { x = 425 y = 228 }
 					spriteType = "GFX_colonial_range"
+					scale = 0.82
 					mercator_tooltip = "Colonial range: {tech_range} from diplomatic technology."
 				}
 				instantTextBoxType = {
 					name = "stability_colonial_range"
 					position = { x = 413 y = 268 }
-					size = { x = 64 y = 20 }
+					size = { x = 72 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
-					format = "center"
+					format = "centre"
 					mercator_binding = "tech_range"
-					mercator_color = "142 201 96"
 					mercator_tooltip = "Colonial range: {tech_range} from diplomatic technology."
 				}
 				iconType = {
 					name = "stability_colonial_growth_icon"
 					position = { x = 481 y = 228 }
 					spriteType = "GFX_colonial_growth"
+					scale = 0.82
 					mercator_tooltip = "Colonial growth: {tech_global_colonial_growth} from diplomatic technology."
 				}
 				instantTextBoxType = {
 					name = "stability_colonial_growth"
 					position = { x = 476 y = 267 }
-					size = { x = 54 y = 20 }
+					size = { x = 62 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
-					format = "center"
-					mercator_binding = "tech_global_colonial_growth"
-					mercator_color = "142 201 96"
+					format = "centre"
+					mercator_binding = "stab_growth"
 					mercator_tooltip = "Colonial growth: {tech_global_colonial_growth} from diplomatic technology."
+				}
+				iconType = {
+					name = "stability_native_policy_bg"
+					position = { x = 410 y = 290 }
+					spriteType = "GFX_native_policy_bg"
+				}
+				guiButtonType = {
+					name = "stability_native_policy_coexist"
+					position = { x = 423 y = 294 }
+					quadTextureSprite = "GFX_native_policy_coexist"
+					mercator_enabled_when = "stab_can_native_policy"
+					mercator_tooltip = "Native policy (coexist): choosing one is not available yet."
+				}
+				guiButtonType = {
+					name = "stability_native_policy_trade"
+					position = { x = 460 y = 294 }
+					quadTextureSprite = "GFX_native_policy_trade"
+					mercator_enabled_when = "stab_can_native_policy"
+					mercator_tooltip = "Native policy (trade): choosing one is not available yet."
+				}
+				guiButtonType = {
+					name = "stability_native_policy_hostile"
+					position = { x = 497 y = 294 }
+					quadTextureSprite = "GFX_native_policy_hostile"
+					mercator_enabled_when = "stab_can_native_policy"
+					mercator_tooltip = "Native policy (hostile): choosing one is not available yet."
 				}
 				iconType = {
 					name = "stability_govcap_icon"
 					position = { x = 39 y = 300 }
 					spriteType = "GFX_governing_capacity"
-					mercator_tooltip = "Governing capacity: {tech_governing_capacity} from base_values and administrative technology; usage is not simulated yet."
+					scale = 0.75
+					mercator_tooltip = "Governing capacity: {stab_govcap} used of the capacity from base_values, technology and modifiers."
 				}
 				instantTextBoxType = {
 					name = "stability_govcap_label"
 					position = { x = 63 y = 297 }
-					format = "left"
-					size = { x = 130 y = 20 }
+					size = { x = 130 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
+					format = "left"
 					text = "Governing Capacity"
-					mercator_tooltip = "Governing capacity: {tech_governing_capacity} from base_values and administrative technology; usage is not simulated yet."
+					mercator_tooltip = "Governing capacity: {stab_govcap} used of the capacity from base_values, technology and modifiers."
+				}
+				iconType = {
+					name = "stability_govcap_progress_bg"
+					# GFX_default_progressbar (122 x 17): green over black
+					position = { x = 55 y = 329 }
+					size = { x = 122 y = 17 }
+					mercator_sprite_binding = "stab_tex_black"
+					mercator_tooltip = "Governing capacity: {stab_govcap} used of the capacity from base_values, technology and modifiers."
+				}
+				iconType = {
+					name = "stability_govcap_progress"
+					position = { x = 55 y = 329 }
+					size = { x = 122 y = 17 }
+					mercator_sprite_binding = "stab_tex_green"
+					mercator_progress = "stab_govcap_fill"
+					mercator_tooltip = "Governing capacity: {stab_govcap} used of the capacity from base_values, technology and modifiers."
 				}
 				iconType = {
 					name = "stability_govcap_frame"
@@ -10760,66 +11102,177 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "stability_govcap_value"
 					position = { x = 53 y = 326 }
-					size = { x = 120 y = 20 }
+					size = { x = 128 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
-					format = "center"
-					mercator_binding = "tech_governing_capacity"
-					mercator_color = "142 201 96"
-					mercator_tooltip = "Governing capacity: {tech_governing_capacity} from base_values and administrative technology; usage is not simulated yet."
+					format = "centre"
+					mercator_binding = "stab_govcap"
+					mercator_tooltip = "Governing capacity: {stab_govcap} used of the capacity from base_values, technology and modifiers."
 				}
 				instantTextBoxType = {
 					name = "stability_states_label"
 					position = { x = 255 y = 297 }
-					format = "left"
-					size = { x = 128 y = 20 }
+					size = { x = 128 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
+					format = "left"
 					text = "States and Territories"
 				}
 				iconType = {
 					name = "stability_states_icon"
 					position = { x = 227 y = 297 }
 					spriteType = "GFX_icon_states"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "States and territories: not simulated yet."
+					scale = 0.82
+					mercator_tooltip = "States and territories: owned areas that are states, and the rest."
 				}
 				instantTextBoxType = {
-					name = "stability_unrest_label"
-					position = { x = 425 y = 300 }
-					size = { x = 120 y = 20 }
+					name = "stability_states"
+					position = { x = 237 y = 321 }
+					size = { x = 96 y = 24 }
+					mercator_valign = "top"
 					font = "vic_18"
-					text = "Unrest"
+					format = "left"
+					mercator_binding = "stab_states"
+				}
+				instantTextBoxType = {
+					name = "stability_territories"
+					position = { x = 237 y = 339 }
+					size = { x = 96 y = 24 }
+					mercator_valign = "top"
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "stab_territories"
 				}
 				iconType = {
 					name = "stability_unrest_icon"
 					position = { x = 425 y = 326 }
 					spriteType = "GFX_icon_national_unrest"
-					mercator_enabled_when = "simulation_available"
+					scale = 0.6
 					mercator_tooltip = "National unrest: the country's global_unrest (stability, war exhaustion, overextension, ideas ...)."
 				}
 				instantTextBoxType = {
 					name = "stability_unrest_value"
 					position = { x = 477 y = 333 }
-					format = "left"
-					size = { x = 60 y = 20 }
+					size = { x = 60 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
-					mercator_binding = "nation_unrest"
+					format = "left"
+					mercator_binding = "stab_unrest"
+					mercator_tooltip = "National unrest: the country's global_unrest (stability, war exhaustion, overextension, ideas ...)."
 				}
 				instantTextBoxType = {
 					name = "stability_rebels_title"
-					position = { x = 40 y = 372 }
-					size = { x = 260 y = 26 }
+					# sub_title (48, 352): REBELS_AND_POSSIBLE_REBELS
+					position = { x = 55 y = 362 }
+					size = { x = 208 y = 32 }
+					mercator_padding = { x = 4 y = 2 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_22"
-					format = "center"
-					text = "Rebels"
-					mercator_shadow = "yes"
+					format = "centre"
+					text = "Rebels and possible rebels"
 				}
 				instantTextBoxType = {
-					name = "stability_rebels_none"
-					position = { x = 40 y = 400 }
-					size = { x = 480 y = 22 }
+					name = "stability_break_country"
+					position = { x = 298 y = 363 }
+					size = { x = 140 y = 32 }
+					mercator_padding = { x = 4 y = 4 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_18"
-					text = "Rebel factions and their progress are not simulated yet."
-					mercator_color = "150 140 120"
+					format = "left"
+					text = "Rebels break country"
+					mercator_tooltip = "Rebels break the country when they occupy more than half of its provinces; rebels are not simulated yet."
+				}
+				iconType = {
+					name = "stability_break_country_progress_bg"
+					# GFX_rebelsView_progressbar (92 x 11): red over black
+					position = { x = 437 y = 370 }
+					size = { x = 92 y = 11 }
+					mercator_sprite_binding = "stab_tex_black_small"
+				}
+				iconType = {
+					name = "stability_break_country_progress"
+					position = { x = 437 y = 370 }
+					size = { x = 92 y = 11 }
+					mercator_sprite_binding = "stab_tex_red_small"
+					mercator_progress = "stab_break_fill"
+				}
+				iconType = {
+					name = "stability_break_country_frame"
+					position = { x = 427 y = 367 }
+					spriteType = "GFX_provinceView_morale_frame_long"
+				}
+				containerWindowType = {
+					name = "stability_subject_revolts_small"
+					position = { x = 0 y = 0 }
+					size = { x = 582 y = 1000 }
+					mercator_max_viewport = { x = 0 y = 899 }
+					guiButtonType = {
+						name = "stability_show_subject_revolts_small"
+						position = { x = 30 y = 542 }
+						quadTextureSprite = "GFX_checkbox_gold_24"
+						mercator_frame_binding = "stab_checked_frame"
+						mercator_tooltip = "If this is enabled, you will also see the revolts in your subject nations."
+					}
+					instantTextBoxType = {
+						name = "stability_show_subject_revolts_label_small"
+						position = { x = 57 y = 542 }
+						size = { x = 140 y = 60 }
+						mercator_padding = { x = 2 y = 2 } # EU4 borderSize
+						mercator_valign = "top"
+						font = "vic_18"
+						format = "left"
+						text = "Show Subject Revolts"
+					}
+				}
+				containerWindowType = {
+					name = "stability_subject_revolts_large"
+					position = { x = 0 y = 0 }
+					size = { x = 582 y = 1000 }
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+					guiButtonType = {
+						name = "stability_show_subject_revolts_large"
+						position = { x = 30 y = 688 }
+						quadTextureSprite = "GFX_checkbox_gold_24"
+						mercator_frame_binding = "stab_checked_frame"
+						mercator_tooltip = "If this is enabled, you will also see the revolts in your subject nations."
+					}
+					instantTextBoxType = {
+						name = "stability_show_subject_revolts_label_large"
+						position = { x = 57 y = 688 }
+						size = { x = 140 y = 60 }
+						mercator_padding = { x = 2 y = 2 } # EU4 borderSize
+						mercator_valign = "top"
+						font = "vic_18"
+						format = "left"
+						text = "Show Subject Revolts"
+					}
+				}
+				containerWindowType = {
+					name = "stability_subject_revolts_huge"
+					position = { x = 0 y = 0 }
+					size = { x = 582 y = 1000 }
+					mercator_min_viewport = { x = 0 y = 1080 }
+					guiButtonType = {
+						name = "stability_show_subject_revolts_huge"
+						position = { x = 30 y = 836 }
+						quadTextureSprite = "GFX_checkbox_gold_24"
+						mercator_frame_binding = "stab_checked_frame"
+						mercator_tooltip = "If this is enabled, you will also see the revolts in your subject nations."
+					}
+					instantTextBoxType = {
+						name = "stability_show_subject_revolts_label_huge"
+						position = { x = 57 y = 836 }
+						size = { x = 140 y = 60 }
+						mercator_padding = { x = 2 y = 2 } # EU4 borderSize
+						mercator_valign = "top"
+						font = "vic_18"
+						format = "left"
+						text = "Show Subject Revolts"
+					}
 				}
 			}
 			containerWindowType = {
