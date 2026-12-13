@@ -296,6 +296,7 @@ class preview_world_interface {
 		std::vector<std::pair<double, COLORREF>> pie; // mercator_pie: slices in percent
 		double pie_start = 0; // where the first slice starts, in turns clockwise from 12 o'clock ("@0.5;" in the binding)
 		std::optional<COLORREF> tint; // mercator_tint_binding: the art's colour multiplied by this
+		std::optional<std::pair<int, int>> offset; // mercator_offset_binding: added to the widget's position
 	};
 	preview_ui_document const* dashboard_layout = nullptr;
 	uint32_t dashboard_root = 0;
@@ -475,7 +476,8 @@ class preview_world_interface {
 				const auto control = find_binding(i);
 				const auto style = control == bindings.end() ? authored_presentation{} : present(*control);
 				const auto* variant = preview_resolution(node, screen_height);
-				const auto* authored = artwork(sprite_of(node));
+				// A sprite named by data (mercator_sprite_binding) sizes an unsized widget as its own sprite would.
+				const auto* authored = !node.sprite_binding.empty() && style.replacement ? style.replacement : artwork(sprite_of(node));
 				const float unit = parent.scale > 0 ? parent.scale : zoom;
 				const auto cut = resolve_source(node.source, authored);
 				const int natural_w = !cut.empty() ? cut.width() : authored ? authored->frame_width() : 0;
@@ -501,8 +503,12 @@ class preview_world_interface {
 				}
 				const auto scrolled = document == campaign_layout && node.parent != unscrolled_list ?
 					campaign_scroll.find(node.parent) : campaign_scroll.end();
-				return ui::widget_metrics{w, h, scrolled == campaign_scroll.end() ? 0 : scrolled->second, style.visible,
-					variant ? variant->position : std::nullopt};
+				auto position = variant ? variant->position : std::nullopt;
+				if(style.offset) {
+					const auto base = position.value_or(std::pair{node.x, node.y});
+					position = std::pair{base.first + style.offset->first, base.second + style.offset->second};
+				}
+				return ui::widget_metrics{w, h, scrolled == campaign_scroll.end() ? 0 : scrolled->second, style.visible, position};
 			});
 		// Lists repeated over data rows (mercator_repeat) paint their row template after the loop, once per row.
 		std::vector<uint32_t> repeat_lists;
@@ -2554,7 +2560,13 @@ class preview_world_interface {
 					diplomacy_action_rows.push_back({int(c), true, action.name, {}});
 		}
 		// The military view's land header: EU4 writes the technology group before UNIT_TECH ("Western Unit Tech").
-		const std::wstring nation_unit_tech = nation.technology_group.empty() ? std::wstring{} : nation.technology_group + L" Unit Tech";
+		// unit_types_label (FUN_140fb2d90): "\u00a7Y" + the technology group's name + " " + UNIT_TECH + "\u00a7!".
+		std::wstring nation_unit_tech;
+		if(!nation.technology_group.empty()) {
+			const auto unit_tech = catalog.event_texts.find("UNIT_TECH");
+			nation_unit_tech = L"\u00a7Y" + nation.technology_group + L" " +
+				(unit_tech != catalog.event_texts.end() && !unit_tech->second.empty() ? unit_tech->second : std::wstring(L"Unit Tech")) + L"\u00a7!";
+		}
 		values.emplace_back("nation_name", nation.name);
 		values.emplace_back("nation_rank", nation_rank);
 		values.emplace_back("nation_government", nation.government);
@@ -2702,6 +2714,32 @@ class preview_world_interface {
 			}
 			for(size_t slot = 0; slot < 7 && slot < disaster_rows.size(); ++slot)
 				tech_values.emplace_back("stab_disaster_" + std::to_string(slot + 1), L"GFX_disaster_" + simple_fs::utf8_to_native(catalog.disasters[disaster_rows[slot]].key));
+		}
+		// Military page with Cradle of Civilization (flag 0x14233ff24, FUN_140fbc0a0): the view moves down by the
+		// army_professionalism window's height (16) and shows CoCbackground; title and close button stay. Markers
+		// (FUN_140fac8b0) sit at professionalism_marker_template (5, -1) + floor(level x the bar's 483 width), enabled
+		// once the country's professionalism reaches the level.
+		if(nation_country < catalog.countries.size() &&
+				std::ranges::find(catalog.active_dlcs, std::string("Cradle of Civilization")) != catalog.active_dlcs.end()) {
+			auto const& k = catalog.countries[nation_country];
+			tech_values.emplace_back("mil_coc", L"yes");
+			tech_values.emplace_back("mil_coc_offset", L"0,16");
+			// GFX_army_professionalism_bar is a progressbartype: textureFile1 is the fill.
+			tech_values.emplace_back("mil_tex_prof_bar", L"gfx/interface/army_professionalism/pa_progress_bar.dds");
+			tech_values.emplace_back("mil_prof_fill", std::to_wstring(std::clamp(k.army_professionalism, 0.0, 1.0)));
+			for(size_t m = 0; m < catalog.professionalism_markers.size() && m < 8; ++m) {
+				auto const& [level, sprite] = catalog.professionalism_markers[m];
+				const auto key = "mil_marker_" + std::to_string(m + 1);
+				tech_values.emplace_back(key + "_sprite", simple_fs::utf8_to_native(sprite));
+				tech_values.emplace_back(key + "_offset", std::to_wstring(int(std::floor(level * 483.0))) + L",0");
+				if(k.army_professionalism >= level) tech_values.emplace_back(key + "_enabled", L"yes");
+			}
+		}
+		// naval_doctrine_button: shown with Rule Britannia (flag 0x14233ff38, bit 0x1000 in FUN_140cc5ba0), frame 1 with no
+		// doctrine chosen (country +0x9a60); enabled from a naval force limit (DAT_14233db0c) not traced, so left disabled.
+		if(std::ranges::find(catalog.active_dlcs, std::string("Rule Britannia")) != catalog.active_dlcs.end()) {
+			tech_values.emplace_back("mil_rule_britannia", L"yes");
+			tech_values.emplace_back("mil_doctrine_frame", L"1");
 		}
 		// Religion page (countryreligionview, FUN_140fe8190 / FUN_140fec140).
 		if(nation_country < catalog.countries.size()) {
@@ -3506,32 +3544,148 @@ class preview_world_interface {
 					}
 				}
 			}
+			// countrymilitaryview's unit rows (FUN_140fb2d90): cost "§Y" + the whole unit cost (FUN_140348330) + "§!",
+			// empty for a kind the country has no unit of; power the <kind>_power modifier through FUN_1414bbe90; land fire
+			// and shock the unit's value plus the <kind>_fire/_shock modifier, printed by FUN_141703b40 (no trailing zeros);
+			// ship fire and shock the type's cannons and hull size as whole numbers; counts "§Y" + the number.
+			const auto trimmed = [](double v) {
+				wchar_t b[32];
+				std::swprintf(b, 32, L"%.3f", v);
+				std::wstring t = b;
+				while(t.back() == L'0') t.pop_back();
+				if(t.back() == L'.') t.pop_back();
+				return t == L"-0" ? std::wstring(L"0") : t;
+			};
+			const auto yellow = [](std::wstring const& t) { return L"§Y" + t + L"§!"; };
+			const auto modifier_text = [&](char const* key) {
+				const double v = preview_country_modifier(nation, key);
+				wchar_t b[32];
+				std::swprintf(b, 32, L"%+.0f%%", v * 100.0);
+				return (v > 0 ? L"§G" : v < 0 ? L"§R" : L"§Y") + std::wstring(b) + L"§!";
+			};
+			const auto unit_of = [&](size_t k) -> preview_unit_type const* {
+				if(k >= nation.units.size() || nation.units[k].empty()) return nullptr;
+				for(auto const& type : catalog.unit_types) if(type.name == nation.units[k]) return &type;
+				return nullptr;
+			};
 			static constexpr std::array<char const*, 3> land_names{"infantry", "cavalry", "artillery"};
-			static constexpr std::array<double, 3> land_cost{10, 25, 30};
-			static constexpr std::array<double, 4> ship_cost{50, 20, 10, 12};
 			for(size_t k = 0; k < 3; ++k) {
 				const std::string n = std::string("military_") + land_names[k];
-				owned_values.emplace_back(n + "_cost", m.known ? fixed1(land_cost[k]) : L"-");
-				owned_values.emplace_back(n + "_power", m.known ? L"0%" : L"-");
-				owned_values.emplace_back(n + "_fire", m.known ? fixed2(m.fire[k]) : L"-");
-				owned_values.emplace_back(n + "_shock", m.known ? fixed2(m.shock[k]) : L"-");
-				owned_values.emplace_back(n + "_count", std::to_wstring(land[k]));
+				const bool has = !nation.units[k].empty();
+				owned_values.emplace_back(n + "_cost", m.known && has ? yellow(std::to_wstring(int(preview_unit_cost(nation, land_names[k])))) : L"");
+				owned_values.emplace_back(n + "_power", m.known ? modifier_text((std::string(land_names[k]) + "_power").c_str()) : L"-");
+				owned_values.emplace_back(n + "_fire", m.known ? trimmed(m.fire[k]) : L"-");
+				owned_values.emplace_back(n + "_shock", m.known ? trimmed(m.shock[k]) : L"-");
+				owned_values.emplace_back(n + "_count", yellow(std::to_wstring(land[k])));
 			}
+			static constexpr std::array<char const*, 4> ship_names{"heavy_ship", "light_ship", "galley", "transport"};
 			for(size_t k = 0; k < 4; ++k) {
 				const std::string n = "military_ship" + std::to_string(k + 1);
-				owned_values.emplace_back(n + "_cost", m.known ? fixed1(ship_cost[k]) : L"-");
-				owned_values.emplace_back(n + "_power", m.known ? L"0%" : L"-");
-				owned_values.emplace_back(n + "_count", std::to_wstring(ships[k]));
+				const auto* type = unit_of(3 + k);
+				owned_values.emplace_back(n + "_cost", m.known ? yellow(std::to_wstring(int(preview_unit_cost(nation, ship_names[k])))) : L"-");
+				owned_values.emplace_back(n + "_power", m.known ? modifier_text((std::string(ship_names[k]) + "_power").c_str()) : L"-");
+				owned_values.emplace_back(n + "_fire", type ? std::to_wstring(int(type->base_cannons)) : L"-");
+				owned_values.emplace_back(n + "_shock", type ? std::to_wstring(int(type->hull_size)) : L"-");
+				owned_values.emplace_back(n + "_count", yellow(std::to_wstring(ships[k])));
 			}
+			// ARMY_LEADER_LABEL / NAVY_LEADER_LABEL (FUN_140fb2010): leaders of each side against the leader pool
+			// (FUN_1403841b0: free_leader_pool + free_land_leader_pool; FUN_140384450 the navy's), whole numbers.
+			unsigned land_leaders = 0, navy_leaders = 0;
+			for(auto const& frames : records.leader_frames) (frames[0] == 1 || frames[0] == 3 ? land_leaders : navy_leaders) += 1;
+			const int pool = int(preview_country_modifier(nation, "free_leader_pool") + 1e-9);
+			const auto leader_label = [&](char const* key, unsigned current, char const* own) {
+				const auto found = catalog.event_texts.find(key);
+				std::wstring text = found != catalog.event_texts.end() ? found->second : std::wstring{};
+				const auto put = [&](std::wstring_view mark, std::wstring const& value) {
+					for(size_t at; (at = text.find(mark)) != std::wstring::npos;) text.replace(at, mark.size(), value);
+				};
+				put(L"$CURR$", std::to_wstring(current));
+				put(L"$FREE$", std::to_wstring(pool + int(preview_country_modifier(nation, own) + 1e-9)));
+				put(L"$MISSION$", L""); // the leaders on missions: none at the start
+				return text;
+			};
+			owned_values.emplace_back("military_army_label", leader_label("ARMY_LEADER_LABEL", land_leaders, "free_land_leader_pool"));
+			owned_values.emplace_back("military_navy_label", leader_label("NAVY_LEADER_LABEL", navy_leaders, "free_navy_leader_pool"));
 			const auto& e = nation.economy;
-			owned_values.emplace_back("military_army_label", e.known ? std::to_wstring(regiments) + L"/" + std::to_wstring(int(std::floor(e.land_force_limit))) : L"-");
-			owned_values.emplace_back("military_navy_label", e.known ? std::to_wstring(fleet) + L"/" + std::to_wstring(int(std::floor(e.naval_force_limit))) : L"-");
-			owned_values.emplace_back("military_army_tradition_value", m.known ? fixed1(m.army_tradition) : L"-");
-			owned_values.emplace_back("military_land_morale_value", m.known ? fixed2(m.land_morale) : L"-");
-			owned_values.emplace_back("military_naval_morale_value", m.known ? fixed2(m.naval_morale) : L"-");
-			owned_values.emplace_back("military_discipline_value", m.known ? fixed1(m.discipline * 100.0) + L"%" : L"-");
-			owned_values.emplace_back("military_military_tactics_value", m.known ? fixed2(m.military_tactics) : L"-");
-			owned_values.emplace_back("military_combat_width_value", m.known ? std::to_wstring(int(m.combat_width)) : L"-");
+			// The stats column (FUN_140fafb40). Traditions "§G" + one decimal; morale two decimals, green (red below 0);
+			// discipline one decimal "%", red below 100%, yellow at it, green above; tactics one decimal, green above the
+			// exe's 0.5 (DAT_141d99d94), else yellow; combat width, naval engagement and the cavalry ratio yellow whole
+			// numbers; defensiveness and siege ability through FUN_1414bbe90; ship durability one decimal "%".
+			const auto signed_colour = [](double v) { return std::wstring(v < 0 ? L"§R" : L"§G"); };
+			const auto decimals = [](double v, int places) { wchar_t b[32]; std::swprintf(b, 32, L"%.*f", places, v); return std::wstring(b); };
+			const auto percent_modifier = [&](char const* key) {
+				// EU4 holds the value in fixed thousandths, so 0.0065 shows as +0.6%.
+				const double raw = preview_country_modifier(nation, key);
+				const double v = std::trunc(raw * 1000.0 + (raw < 0 ? -1e-6 : 1e-6)) / 1000.0;
+				wchar_t b[32];
+				std::swprintf(b, 32, L"%+.1f%%", v * 100.0);
+				return (v > 0 ? L"§G" : v < 0 ? L"§R" : L"§Y") + std::wstring(b) + L"§!";
+			};
+			if(m.known) {
+				owned_values.emplace_back("military_army_tradition_value", L"§G" + decimals(std::floor(m.army_tradition * 10.0 + 1e-9) / 10.0, 1) + L"§!");
+				owned_values.emplace_back("military_navy_tradition_value", L"§G" + decimals(std::floor(nation.navy_tradition * 10.0 + 1e-9) / 10.0, 1) + L"§!");
+				owned_values.emplace_back("military_land_morale_value", signed_colour(m.land_morale) + decimals(m.land_morale, 2) + L"§!");
+				owned_values.emplace_back("military_naval_morale_value", signed_colour(m.naval_morale) + decimals(m.naval_morale, 2) + L"§!");
+				const int discipline = int(std::lround(m.discipline * 1000.0));
+				owned_values.emplace_back("military_discipline_value", (discipline < 1000 ? L"§R" : discipline == 1000 ? L"§Y" : L"§G") +
+					decimals(m.discipline * 100.0, 1) + L"%§!");
+				owned_values.emplace_back("military_military_tactics_value", (m.military_tactics > 0.5 ? L"§G" : L"§Y") +
+					decimals(m.military_tactics, 1) + L"§!");
+				owned_values.emplace_back("military_combat_width_value", L"§Y" + std::to_wstring(int(m.combat_width)) + L"§!");
+				// naval_engagement_value (FUN_14032be50): (1 + global_naval_engagement_modifier) x (the tech's whole naval
+				// engagement + NMilitary.NAVAL_BASE_ENGAGEMENT_WIDTH + global_naval_engagement).
+				double tech_engagement = 0;
+				for(unsigned level = 0; level <= nation.tech[1] && level < catalog.technologies[1].size(); ++level)
+					for(auto const& [key, value] : catalog.technologies[1][level].modifiers) if(key == "naval_engagement_width") tech_engagement += value;
+				const double engagement = (1.0 + preview_country_modifier(nation, "global_naval_engagement_modifier")) *
+					(std::floor(tech_engagement) + catalog.defines.get("NMilitary.NAVAL_BASE_ENGAGEMENT_WIDTH", 5.0) +
+					 preview_country_modifier(nation, "global_naval_engagement"));
+				owned_values.emplace_back("military_naval_engagement_value", L"§Y" + std::to_wstring(int(engagement)) + L"§!");
+				owned_values.emplace_back("military_cavalry_ratio_label", L"§Y" +
+					std::to_wstring(int(std::lround(preview_country_modifier(nation, "cav_to_inf_ratio") * 100.0))) + L"§!");
+				owned_values.emplace_back("military_defensiveness_value", percent_modifier("defensiveness"));
+				owned_values.emplace_back("military_siegeability_value", percent_modifier("siege_ability"));
+				const double durability = preview_country_modifier(nation, "ship_durability");
+				owned_values.emplace_back("military_ship_durability_value", signed_colour(durability) + decimals(durability * 100.0, 1) + L"%§!");
+				// land_support_limit_value / naval_support_limit_value: "regiments/limit" in whole numbers, red over the
+				// limit, yellow at it, green under.
+				const auto support = [&](unsigned used, double limit_value) {
+					const int limit = int(std::floor(limit_value));
+					const int count = int(used);
+					return (limit < count ? L"§R" : limit == count ? L"§Y" : L"§G") + std::to_wstring(count) + L"/" + std::to_wstring(limit) + L"§!";
+				};
+				owned_values.emplace_back("military_land_support_value", support(regiments, nation.economy.land_force_limit));
+				// mothball_all is enabled while some fort is active (mothballed < forts, FUN_14011ed70), activate_all while
+				// one is mothballed: every fort starts active. automatic_full_maintenance_checkbox: frame 2 when the
+				// country's flag (+0x2871) is set, as the 1444 start has it; slacken_button frame 1 (not slackened).
+				owned_values.emplace_back("mil_forts_can_mothball", nation.forts > 0 ? L"yes" : L"");
+				owned_values.emplace_back("mil_auto_maintenance_frame", L"2");
+				owned_values.emplace_back("mil_slacken_frame", L"1");
+				// Leader rows: the start leaders are men without an army, so gender frame 2, "---", dismiss enabled.
+				owned_values.emplace_back("mil_leader_gender_frame", L"2");
+				owned_values.emplace_back("mil_leader_can_dismiss", L"yes");
+				// Recruit buttons (FUN_140fafb40): general and conquistador need the military power (+0x268), admiral and
+				// explorer the diplomatic (+0x264), to cover FUN_140951980's cost: NCountry.PS_BUY_<kind> x (1 + leader_cost +
+				// general_cost / admiral_cost). The admiral also needs a naval force limit of at least 1; explorer and
+				// conquistador need may_explore and not can_not_build_colonies. The ruler and heir buttons follow
+				// FUN_140307600 / FUN_140307810: a man (female leaders need a flag), not already a leader.
+				{
+					const auto cost = [&](char const* define, char const* kind) {
+						return catalog.defines.get(define, 50.0) * (1.0 + preview_country_modifier(nation, "leader_cost") +
+							(kind ? preview_country_modifier(nation, kind) : 0.0));
+					};
+					const double military = std::floor(nation.military.power[2]), diplomatic = std::floor(nation.military.power[1]);
+					const bool explore = preview_country_modifier(nation, "may_explore") > 0 && preview_country_modifier(nation, "can_not_build_colonies") <= 0;
+					owned_values.emplace_back("mil_can_recruit_general", military >= cost("NCountry.PS_BUY_GENERAL", "general_cost") ? L"yes" : L"");
+					owned_values.emplace_back("mil_can_recruit_admiral", std::floor(nation.economy.naval_force_limit) >= 1 &&
+						diplomatic >= cost("NCountry.PS_BUY_ADMIRAL", "admiral_cost") ? L"yes" : L"");
+					owned_values.emplace_back("mil_can_recruit_explorer", explore && diplomatic >= cost("NCountry.PS_BUY_EXPLORER", nullptr) ? L"yes" : L"");
+					owned_values.emplace_back("mil_can_recruit_conquistador", explore && military >= cost("NCountry.PS_BUY_CONQUISTADOR", nullptr) ? L"yes" : L"");
+					owned_values.emplace_back("mil_can_ruler_general", !nation.ruler.empty() && !nation.ruler_female ? L"yes" : L"");
+					owned_values.emplace_back("mil_can_heir_general", !nation.heir.empty() && !nation.heir_female ? L"yes" : L"");
+				}
+				owned_values.emplace_back("military_naval_support_value", support(fleet, nation.economy.naval_force_limit));
+			}
 			// The economy view's amounts (FUN_1414bd200 with two decimals): thousandths truncated to hundredths; zero
 			// "\u00a7Y0.00\u00a7!"; otherwise \u00a7G or \u00a7R by sign, an income green when positive (flag set) and an expense red.
 			const auto money = [](double v, bool income) {
@@ -4406,6 +4560,11 @@ class preview_world_interface {
 					unsigned r = 255, g = 255, b = 255;
 					if(std::swscanf(std::wstring(*text).c_str(), L"%u,%u,%u", &r, &g, &b) == 3)
 						visual.tint = RGB(std::min(r, 255u), std::min(g, 255u), std::min(b, 255u));
+				}
+			if(!node.offset_binding.empty())
+				if(const auto text = bound(node.offset_binding); text && !text->empty()) {
+					int dx = 0, dy = 0;
+					if(std::swscanf(std::wstring(*text).c_str(), L"%d,%d", &dx, &dy) == 2) visual.offset = std::pair{dx, dy};
 				}
 			if(!node.pie_binding.empty())
 				if(const auto text = bound(node.pie_binding); text && !text->empty()) {

@@ -69,6 +69,11 @@ Kinds:
 | recruit general / conquistador / admiral / explorer, ruler / heir as general | Leaders: recruiting (cost, pips from tradition), assigning them | Sim |
 | leader pip icons (fire, shock, maneuver, siege) | Sorting the leader list by pips | UI |
 | mothball_all / activate_all forts, automatic_full_maintenance checkbox | Fort mothballing and the war maintenance setting | Sim |
+| slacken_button (Cradle of Civilization) | Slackening recruitment | Sim |
+| leader dismiss / detach | Dismissing a leader, detaching one from its army | Sim |
+| naval_doctrine_button (Rule Britannia) | Choosing a naval doctrine | Sim |
+
+The enabled states already follow eu4.exe (FUN_140fafb40, FUN_140fabbe0): recruiting needs the power to cover NCountry.PS_BUY_<kind> x (1 + leader_cost + general_cost/admiral_cost), the admiral a naval force limit of 1, explorer and conquistador may_explore. FUN_1409524d0's final cost adjustment is not modelled. Clicking does nothing yet.
 
 ### Missions
 

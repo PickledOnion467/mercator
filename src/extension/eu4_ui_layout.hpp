@@ -48,6 +48,7 @@ struct preview_widget {
 	bool progress_vertical = false;
 	std::string pie_binding;             // mercator_pie: binding holding "percent:r,g,b;..." slices, drawn clockwise from 12 o'clock      // mercator_progress_axis = "vertical": fills from the bottom (EU4's morale bars)
 	std::string tint_binding;            // mercator_tint_binding: "r,g,b" (0-255) multiplying the art, as EU4 colours a sprite
+	std::string offset_binding;          // mercator_offset_binding: "x,y" layout units added to the position (EU4 moving a window in code)
 	std::string repeat;                  // mercator_repeat: a list whose first child is a row template repeated per data row
 	std::string scrollbar;               // scrollbartype: EU4's slider for this list ("standardlistbox_slider")
 	bool smooth_list = false;            // smoothListboxType: its slider sits on the list's right edge

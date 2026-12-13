@@ -1590,6 +1590,24 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(level > 0) catalog.defender_tiers.emplace_back(level, from);
 			}
 		}
+		// Army professionalism levels (common/professionalism: army_professionalism, marker_sprite, hidden).
+		for(auto const& entry : files.list("common/professionalism", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				bool hidden = false;
+				double level = 0;
+				std::string sprite;
+				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
+					if(document.nodes[f].block) continue;
+					if(document.nodes[f].key == "hidden") hidden = document.nodes[f].value == "yes";
+					else if(document.nodes[f].key == "army_professionalism") level = preview_script_number(document.nodes[f].value);
+					else if(document.nodes[f].key == "marker_sprite") sprite = document.nodes[f].value;
+				}
+				if(!hidden) catalog.professionalism_markers.emplace_back(level, sprite);
+			}
+		}
 		// Disasters (common/disasters/*.txt, key = { potential can_start ... }).
 		for(auto const& entry : files.list("common/disasters", ".txt")) {
 			const auto path = files.resolve(entry);
@@ -1662,6 +1680,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.event_documents.push_back(std::move(document));
 		}
 		catalog.event_texts.try_emplace("HEADER_DECISIONS"); // the decisions page title ("Decisions and Policies")
+		catalog.event_texts.try_emplace("ARMY_LEADER_LABEL"); // the military view's "Army: $CURR$/$FREE$$MISSION$"
+		catalog.event_texts.try_emplace("NAVY_LEADER_LABEL");
+		catalog.event_texts.try_emplace("UNIT_TECH"); // the military view's "<group> Unit Tech"
 		catalog.event_texts.try_emplace("HEADER_STABILITY_EXPANSION"); // the stability page title ("Stability and Expansion")
 		for(auto const& entry : files.list("common/estates", ".txt")) { // estate names for tooltips
 			const auto path = files.resolve(entry);

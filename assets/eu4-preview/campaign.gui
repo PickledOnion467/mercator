@@ -1071,20 +1071,42 @@ guiTypes = {
 			iconType = {
 				name = "country_military_bg"
 				spriteType = "GFX_country_military_view_bg"
-				mercator_when = "page_military"
+				mercator_when = "page_military&!mil_coc"
+				mercator_max_viewport = { x = 0 y = 867 }
+			}
+			# CoCbackground (Cradle of Civilization, FUN_140fbc0a0).
+			iconType = {
+				name = "country_military_ap_bg"
+				spriteType = "GFX_country_military_view_bg_ap"
+				mercator_when = "page_military&mil_coc"
 				mercator_max_viewport = { x = 0 y = 867 }
 			}
 			iconType = {
 				name = "country_military_bg_large"
 				spriteType = "GFX_country_military_view_bg_large"
-				mercator_when = "page_military"
+				mercator_when = "page_military&!mil_coc"
+				mercator_min_viewport = { x = 0 y = 868 }
+				mercator_max_viewport = { x = 0 y = 1047 }
+			}
+			# CoCbackground (Cradle of Civilization, FUN_140fbc0a0).
+			iconType = {
+				name = "country_military_ap_bg_large"
+				spriteType = "GFX_country_military_view_bg_ap_large"
+				mercator_when = "page_military&mil_coc"
 				mercator_min_viewport = { x = 0 y = 868 }
 				mercator_max_viewport = { x = 0 y = 1047 }
 			}
 			iconType = {
 				name = "country_military_bg_huge"
 				spriteType = "GFX_country_military_view_bg_huge"
-				mercator_when = "page_military"
+				mercator_when = "page_military&!mil_coc"
+				mercator_min_viewport = { x = 0 y = 1048 }
+			}
+			# CoCbackground (Cradle of Civilization, FUN_140fbc0a0).
+			iconType = {
+				name = "country_military_ap_bg_huge"
+				spriteType = "GFX_country_military_view_bg_ap_huge"
+				mercator_when = "page_military&mil_coc"
 				mercator_min_viewport = { x = 0 y = 1048 }
 			}
 			iconType = {
@@ -3572,920 +3594,1061 @@ guiTypes = {
 				position = { x = 0 y = 0 }
 				size = { x = 582 y = 600 }
 				mercator_when = "page_military"
-				instantTextBoxType = {
-					name = "military_unit_types_label"
-					position = { x = 51 y = 125 }
-					size = { x = 232 y = 24 }
-					font = "vic_18"
-					format = "centre"
-					mercator_binding = "nation_unit_tech"
-					mercator_tooltip = "The country's technology group at the start date."
-				}
-				iconType = {
-					name = "military_icon_cost"
-					position = { x = 297 y = 125 }
-					spriteType = "GFX_icon_gold_font_medium"
-					size = { x = 24 y = 24 }
-				}
-				iconType = {
-					name = "military_icon_power"
-					position = { x = 350 y = 124 }
-					spriteType = "GFX_icon_power"
-					size = { x = 27 y = 27 }
-				}
-				iconType = {
-					name = "military_icon_fire_mod"
-					position = { x = 400 y = 124 }
-					spriteType = "GFX_icon_fire"
-					size = { x = 27 y = 27 }
-				}
-				iconType = {
-					name = "military_icon_shock_mod"
-					position = { x = 442 y = 124 }
-					spriteType = "GFX_icon_shock"
-					size = { x = 27 y = 27 }
-				}
-				iconType = {
-					name = "military_icon_amount"
-					position = { x = 482 y = 121 }
-					spriteType = "GFX_icon_amount"
-				}
-				instantTextBoxType = {
-					name = "military_naval_unit_types_label"
-					position = { x = 51 y = 213 }
-					size = { x = 232 y = 24 }
-					font = "vic_18"
-					format = "centre"
-					text = "Naval Units"
-				}
-				iconType = {
-					name = "military_icon_cost_naval"
-					position = { x = 297 y = 213 }
-					spriteType = "GFX_icon_gold_font_medium"
-					size = { x = 24 y = 24 }
-				}
-				iconType = {
-					name = "military_icon_power_naval"
-					position = { x = 350 y = 212 }
-					spriteType = "GFX_icon_power"
-					size = { x = 27 y = 27 }
-				}
-				iconType = {
-					name = "military_icon_cannons"
-					position = { x = 400 y = 212 }
-					spriteType = "GFX_icon_ship_cannons"
-					size = { x = 27 y = 27 }
-				}
-				iconType = {
-					name = "military_icon_hullsize"
-					position = { x = 442 y = 212 }
-					spriteType = "GFX_icon_hull_size"
-					size = { x = 27 y = 27 }
-				}
-				iconType = {
-					name = "military_icon_amount_naval"
-					position = { x = 482 y = 210 }
-					spriteType = "GFX_icon_amount"
-				}
-				iconType = {
-					name = "military_unit_type_infantry"
-					position = { x = 34 y = 140 }
-					spriteType = "GFX_unit_types_strip_mil_view"
-					size = { x = 28 y = 28 }
-					frame = 1
-				}
-				guiButtonType = {
-					name = "military_infantry_type_button"
-					position = { x = 64 y = 144 }
-					quadTextureSprite = "GFX_military_view_change_unit"
-					mercator_binding = "nation_unit_infantry"
-					font = "vic_18"
-					format = "center"
-					mercator_tooltip = "The newest infantry the country's unit type has unlocked. Changing units is not simulated yet."
-				}
-				instantTextBoxType = {
-					name = "military_infantry_cost"
-					position = { x = 290 y = 150 }
-					size = { x = 35 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_infantry_cost"
-					mercator_tooltip = "Infantry regiment cost in ducats (NMilitary)."
-				}
-				instantTextBoxType = {
-					name = "military_infantry_power"
-					position = { x = 332 y = 150 }
-					size = { x = 52 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_infantry_power"
-					mercator_tooltip = "Combat ability: 0 at the start."
-				}
-				instantTextBoxType = {
-					name = "military_infantry_fire"
-					position = { x = 389 y = 150 }
-					size = { x = 40 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_infantry_fire"
-					mercator_tooltip = "Infantry fire: technology plus modifiers."
-				}
-				instantTextBoxType = {
-					name = "military_infantry_shock"
-					position = { x = 431 y = 150 }
-					size = { x = 40 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_infantry_shock"
-					mercator_tooltip = "Infantry shock: technology plus modifiers."
-				}
-				instantTextBoxType = {
-					name = "military_infantry_count"
-					position = { x = 477 y = 150 }
-					size = { x = 30 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_infantry_count"
-					mercator_tooltip = "Infantry regiments."
-				}
-				iconType = {
-					name = "military_unit_type_cavalry"
-					position = { x = 34 y = 164 }
-					spriteType = "GFX_unit_types_strip_mil_view"
-					size = { x = 28 y = 28 }
-					frame = 2
-				}
-				guiButtonType = {
-					name = "military_cavalry_type_button"
-					position = { x = 64 y = 165 }
-					quadTextureSprite = "GFX_military_view_change_unit"
-					mercator_binding = "nation_unit_cavalry"
-					font = "vic_18"
-					format = "center"
-					mercator_tooltip = "The newest cavalry the country's unit type has unlocked. Changing units is not simulated yet."
-				}
-				instantTextBoxType = {
-					name = "military_cavalry_cost"
-					position = { x = 293 y = 171 }
-					size = { x = 32 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_cavalry_cost"
-					mercator_tooltip = "Cavalry regiment cost in ducats (NMilitary)."
-				}
-				instantTextBoxType = {
-					name = "military_cavalry_power"
-					position = { x = 332 y = 171 }
-					size = { x = 52 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_cavalry_power"
-					mercator_tooltip = "Combat ability: 0 at the start."
-				}
-				instantTextBoxType = {
-					name = "military_cavalry_fire"
-					position = { x = 389 y = 171 }
-					size = { x = 40 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_cavalry_fire"
-					mercator_tooltip = "Cavalry fire: technology plus modifiers."
-				}
-				instantTextBoxType = {
-					name = "military_cavalry_shock"
-					position = { x = 431 y = 171 }
-					size = { x = 40 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_cavalry_shock"
-					mercator_tooltip = "Cavalry shock: technology plus modifiers."
-				}
-				instantTextBoxType = {
-					name = "military_cavalry_count"
-					position = { x = 477 y = 171 }
-					size = { x = 30 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_cavalry_count"
-					mercator_tooltip = "Cavalry regiments."
-				}
-				iconType = {
-					name = "military_unit_type_artillery"
-					position = { x = 34 y = 185 }
-					spriteType = "GFX_unit_types_strip_mil_view"
-					size = { x = 28 y = 28 }
-					frame = 3
-				}
-				guiButtonType = {
-					name = "military_artillery_type_button"
-					position = { x = 64 y = 186 }
-					quadTextureSprite = "GFX_military_view_change_unit"
-					mercator_binding = "nation_unit_artillery"
-					font = "vic_18"
-					format = "center"
-					mercator_tooltip = "The newest artillery unlocked. Changing units is not simulated yet."
-				}
-				instantTextBoxType = {
-					name = "military_artillery_cost"
-					position = { x = 283 y = 192 }
-					size = { x = 42 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_artillery_cost"
-					mercator_tooltip = "Artillery regiment cost in ducats (NMilitary)."
-				}
-				instantTextBoxType = {
-					name = "military_artillery_power"
-					position = { x = 332 y = 192 }
-					size = { x = 52 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_artillery_power"
-					mercator_tooltip = "Combat ability: 0 at the start."
-				}
-				instantTextBoxType = {
-					name = "military_artillery_fire"
-					position = { x = 389 y = 192 }
-					size = { x = 40 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_artillery_fire"
-					mercator_tooltip = "Artillery fire: technology plus modifiers."
-				}
-				instantTextBoxType = {
-					name = "military_artillery_shock"
-					position = { x = 431 y = 192 }
-					size = { x = 40 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_artillery_shock"
-					mercator_tooltip = "Artillery shock: technology plus modifiers."
-				}
-				instantTextBoxType = {
-					name = "military_artillery_count"
-					position = { x = 477 y = 192 }
-					size = { x = 30 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_artillery_count"
-					mercator_tooltip = "Artillery regiments."
-				}
-				iconType = {
-					name = "military_unit_type_bigship"
-					position = { x = 34 y = 231 }
-					spriteType = "GFX_unit_types_strip_mil_view"
-					size = { x = 28 y = 28 }
-					frame = 4
-				}
-				instantTextBoxType = {
-					name = "military_ship1_type_label"
-					position = { x = 62 y = 238 }
-					size = { x = 220 y = 22 }
-					font = "vic_18"
-					format = "centre"
-					mercator_binding = "nation_unit_heavy_ship"
-					mercator_tooltip = "The newest heavy ship unlocked at the start technology level."
-				}
-				instantTextBoxType = {
-					name = "military_ship1_cost"
-					position = { x = 293 y = 238 }
-					size = { x = 32 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_ship1_cost"
-					mercator_tooltip = "Heavy ship cost in ducats (NMilitary)."
-				}
-				instantTextBoxType = {
-					name = "military_ship1_power"
-					position = { x = 332 y = 238 }
-					size = { x = 52 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_ship1_power"
-					mercator_tooltip = "Combat ability: 0 at the start."
-				}
-				instantTextBoxType = {
-					name = "military_ship1_fire"
-					position = { x = 389 y = 238 }
-					size = { x = 40 y = 22 }
-					font = "vic_18"
-					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
-				}
-				instantTextBoxType = {
-					name = "military_ship1_shock"
-					position = { x = 431 y = 238 }
-					size = { x = 40 y = 22 }
-					font = "vic_18"
-					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
-				}
-				instantTextBoxType = {
-					name = "military_ship1_count"
-					position = { x = 477 y = 238 }
-					size = { x = 30 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_ship1_count"
-					mercator_tooltip = "Heavy ships."
-				}
-				iconType = {
-					name = "military_unit_type_smallship"
-					position = { x = 34 y = 251 }
-					spriteType = "GFX_unit_types_strip_mil_view"
-					size = { x = 28 y = 28 }
-					frame = 5
-				}
-				instantTextBoxType = {
-					name = "military_ship2_type_label"
-					position = { x = 62 y = 258 }
-					size = { x = 220 y = 22 }
-					font = "vic_18"
-					format = "centre"
-					mercator_binding = "nation_unit_light_ship"
-					mercator_tooltip = "The newest light ship unlocked at the start technology level."
-				}
-				instantTextBoxType = {
-					name = "military_ship2_cost"
-					position = { x = 293 y = 258 }
-					size = { x = 32 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_ship2_cost"
-					mercator_tooltip = "Light ship cost in ducats (NMilitary)."
-				}
-				instantTextBoxType = {
-					name = "military_ship2_power"
-					position = { x = 332 y = 258 }
-					size = { x = 52 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_ship2_power"
-					mercator_tooltip = "Combat ability: 0 at the start."
-				}
-				instantTextBoxType = {
-					name = "military_ship2_fire"
-					position = { x = 389 y = 258 }
-					size = { x = 40 y = 22 }
-					font = "vic_18"
-					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
-				}
-				instantTextBoxType = {
-					name = "military_ship2_shock"
-					position = { x = 431 y = 258 }
-					size = { x = 40 y = 22 }
-					font = "vic_18"
-					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
-				}
-				instantTextBoxType = {
-					name = "military_ship2_count"
-					position = { x = 477 y = 258 }
-					size = { x = 30 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_ship2_count"
-					mercator_tooltip = "Light ships."
-				}
-				iconType = {
-					name = "military_unit_type_galley"
-					position = { x = 34 y = 271 }
-					spriteType = "GFX_unit_types_strip_mil_view"
-					size = { x = 28 y = 28 }
-					frame = 6
-				}
-				instantTextBoxType = {
-					name = "military_ship3_type_label"
-					position = { x = 62 y = 279 }
-					size = { x = 220 y = 22 }
-					font = "vic_18"
-					format = "centre"
-					mercator_binding = "nation_unit_galley"
-					mercator_tooltip = "The newest galley unlocked at the start technology level."
-				}
-				instantTextBoxType = {
-					name = "military_ship3_cost"
-					position = { x = 293 y = 279 }
-					size = { x = 32 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_ship3_cost"
-					mercator_tooltip = "Galley cost in ducats (NMilitary)."
-				}
-				instantTextBoxType = {
-					name = "military_ship3_power"
-					position = { x = 332 y = 279 }
-					size = { x = 52 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_ship3_power"
-					mercator_tooltip = "Combat ability: 0 at the start."
-				}
-				instantTextBoxType = {
-					name = "military_ship3_fire"
-					position = { x = 389 y = 279 }
-					size = { x = 40 y = 22 }
-					font = "vic_18"
-					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
-				}
-				instantTextBoxType = {
-					name = "military_ship3_shock"
-					position = { x = 431 y = 279 }
-					size = { x = 40 y = 22 }
-					font = "vic_18"
-					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
-				}
-				instantTextBoxType = {
-					name = "military_ship3_count"
-					position = { x = 477 y = 279 }
-					size = { x = 30 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_ship3_count"
-					mercator_tooltip = "Galleys."
-				}
-				iconType = {
-					name = "military_unit_type_transport"
-					position = { x = 34 y = 292 }
-					spriteType = "GFX_unit_types_strip_mil_view"
-					size = { x = 28 y = 28 }
-					frame = 7
-				}
-				instantTextBoxType = {
-					name = "military_ship4_type_label"
-					position = { x = 62 y = 301 }
-					size = { x = 220 y = 22 }
-					font = "vic_18"
-					format = "centre"
-					mercator_binding = "nation_unit_transport"
-					mercator_tooltip = "The newest transport unlocked at the start technology level."
-				}
-				instantTextBoxType = {
-					name = "military_ship4_cost"
-					position = { x = 293 y = 301 }
-					size = { x = 32 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_ship4_cost"
-					mercator_tooltip = "Transport cost in ducats (NMilitary)."
-				}
-				instantTextBoxType = {
-					name = "military_ship4_power"
-					position = { x = 332 y = 301 }
-					size = { x = 52 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_ship4_power"
-					mercator_tooltip = "Combat ability: 0 at the start."
-				}
-				instantTextBoxType = {
-					name = "military_ship4_fire"
-					position = { x = 389 y = 301 }
-					size = { x = 40 y = 22 }
-					font = "vic_18"
-					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
-				}
-				instantTextBoxType = {
-					name = "military_ship4_shock"
-					position = { x = 431 y = 301 }
-					size = { x = 40 y = 22 }
-					font = "vic_18"
-					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
-				}
-				instantTextBoxType = {
-					name = "military_ship4_count"
-					position = { x = 477 y = 301 }
-					size = { x = 30 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_ship4_count"
-					mercator_tooltip = "Transports."
-				}
-				guiButtonType = {
-					name = "military_button_recruit_general"
-					position = { x = 215 y = 838 }
-					quadTextureSprite = "GFX_recruit_general"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Recruit a general: not simulated yet."
-					mercator_min_viewport = { x = 0 y = 1048 }
-				}
-				guiButtonType = {
-					name = "military_button_recruit_conquistador"
-					position = { x = 267 y = 838 }
-					quadTextureSprite = "GFX_recruit_conquistador"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Recruit a conquistador: not simulated yet."
-					mercator_min_viewport = { x = 0 y = 1048 }
-				}
-				guiButtonType = {
-					name = "military_button_recruit_admiral"
-					position = { x = 319 y = 838 }
-					quadTextureSprite = "GFX_recruit_admiral"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Recruit an admiral: not simulated yet."
-					mercator_min_viewport = { x = 0 y = 1048 }
-				}
-				guiButtonType = {
-					name = "military_button_recruit_explorer"
-					position = { x = 371 y = 838 }
-					quadTextureSprite = "GFX_recruit_explorer"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Recruit an explorer: not simulated yet."
-					mercator_min_viewport = { x = 0 y = 1048 }
-				}
-				guiButtonType = {
-					name = "military_button_makerulergeneral"
-					position = { x = 423 y = 838 }
-					quadTextureSprite = "GFX_convert_ruler_to_general"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Make the ruler a general: not simulated yet."
-					mercator_min_viewport = { x = 0 y = 1048 }
-				}
-				guiButtonType = {
-					name = "military_button_makeheirgeneral"
-					position = { x = 475 y = 838 }
-					quadTextureSprite = "GFX_convert_heir_to_general"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Make the heir a general: not simulated yet."
-					mercator_min_viewport = { x = 0 y = 1048 }
-				}
-				instantTextBoxType = {
-					name = "military_army_label"
-					position = { x = 218 y = 327 }
-					size = { x = 128 y = 22 }
-					font = "vic_18"
-					format = "centre"
-					mercator_binding = "military_army_label"
-					mercator_tooltip = "Regiments / land force limit."
-				}
-				instantTextBoxType = {
-					name = "military_navy_label"
-					position = { x = 338 y = 327 }
-					size = { x = 128 y = 22 }
-					font = "vic_18"
-					format = "centre"
-					mercator_binding = "military_navy_label"
-					mercator_tooltip = "Ships / naval force limit."
-				}
-				guiButtonType = {
-					name = "military_icon_leader_fire"
-					position = { x = 410 y = 350 }
-					quadTextureSprite = "GFX_military_view_icon_fire"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Icon leader fire: not simulated yet."
-				}
-				guiButtonType = {
-					name = "military_icon_leader_shock"
-					position = { x = 431 y = 350 }
-					quadTextureSprite = "GFX_military_view_icon_shock"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Icon leader shock: not simulated yet."
-				}
-				guiButtonType = {
-					name = "military_icon_leader_maneuver"
-					position = { x = 452 y = 350 }
-					quadTextureSprite = "GFX_military_view_icon_maneuver"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Icon leader maneuver: not simulated yet."
-				}
-				guiButtonType = {
-					name = "military_icon_leader_siege"
-					position = { x = 473 y = 350 }
-					quadTextureSprite = "GFX_military_view_icon_siege"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Icon leader siege: not simulated yet."
-				}
-				listBoxType = {
-					name = "military_leaderlist"
-					position = { x = 214 y = 367 }
-					clipping = "yes"
-					size = { x = 360 y = 170 }
-					mercator_repeat = "leaders"
-					containerWindowType = {
-						name = "military_leaderlist_row"
-						position = { x = 0 y = 0 }
-						size = { x = 360 y = 36 }
-						iconType = {
-							name = "military_leader_banner2"
-							position = { x = 2 y = 0 }
-							spriteType = "GFX_military_view_leader_button"
-						}
-						iconType = {
-							name = "military_leader_types"
-							position = { x = 5 y = 3 }
-							spriteType = "GFX_leader_types"
-							size = { x = 30 y = 30 }
-							mercator_frame_binding = "row_leader_type"
-						}
-						instantTextBoxType = {
-							name = "military_leader_name"
-							position = { x = 57 y = 4 }
-							size = { x = 140 y = 22 }
-							font = "vic_18"
-							mercator_binding = "row_name"
-						}
-						iconType = {
-							name = "military_leader_fire"
-							position = { x = 190 y = 8 }
-							spriteType = "GFX_stars_small"
-							mercator_frame_binding = "row_leader_fire"
-						}
-						iconType = {
-							name = "military_leader_shock"
-							position = { x = 211 y = 8 }
-							spriteType = "GFX_stars_small"
-							mercator_frame_binding = "row_leader_shock"
-						}
-						iconType = {
-							name = "military_leader_maneuever"
-							position = { x = 232 y = 8 }
-							spriteType = "GFX_stars_small"
-							mercator_frame_binding = "row_leader_maneuver"
-						}
-						iconType = {
-							name = "military_leader_siege"
-							position = { x = 253 y = 8 }
-							spriteType = "GFX_stars_small"
-							mercator_frame_binding = "row_leader_siege"
+				containerWindowType = {
+					name = "military_content"
+					# FUN_140fbc0a0: with Cradle of Civilization the whole view moves down by the professionalism window's height.
+					position = { x = 0 y = 0 }
+					size = { x = 582 y = 1000 }
+					mercator_offset_binding = "mil_coc_offset"
+					instantTextBoxType = {
+						name = "military_unit_types_label"
+						position = { x = 51 y = 125 }
+						size = { x = 232 y = 24 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "nation_unit_tech"
+						mercator_tooltip = "The country's technology group at the start date."
+					}
+					iconType = {
+						name = "military_icon_cost"
+						position = { x = 297 y = 125 }
+						spriteType = "GFX_icon_gold_font_medium"
+						size = { x = 24 y = 24 }
+					}
+					iconType = {
+						name = "military_icon_power"
+						position = { x = 350 y = 124 }
+						spriteType = "GFX_icon_power"
+						size = { x = 27 y = 27 }
+					}
+					iconType = {
+						name = "military_icon_fire_mod"
+						position = { x = 400 y = 124 }
+						spriteType = "GFX_icon_fire"
+						size = { x = 27 y = 27 }
+					}
+					iconType = {
+						name = "military_icon_shock_mod"
+						position = { x = 442 y = 124 }
+						spriteType = "GFX_icon_shock"
+						size = { x = 27 y = 27 }
+					}
+					iconType = {
+						name = "military_icon_amount"
+						position = { x = 482 y = 121 }
+						spriteType = "GFX_icon_amount"
+					}
+					guiButtonType = {
+						name = "military_naval_doctrine_button"
+						# naval_doctrine_button (27, 200): Rule Britannia only.
+						position = { x = 34 y = 210 }
+						quadTextureSprite = "GFX_naval_doctrine_icons_small"
+						mercator_frame_binding = "mil_doctrine_frame"
+						mercator_when = "mil_rule_britannia"
+						mercator_enabled_when = "mil_doctrine_available"
+						mercator_tooltip = "Naval doctrines: not available yet."
+					}
+					instantTextBoxType = {
+						name = "military_naval_unit_types_label"
+						position = { x = 51 y = 213 }
+						size = { x = 232 y = 24 }
+						font = "vic_18"
+						format = "centre"
+						text = "Naval Units"
+					}
+					iconType = {
+						name = "military_icon_cost_naval"
+						position = { x = 297 y = 213 }
+						spriteType = "GFX_icon_gold_font_medium"
+						size = { x = 24 y = 24 }
+					}
+					iconType = {
+						name = "military_icon_power_naval"
+						position = { x = 350 y = 212 }
+						spriteType = "GFX_icon_power"
+						size = { x = 27 y = 27 }
+					}
+					iconType = {
+						name = "military_icon_cannons"
+						position = { x = 400 y = 212 }
+						spriteType = "GFX_icon_ship_cannons"
+						size = { x = 27 y = 27 }
+					}
+					iconType = {
+						name = "military_icon_hullsize"
+						position = { x = 442 y = 212 }
+						spriteType = "GFX_icon_hull_size"
+						size = { x = 27 y = 27 }
+					}
+					iconType = {
+						name = "military_icon_amount_naval"
+						position = { x = 482 y = 210 }
+						spriteType = "GFX_icon_amount"
+					}
+					iconType = {
+						name = "military_unit_type_infantry"
+						position = { x = 34 y = 140 }
+						spriteType = "GFX_unit_types_strip_mil_view"
+						size = { x = 28 y = 28 }
+						frame = 1
+					}
+					guiButtonType = {
+						name = "military_infantry_type_button"
+						position = { x = 64 y = 144 }
+						quadTextureSprite = "GFX_military_view_change_unit"
+						mercator_binding = "nation_unit_infantry"
+						font = "vic_18"
+						format = "center"
+						mercator_tooltip = "The newest infantry the country's unit type has unlocked. Changing units is not simulated yet."
+					}
+					instantTextBoxType = {
+						name = "military_infantry_cost"
+						position = { x = 290 y = 150 }
+						size = { x = 35 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_infantry_cost"
+						mercator_tooltip = "Infantry regiment cost in ducats (NMilitary)."
+					}
+					instantTextBoxType = {
+						name = "military_infantry_power"
+						position = { x = 332 y = 150 }
+						size = { x = 52 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_infantry_power"
+						mercator_tooltip = "Combat ability: 0 at the start."
+					}
+					instantTextBoxType = {
+						name = "military_infantry_fire"
+						position = { x = 389 y = 150 }
+						size = { x = 40 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_infantry_fire"
+						mercator_tooltip = "Infantry fire: technology plus modifiers."
+					}
+					instantTextBoxType = {
+						name = "military_infantry_shock"
+						position = { x = 431 y = 150 }
+						size = { x = 40 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_infantry_shock"
+						mercator_tooltip = "Infantry shock: technology plus modifiers."
+					}
+					instantTextBoxType = {
+						name = "military_infantry_count"
+						position = { x = 477 y = 150 }
+						size = { x = 30 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_infantry_count"
+						mercator_tooltip = "Infantry regiments."
+					}
+					iconType = {
+						name = "military_unit_type_cavalry"
+						position = { x = 34 y = 164 }
+						spriteType = "GFX_unit_types_strip_mil_view"
+						size = { x = 28 y = 28 }
+						frame = 2
+					}
+					guiButtonType = {
+						name = "military_cavalry_type_button"
+						position = { x = 64 y = 165 }
+						quadTextureSprite = "GFX_military_view_change_unit"
+						mercator_binding = "nation_unit_cavalry"
+						font = "vic_18"
+						format = "center"
+						mercator_tooltip = "The newest cavalry the country's unit type has unlocked. Changing units is not simulated yet."
+					}
+					instantTextBoxType = {
+						name = "military_cavalry_cost"
+						position = { x = 293 y = 171 }
+						size = { x = 32 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_cavalry_cost"
+						mercator_tooltip = "Cavalry regiment cost in ducats (NMilitary)."
+					}
+					instantTextBoxType = {
+						name = "military_cavalry_power"
+						position = { x = 332 y = 171 }
+						size = { x = 52 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_cavalry_power"
+						mercator_tooltip = "Combat ability: 0 at the start."
+					}
+					instantTextBoxType = {
+						name = "military_cavalry_fire"
+						position = { x = 389 y = 171 }
+						size = { x = 40 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_cavalry_fire"
+						mercator_tooltip = "Cavalry fire: technology plus modifiers."
+					}
+					instantTextBoxType = {
+						name = "military_cavalry_shock"
+						position = { x = 431 y = 171 }
+						size = { x = 40 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_cavalry_shock"
+						mercator_tooltip = "Cavalry shock: technology plus modifiers."
+					}
+					instantTextBoxType = {
+						name = "military_cavalry_count"
+						position = { x = 477 y = 171 }
+						size = { x = 30 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_cavalry_count"
+						mercator_tooltip = "Cavalry regiments."
+					}
+					iconType = {
+						name = "military_unit_type_artillery"
+						position = { x = 34 y = 185 }
+						spriteType = "GFX_unit_types_strip_mil_view"
+						size = { x = 28 y = 28 }
+						frame = 3
+					}
+					guiButtonType = {
+						name = "military_artillery_type_button"
+						position = { x = 64 y = 186 }
+						quadTextureSprite = "GFX_military_view_change_unit"
+						mercator_binding = "nation_unit_artillery"
+						font = "vic_18"
+						format = "center"
+						mercator_tooltip = "The newest artillery unlocked. Changing units is not simulated yet."
+					}
+					instantTextBoxType = {
+						name = "military_artillery_cost"
+						position = { x = 283 y = 192 }
+						size = { x = 42 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_artillery_cost"
+						mercator_tooltip = "Artillery regiment cost in ducats (NMilitary)."
+					}
+					instantTextBoxType = {
+						name = "military_artillery_power"
+						position = { x = 332 y = 192 }
+						size = { x = 52 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_artillery_power"
+						mercator_tooltip = "Combat ability: 0 at the start."
+					}
+					instantTextBoxType = {
+						name = "military_artillery_fire"
+						position = { x = 389 y = 192 }
+						size = { x = 40 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_artillery_fire"
+						mercator_tooltip = "Artillery fire: technology plus modifiers."
+					}
+					instantTextBoxType = {
+						name = "military_artillery_shock"
+						position = { x = 431 y = 192 }
+						size = { x = 40 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_artillery_shock"
+						mercator_tooltip = "Artillery shock: technology plus modifiers."
+					}
+					instantTextBoxType = {
+						name = "military_artillery_count"
+						position = { x = 477 y = 192 }
+						size = { x = 30 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_artillery_count"
+						mercator_tooltip = "Artillery regiments."
+					}
+					iconType = {
+						name = "military_unit_type_bigship"
+						position = { x = 34 y = 231 }
+						spriteType = "GFX_unit_types_strip_mil_view"
+						size = { x = 28 y = 28 }
+						frame = 4
+					}
+					instantTextBoxType = {
+						name = "military_ship1_type_label"
+						position = { x = 62 y = 238 }
+						size = { x = 220 y = 22 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "nation_unit_heavy_ship"
+						mercator_tooltip = "The newest heavy ship unlocked at the start technology level."
+					}
+					instantTextBoxType = {
+						name = "military_ship1_cost"
+						position = { x = 293 y = 238 }
+						size = { x = 32 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_ship1_cost"
+						mercator_tooltip = "Heavy ship cost in ducats (NMilitary)."
+					}
+					instantTextBoxType = {
+						name = "military_ship1_power"
+						position = { x = 332 y = 238 }
+						size = { x = 52 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_ship1_power"
+						mercator_tooltip = "Combat ability: 0 at the start."
+					}
+					instantTextBoxType = {
+						name = "military_ship1_fire"
+						position = { x = 389 y = 238 }
+						size = { x = 40 y = 22 }
+						font = "vic_18"
+						format = "right"
+						text = "-"
+						mercator_tooltip = "Cannons: {military_ship1_fire}"
+						mercator_binding = "military_ship1_fire"
+					}
+					instantTextBoxType = {
+						name = "military_ship1_shock"
+						position = { x = 431 y = 238 }
+						size = { x = 40 y = 22 }
+						font = "vic_18"
+						format = "right"
+						text = "-"
+						mercator_tooltip = "Hull size: {military_ship1_shock}"
+						mercator_binding = "military_ship1_shock"
+					}
+					instantTextBoxType = {
+						name = "military_ship1_count"
+						position = { x = 477 y = 238 }
+						size = { x = 30 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_ship1_count"
+						mercator_tooltip = "Heavy ships."
+					}
+					iconType = {
+						name = "military_unit_type_smallship"
+						position = { x = 34 y = 251 }
+						spriteType = "GFX_unit_types_strip_mil_view"
+						size = { x = 28 y = 28 }
+						frame = 5
+					}
+					instantTextBoxType = {
+						name = "military_ship2_type_label"
+						position = { x = 62 y = 258 }
+						size = { x = 220 y = 22 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "nation_unit_light_ship"
+						mercator_tooltip = "The newest light ship unlocked at the start technology level."
+					}
+					instantTextBoxType = {
+						name = "military_ship2_cost"
+						position = { x = 293 y = 258 }
+						size = { x = 32 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_ship2_cost"
+						mercator_tooltip = "Light ship cost in ducats (NMilitary)."
+					}
+					instantTextBoxType = {
+						name = "military_ship2_power"
+						position = { x = 332 y = 258 }
+						size = { x = 52 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_ship2_power"
+						mercator_tooltip = "Combat ability: 0 at the start."
+					}
+					instantTextBoxType = {
+						name = "military_ship2_fire"
+						position = { x = 389 y = 258 }
+						size = { x = 40 y = 22 }
+						font = "vic_18"
+						format = "right"
+						text = "-"
+						mercator_tooltip = "Cannons: {military_ship2_fire}"
+						mercator_binding = "military_ship2_fire"
+					}
+					instantTextBoxType = {
+						name = "military_ship2_shock"
+						position = { x = 431 y = 258 }
+						size = { x = 40 y = 22 }
+						font = "vic_18"
+						format = "right"
+						text = "-"
+						mercator_tooltip = "Hull size: {military_ship2_shock}"
+						mercator_binding = "military_ship2_shock"
+					}
+					instantTextBoxType = {
+						name = "military_ship2_count"
+						position = { x = 477 y = 258 }
+						size = { x = 30 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_ship2_count"
+						mercator_tooltip = "Light ships."
+					}
+					iconType = {
+						name = "military_unit_type_galley"
+						position = { x = 34 y = 271 }
+						spriteType = "GFX_unit_types_strip_mil_view"
+						size = { x = 28 y = 28 }
+						frame = 6
+					}
+					instantTextBoxType = {
+						name = "military_ship3_type_label"
+						position = { x = 62 y = 279 }
+						size = { x = 220 y = 22 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "nation_unit_galley"
+						mercator_tooltip = "The newest galley unlocked at the start technology level."
+					}
+					instantTextBoxType = {
+						name = "military_ship3_cost"
+						position = { x = 293 y = 279 }
+						size = { x = 32 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_ship3_cost"
+						mercator_tooltip = "Galley cost in ducats (NMilitary)."
+					}
+					instantTextBoxType = {
+						name = "military_ship3_power"
+						position = { x = 332 y = 279 }
+						size = { x = 52 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_ship3_power"
+						mercator_tooltip = "Combat ability: 0 at the start."
+					}
+					instantTextBoxType = {
+						name = "military_ship3_fire"
+						position = { x = 389 y = 279 }
+						size = { x = 40 y = 22 }
+						font = "vic_18"
+						format = "right"
+						text = "-"
+						mercator_tooltip = "Cannons: {military_ship3_fire}"
+						mercator_binding = "military_ship3_fire"
+					}
+					instantTextBoxType = {
+						name = "military_ship3_shock"
+						position = { x = 431 y = 279 }
+						size = { x = 40 y = 22 }
+						font = "vic_18"
+						format = "right"
+						text = "-"
+						mercator_tooltip = "Hull size: {military_ship3_shock}"
+						mercator_binding = "military_ship3_shock"
+					}
+					instantTextBoxType = {
+						name = "military_ship3_count"
+						position = { x = 477 y = 279 }
+						size = { x = 30 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_ship3_count"
+						mercator_tooltip = "Galleys."
+					}
+					iconType = {
+						name = "military_unit_type_transport"
+						position = { x = 34 y = 292 }
+						spriteType = "GFX_unit_types_strip_mil_view"
+						size = { x = 28 y = 28 }
+						frame = 7
+					}
+					instantTextBoxType = {
+						name = "military_ship4_type_label"
+						position = { x = 62 y = 301 }
+						size = { x = 220 y = 22 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "nation_unit_transport"
+						mercator_tooltip = "The newest transport unlocked at the start technology level."
+					}
+					instantTextBoxType = {
+						name = "military_ship4_cost"
+						position = { x = 293 y = 301 }
+						size = { x = 32 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_ship4_cost"
+						mercator_tooltip = "Transport cost in ducats (NMilitary)."
+					}
+					instantTextBoxType = {
+						name = "military_ship4_power"
+						position = { x = 332 y = 301 }
+						size = { x = 52 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_ship4_power"
+						mercator_tooltip = "Combat ability: 0 at the start."
+					}
+					instantTextBoxType = {
+						name = "military_ship4_fire"
+						position = { x = 389 y = 301 }
+						size = { x = 40 y = 22 }
+						font = "vic_18"
+						format = "right"
+						text = "-"
+						mercator_tooltip = "Cannons: {military_ship4_fire}"
+						mercator_binding = "military_ship4_fire"
+					}
+					instantTextBoxType = {
+						name = "military_ship4_shock"
+						position = { x = 431 y = 301 }
+						size = { x = 40 y = 22 }
+						font = "vic_18"
+						format = "right"
+						text = "-"
+						mercator_tooltip = "Hull size: {military_ship4_shock}"
+						mercator_binding = "military_ship4_shock"
+					}
+					instantTextBoxType = {
+						name = "military_ship4_count"
+						position = { x = 477 y = 301 }
+						size = { x = 30 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_ship4_count"
+						mercator_tooltip = "Transports."
+					}
+					guiButtonType = {
+						name = "military_button_recruit_general"
+						position = { x = 215 y = 838 }
+						quadTextureSprite = "GFX_recruit_general"
+						mercator_enabled_when = "mil_can_recruit_general"
+						mercator_tooltip = "Recruit a general: not simulated yet."
+						mercator_min_viewport = { x = 0 y = 1048 }
+					}
+					guiButtonType = {
+						name = "military_button_recruit_conquistador"
+						position = { x = 267 y = 838 }
+						quadTextureSprite = "GFX_recruit_conquistador"
+						mercator_enabled_when = "mil_can_recruit_conquistador"
+						mercator_tooltip = "Recruit a conquistador: not simulated yet."
+						mercator_min_viewport = { x = 0 y = 1048 }
+					}
+					guiButtonType = {
+						name = "military_button_recruit_admiral"
+						position = { x = 319 y = 838 }
+						quadTextureSprite = "GFX_recruit_admiral"
+						mercator_enabled_when = "mil_can_recruit_admiral"
+						mercator_tooltip = "Recruit an admiral: not simulated yet."
+						mercator_min_viewport = { x = 0 y = 1048 }
+					}
+					guiButtonType = {
+						name = "military_button_recruit_explorer"
+						position = { x = 371 y = 838 }
+						quadTextureSprite = "GFX_recruit_explorer"
+						mercator_enabled_when = "mil_can_recruit_explorer"
+						mercator_tooltip = "Recruit an explorer: not simulated yet."
+						mercator_min_viewport = { x = 0 y = 1048 }
+					}
+					guiButtonType = {
+						name = "military_button_makerulergeneral"
+						position = { x = 423 y = 838 }
+						quadTextureSprite = "GFX_convert_ruler_to_general"
+						mercator_enabled_when = "mil_can_ruler_general"
+						mercator_tooltip = "Make the ruler a general: not simulated yet."
+						mercator_min_viewport = { x = 0 y = 1048 }
+					}
+					guiButtonType = {
+						name = "military_button_makeheirgeneral"
+						position = { x = 475 y = 838 }
+						quadTextureSprite = "GFX_convert_heir_to_general"
+						mercator_enabled_when = "mil_can_heir_general"
+						mercator_tooltip = "Make the heir a general: not simulated yet."
+						mercator_min_viewport = { x = 0 y = 1048 }
+					}
+					instantTextBoxType = {
+						name = "military_army_label"
+						position = { x = 218 y = 327 }
+						size = { x = 128 y = 22 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "military_army_label"
+						mercator_tooltip = "Regiments / land force limit."
+					}
+					instantTextBoxType = {
+						name = "military_navy_label"
+						position = { x = 338 y = 327 }
+						size = { x = 128 y = 22 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "military_navy_label"
+						mercator_tooltip = "Ships / naval force limit."
+					}
+					guiButtonType = {
+						name = "military_icon_leader_fire"
+						position = { x = 410 y = 350 }
+						quadTextureSprite = "GFX_military_view_icon_fire"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Icon leader fire: not simulated yet."
+					}
+					guiButtonType = {
+						name = "military_icon_leader_shock"
+						position = { x = 431 y = 350 }
+						quadTextureSprite = "GFX_military_view_icon_shock"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Icon leader shock: not simulated yet."
+					}
+					guiButtonType = {
+						name = "military_icon_leader_maneuver"
+						position = { x = 452 y = 350 }
+						quadTextureSprite = "GFX_military_view_icon_maneuver"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Icon leader maneuver: not simulated yet."
+					}
+					guiButtonType = {
+						name = "military_icon_leader_siege"
+						position = { x = 473 y = 350 }
+						quadTextureSprite = "GFX_military_view_icon_siege"
+						mercator_enabled_when = "simulation_available"
+						mercator_tooltip = "Icon leader siege: not simulated yet."
+					}
+					listBoxType = {
+						name = "military_leaderlist"
+						position = { x = 214 y = 367 }
+						clipping = "yes"
+						size = { x = 360 y = 170 }
+						mercator_repeat = "leaders"
+						containerWindowType = {
+							name = "military_leaderlist_row"
+							position = { x = 0 y = 0 }
+							size = { x = 360 y = 36 }
+							iconType = {
+								name = "military_leader_banner2"
+								position = { x = 2 y = 0 }
+								spriteType = "GFX_military_view_leader_button"
+							}
+							iconType = {
+								name = "military_leader_types"
+								position = { x = 5 y = 3 }
+								spriteType = "GFX_leader_types"
+								size = { x = 30 y = 30 }
+								mercator_frame_binding = "row_leader_type"
+							}
+							iconType = {
+								name = "military_leader_gender"
+								# leader_gender (35, 4): frame 2 - female (FUN_140fabbe0); the start leaders are men.
+								position = { x = 35 y = 4 }
+								spriteType = "GFX_gender_icon"
+								mercator_frame_binding = "mil_leader_gender_frame"
+							}
+							instantTextBoxType = {
+								name = "military_leader_assignment"
+								# leader_assignment (57, 17): the army's name, "---" with none.
+								position = { x = 57 y = 17 }
+								size = { x = 140 y = 20 }
+								font = "vic_18_grey"
+								mercator_valign = "top"
+								text = "---"
+							}
+							instantTextBoxType = {
+								name = "military_leader_name"
+								position = { x = 57 y = 4 }
+								size = { x = 140 y = 22 }
+								font = "vic_18"
+								mercator_binding = "row_name"
+							}
+							iconType = {
+								name = "military_leader_fire"
+								position = { x = 190 y = 8 }
+								spriteType = "GFX_stars_small"
+								mercator_frame_binding = "row_leader_fire"
+							}
+							iconType = {
+								name = "military_leader_shock"
+								position = { x = 211 y = 8 }
+								spriteType = "GFX_stars_small"
+								mercator_frame_binding = "row_leader_shock"
+							}
+							iconType = {
+								name = "military_leader_maneuever"
+								position = { x = 232 y = 8 }
+								spriteType = "GFX_stars_small"
+								mercator_frame_binding = "row_leader_maneuver"
+							}
+							iconType = {
+								name = "military_leader_siege"
+								position = { x = 253 y = 8 }
+								spriteType = "GFX_stars_small"
+								mercator_frame_binding = "row_leader_siege"
+							}
+							guiButtonType = {
+								name = "military_leader_dismiss"
+								# Unassigned: dismiss enabled, detach disabled (FUN_140fabbe0).
+								position = { x = 281 y = 4 }
+								quadTextureSprite = "GFX_dismiss_leader"
+								mercator_enabled_when = "mil_leader_can_dismiss"
+								mercator_tooltip = "Dismissing leaders: not available yet."
+							}
+							guiButtonType = {
+								name = "military_leader_detach"
+								position = { x = 308 y = 4 }
+								quadTextureSprite = "GFX_detach_leader"
+								mercator_enabled_when = "mil_leader_assigned"
+								mercator_tooltip = "Detaching leaders: not available yet."
+							}
 						}
 					}
-				}
-				iconType = {
-					name = "military_army_tradition_icon"
-					position = { x = 117 y = 323 }
-					spriteType = "GFX_icon_army_tradition"
-				}
-				instantTextBoxType = {
-					name = "military_army_tradition_value"
-					position = { x = 123 y = 328 }
-					size = { x = 80 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_army_tradition_value"
-					mercator_tooltip = "Army tradition: 5 + 2 x the ruler's military skill at the start; +25% land morale at 100."
-				}
-				iconType = {
-					name = "military_land_morale_icon"
-					position = { x = 110 y = 345 }
-					spriteType = "GFX_icon_land_morale"
-					size = { x = 38 y = 38 }
-				}
-				instantTextBoxType = {
-					name = "military_land_morale_value"
-					position = { x = 123 y = 356 }
-					size = { x = 80 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_land_morale_value"
-					mercator_tooltip = "Maximum land morale: technology x (1 + bonuses)."
-				}
-				iconType = {
-					name = "military_land_support_limit_icon"
-					position = { x = 110 y = 373 }
-					spriteType = "GFX_land_forcelimit"
-					size = { x = 38 y = 38 }
-				}
-				instantTextBoxType = {
-					name = "military_land_support_limit_value"
-					position = { x = 123 y = 384 }
-					size = { x = 80 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "nation_land_force_limit"
-					mercator_tooltip = "Land force limit: {nation_land_force_limit_exact}. Regiments are not simulated yet."
-				}
-				iconType = {
-					name = "military_navy_tradition_icon"
-					position = { x = 110 y = 401 }
-					spriteType = "GFX_navy_tradition"
-					size = { x = 38 y = 38 }
-				}
-				instantTextBoxType = {
-					name = "military_navy_tradition_value"
-					position = { x = 123 y = 412 }
-					size = { x = 80 y = 22 }
-					font = "vic_18"
-					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
-				}
-				iconType = {
-					name = "military_naval_morale_icon"
-					position = { x = 110 y = 429 }
-					spriteType = "GFX_naval_morale"
-					size = { x = 38 y = 38 }
-				}
-				instantTextBoxType = {
-					name = "military_naval_morale_value"
-					position = { x = 123 y = 440 }
-					size = { x = 80 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_naval_morale_value"
-					mercator_tooltip = "Maximum naval morale: technology x (1 + bonuses)."
-				}
-				iconType = {
-					name = "military_naval_support_limit_icon"
-					position = { x = 110 y = 457 }
-					spriteType = "GFX_naval_forcelimit"
-					size = { x = 38 y = 38 }
-				}
-				instantTextBoxType = {
-					name = "military_naval_support_limit_value"
-					position = { x = 123 y = 468 }
-					size = { x = 80 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "nation_naval_force_limit"
-					mercator_tooltip = "Naval force limit: {nation_naval_force_limit_exact}. Ships are not simulated yet."
-				}
-				iconType = {
-					name = "military_ship_durability_icon"
-					position = { x = 110 y = 485 }
-					spriteType = "GFX_ship_durability"
-					size = { x = 38 y = 38 }
-				}
-				instantTextBoxType = {
-					name = "military_ship_durability_value"
-					position = { x = 123 y = 496 }
-					size = { x = 80 y = 22 }
-					font = "vic_18"
-					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
-				}
-				iconType = {
-					name = "military_icon_military_tactics"
-					position = { x = 24 y = 325 }
-					spriteType = "GFX_icon_military_tactics"
-				}
-				instantTextBoxType = {
-					name = "military_military_tactics_value"
-					position = { x = 31 y = 328 }
-					size = { x = 80 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_military_tactics_value"
-					mercator_tooltip = "Military tactics: divides the damage regiments take."
-				}
-				iconType = {
-					name = "military_discipline_icon"
-					position = { x = 20 y = 347 }
-					spriteType = "GFX_icon_discipline"
-					size = { x = 32 y = 32 }
-				}
-				instantTextBoxType = {
-					name = "military_discipline_value"
-					position = { x = 31 y = 356 }
-					size = { x = 80 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_discipline_value"
-					mercator_tooltip = "Discipline: multiplies the damage regiments deal."
-				}
-				iconType = {
-					name = "military_defensiveness_icon"
-					position = { x = 24 y = 381 }
-					spriteType = "GFX_icon_mil_defensiveness"
-				}
-				instantTextBoxType = {
-					name = "military_defensiveness_value"
-					position = { x = 31 y = 384 }
-					size = { x = 80 y = 22 }
-					font = "vic_18"
-					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
-				}
-				iconType = {
-					name = "military_siegeability_icon"
-					position = { x = 20 y = 460 }
-					spriteType = "GFX_siege_ability_icon"
-				}
-				instantTextBoxType = {
-					name = "military_siegeability_value"
-					position = { x = 31 y = 468 }
-					size = { x = 80 y = 22 }
-					font = "vic_18"
-					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
-				}
-				iconType = {
-					name = "military_combat_width_icon"
-					position = { x = 24 y = 436 }
-					spriteType = "GFX_icon_combat_width"
-				}
-				instantTextBoxType = {
-					name = "military_combat_width_value"
-					position = { x = 31 y = 440 }
-					size = { x = 80 y = 22 }
-					font = "vic_18"
-					format = "right"
-					mercator_binding = "military_combat_width_value"
-					mercator_tooltip = "Combat width: regiments that fight in the front line."
-				}
-				iconType = {
-					name = "military_cavalry_ratio_icon"
-					position = { x = 22 y = 406 }
-					spriteType = "GFX_cavalry_ratio_icon"
-					size = { x = 27 y = 27 }
-				}
-				instantTextBoxType = {
-					name = "military_cavalry_ratio_label"
-					position = { x = 31 y = 412 }
-					size = { x = 80 y = 22 }
-					font = "vic_18"
-					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
-				}
-				iconType = {
-					name = "military_naval_engagement_icon"
-					position = { x = 24 y = 492 }
-					spriteType = "GFX_engagement_width_icon"
-					size = { x = 23 y = 22 }
-				}
-				instantTextBoxType = {
-					name = "military_naval_engagement_value"
-					position = { x = 31 y = 496 }
-					size = { x = 80 y = 22 }
-					font = "vic_18"
-					format = "right"
-					text = "-"
-					mercator_color = "150 140 120"
-					mercator_tooltip = "Not simulated yet."
-				}
-				guiButtonType = {
-					name = "military_mothball_all"
-					position = { x = 18 y = 519 }
-					quadTextureSprite = "GFX_mothball_all_forts_button"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Mothball all forts: not simulated yet."
-				}
-				guiButtonType = {
-					name = "military_activate_all"
-					position = { x = 65 y = 519 }
-					quadTextureSprite = "GFX_activate_all_forts_button"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Activate all forts: not simulated yet."
-				}
-				iconType = {
-					name = "military_mothball_icon"
-					position = { x = 122 y = 521 }
-					spriteType = "GFX_active_forts_icon"
-				}
-				instantTextBoxType = {
-					name = "military_mothball_label"
-					position = { x = 112 y = 544 }
-					size = { x = 45 y = 22 }
-					font = "vic_18"
-					format = "centre"
-					mercator_binding = "nation_forts_active"
-					mercator_color = "142 201 96"
-					mercator_tooltip = "Forts at the start date; every fort starts active."
-				}
-				guiButtonType = {
-					name = "military_automatic_full_maintenance_checkbox"
-					position = { x = 19 y = 568 }
-					quadTextureSprite = "GFX_checkbox_gold_24"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Automatically raise maintenance during war: not simulated yet."
-				}
-				instantTextBoxType = {
-					name = "military_automatic_full_maintenance_label"
-					position = { x = 43 y = 574 }
-					size = { x = 150 y = 40 }
-					font = "vic_18"
-					format = "left"
-					mercator_style = "body"
-					text = "Automatically raise maintenance during war"
+					iconType = {
+						name = "military_army_tradition_icon"
+						position = { x = 117 y = 323 }
+						spriteType = "GFX_icon_army_tradition"
+					}
+					instantTextBoxType = {
+						name = "military_army_tradition_value"
+						position = { x = 123 y = 328 }
+						size = { x = 80 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_army_tradition_value"
+						mercator_tooltip = "Army tradition: 5 + 2 x the ruler's military skill at the start; +25% land morale at 100."
+					}
+					iconType = {
+						name = "military_land_morale_icon"
+						position = { x = 110 y = 345 }
+						spriteType = "GFX_icon_land_morale"
+						size = { x = 38 y = 38 }
+					}
+					instantTextBoxType = {
+						name = "military_land_morale_value"
+						position = { x = 123 y = 356 }
+						size = { x = 80 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_land_morale_value"
+						mercator_tooltip = "Maximum land morale: technology x (1 + bonuses)."
+					}
+					iconType = {
+						name = "military_land_support_limit_icon"
+						position = { x = 110 y = 373 }
+						spriteType = "GFX_land_forcelimit"
+						size = { x = 38 y = 38 }
+					}
+					instantTextBoxType = {
+						name = "military_land_support_limit_value"
+						position = { x = 123 y = 384 }
+						size = { x = 80 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_land_support_value"
+						mercator_tooltip = "Land force limit: {nation_land_force_limit_exact}"
+					}
+					iconType = {
+						name = "military_navy_tradition_icon"
+						position = { x = 110 y = 401 }
+						spriteType = "GFX_navy_tradition"
+						size = { x = 38 y = 38 }
+					}
+					instantTextBoxType = {
+						name = "military_navy_tradition_value"
+						position = { x = 123 y = 412 }
+						size = { x = 80 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_navy_tradition_value"
+						mercator_tooltip = "Navy tradition: {military_navy_tradition_value}"
+					}
+					iconType = {
+						name = "military_naval_morale_icon"
+						position = { x = 110 y = 429 }
+						spriteType = "GFX_naval_morale"
+						size = { x = 38 y = 38 }
+					}
+					instantTextBoxType = {
+						name = "military_naval_morale_value"
+						position = { x = 123 y = 440 }
+						size = { x = 80 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_naval_morale_value"
+						mercator_tooltip = "Maximum naval morale: technology x (1 + bonuses)."
+					}
+					iconType = {
+						name = "military_naval_support_limit_icon"
+						position = { x = 110 y = 457 }
+						spriteType = "GFX_naval_forcelimit"
+						size = { x = 38 y = 38 }
+					}
+					instantTextBoxType = {
+						name = "military_naval_support_limit_value"
+						position = { x = 123 y = 468 }
+						size = { x = 80 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_naval_support_value"
+						mercator_tooltip = "Naval force limit: {nation_naval_force_limit_exact}"
+					}
+					iconType = {
+						name = "military_ship_durability_icon"
+						position = { x = 110 y = 485 }
+						spriteType = "GFX_ship_durability"
+						size = { x = 38 y = 38 }
+					}
+					instantTextBoxType = {
+						name = "military_ship_durability_value"
+						position = { x = 123 y = 496 }
+						size = { x = 80 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_ship_durability_value"
+						mercator_tooltip = "Ship durability: {military_ship_durability_value}"
+					}
+					iconType = {
+						name = "military_icon_military_tactics"
+						position = { x = 24 y = 325 }
+						spriteType = "GFX_icon_military_tactics"
+					}
+					instantTextBoxType = {
+						name = "military_military_tactics_value"
+						position = { x = 31 y = 328 }
+						size = { x = 80 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_military_tactics_value"
+						mercator_tooltip = "Military tactics: divides the damage regiments take."
+					}
+					iconType = {
+						name = "military_discipline_icon"
+						position = { x = 20 y = 347 }
+						spriteType = "GFX_icon_discipline"
+						size = { x = 32 y = 32 }
+					}
+					instantTextBoxType = {
+						name = "military_discipline_value"
+						position = { x = 31 y = 356 }
+						size = { x = 80 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_discipline_value"
+						mercator_tooltip = "Discipline: multiplies the damage regiments deal."
+					}
+					iconType = {
+						name = "military_defensiveness_icon"
+						position = { x = 24 y = 381 }
+						spriteType = "GFX_icon_mil_defensiveness"
+					}
+					instantTextBoxType = {
+						name = "military_defensiveness_value"
+						position = { x = 31 y = 384 }
+						size = { x = 80 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_defensiveness_value"
+						mercator_tooltip = "Fort defense: {military_defensiveness_value}"
+					}
+					iconType = {
+						name = "military_siegeability_icon"
+						position = { x = 20 y = 460 }
+						spriteType = "GFX_siege_ability_icon"
+					}
+					instantTextBoxType = {
+						name = "military_siegeability_value"
+						position = { x = 31 y = 468 }
+						size = { x = 80 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_siegeability_value"
+						mercator_tooltip = "Siege ability: {military_siegeability_value}"
+					}
+					iconType = {
+						name = "military_combat_width_icon"
+						position = { x = 24 y = 436 }
+						spriteType = "GFX_icon_combat_width"
+					}
+					instantTextBoxType = {
+						name = "military_combat_width_value"
+						position = { x = 31 y = 440 }
+						size = { x = 80 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_combat_width_value"
+						mercator_tooltip = "Combat width: regiments that fight in the front line."
+					}
+					iconType = {
+						name = "military_cavalry_ratio_icon"
+						position = { x = 22 y = 406 }
+						spriteType = "GFX_cavalry_ratio_icon"
+						size = { x = 27 y = 27 }
+					}
+					instantTextBoxType = {
+						name = "military_cavalry_ratio_label"
+						position = { x = 31 y = 412 }
+						size = { x = 80 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_cavalry_ratio_label"
+						mercator_tooltip = "Cavalry to infantry ratio: {military_cavalry_ratio_label}%"
+					}
+					iconType = {
+						name = "military_naval_engagement_icon"
+						position = { x = 24 y = 492 }
+						spriteType = "GFX_engagement_width_icon"
+						size = { x = 23 y = 22 }
+					}
+					instantTextBoxType = {
+						name = "military_naval_engagement_value"
+						position = { x = 31 y = 496 }
+						size = { x = 80 y = 22 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "military_naval_engagement_value"
+						mercator_tooltip = "Naval engagement width: {military_naval_engagement_value}"
+					}
+					guiButtonType = {
+						name = "military_mothball_all"
+						position = { x = 18 y = 519 }
+						quadTextureSprite = "GFX_mothball_all_forts_button"
+						mercator_enabled_when = "mil_forts_can_mothball"
+						mercator_tooltip = "Mothball all forts: not simulated yet."
+					}
+					guiButtonType = {
+						name = "military_activate_all"
+						position = { x = 65 y = 519 }
+						quadTextureSprite = "GFX_activate_all_forts_button"
+						mercator_enabled_when = "mil_forts_can_activate"
+						mercator_tooltip = "Activate all forts: not simulated yet."
+					}
+					guiButtonType = {
+						name = "military_slacken_button"
+						# slacken_button (155, 511): Cradle of Civilization only; frame 1 + slackened (country +0x10a8).
+						position = { x = 162 y = 521 }
+						quadTextureSprite = "GFX_slacken_button"
+						mercator_frame_binding = "mil_slacken_frame"
+						mercator_when = "mil_coc"
+						mercator_enabled_when = "mil_can_slacken"
+						mercator_tooltip = "Slackening recruitment: not available yet."
+					}
+					iconType = {
+						name = "military_mothball_icon"
+						position = { x = 122 y = 521 }
+						spriteType = "GFX_active_forts_icon"
+					}
+					instantTextBoxType = {
+						name = "military_mothball_label"
+						position = { x = 112 y = 544 }
+						size = { x = 45 y = 22 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "nation_forts_active"
+						mercator_color = "142 201 96"
+						mercator_tooltip = "Forts at the start date; every fort starts active."
+					}
+					guiButtonType = {
+						name = "military_automatic_full_maintenance_checkbox"
+						position = { x = 19 y = 568 }
+						quadTextureSprite = "GFX_checkbox_gold_24"
+						mercator_frame_binding = "mil_auto_maintenance_frame"
+						mercator_enabled_when = "mil_auto_maintenance_frame"
+						mercator_tooltip = "Automatically raise maintenance during war: not simulated yet."
+					}
+					instantTextBoxType = {
+						name = "military_automatic_full_maintenance_label"
+						position = { x = 43 y = 574 }
+						size = { x = 150 y = 40 }
+						font = "vic_18"
+						format = "left"
+						mercator_style = "body"
+						text = "Automatically raise maintenance during war"
+					}
+					containerWindowType = {
+						name = "military_army_professionalism"
+						# army_professionalism (32, 96): its height (16) is the CoC shift.
+						position = { x = 39 y = 106 }
+						size = { x = 280 y = 16 }
+						mercator_when = "mil_coc"
+						iconType = {
+							name = "military_army_professionalism_progress"
+							position = { x = 16 y = 4 }
+							size = { x = 483 y = 12 }
+							mercator_sprite_binding = "mil_tex_prof_bar"
+							mercator_progress = "mil_prof_fill"
+						}
+						iconType = {
+							name = "military_army_professionalism_progress_frame"
+							position = { x = -20 y = -24 }
+							spriteType = "GFX_army_professionalism_bar_frame"
+						}
+						iconType = {
+							name = "military_army_professionalism_icon"
+							position = { x = -14 y = -16 }
+							spriteType = "GFX_army_professionalism_icon"
+						}
+						iconType = {
+							name = "military_professionalism_marker_1"
+							position = { x = 5 y = -1 }
+							mercator_sprite_binding = "mil_marker_1_sprite"
+							mercator_offset_binding = "mil_marker_1_offset"
+							mercator_enabled_when = "mil_marker_1_enabled"
+							mercator_when = "mil_marker_1_sprite"
+						}
+						iconType = {
+							name = "military_professionalism_marker_2"
+							position = { x = 5 y = -1 }
+							mercator_sprite_binding = "mil_marker_2_sprite"
+							mercator_offset_binding = "mil_marker_2_offset"
+							mercator_enabled_when = "mil_marker_2_enabled"
+							mercator_when = "mil_marker_2_sprite"
+						}
+						iconType = {
+							name = "military_professionalism_marker_3"
+							position = { x = 5 y = -1 }
+							mercator_sprite_binding = "mil_marker_3_sprite"
+							mercator_offset_binding = "mil_marker_3_offset"
+							mercator_enabled_when = "mil_marker_3_enabled"
+							mercator_when = "mil_marker_3_sprite"
+						}
+						iconType = {
+							name = "military_professionalism_marker_4"
+							position = { x = 5 y = -1 }
+							mercator_sprite_binding = "mil_marker_4_sprite"
+							mercator_offset_binding = "mil_marker_4_offset"
+							mercator_enabled_when = "mil_marker_4_enabled"
+							mercator_when = "mil_marker_4_sprite"
+						}
+						iconType = {
+							name = "military_professionalism_marker_5"
+							position = { x = 5 y = -1 }
+							mercator_sprite_binding = "mil_marker_5_sprite"
+							mercator_offset_binding = "mil_marker_5_offset"
+							mercator_enabled_when = "mil_marker_5_enabled"
+							mercator_when = "mil_marker_5_sprite"
+						}
+						iconType = {
+							name = "military_professionalism_marker_6"
+							position = { x = 5 y = -1 }
+							mercator_sprite_binding = "mil_marker_6_sprite"
+							mercator_offset_binding = "mil_marker_6_offset"
+							mercator_enabled_when = "mil_marker_6_enabled"
+							mercator_when = "mil_marker_6_sprite"
+						}
+						iconType = {
+							name = "military_professionalism_marker_7"
+							position = { x = 5 y = -1 }
+							mercator_sprite_binding = "mil_marker_7_sprite"
+							mercator_offset_binding = "mil_marker_7_offset"
+							mercator_enabled_when = "mil_marker_7_enabled"
+							mercator_when = "mil_marker_7_sprite"
+						}
+						iconType = {
+							name = "military_professionalism_marker_8"
+							position = { x = 5 y = -1 }
+							mercator_sprite_binding = "mil_marker_8_sprite"
+							mercator_offset_binding = "mil_marker_8_offset"
+							mercator_enabled_when = "mil_marker_8_enabled"
+							mercator_when = "mil_marker_8_sprite"
+						}
+					}
 				}
 			}
 			containerWindowType = {

@@ -980,6 +980,8 @@ struct preview_catalog {
 	std::unordered_map<std::string, std::vector<religion_modifier_row>> religion_modifier_rows;
 	// common/defender_of_faith: each tier's level and range_from (countries of the faith), for the religion view.
 	std::vector<std::pair<int, double>> defender_tiers;
+	// common/professionalism: each shown level's army_professionalism and marker_sprite (the military view's markers).
+	std::vector<std::pair<double, std::string>> professionalism_markers;
 	std::unordered_set<std::string> religion_misguided; // religions with misguided_heretic = yes
 	std::unordered_set<std::string> primitive_tech_groups; // common/technology.txt groups with is_primitive = yes
 	std::unordered_set<std::string> religion_uses; // "religion:uses_X" for each uses_X = yes in common/religions

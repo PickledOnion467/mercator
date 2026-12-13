@@ -357,6 +357,26 @@ that reaches the limit (vic_18 measures "...no longer have the" at exactly 482 =
 | Active cardinals | 1 cardinal portrait | none | simulation (the curia's cardinals are not modelled) |
 | Papal controller shield | shown | none | simulation (the curia controller is not modelled) |
 | Religious unity | 100% | 100% (taken as the state religion's share of development; FUN_1403b4780 not traced) | rule to trace |
+### Military tab (05_country_tab_11)
+
+Matches EU4: the Cradle of Civilization professionalism strip (background swap, +16 shift, markers from common/professionalism),
+unit costs, power, fire/shock and ship cannons/hull, "Western Unit Tech", Army/Navy leader counts, the Rule Britannia doctrine
+button, the stats formats and colours (FUN_140fafb40: traditions, morale, discipline, tactics against the exe's 0.5, combat width,
+naval engagement from FUN_14032be50, cavalry ratio, ship durability, force limits as "used/limit"), the fort buttons, slacken and
+maintenance checkbox, the leader rows (gender icon, "---", dismiss/detach from FUN_140fabbe0) and the recruit buttons' enabled state.
+
+Differences left, all from the simulation or the capture state:
+
+| Item | EU4 | Mercator | Cause |
+| --- | --- | --- | --- |
+| Regiments / ships per type | 18 / 7 / 2 / 4 / 8 / 8 | 0 | The capture state has no armies in catalog.armies before the campaign starts |
+| Force limits | 25/35, 14/16 | 0/35, 0/16 | Same: no regiments counted |
+| Fort defense | +1.7% | +10.0% | Mercator gives France the `luck` static modifier (+10%); EU4 gives luck only to AI lucky nations, not the player. EU4's 1.7% is `power_projection` (0.1 x PP 17), which Mercator has at 0 on day zero |
+| Siege ability | +0.6% | +5.6% | `luck` again (+5%); army tradition 13 x 0.05 = 0.6% matches |
+| Navy tradition | 2.6 | 5.3 | Start navy tradition differs |
+| Land / naval morale | 2.76 / 2.16 | 2.58 / 2.10 | Morale modifiers missing (probably power projection and luck as well) |
+| Forts | 4/4 | 5/5 | Fort count differs by one |
+
 ## Input
 
 - EU4's province window tabs need the button held (a 60 ms SendInput press did nothing; a press held for one second worked).
