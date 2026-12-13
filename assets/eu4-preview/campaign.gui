@@ -526,7 +526,6 @@ guiTypes = {
 				font = "vic_29s"
 				format = "center"
 				text = "Nations"
-				mercator_shadow = "yes"
 			}
 			instantTextBoxType = {
 				name = "ledger_subheader"
@@ -761,7 +760,6 @@ guiTypes = {
 					font = "vic_29s"
 					format = "center"
 					text = "Military"
-					mercator_shadow = "yes"
 				}
 				instantTextBoxType = {
 					name = "ledger_military_subheader"
@@ -1384,7 +1382,6 @@ guiTypes = {
 				font = "vic_29s"
 				format = "centre"
 				mercator_binding = "inspector_title"
-				mercator_shadow = "yes"
 			}
 			guiButtonType = {
 				name = "country_tab_court"
@@ -1537,7 +1534,7 @@ guiTypes = {
 				# 4 + vic_22's lineHeight 22 + 4 tall, as Mercator centres text.
 				iconType = {
 					name = "government_type_icon"
-					position = { x = 67 y = 126 }
+					position = { x = 66 y = 125 } # measured: EU4's scale 0.8 lands 1 px up-left of (67, 126)
 					spriteType = "GFX_government_type_icon_big"
 					scale = 0.8
 					mercator_frame_binding = "nation_government_frame"
@@ -1650,7 +1647,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "government_accepted_label"
-					position = { x = 64 y = 410 }
+					position = { x = 64 y = 409 }
 					size = { x = 180 y = 20 }
 					font = "vic_18"
 					format = "center"
@@ -1704,7 +1701,7 @@ guiTypes = {
 							name = "government_accepted_row_name"
 							position = { x = 2 y = 4 }
 							size = { x = 112 y = 26 }
-							mercator_padding = { x = 2 y = 0 }
+							mercator_padding = { x = 4 y = 0 } # gov_view_cultureviewitem name: borderSize 4
 							font = "vic_18"
 							format = "left"
 							mercator_binding = "row_name"
@@ -1754,8 +1751,9 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "government_other_label"
-					position = { x = 284 y = 410 }
-					size = { x = 230 y = 20 }
+					# countrygovernmentview.gui non_accepted_cultures_label: x 317, maxWidth 180, the accepted label's box 260 px right.
+					position = { x = 324 y = 409 }
+					size = { x = 180 y = 20 }
 					font = "vic_18"
 					format = "center"
 					text = "Non-Accepted Cultures"
@@ -1808,7 +1806,7 @@ guiTypes = {
 							name = "government_other_row_name"
 							position = { x = 2 y = 4 }
 							size = { x = 112 y = 26 }
-							mercator_padding = { x = 2 y = 0 }
+							mercator_padding = { x = 4 y = 0 } # gov_view_cultureviewitem name: borderSize 4
 							font = "vic_18"
 							format = "left"
 							mercator_binding = "row_name"
