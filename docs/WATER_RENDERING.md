@@ -102,7 +102,7 @@ matches. Fine wave grain in the Channel is 3.2 against EU4's 3.5 (was 1.4).
 Open: deep water stays about 10 levels bright and grainier (3.7 against 2.4); not modelled are the shadow term
 (SHADOW_WEIGHT_WATER 0.5), ice and snow. Fog of war's strength `vFoWOpacity_Time.x` is renderer +0xfc, copied from
 the province-name fade +0x640 (FUN_1410a59a0), so EU4's fog is fully on below NGraphics.DRAW_DETAILED_CUTOFF and fades
-out above it; Mercator keeps it at 1. EU4's GetFoW is saturate(alpha + 0.5 + wave), which leaves the fog edge brighter
+out above it; Mercator now does the same. EU4's GetFoW is saturate(alpha + 0.5 + wave), which leaves the fog edge brighter
 than Mercator's mix. (An earlier note here said EU4 fogs the Côte d'Argent sea zone (1276) on day zero: wrong. It borders French Saintonge (4111, 17 shared pixel edges) and is clear in both.)
 
 Political sea tint (later the same day): Mercator's political palette gave every sea and lake its fitted `ocean`

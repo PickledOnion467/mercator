@@ -290,6 +290,8 @@ struct preview {
 	// Country and province name opacities. The interactive loop eases them toward the camera's targets; a capture,
 	// which never advances visuals, draws the targets directly.
 	float country_name_fade = 1.f, province_name_fade = 0.f, country_name_target = 1.f, province_name_target = 0.f;
+	// The fog of war's strength (vFoWOpacity_Time.x): EU4's province-name fade, stepped even while names are hidden.
+	float fog_fade = 1.f, fog_target = 1.f;
 	bool ease_name_fades = false;
 	float zoom_target = 0.f;
 	std::optional<glm::vec2> zoom_anchor;
@@ -2608,12 +2610,14 @@ struct preview {
 		if(!ease_name_fades) {
 			country_name_fade = country_name_target;
 			province_name_fade = province_name_target;
+			fog_fade = fog_target;
 		}
 		const auto approach = [step](float fade, float target) {
 			return fade < target ? std::min(fade + step, target) : std::max(fade - step, target);
 		};
 		country_name_fade = approach(country_name_fade, country_name_target);
 		province_name_fade = approach(province_name_fade, province_name_target);
+		fog_fade = approach(fog_fade, fog_target);
 		ease_name_fades = true;
 		clear_hidden_selection();
 		const float progress = float(delta.count()) / 180000.f;
@@ -3574,17 +3578,20 @@ struct preview {
 		if(buildings || ground_objects || foliage) draw_models(1);
 		glDisable(GL_DEPTH_TEST);
 		if((markers || sites) && marker_program) draw_markers(pose);
+		// Country names give way to province names below NGraphics.DRAW_DETAILED_CUTOFF (FUN_1410a59a0: with the eye
+		// height, camera +0x680, at or above the cutoff the country-name fade (+0x63c) rises and the province-name fade
+		// (+0x640) falls, and the reverse below it); advance_visuals steps the fades. The province-name fade is also the fog
+		// of war's strength, so its target (fog_target) is kept whether or not names are drawn.
+		const float eye_height = (pose.perspective ? pose.distance * pose.cosine + pose.focus_height + pose.eu4_ground
+			: pose.overhead_eye_height(camera.zoom)) * 2048.f / pose.size.y;
+		const float detailed_cutoff = float(data.catalog.defines.get_int("NGraphics.DRAW_DETAILED_CUTOFF", 400));
+		// Synthetic maps have no EU4 camera scale (the height conversion assumes a 2048-row map), so their fog stays on.
+		fog_target = !data.synthetic && eye_height >= detailed_cutoff ? 0.f : 1.f;
 		if(captions && (!flat_mode() || map_mode == preview_map_mode::countries)) {
 			refresh_territory_labels();
 			const auto& owners_raster = state.map_state.map_data;
-			// Country names give way to province names below NGraphics.DRAW_DETAILED_CUTOFF (FUN_1410a59a0: with the eye
-			// height, camera +0x680, at or above the cutoff the country-name fade (+0x63c) rises and the province-name fade
-			// (+0x640) falls, and the reverse below it); advance_visuals steps the fades.
-			const float eye_height = (pose.perspective ? pose.distance * pose.cosine + pose.focus_height + pose.eu4_ground
-				: pose.overhead_eye_height(camera.zoom)) * 2048.f / pose.size.y;
-			const float detailed_cutoff = float(data.catalog.defines.get_int("NGraphics.DRAW_DETAILED_CUTOFF", 400));
-			country_name_target = eye_height >= detailed_cutoff ? 1.f : 0.f;
-			province_name_target = 1.f - country_name_target;
+			country_name_target = 1.f - fog_target;
+			province_name_target = fog_target;
 			const float name_opacity = ease_name_fades ? country_name_fade : country_name_target;
 			draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen_point(at.x, at.y, pose); },
 				[&](int x, int y) {
@@ -3640,6 +3647,10 @@ struct preview {
 			glUniform1i(glGetUniformLocation(visibility_program, "dock_pixels"), dock());
 			glUniform1f(glGetUniformLocation(visibility_program, "visibility_weight"), visibility.weight());
 			glUniform1f(glGetUniformLocation(visibility_program, "visibility_time"), wave_time);
+			// vFoWOpacity_Time.x: FUN_1410a59a0 copies the province-name fade (+0x640) into +0xfc, which FUN_1412db0c0
+			// writes as the fog's opacity, so the fog of war fades out with the province names above DRAW_DETAILED_CUTOFF.
+			glUniform1f(glGetUniformLocation(visibility_program, "visibility_opacity"),
+				ease_name_fades ? fog_fade : fog_target);
 			glActiveTexture(GL_TEXTURE27);
 			glBindTexture(GL_TEXTURE_2D, snow_noise);
 			glActiveTexture(GL_TEXTURE13);
@@ -9287,6 +9298,28 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.set_visibility(3, local_visibility);
 				if(sample_visibility() != local_visible)
 					throw std::runtime_error("Active visibility pass modified a visible raised province");
+				// Above NGraphics.DRAW_DETAILED_CUTOFF the fog of war fades out with the province names (vFoWOpacity_Time.x).
+				{
+					view.captions = false;
+					state.map_state.zoom = 3.3f;
+					view.pin_anchor(french.position, {view.width * .5f, view.height * .5f});
+					view.draw();
+					for(int step = 0; step < 2; ++step) view.advance_visuals(std::chrono::milliseconds(500));
+					local_visibility[paris] = preview_visibility::visible;
+					local_visibility[imported->source_to_map.at(1801)] = preview_visibility::visible;
+					view.set_visibility(4, local_visibility);
+					const auto far_visible = sample_visibility();
+					local_visibility[paris] = preview_visibility::unobserved;
+					view.set_visibility(5, local_visibility);
+					if(sample_visibility() != far_visible || view.fog_fade != 0.f)
+						throw std::runtime_error("Fog of war did not fade out above the detailed-map cutoff");
+					state.map_state.zoom = 43.f;
+					view.pin_anchor(french.position, {view.width * .5f, view.height * .5f});
+					view.draw();
+					for(int step = 0; step < 2; ++step) view.advance_visuals(std::chrono::milliseconds(500));
+					if(sample_visibility() == far_visible || view.fog_fade != 1.f)
+						throw std::runtime_error("Fog of war did not return below the detailed-map cutoff");
+				}
 				view.set_visibility(0, {});
 				view.set_visual_time({});
 				view.captions = previous_captions;
@@ -9303,7 +9336,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			std::ofstream out(report);
-			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,authored_map_colors,development_components,overlapping_climates,diagnostic_sea_memberships,installed_map_font_mips,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,overview_sea_borders,polar_border_clipping,raised_polar_border_clipping,tilted_polar_border_clipping,international_date_line_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,low_province_count_label,seasonal_colormaps,regional_season_light,winter_climate_snow,ground_landmark_transforms,ground_landmark_framebuffers,installed_fog_animation,stable_terra_incognita,raised_visibility_picking,incremental_troyes_ownership,ownership_color_update,ownership_label_invalidation\n" :
+			out << (eu4 ? "passed=dimensions,orientation,political_colors,sea,original_ids,five_capitals,country_selector,flags,mouse_zoom,mouse_pan,wrap,resize,dpi,fullscreen,capital_overlay,terrain_transition,water_tint,country_labels,calendar,preview_save,city_port_fort,development_sprite,installed_building_meshes,country_profile,tooltips,installed_military_rigs,installed_foliage,nine_forest_regions,tree_tint,tree_geographic_tint,tree_season,tree_lod,unpainted_canopy,heightmap_picking,grid_inversion,terrain_atlas,major_river_presence,seine_framebuffer,water_animation,cursor_relief_zoom,historical_map_modes,authored_map_colors,development_components,overlapping_climates,diagnostic_sea_memberships,installed_map_font_mips,political_terrain_material,unpainted_terrain,historical_occupation_mask,installed_international_border,coastline_and_lake_picking,overview_sea_borders,polar_border_clipping,raised_polar_border_clipping,tilted_polar_border_clipping,international_date_line_picking,perspective_terrain_rays,perspective_zoom_drag,perspective_fullscreen,perspective_wrap,territorial_country_labels,low_province_count_label,seasonal_colormaps,regional_season_light,winter_climate_snow,ground_landmark_transforms,ground_landmark_framebuffers,installed_fog_animation,fog_detailed_cutoff,stable_terra_incognita,raised_visibility_picking,incremental_troyes_ownership,ownership_color_update,ownership_label_invalidation\n" :
 				"passed=dimensions,orientation,colors,pan,zoom,picking,border_compositing,curved_border_join,subpixel_crossing_geometry,province_outline,country_outline,label_components,wrapped_label_path,map_font_mip_filter,visibility,discovery_transition,observer_switch,calendar,save_roundtrip,foliage_tiles,foliage_lod,scene_lighting,srgb_transfer,season_timeline,winter_field,incremental_ownership\n")
 				<< "map=" << state.map_state.map_data.size_x << "x" << state.map_state.map_data.size_y
 				<< " provinces=" << state.world.province_size() << " nations=" << state.world.nation_size()

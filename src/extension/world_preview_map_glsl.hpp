@@ -14,6 +14,7 @@ uniform sampler2D visibility_noise;
 uniform bool has_visibility_noise;
 uniform float visibility_weight;
 uniform float visibility_time;
+uniform float visibility_opacity;
 uniform int dock_pixels;
 
 ivec2 visibility_id(ivec2 p, ivec2 size) {
@@ -45,7 +46,8 @@ void main() {
 	// EU4's GetFoW (gfx/FX/standardfuncsgfx.fxh), applied to the finished colour in ApplyDistanceFog: the noise is
 	// Fogofwar.dds red at (map position + .5) / 256 drifting by time * .02, turned into a +-0.1 wave, and the colour is
 	// multiplied by saturate(FoW alpha + .5 + wave), the alpha being 1 where the player sees (so fogged land is about half
-	// as bright). vFoWOpacity_Time.x is taken as 1 (fog of war on), matched against the day-zero captures.
+	// as bright). That factor is lerped from 1 by vFoWOpacity_Time.x (visibility_opacity), the province-name fade: 1 below
+	// NGraphics.DRAW_DETAILED_CUTOFF, as at the day-zero captures, fading to 0 above it.
 	float shade = .5;
 	float grain = 0.0;
 	vec2 tile = uv * vec2(size) / 256.0;
@@ -55,7 +57,7 @@ void main() {
 		shade += sin((noise + fract(visibility_time * .1)) * 6.28318531) * .1;
 		grain = textureGrad(visibility_noise, tile * 2.0, dx * 2.0, dy * 2.0).r - .5;
 	}
-	vec3 fog = scene * mix(1.0, clamp(shade, 0.0, 1.0), mask.y);
+	vec3 fog = scene * mix(1.0, clamp(shade, 0.0, 1.0), mask.y * clamp(visibility_opacity, 0.0, 1.0));
 	vec3 incognita = vec3(.129, .149, .169) + grain * .10;
 	frag_color = vec4(mix(fog, incognita, mask.x), 1.0);
 }
