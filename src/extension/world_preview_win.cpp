@@ -7433,7 +7433,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					// The map modes at EU4's start camera, to compare with the live captures (D:/eu4_ui_runs/mm_*.png).
 					view.choose_country(france);
 					for(const auto mode : {preview_map_mode::empire, preview_map_mode::relations, preview_map_mode::coalition, preview_map_mode::institutions,
-						preview_map_mode::dynasty, preview_map_mode::political}) {
+						preview_map_mode::dynasty, preview_map_mode::religions, preview_map_mode::cultures, preview_map_mode::trade,
+						preview_map_mode::goods, preview_map_mode::political}) {
 						view.select_map_mode(mode);
 						view.draw();
 						// Political too, now with France as the player (the run's first capture has no country, so no fog).
