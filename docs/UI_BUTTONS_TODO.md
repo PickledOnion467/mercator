@@ -70,6 +70,12 @@ Kinds:
 | leader pip icons (fire, shock, maneuver, siege) | Sorting the leader list by pips | UI |
 | mothball_all / activate_all forts, automatic_full_maintenance checkbox | Fort mothballing and the war maintenance setting | Sim |
 
+### Missions
+
+- Subject shields under the tree (countrymissionsview_country_list): clicking one should show that subject's mission
+  tree; needs the view to take a country other than the player's.
+- Mission completion: arrows and frames change when a mission completes; needs completed-mission state in the simulation.
+
 ### Technology, religion, court, subjects
 
 Technology: technology_show_institutions now toggles the institution icons (EU4 opens institutions_window instead: UI).

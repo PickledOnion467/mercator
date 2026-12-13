@@ -885,14 +885,14 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "ledger_prev"
-				position = { x = 646 y = 691 }
+				position = { x = 646 y = 694 }
 				quadTextureSprite = "GFX_ledger_previous_button"
 				mercator_enabled_when = "simulation_available"
 				mercator_tooltip = "Other ledger pages are not simulated yet."
 			}
 			guiButtonType = {
 				name = "ledger_next"
-				position = { x = 889 y = 691 }
+				position = { x = 889 y = 694 }
 				quadTextureSprite = "GFX_ledger_next_button"
 				mercator_enabled_when = "simulation_available"
 				mercator_tooltip = "Other ledger pages are not simulated yet."
@@ -6217,6 +6217,421 @@ guiTypes = {
 				position = { x = 0 y = 0 }
 				size = { x = 582 y = 600 }
 				mercator_when = "page_missions"
+				# countrymissionsview_country_list (OverlappingElementsBox at (32, -64), entries 34 wide): the viewed country and
+				# its subjects, GFX_shield_small; the viewed one carries GFX_small_shield_overlay_great_power_transparent. EU4 moves
+				# it down by countrymissionsview_scaling_large/huge_min_inc (155 / 335) with the screen height.
+				containerWindowType = {
+					name = "missions_countries"
+					position = { x = 0 y = 0 }
+					size = { x = 582 y = 1000 }
+					mercator_max_viewport = { x = 0 y = 899 }
+					iconType = {
+						name = "missions_country_1"
+						position = { x = 39 y = 539 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_1_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "Your mission tree."
+					}
+					iconType = {
+						name = "missions_country_highlight"
+						position = { x = 39 y = 539 }
+						spriteType = "GFX_small_shield_overlay_great_power_transparent"
+					}
+					iconType = {
+						name = "missions_country_2"
+						position = { x = 73 y = 539 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_2_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_3"
+						position = { x = 107 y = 539 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_3_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_4"
+						position = { x = 141 y = 539 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_4_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_5"
+						position = { x = 175 y = 539 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_5_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_6"
+						position = { x = 209 y = 539 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_6_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_7"
+						position = { x = 243 y = 539 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_7_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_8"
+						position = { x = 277 y = 539 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_8_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_9"
+						position = { x = 311 y = 539 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_9_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_10"
+						position = { x = 345 y = 539 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_10_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_11"
+						position = { x = 379 y = 539 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_11_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_12"
+						position = { x = 413 y = 539 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_12_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_13"
+						position = { x = 447 y = 539 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_13_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_14"
+						position = { x = 481 y = 539 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_14_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+				}
+				containerWindowType = {
+					name = "missions_countries_large"
+					position = { x = 0 y = 0 }
+					size = { x = 582 y = 1000 }
+					mercator_min_viewport = { x = 0 y = 900 }
+					mercator_max_viewport = { x = 0 y = 1079 }
+					iconType = {
+						name = "missions_country_1_large"
+						position = { x = 39 y = 694 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_1_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "Your mission tree."
+					}
+					iconType = {
+						name = "missions_country_highlight_large"
+						position = { x = 39 y = 694 }
+						spriteType = "GFX_small_shield_overlay_great_power_transparent"
+					}
+					iconType = {
+						name = "missions_country_2_large"
+						position = { x = 73 y = 694 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_2_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_3_large"
+						position = { x = 107 y = 694 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_3_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_4_large"
+						position = { x = 141 y = 694 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_4_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_5_large"
+						position = { x = 175 y = 694 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_5_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_6_large"
+						position = { x = 209 y = 694 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_6_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_7_large"
+						position = { x = 243 y = 694 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_7_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_8_large"
+						position = { x = 277 y = 694 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_8_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_9_large"
+						position = { x = 311 y = 694 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_9_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_10_large"
+						position = { x = 345 y = 694 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_10_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_11_large"
+						position = { x = 379 y = 694 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_11_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_12_large"
+						position = { x = 413 y = 694 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_12_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_13_large"
+						position = { x = 447 y = 694 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_13_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_14_large"
+						position = { x = 481 y = 694 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_14_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+				}
+				containerWindowType = {
+					name = "missions_countries_huge"
+					position = { x = 0 y = 0 }
+					size = { x = 582 y = 1000 }
+					mercator_min_viewport = { x = 0 y = 1080 }
+					iconType = {
+						name = "missions_country_1_huge"
+						position = { x = 39 y = 874 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_1_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "Your mission tree."
+					}
+					iconType = {
+						name = "missions_country_highlight_huge"
+						position = { x = 39 y = 874 }
+						spriteType = "GFX_small_shield_overlay_great_power_transparent"
+					}
+					iconType = {
+						name = "missions_country_2_huge"
+						position = { x = 73 y = 874 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_2_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_3_huge"
+						position = { x = 107 y = 874 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_3_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_4_huge"
+						position = { x = 141 y = 874 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_4_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_5_huge"
+						position = { x = 175 y = 874 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_5_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_6_huge"
+						position = { x = 209 y = 874 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_6_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_7_huge"
+						position = { x = 243 y = 874 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_7_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_8_huge"
+						position = { x = 277 y = 874 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_8_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_9_huge"
+						position = { x = 311 y = 874 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_9_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_10_huge"
+						position = { x = 345 y = 874 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_10_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_11_huge"
+						position = { x = 379 y = 874 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_11_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_12_huge"
+						position = { x = 413 y = 874 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_12_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_13_huge"
+						position = { x = 447 y = 874 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_13_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+					iconType = {
+						name = "missions_country_14_huge"
+						position = { x = 481 y = 874 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "missions_country_14_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+						mercator_tooltip = "A subject: browsing its mission tree is not available yet."
+					}
+				}
 				instantTextBoxType = {
 					name = "missions_none"
 					position = { x = 40 y = 150 }
@@ -6226,12 +6641,13 @@ guiTypes = {
 					mercator_color = "150 140 120"
 					mercator_when = "!nation_has_missions"
 				}
-				listBoxType = {
+				smoothListboxType = {
 					name = "missions_grid"
 					mercator_max_viewport = { x = 0 y = 899 }
 					position = { x = 17 y = 132 }
 					size = { x = 518 y = 402 }
 					mercator_repeat = "missions"
+					scrollbartype = "standardlistbox_slider" # EU4 countrymissionsview_missions_gridbox_listbox
 					clipping = "yes"
 					containerWindowType = {
 						name = "missions_tier"
@@ -6242,60 +6658,80 @@ guiTypes = {
 							position = { x = 46 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_1_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_1"
 							position = { x = 46 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_1_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_1"
 							position = { x = 38 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_1_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_1"
 							position = { x = 15 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_1_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_1"
 							position = { x = 61 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_1_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_1"
 							position = { x = 4 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_1_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_1"
 							position = { x = 60 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_1_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_1"
 							position = { x = -5 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_1_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_1"
 							position = { x = 69 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_1_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_1"
 							position = { x = -6 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_1_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_1"
@@ -6342,7 +6778,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_1"
 							position = { x = 8 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_1_title"
@@ -6354,60 +6791,80 @@ guiTypes = {
 							position = { x = 150 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_2_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_2"
 							position = { x = 150 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_2_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_2"
 							position = { x = 142 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_2_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_2"
 							position = { x = 119 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_2_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_2"
 							position = { x = 165 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_2_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_2"
 							position = { x = 108 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_2_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_2"
 							position = { x = 164 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_2_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_2"
 							position = { x = 99 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_2_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_2"
 							position = { x = 173 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_2_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_2"
 							position = { x = 98 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_2_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_2"
@@ -6454,7 +6911,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_2"
 							position = { x = 112 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_2_title"
@@ -6466,60 +6924,80 @@ guiTypes = {
 							position = { x = 254 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_3_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_3"
 							position = { x = 254 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_3_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_3"
 							position = { x = 246 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_3_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_3"
 							position = { x = 223 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_3_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_3"
 							position = { x = 269 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_3_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_3"
 							position = { x = 212 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_3_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_3"
 							position = { x = 268 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_3_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_3"
 							position = { x = 203 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_3_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_3"
 							position = { x = 277 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_3_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_3"
 							position = { x = 202 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_3_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_3"
@@ -6566,7 +7044,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_3"
 							position = { x = 216 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_3_title"
@@ -6578,60 +7057,80 @@ guiTypes = {
 							position = { x = 358 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_4_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_4"
 							position = { x = 358 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_4_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_4"
 							position = { x = 350 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_4_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_4"
 							position = { x = 327 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_4_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_4"
 							position = { x = 373 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_4_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_4"
 							position = { x = 316 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_4_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_4"
 							position = { x = 372 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_4_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_4"
 							position = { x = 307 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_4_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_4"
 							position = { x = 381 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_4_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_4"
 							position = { x = 306 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_4_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_4"
@@ -6678,7 +7177,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_4"
 							position = { x = 320 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_4_title"
@@ -6690,60 +7190,80 @@ guiTypes = {
 							position = { x = 462 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_5_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_5"
 							position = { x = 462 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_5_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_5"
 							position = { x = 454 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_5_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_5"
 							position = { x = 431 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_5_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_5"
 							position = { x = 477 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_5_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_5"
 							position = { x = 420 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_5_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_5"
 							position = { x = 476 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_5_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_5"
 							position = { x = 411 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_5_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_5"
 							position = { x = 485 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_5_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_5"
 							position = { x = 410 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_5_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_5"
@@ -6790,7 +7310,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_5"
 							position = { x = 424 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_5_title"
@@ -6799,13 +7320,14 @@ guiTypes = {
 						}
 					}
 				}
-				listBoxType = {
+				smoothListboxType = {
 					name = "missions_grid_large"
 					mercator_min_viewport = { x = 0 y = 900 }
 					mercator_max_viewport = { x = 0 y = 1079 }
 					position = { x = 17 y = 132 }
 					size = { x = 518 y = 557 }
 					mercator_repeat = "missions"
+					scrollbartype = "standardlistbox_slider" # EU4 countrymissionsview_missions_gridbox_listbox
 					clipping = "yes"
 					containerWindowType = {
 						name = "missions_tier_large"
@@ -6816,60 +7338,80 @@ guiTypes = {
 							position = { x = 46 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_1_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_1_large"
 							position = { x = 46 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_1_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_1_large"
 							position = { x = 38 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_1_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_1_large"
 							position = { x = 15 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_1_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_1_large"
 							position = { x = 61 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_1_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_1_large"
 							position = { x = 4 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_1_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_1_large"
 							position = { x = 60 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_1_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_1_large"
 							position = { x = -5 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_1_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_1_large"
 							position = { x = 69 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_1_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_1_large"
 							position = { x = -6 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_1_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_1_large"
@@ -6916,7 +7458,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_1_large"
 							position = { x = 8 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_1_title"
@@ -6928,60 +7471,80 @@ guiTypes = {
 							position = { x = 150 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_2_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_2_large"
 							position = { x = 150 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_2_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_2_large"
 							position = { x = 142 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_2_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_2_large"
 							position = { x = 119 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_2_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_2_large"
 							position = { x = 165 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_2_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_2_large"
 							position = { x = 108 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_2_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_2_large"
 							position = { x = 164 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_2_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_2_large"
 							position = { x = 99 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_2_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_2_large"
 							position = { x = 173 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_2_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_2_large"
 							position = { x = 98 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_2_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_2_large"
@@ -7028,7 +7591,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_2_large"
 							position = { x = 112 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_2_title"
@@ -7040,60 +7604,80 @@ guiTypes = {
 							position = { x = 254 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_3_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_3_large"
 							position = { x = 254 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_3_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_3_large"
 							position = { x = 246 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_3_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_3_large"
 							position = { x = 223 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_3_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_3_large"
 							position = { x = 269 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_3_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_3_large"
 							position = { x = 212 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_3_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_3_large"
 							position = { x = 268 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_3_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_3_large"
 							position = { x = 203 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_3_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_3_large"
 							position = { x = 277 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_3_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_3_large"
 							position = { x = 202 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_3_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_3_large"
@@ -7140,7 +7724,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_3_large"
 							position = { x = 216 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_3_title"
@@ -7152,60 +7737,80 @@ guiTypes = {
 							position = { x = 358 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_4_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_4_large"
 							position = { x = 358 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_4_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_4_large"
 							position = { x = 350 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_4_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_4_large"
 							position = { x = 327 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_4_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_4_large"
 							position = { x = 373 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_4_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_4_large"
 							position = { x = 316 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_4_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_4_large"
 							position = { x = 372 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_4_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_4_large"
 							position = { x = 307 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_4_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_4_large"
 							position = { x = 381 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_4_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_4_large"
 							position = { x = 306 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_4_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_4_large"
@@ -7252,7 +7857,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_4_large"
 							position = { x = 320 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_4_title"
@@ -7264,60 +7870,80 @@ guiTypes = {
 							position = { x = 462 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_5_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_5_large"
 							position = { x = 462 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_5_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_5_large"
 							position = { x = 454 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_5_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_5_large"
 							position = { x = 431 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_5_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_5_large"
 							position = { x = 477 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_5_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_5_large"
 							position = { x = 420 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_5_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_5_large"
 							position = { x = 476 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_5_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_5_large"
 							position = { x = 411 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_5_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_5_large"
 							position = { x = 485 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_5_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_5_large"
 							position = { x = 410 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_5_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_5_large"
@@ -7364,7 +7990,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_5_large"
 							position = { x = 424 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_5_title"
@@ -7373,12 +8000,13 @@ guiTypes = {
 						}
 					}
 				}
-				listBoxType = {
+				smoothListboxType = {
 					name = "missions_grid_huge"
 					mercator_min_viewport = { x = 0 y = 1080 }
 					position = { x = 17 y = 132 }
 					size = { x = 518 y = 737 }
 					mercator_repeat = "missions"
+					scrollbartype = "standardlistbox_slider" # EU4 countrymissionsview_missions_gridbox_listbox
 					clipping = "yes"
 					containerWindowType = {
 						name = "missions_tier_huge"
@@ -7389,60 +8017,80 @@ guiTypes = {
 							position = { x = 46 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_1_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_1_huge"
 							position = { x = 46 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_1_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_1_huge"
 							position = { x = 38 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_1_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_1_huge"
 							position = { x = 15 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_1_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_1_huge"
 							position = { x = 61 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_1_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_1_huge"
 							position = { x = 4 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_1_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_1_huge"
 							position = { x = 60 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_1_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_1_huge"
 							position = { x = -5 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_1_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_1_huge"
 							position = { x = 69 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_1_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_1_huge"
 							position = { x = -6 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_1_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_1_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_1_huge"
@@ -7489,7 +8137,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_1_huge"
 							position = { x = 8 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_1_title"
@@ -7501,60 +8150,80 @@ guiTypes = {
 							position = { x = 150 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_2_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_2_huge"
 							position = { x = 150 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_2_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_2_huge"
 							position = { x = 142 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_2_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_2_huge"
 							position = { x = 119 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_2_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_2_huge"
 							position = { x = 165 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_2_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_2_huge"
 							position = { x = 108 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_2_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_2_huge"
 							position = { x = 164 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_2_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_2_huge"
 							position = { x = 99 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_2_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_2_huge"
 							position = { x = 173 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_2_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_2_huge"
 							position = { x = 98 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_2_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_2_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_2_huge"
@@ -7601,7 +8270,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_2_huge"
 							position = { x = 112 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_2_title"
@@ -7613,60 +8283,80 @@ guiTypes = {
 							position = { x = 254 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_3_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_3_huge"
 							position = { x = 254 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_3_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_3_huge"
 							position = { x = 246 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_3_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_3_huge"
 							position = { x = 223 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_3_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_3_huge"
 							position = { x = 269 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_3_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_3_huge"
 							position = { x = 212 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_3_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_3_huge"
 							position = { x = 268 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_3_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_3_huge"
 							position = { x = 203 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_3_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_3_huge"
 							position = { x = 277 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_3_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_3_huge"
 							position = { x = 202 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_3_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_3_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_3_huge"
@@ -7713,7 +8403,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_3_huge"
 							position = { x = 216 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_3_title"
@@ -7725,60 +8416,80 @@ guiTypes = {
 							position = { x = 358 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_4_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_4_huge"
 							position = { x = 358 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_4_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_4_huge"
 							position = { x = 350 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_4_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_4_huge"
 							position = { x = 327 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_4_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_4_huge"
 							position = { x = 373 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_4_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_4_huge"
 							position = { x = 316 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_4_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_4_huge"
 							position = { x = 372 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_4_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_4_huge"
 							position = { x = 307 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_4_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_4_huge"
 							position = { x = 381 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_4_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_4_huge"
 							position = { x = 306 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_4_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_4_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_4_huge"
@@ -7825,7 +8536,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_4_huge"
 							position = { x = 320 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_4_title"
@@ -7837,60 +8549,80 @@ guiTypes = {
 							position = { x = 462 y = 121 }
 							spriteType = "gfx_arrow_verticall_tile"
 							mercator_when = "row_5_arrow_top"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_tier_5_huge"
 							position = { x = 462 y = 141 }
 							spriteType = "gfx_arrow_verticall_skip_tier"
 							mercator_when = "row_5_arrow_skip_tier"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_center_5_huge"
 							position = { x = 454 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_5_arrow_end_center"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_left_5_huge"
 							position = { x = 431 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_5_arrow_end_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_end_right_5_huge"
 							position = { x = 477 y = 141 }
 							spriteType = "gfx_arrow_end"
 							mercator_when = "row_5_arrow_end_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_left_5_huge"
 							position = { x = 420 y = 122 }
 							spriteType = "gfx_arrow_left_out"
 							mercator_when = "row_5_arrow_out_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_out_right_5_huge"
 							position = { x = 476 y = 122 }
 							spriteType = "gfx_arrow_right_out"
 							mercator_when = "row_5_arrow_out_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_left_5_huge"
 							position = { x = 411 y = 127 }
 							spriteType = "gfx_arrow_right_in"
 							mercator_when = "row_5_arrow_in_left"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_in_right_5_huge"
 							position = { x = 485 y = 125 }
 							spriteType = "gfx_arrow_left_in"
 							mercator_when = "row_5_arrow_in_right"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_arrow_skip_slot_5_huge"
 							position = { x = 410 y = 127 }
 							spriteType = "gfx_arrow_horizontal_skip_slot"
 							mercator_when = "row_5_arrow_skip_slot"
+							# countrymissionsview.cpp FUN_140fc1180 & co.: greyed until the parent mission is complete.
+							mercator_enabled_when = "row_5_arrow_complete"
 						}
 						iconType = {
 							name = "missions_icon_5_huge"
@@ -7937,7 +8669,8 @@ guiTypes = {
 						instantTextBoxType = {
 							name = "missions_title_5_huge"
 							position = { x = 424 y = 84 }
-							size = { x = 88 y = 38 }
+							size = { x = 90 y = 38 } # EU4 mission_title maxWidth 90, borderSize 0, from the top
+							mercator_valign = "top"
 							font = "vic_18"
 							format = "center"
 							mercator_binding = "row_5_title"
@@ -10714,7 +11447,7 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "siege_window_attrition"
-				position = { x = 236 y = 536 }
+				position = { x = 236 y = 539 }
 				size = { x = 64 y = 26 }
 				font = "vic_18"
 				format = "right"

@@ -193,6 +193,7 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		widget.pie_binding = read("mercator_pie");
 		widget.repeat = read("mercator_repeat");
 		widget.scrollbar = read("scrollbartype");
+		widget.smooth_list = type == "smoothlistboxtype";
 		widget.shield = read("mercator_shield");
 		const auto flow = preview_ui_fold(read("mercator_flow"));
 		widget.flow = flow == "left" ? 1 : flow == "right" ? 2 : flow == "down" ? 3 : 0;

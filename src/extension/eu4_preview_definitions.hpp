@@ -1035,12 +1035,18 @@ inline void preview_add_mission_arrow(std::vector<std::array<uint16_t, 5>>& cell
 	if(child_row <= row || !slot || !child_slot || slot > 5 || child_slot > 5) return;
 	if(cells.size() < child_row) cells.resize(child_row);
 	auto cell = [&](unsigned r, unsigned s) -> uint16_t& { return cells[r - 1][s - 1]; };
-	cell(row, slot) |= mission_arrow_top;
-	for(unsigned r = row; r + 1 < child_row; ++r) cell(r, slot) |= mission_arrow_skip_tier;
+	// countrymissionsview.cpp (FUN_140fc32b0): a child in the same column gets arrow_half_top on its parent and
+	// skip_tier down the rows between; one in another column gets only the parent's branch-out piece (its sprite
+	// carries the downward stroke). Either way the cell above the child holds the end (and branch-in) pieces.
 	const unsigned turn = child_row - 1;
-	if(child_slot == slot) { cell(turn, slot) |= mission_arrow_end_center; return; }
+	if(child_slot == slot) {
+		cell(row, slot) |= mission_arrow_top;
+		for(unsigned r = row; r + 1 < child_row; ++r) cell(r, slot) |= mission_arrow_skip_tier;
+		cell(turn, slot) |= mission_arrow_end_center;
+		return;
+	}
 	const bool right = child_slot > slot;
-	cell(turn, slot) |= right ? mission_arrow_out_right : mission_arrow_out_left;
+	cell(row, slot) |= right ? mission_arrow_out_right : mission_arrow_out_left;
 	for(unsigned s = std::min(slot, child_slot) + 1; s < std::max(slot, child_slot); ++s) cell(turn, s) |= mission_arrow_skip_slot;
 	cell(turn, child_slot) |= right ? (mission_arrow_in_left | mission_arrow_end_left) : (mission_arrow_in_right | mission_arrow_end_right);
 }

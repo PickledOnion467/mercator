@@ -113,6 +113,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		for(size_t i = 0; i < map.pixels.size(); ++i)
 			if(geography.river_indices[i] <= 11 && map.pixels[i] < river_pixels.size()) ++river_pixels[map.pixels[i]];
 	std::vector<std::string> extra_terms;
+	std::unordered_map<std::string, std::string> defined_texts; // customizable_localization name -> localisation key
 	for(auto const& key : building_keys) extra_terms.push_back("building_" + key);
 	for(auto const& record : province_records)
 		for(auto const& key : record.modifiers) extra_terms.push_back(key);
@@ -616,6 +617,31 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		}
 		for(auto const& series : mission_series)
 			for(auto const& mission : series.missions) extra_terms.push_back(mission.key + "_title");
+		// customizable_localization defined_text: EU4 shows the first text whose trigger holds. One with no trigger
+		// before any triggered text always wins, so it resolves at import ([Root.GetSelectableMissionTitle] is
+		// SELECTABLE_MISSION_TITLE, "Branching Mission"); a text behind a trigger is left to play.
+		for(auto const& entry : files.list("customizable_localization", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block || document.nodes[top].key != "defined_text") continue;
+				std::string name, key;
+				bool settled = false;
+				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
+					if(!document.nodes[field].block && document.nodes[field].key == "name") name = document.nodes[field].value;
+					if(settled || !document.nodes[field].block || document.nodes[field].key != "text") continue;
+					settled = true;
+					bool triggered = false;
+					std::string localisation;
+					for(auto part = document.nodes[field].first_child; part; part = document.nodes[part].next_sibling) {
+						if(document.nodes[part].key == "trigger") triggered = true;
+						if(!document.nodes[part].block && document.nodes[part].key == "localisation_key") localisation = document.nodes[part].value;
+					}
+					if(!triggered) key = localisation;
+				}
+				if(!name.empty() && !key.empty()) { defined_texts[name] = key; extra_terms.push_back(key); }
+			}
+		}
 		std::error_code dlc_error;
 		// DataFiles resolves files only; the install root is the folder holding launcher-settings.json.
 		const auto install_root = files.resolve("launcher-settings.json").parent_path();
@@ -2708,10 +2734,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				std::fprintf(mission_dump, "\n");
 				std::fflush(mission_dump);
 			}
+			// countrymissionsview.cpp (FUN_140fc3c90): each column keeps its next free row; a mission goes to its
+			// position or, when that row is taken, the next free one (two at position 3 fill rows 3 and 4).
+			std::unordered_map<unsigned, unsigned> next_free_row;
 			for(auto const& slot : preview_select_missions(mission_series, start))
 			for(auto const* series : slot) {
 				for(auto const& mission : series->missions) {
-					mission_places.emplace(mission.key, std::pair{unsigned(mission.position), unsigned(series->slot)});
+					auto& next = next_free_row[unsigned(series->slot)];
+					const unsigned row = std::max(unsigned(mission.position), next);
+					next = row + 1;
+					mission_places.emplace(mission.key, std::pair{row, unsigned(series->slot)});
 					placed_missions.emplace_back(&mission, unsigned(series->slot));
 				}
 				for(auto const& mission : series->missions) {
@@ -2735,11 +2767,14 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						if(close == std::wstring::npos) break;
 						title.erase(open, close - open + 1);
 					}
+					for(auto const& [name, key] : defined_texts)
+						replace_all(L"[Root." + simple_fs::utf8_to_native(name) + L"]", term(key));
 					if(title.find(L'[') != std::wstring::npos) title = L"Branch chosen in play";
-					entry.missions.push_back({unsigned(series->slot), unsigned(mission.position), std::move(title),
+					const unsigned row = mission_places.at(mission.key).first;
+					entry.missions.push_back({unsigned(series->slot), row, std::move(title),
 						std::move(required), mission.icon, series->country_shield, mission.key, mission.required, mission.document,
 						mission.trigger, mission.effect, mission.ai_weight});
-					entry.mission_rows = std::max(entry.mission_rows, unsigned(mission.position));
+					entry.mission_rows = std::max(entry.mission_rows, row);
 				}
 			}
 			// Prerequisite arrows between the placed missions (requirements outside the tree are left out).
@@ -2747,7 +2782,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				for(auto const& key : mission->required)
 					if(const auto parent = mission_places.find(key); parent != mission_places.end())
 						preview_add_mission_arrow(entry.mission_arrows, parent->second.first, parent->second.second,
-							unsigned(mission->position), slot);
+							mission_places.at(mission->key).first, slot);
 			if(chosen_ideas) {
 				if(!modifier_order_read) {
 					modifier_order_read = true;

@@ -288,6 +288,21 @@ Rec. 709 luma, now used for every disabled widget) and the slot text from the to
 | First idea slot | blue tint and gold rim | plain | most likely EU4's hint highlight (hint_tag "hint_ideagroup"); FUN_140fa4850 shows available_idea_glow by unlock level, not for this locked slot |
 | National idea progress | grows with idea groups | never taken | simulation |
 
+### Missions tab (3440x1440, UI at 1:1)
+
+Matches EU4: missions placed by countrymissionsview.cpp's per-column next free row (FUN_140fc3c90; two at position 3
+fill rows 3 and 4), arrows by FUN_140fc32b0 (arrow_half_top and skip_tier only within a column; a branch-out sprite
+alone for another column), greyed until the parent mission is complete (buttonstate's disable shader: 175/137/90/44
+exactly as captured), [Root.X] titles from customizable_localization when no trigger precedes an untriggered text
+("Branching Mission"), mission_title maxWidth 90 drawn from the top, the smoothListbox scrollbar on the list's right
+edge, and the country row (the viewed country highlighted, then its subjects in tag order).
+
+| Gap | EU4 | Mercator | Kind |
+| --- | --- | --- | --- |
+| Mission completion | arrows and icons turn gold | never complete | simulation |
+| Subject shields | open that subject's mission tree | tooltip only | UI |
+| Skip-tier through a cell holding a mission | not drawn there | drawn | UI (only when a column has a mission between parent and child) |
+
 ## Input
 
 - EU4's province window tabs need the button held (a 60 ms SendInput press did nothing; a press held for one second worked).

@@ -2533,6 +2533,13 @@ class preview_world_interface {
 		values.emplace_back("nation_has_missions", nation.missions.empty() ? L"" : L"yes");
 		values.emplace_back("nation_religion_group", nation.religion_group);
 		values.emplace_back("nation_has_subjects", nation.subjects.empty() ? L"" : L"yes");
+		// countrymissionsview_country_list: the viewed country, then its subjects (each has a mission tree to browse) in
+		// country-tag order (France: Armagnac, Auvergne, Bourbonnais, Foix, Orleans in the live view), the reverse of the
+		// subjects view's order kept in nation.subjects.
+		tech_values.emplace_back("missions_country_1_tag", simple_fs::utf8_to_native(catalog.countries[nation_country].tag));
+		for(size_t k = 0; k < nation.subjects.size() && k + 2 <= 14; ++k)
+			tech_values.emplace_back("missions_country_" + std::to_string(k + 2) + "_tag",
+				simple_fs::utf8_to_native(catalog.countries[nation.subjects[nation.subjects.size() - 1 - k].first].tag));
 		values.emplace_back("trade_efficiency", trade_efficiency);
 		values.emplace_back("trade_range", trade_range);
 		values.emplace_back("trade_merchants", merchants);
@@ -4204,14 +4211,14 @@ class preview_world_interface {
 			const int offset = current == campaign_scroll.end() ? 0 : std::clamp(current->second, 0, region.limit);
 			// A list naming EU4's standardlistbox_slider (interface/core.gui; scrollbartype): GFX_scroll_up at the list's top, GFX_scroll_down at its
 			// bottom, GFX_scroll_track between them and the GFX_scroll_drager knob, 16 px wide. Placed as measured on
-			// EU4's day-zero captures (the diplomacy opinion list and the trade node list): 10 px right of the list. Other
-			// lists keep a thin bar inside their right edge.
+			// EU4's day-zero captures (the diplomacy opinion list and the trade node list): 10 px right of a listboxType; a
+			// smoothListboxType's (the mission tree) starts at its right edge. Other lists keep a thin bar inside their right edge.
 			const auto* up = named_artwork("GFX_scroll_up");
 			const auto* down = named_artwork("GFX_scroll_down");
 			const auto* track = named_artwork("GFX_scroll_track");
 			const auto* knob = named_artwork("GFX_scroll_drager");
 			if(up && down && track && knob && campaign_layout->widgets[region.widget].scrollbar == "standardlistbox_slider") {
-				const int w = scale(16), left = region.bounds.right + scale(10);
+				const int w = scale(16), left = region.bounds.right + (campaign_layout->widgets[region.widget].smooth_list ? 0 : scale(10));
 				const RECT top_arrow{left, region.bounds.top, left + w, region.bounds.top + w};
 				const RECT bottom_arrow{left, region.bounds.bottom - w, left + w, region.bounds.bottom};
 				const RECT rail{left + scale(2), top_arrow.bottom, left + scale(14), bottom_arrow.top};
