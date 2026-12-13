@@ -9076,7 +9076,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					sample_mode(mode::areas, 1269, holland, mode_category("north_sea_area"));
 					sample_mode(mode::regions, 1269, holland, mode_category("north_atlantic_region"));
 					sample_mode(mode::superregions, 1269, holland, mode_category("north_european_sea_superregion"));
-					sample_mode(mode::trade, 1269, holland, rgb(220, 138, 57));
+					sample_mode(mode::trade, 1269, holland, ocean); // EU4 case 4: seas keep the sea colour
 					sample_mode(mode::climate, 1269, holland, ocean);
 					view.water = prior_water_style;
 				}

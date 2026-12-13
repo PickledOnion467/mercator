@@ -118,7 +118,9 @@ inline void build_preview_palettes(mercator::eu4::DataFiles const& files, mercat
 		category(mode::regions, regions, geo.regions.at(geo.region.at(id)));
 		category(mode::superregions, superregions, geo.superregions.at(geo.superregion.at(id)));
 		category(mode::continents, continents, geo.continents.at(geo.continent.at(id)));
-		category(mode::trade, nodes, trade.nodes.at(trade.province_node.at(id)).name);
+		// EU4's trade mode (case 4 of FUN_1412f0b40) paints sea provinces (land bit 0x228 & 8 clear) with the fixed sea
+		// colour, not their node's, so the water keeps its own look.
+		if(!water) category(mode::trade, nodes, trade.nodes.at(trade.province_node.at(id)).name);
 		if(water) continue;
 		// EU4's culture mode (case 0xb of FUN_1412f0b40) colours a province by its culture's group (culture +0x88) when no
 		// culture group is picked. common/cultures defines no colours and the group colour's generator is not yet traced,
