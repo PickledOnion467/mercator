@@ -471,9 +471,9 @@ void main() {
 	// weighted least-squares quadratic of the province's texels in its principal-axis frame (weights: distance from
 	// the province edge), between the 5th and 95th percentiles along the axis, with the bow held to 12% of the chord.
 	// A nearly round province (elongation under 1.25) uses its authored text rotation from map/positions.txt.
-	// The name takes the largest size, up to a 5.5-texel line times the authored height entry, at which all nine
+	// The name starts at EU4's size (eu4_line_height below, times the authored height entry) and shrinks until all nine
 	// samples of every letter lie inside the province; failing that, a straight line through the deepest point is
-	// tried, and a province with no fit gets no name. These size bounds are not measured against EU4.
+	// tried, and a province with no fit gets no name. The arc and the inside test are Mercator's, not traced.
 	template<class ProvinceTexel>
 	void layout_province_names(preview_catalog const& catalog, ProvinceTexel province_at, glm::ivec2 map_size) {
 		province_map_ink.clear();
@@ -481,12 +481,32 @@ void main() {
 		if(!uses_installed_font()) return;
 		const size_t count = std::min(province_runs.size(), catalog.province_texts.size());
 		std::vector<glm::ivec4> bounds(count, glm::ivec4(INT_MAX, INT_MAX, INT_MIN, INT_MIN));
+		// The province's pixel moments, as EU4 keeps them per province (FUN_140fd5b70 sums +0x48..+0x70).
+		struct moments { double n = 0., x = 0., y = 0., xx = 0., yy = 0., xy = 0.; };
+		std::vector<moments> sums(count);
 		for(int y = 0; y < map_size.y; ++y) for(int x = 0; x < map_size.x; ++x) {
 			const size_t id = province_at(x, y);
 			if(id >= count || province_runs[id].first == province_runs[id].last) continue;
 			auto& box = bounds[id];
 			box = {std::min(box.x, x), std::min(box.y, y), std::max(box.z, x), std::max(box.w, y)};
+			auto& m = sums[id];
+			m.n += 1.; m.x += x; m.y += y; m.xx += double(x) * x; m.yy += double(y) * y; m.xy += double(x) * y;
 		}
+		// EU4's name size (FUN_140fd5b70): the regression line of y on x across the province's box, or of x on y when
+		// that one is at least 1.2 times as long squared, has length L; the name's line height is the smaller of
+		// 0.7 L / (text width / text height) [0x141dc15a8] and 0.5 pixels / L [0x141d99d94], half the province's
+		// mean thickness across the line. (EU4 then tries breaking a name onto more lines; Mercator does not.)
+		const auto eu4_line_height = [&](size_t id, float aspect) -> float {
+			auto const& m = sums[id];
+			auto const box = bounds[id];
+			const double dx = m.n * m.xx - m.x * m.x, dy = m.n * m.yy - m.y * m.y, cross = m.n * m.xy - m.x * m.y;
+			const double x0 = box.x, x1 = box.z + 1., y0 = box.y, y1 = box.w + 1.;
+			const double along_x = dx > 0. ? (x1 - x0) * (x1 - x0) * (1. + (cross / dx) * (cross / dx)) : 0.;
+			const double along_y = dy > 0. ? (y1 - y0) * (y1 - y0) * (1. + (cross / dy) * (cross / dy)) : 0.;
+			const double length = std::sqrt(along_y < along_x * 1.2 ? along_x : along_y);
+			if(length <= 0.) return 0.f;
+			return float(std::min(.7 * length / aspect, .5 * m.n / length));
+		};
 		std::vector<uint16_t> depth;
 		std::vector<float> reach;
 		for(size_t id = 1; id < count; ++id) {
@@ -605,7 +625,8 @@ void main() {
 			};
 			std::array<glm::vec2, 65> curve{};
 			bool fitted_name = false;
-			const float largest = std::min(5.5f * text.height, solved && chord > 1. ? .9f * float(chord) / aspect : 5.5f * text.height);
+			const float eu4_line = eu4_line_height(id, aspect) * text.height;
+			const float largest = eu4_line;
 			if(solved && chord > 1.) {
 				const double bend = std::clamp(r[0] / m[0], -.48 / chord, .48 / chord), slope = r[1] / m[4], offset = r[2] / m[8];
 				for(size_t i = 0; i < curve.size(); ++i) {
@@ -622,7 +643,7 @@ void main() {
 				const auto chord_through = trace_label_chord(centre, direction, float(std::max(w, h)), inside);
 				for(size_t i = 0; i < curve.size(); ++i)
 					curve[i] = chord_through.center + direction * ((float(i) / (curve.size() - 1) - .5f) * chord_through.width);
-				for(float line = std::min(5.5f * text.height, .9f * chord_through.width / aspect); line >= 1.5f && !fitted_name; line *= .9f)
+				for(float line = eu4_line; line >= 1.5f && !fitted_name; line *= .9f)
 					fitted_name = place(curve, line);
 			}
 			if(!fitted_name) continue;
