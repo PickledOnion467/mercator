@@ -2098,6 +2098,11 @@ struct preview {
 			if(map_mode == mode::countries && data.colors[id] != color) upload(palette, color);
 			catalog.political_colors[id] = fill;
 			catalog.palettes[unsigned(mode::countries) - 2][id] = color;
+			if(owner) {
+				const auto empire = empire_color(id);
+				if(map_mode == mode::empire && catalog.palettes[unsigned(mode::empire) - 2][id] != empire) upload(palette, empire);
+				catalog.palettes[unsigned(mode::empire) - 2][id] = empire;
+			}
 			const auto occupation = owner && controller != owner ? catalog.countries[controller].color : 0u;
 			if(catalog.occupation_colors[id] != occupation) {
 				catalog.occupations -= catalog.occupation_colors[id] != 0;
@@ -2159,6 +2164,7 @@ struct preview {
 		const bool previous_diagnostic = diagnostic_mode();
 		map_mode = mode;
 		terrain = mode == preview_map_mode::terrain;
+		if(mode == preview_map_mode::empire) refresh_empire_palette();
 		if(diagnostic_mode() || previous_diagnostic) {
 			auto& raster = state.map_state.map_data;
 			raster.gen_prov_color_texture(palette,
@@ -2166,6 +2172,34 @@ struct preview {
 			terrain_mix = 0.f;
 		}
 		update_label();
+	}
+	// EU4's empire map mode (MAPMODE_EMPIRE, button GFX_mapmode_empire): FUN_1412eea00 colours a province by its owner,
+	// the Emperor (DAT_14233fe78 +0x15e0), an elector (country +0x288b) or a free city (FUN_14040a790), each with its
+	// NGraphics MAPMODE_EMPIRE_PROVINCE_FOR_* colour; otherwise a province in the Empire (+0x958 bit 0x20) takes
+	// MAPMODE_PERPETUAL_DIET_LOCATION when it is the diet's seat (FUN_1409e2c80; no seat at the start, not modelled) or
+	// MAPMODE_EMPIRE_PROVINCE_FOR_DEFAULT, and any other province the 0.5 grey at DAT_141fd54d8. Unowned and water
+	// provinces keep their built colours. The stripes of pass 5 of FUN_1412fdcb0 are not drawn yet.
+	uint32_t empire_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		const auto define = [&](std::string_view prefix) {
+			const auto channel = [&](char c, double fallback) {
+				std::string key = "NGraphics." + std::string(prefix) + "_" + c;
+				return uint8_t(std::clamp(catalog.defines.get(key, fallback), 0.0, 1.0) * 255.0);
+			};
+			return rgb(channel('R', 0), channel('G', 0), channel('B', 0));
+		};
+		const auto owner = catalog.owners[id];
+		auto const& holder = catalog.countries[owner];
+		if(holder.is_emperor) return define("MAPMODE_EMPIRE_PROVINCE_FOR_EMPEROR");
+		if(holder.is_elector) return define("MAPMODE_EMPIRE_PROVINCE_FOR_ELECTOR");
+		if(holder.free_city) return define("MAPMODE_EMPIRE_PROVINCE_FOR_FREE_CITY");
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].hre) return define("MAPMODE_EMPIRE_PROVINCE_FOR_DEFAULT");
+		return rgb(127, 127, 127);
+	}
+	void refresh_empire_palette() {
+		auto& palette_colors = data.catalog.palettes[unsigned(preview_map_mode::empire) - 2];
+		for(size_t id = 1; id < data.catalog.owners.size() && id < palette_colors.size(); ++id)
+			if(data.catalog.owners[id]) palette_colors[id] = empire_color(id);
 	}
 	// EU4's peace map mode while the peace window is open: the player's side dark green, the enemy provinces the peace
 	// would take light green, the enemy side red (its provinces the peace cannot take dark red), everyone else grey.
@@ -6979,6 +7013,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					click(*mapmode);
 					require(view.map_mode == expected_mode && view.selected == selected_before_pan,
 						"Authored map-mode button changed the wrong mode or interfered with picking");
+				}
+				if(view.width == 3440) {
+					// The map modes at EU4's start camera, to compare with the live captures (D:/eu4_ui_runs/mm_*.png).
+					view.choose_country(france);
+					for(const auto mode : {preview_map_mode::empire, preview_map_mode::political}) {
+						view.select_map_mode(mode);
+						view.draw();
+						if(mode != preview_map_mode::political)
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-" + std::to_wstring(unsigned(mode)) + L".bmp"));
+					}
 				}
 				const auto& other = catalog.countries[england];
 				state.map_state.pos = other.position;

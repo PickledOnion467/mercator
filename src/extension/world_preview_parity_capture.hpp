@@ -658,6 +658,12 @@ void capture_reference_views(Preview& view, imported_eu4 const& imported,
 				<< '\t' << point.pixel.x << '\t' << point.pixel.y << '\t' << projected.x << '\t' << projected.y << '\t' << error << '\n';
 		}
 		const auto rms = std::sqrt(fit.squared_error / double(reference.landmarks.size()));
+		// MERCATOR_REFERENCE_MAP_MODE=<preview_map_mode index> draws the first frame in that map mode instead of political
+		// (to compare a map mode with a native capture at the fitted camera).
+		if(wchar_t value[8]{}; GetEnvironmentVariableW(L"MERCATOR_REFERENCE_MAP_MODE", value, 8) > 0) {
+			const auto index = std::wcstoul(value, nullptr, 10);
+			if(index < unsigned(preview_map_mode::count)) view.select_map_mode(preview_map_mode(index));
+		}
 		for(bool terrain : {false, true}) {
 			const auto mode = terrain ? "terrain" : "political";
 			view.terrain = terrain;
