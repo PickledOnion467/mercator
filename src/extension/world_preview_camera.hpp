@@ -4,6 +4,12 @@ namespace extension {
 namespace {
 struct preview_camera_profile {
 	float minimum_height = 50.f, maximum_height = 3000.f, rotate_height = 800.f;
+	// NGraphics cutoffs FUN_1410a59a0 compares with the camera height (+0x680) each frame: below DRAW_DETAILED_CUTOFF
+	// the detailed-map alpha (+0x640, passed to the map renderer FUN_1412db0c0 and the object layer FUN_140fd7880)
+	// rises to 1, above it falls to 0; the trade routes' alpha (+0x100, traderoute.shader's vInfo.z) does the same
+	// against DRAW_TRADEROUTES_CUTOFF, or DRAW_TRADEROUTES_CUTOFF_TRADE_MAPMODE in the trade map mode. Each changes
+	// by the frame time, so a crossing fades over one second.
+	float detailed_cutoff = 400.f, routes_cutoff = 400.f, trade_routes_cutoff = 3000.f;
 
 	static preview_camera_profile from_defines(std::string_view source) {
 		const auto value = [&](std::string_view key, float fallback) {
@@ -19,10 +25,14 @@ struct preview_camera_profile {
 			const auto result = std::from_chars(term.data() + start, term.data() + term.size(), parsed);
 			return result.ec == std::errc{} && std::isfinite(parsed) && parsed > 0.f ? parsed : fallback;
 		};
-		const preview_camera_profile profile{value("CAMERA_MIN_HEIGHT", 50.f), value("CAMERA_MAX_HEIGHT", 3000.f),
+		preview_camera_profile profile{value("CAMERA_MIN_HEIGHT", 50.f), value("CAMERA_MAX_HEIGHT", 3000.f),
 			value("CAMERA_MIN_DIST_FOR_ROTATE", 800.f)};
-		return profile.minimum_height < profile.rotate_height && profile.rotate_height < profile.maximum_height &&
-			profile.minimum_height >= 1.f && profile.maximum_height <= 100000.f ? profile : preview_camera_profile{};
+		if(!(profile.minimum_height < profile.rotate_height && profile.rotate_height < profile.maximum_height &&
+				profile.minimum_height >= 1.f && profile.maximum_height <= 100000.f)) profile = preview_camera_profile{};
+		profile.detailed_cutoff = value("DRAW_DETAILED_CUTOFF", 400.f);
+		profile.routes_cutoff = value("DRAW_TRADEROUTES_CUTOFF", 400.f);
+		profile.trade_routes_cutoff = value("DRAW_TRADEROUTES_CUTOFF_TRADE_MAPMODE", 3000.f);
+		return profile;
 	}
 };
 

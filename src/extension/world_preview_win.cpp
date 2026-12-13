@@ -577,6 +577,17 @@ struct preview {
 	float eu4_zoom_for_height(float eye_height) const {
 		return float(state.map_state.map_data.size_y) / (2.f * preview_camera::eu4_tan_half_fov * eye_height);
 	}
+	// The EU4 camera's eye height, when the view uses it (camera_pose); nothing otherwise.
+	std::optional<float> eu4_camera_height() const {
+		if(reference_camera || !frontend.active || !perspective_view || data.synthetic) return std::nullopt;
+		return float(state.map_state.map_data.size_y) / (2.f * preview_camera::eu4_tan_half_fov * state.map_state.zoom);
+	}
+	// Whether the detailed map (models, army counters) shows: under EU4's camera below NGraphics DRAW_DETAILED_CUTOFF
+	// (FUN_1410a59a0's +0x640 alpha; its one-second fade is not modelled), else at Mercator's own zoom threshold.
+	bool detailed_view() const {
+		if(const auto eye = eu4_camera_height()) return *eye < camera_settings.detailed_cutoff;
+		return state.map_state.zoom >= preview_meshes::minimum_zoom;
+	}
 	preview_camera camera_pose() const {
 		if(reference_camera) return *reference_camera;
 		const auto& camera = state.map_state;
@@ -750,7 +761,7 @@ struct preview {
 	}
 	// Armies are drawn (models and counters) only close in; elsewhere a click always reaches the province.
 	bool armies_drawn() const {
-		return frontend.active && sites && show_models && state.map_state.zoom >= preview_meshes::minimum_zoom;
+		return frontend.active && sites && show_models && detailed_view();
 	}
 	// The army under the cursor: on its counter's plate or on the soldier's body (about 0.8 texels either side of its
 	// ground point and six texels up). Everywhere else, including the rest of the province it stands in, the click
@@ -3586,8 +3597,11 @@ struct preview {
 				1.f - contour_mix, contour_offset, vector_shore_strokes && (!align_shore_strokes || !fragment_owns_shore),
 				selected, country, vertical_clip, wave_time);
 			// Every map mode draws the routes: trade mode with the scrolling arrows, the others with the dashed line.
-			draw_calls += trade_routes.draw(pose, camera.pos, displacement, relief.subdivisions(), vertical_clip, wave_time,
-				map_mode == preview_map_mode::trade);
+			// FUN_1410a59a0 fades the routes out above DRAW_TRADEROUTES_CUTOFF (the trade mode's own cutoff in trade mode).
+			const bool trade_mode = map_mode == preview_map_mode::trade;
+			if(const auto eye = eu4_camera_height(); !eye || *eye < (trade_mode ? camera_settings.trade_routes_cutoff : camera_settings.routes_cutoff))
+				draw_calls += trade_routes.draw(pose, camera.pos, displacement, relief.subdivisions(), vertical_clip, wave_time,
+					trade_mode);
 		}
 		if(clip_with_stencil) {
 			glDisable(GL_STENCIL_TEST);
@@ -3595,7 +3609,7 @@ struct preview {
 			glStencilFunc(GL_ALWAYS, 0, ~0u);
 		}
 		models.clear_draw_stats();
-		const bool close_models = show_models && camera.zoom >= preview_meshes::minimum_zoom;
+		const bool close_models = show_models && detailed_view();
 		const bool buildings = sites && close_models;
 		const bool ground_objects = close_models && show_ground_objects && !flat_mode() && !data.catalog.ground_objects.empty();
 		const bool all_foliage = terrain_mix >= .5f;
@@ -3721,7 +3735,7 @@ struct preview {
 			++draw_calls;
 		}
 		// EU4's unit counters under each army: wherever the unit models are drawn, and in the campaign.
-		if(frontend.active && sites && show_models && state.map_state.zoom >= preview_meshes::minimum_zoom) {
+		if(frontend.active && sites && show_models && detailed_view()) {
 			std::vector<std::pair<unsigned, POINT>> placed;
 			// Counters of stacks sharing a province step down so each stays readable.
 			const auto slots = preview_army_slots(data.catalog);
@@ -3852,7 +3866,7 @@ struct preview {
 		if(sites && state.map_state.zoom >= 6.f) {
 			for(auto const& site : data.catalog.sites) {
 				if(site.type == preview_site_type::sprawl || site.type == preview_site_type::flag || site.type == preview_site_type::crown) continue;
-				if(show_models && state.map_state.zoom >= preview_meshes::minimum_zoom && models.ready(site.model)) continue;
+				if(show_models && detailed_view() && models.ready(site.model)) continue;
 				add(site.position, float(site.type), site.type == preview_site_type::fort ? -controls.scale(10) : 0);
 			}
 		}
@@ -7558,7 +7572,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						"Authored map-mode button changed the wrong mode or interfered with picking");
 				}
 				if(view.width == 3440) {
-					// The map modes at EU4's start camera, to compare with the live captures (D:/eu4_ui_runs/mm_*.png).
+					// The map modes at EU4's start camera, to compare with the live captures (D:/eu4_ui_runs/mm_*.png), with the start
+					// armies on the map as in EU4's (an earlier layout parked them for its province clicks).
+					const bool mapmode_armies = !parked_armies.empty();
+					if(mapmode_armies) data.catalog.armies = std::move(parked_armies);
+					const bool sites_before = std::exchange(view.sites, true);
 					view.choose_country(france);
 					for(const auto mode : {preview_map_mode::empire, preview_map_mode::relations, preview_map_mode::coalition, preview_map_mode::institutions,
 						preview_map_mode::dynasty, preview_map_mode::religions, preview_map_mode::cultures, preview_map_mode::trade,
@@ -7568,6 +7586,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						// Political too, now with France as the player (the run's first capture has no country, so no fog).
 						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-" + std::to_wstring(unsigned(mode)) + L".bmp"));
 					}
+					if(mapmode_armies) parked_armies = std::exchange(data.catalog.armies, {});
+					view.sites = sites_before;
 				}
 				const auto& other = catalog.countries[england];
 				state.map_state.pos = other.position;
