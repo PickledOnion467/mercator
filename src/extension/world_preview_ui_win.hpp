@@ -369,6 +369,8 @@ class preview_world_interface {
 	static preview_ui_rect logical_rect(RECT r) { return {r.left, r.top, r.right, r.bottom}; }
 
 
+	// EU4's "£name" text icon: the sprite GFX_text_<name> (interface/texticons.gfx), loaded with the interface art.
+	const std::function<image const*(std::string const&)> text_icon_lookup = [this](std::string const& name) { return artwork("GFX_text_" + name); };
 	image const* artwork(std::string const& name) const {
 		if(name.empty()) return nullptr;
 		const auto found = authored_images.find(name);
@@ -1079,6 +1081,33 @@ class preview_world_interface {
 		// EU4 draws the currency sign (0xa4) as the GFX_icon_font_gold sprite (interface/core.gfx) in its own colours, the
 		// image centred in the line (the subjects view's "0.92\u00a4" at 1:1); the font's own glyph is a plain sign.
 		image coin;
+		// EU4's text icons: "£name£" or "£name " (the space ends the name and is not drawn) shows the sprite GFX_text_<name>
+		// (interface/texticons.gfx) in its own colours, centred in the line like the coin. `text_icon` finds the sprite.
+		std::function<image const*(std::string const&)> const* text_icon = nullptr;
+		mutable std::vector<image const*> inline_images;
+		mutable std::unordered_map<std::string, wchar_t> inline_ids;
+		std::wstring with_icons(std::wstring_view source) const {
+			if(!text_icon || source.find(L'\u00a3') == source.npos) return std::wstring(source);
+			std::wstring result;
+			for(size_t k = 0; k < source.size(); ++k) {
+				if(source[k] != L'\u00a3') { result += source[k]; continue; }
+				size_t end = k + 1;
+				while(end < source.size() && source[end] != L'\u00a3' && source[end] != L' ' && source[end] != L'\u00a7') ++end;
+				std::string name;
+				for(size_t c = k + 1; c < end; ++c) name += char(source[c] < 0x80 ? source[c] : L'?');
+				auto id = inline_ids.find(name);
+				if(id == inline_ids.end()) {
+					image const* art = (*text_icon)(name);
+					if(!art || art->rgba.empty()) { result += source[k]; continue; }
+					inline_images.push_back(art);
+					inline_advances.push_back(art->frame_width());
+					id = inline_ids.emplace(name, wchar_t(inline_icon_base + inline_images.size() - 1)).first;
+				}
+				result += id->second;
+				k = end < source.size() && (source[end] == L'\u00a3' || source[end] == L' ') ? end : end - 1;
+			}
+			return result;
+		}
 		void attach_coin(image sprite) {
 			if(sprite.rgba.empty() || !line_height) return;
 			coin = std::move(sprite);
@@ -1105,6 +1134,8 @@ class preview_world_interface {
 		bool draw(canvas const& out, std::wstring_view source, RECT rect, int pixels, ui::alignment alignment = ui::alignment::centered,
 				COLORREF ink = RGB(235, 231, 217), bool shadow = false, std::function<std::optional<COLORREF>(wchar_t)> const* codes = nullptr) const {
 			if(atlas.rgba.empty() || pixels <= 0) return false;
+			const std::wstring iconed = with_icons(source);
+			source = iconed;
 			std::wstring plain;
 			std::vector<COLORREF> inks;
 			if(codes && source.find(L'\u00a7') != source.npos) {
@@ -1142,6 +1173,26 @@ class preview_world_interface {
 						tone = {unsigned(GetBValue(c)), unsigned(GetGValue(c)), unsigned(GetRValue(c))};
 					}
 					++position;
+					if(character >= inline_icon_base && size_t(character - inline_icon_base) < inline_images.size()) {
+						// A text icon in its own colours; the shadow pass leaves it out.
+						image const& art = *inline_images[size_t(character - inline_icon_base)];
+						const int fw = art.frame_width();
+						if(coloured) {
+							const int left = origin + scaled(advance) + dx, w = scaled(fw), h = scaled(art.height);
+							const int y0 = top + scaled(line_height - art.height) / 2 + dy;
+							for(int y = std::max({y0, 0, int(rect.top)}); y < std::min({y0 + h, out.height, int(rect.bottom)}); ++y)
+								for(int x = std::max({left, 0, int(rect.left)}); x < std::min({left + w, out.width, int(rect.right)}); ++x) {
+									const auto index = size_t((y - y0) * art.height / h) * art.width + size_t((x - left) * fw / w);
+									const unsigned a = art.rgba[4 * index + 3];
+									auto* dst = out.pixels + 4 * (size_t(y) * out.width + x);
+									for(int c = 0; c < 3; ++c)
+										dst[c] = static_cast<unsigned char>((art.rgba[4 * index + size_t(2 - c)] * a + dst[c] * (255 - a) + 127) / 255);
+								}
+						}
+						advance += fw;
+						previous = 0;
+						continue;
+					}
 					const auto id = ui::bitmap_font_code(character);
 					const auto& g = glyphs[id];
 					advance += kerning[previous * 256 + id];
@@ -1195,7 +1246,8 @@ class preview_world_interface {
 		bool draw_lines(canvas const& out, std::wstring_view text, RECT rect, int pixels, ui::alignment alignment,
 				COLORREF ink, bool shadow, std::function<std::optional<COLORREF>(wchar_t)> const* codes = nullptr) const {
 			if(atlas.rgba.empty() || pixels <= 0) return false;
-			const auto lines = wrap(text, MulDiv(int(std::max(1L, rect.right - rect.left)), line_height, pixels));
+			const std::wstring iconed = with_icons(text);
+			const auto lines = wrap(iconed, MulDiv(int(std::max(1L, rect.right - rect.left)), line_height, pixels));
 			if(!lines) return false;
 			int top = int(rect.top);
 			for(auto const& line : *lines) {
@@ -1208,7 +1260,8 @@ class preview_world_interface {
 		// Height in pixels of the wrapped text, or -1 if a glyph is missing.
 		int wrapped_height(std::wstring_view text, int width, int pixels) const {
 			if(pixels <= 0) return -1;
-			const auto lines = wrap(text, MulDiv(std::max(1, width), line_height, pixels));
+			const std::wstring iconed = with_icons(text);
+			const auto lines = wrap(iconed, MulDiv(std::max(1, width), line_height, pixels));
 			return lines ? int(lines->size()) * pixels : -1;
 		}
 	};
@@ -3637,6 +3690,113 @@ class preview_world_interface {
 			reform_owned.emplace_back("great_power_dlc", dlc ? L"1" : L"");
 			reform_owned.emplace_back("player_great_power_glow", dlc && great ? L"1" : L"");
 		}
+		{
+			// The outliner's sections for the player (FUN_1412adbc0 order), at most eight rows each.
+			auto const& me = catalog.countries.at(country);
+			const auto loc = [&](char const* key) {
+				const auto found = catalog.event_texts.find(key);
+				return found != catalog.event_texts.end() && !found->second.empty() ? found->second : simple_fs::utf8_to_native(key);
+			};
+			const auto preview_replace = [](std::wstring row_text, std::wstring_view mark, std::wstring const& value) {
+				for(size_t at = 0; (at = row_text.find(mark, at)) != row_text.npos; at += value.size()) row_text.replace(at, mark.size(), value);
+				return row_text;
+			};
+			const auto row = [&](std::string_view section, size_t n, std::wstring info, std::wstring entry_text) {
+				if(n >= 8) return;
+				const auto base = "outliner_" + std::string(section) + "_" + std::to_string(n + 1);
+				reform_owned.emplace_back(base + "_info", std::move(info));
+				reform_owned.emplace_back(base + "_entry", std::move(entry_text));
+			};
+			// Diplomats: each free envoy, ENVOY_FREE "§YFree§!" (FUN_1406ffcf0) and its name. EU4 names an envoy when it is
+			// created: a given name from the country's monarch_names (weight-0 names are picked too, so not by weight) and a
+			// surname from its leader_names (the 1444 capture's France: Jean-Antoine de Boissieu, Philippe de Pellefort, Simon
+			// de La Barthe). The generator is not traced; Mercator picks both evenly with a fixed per-country sequence.
+			if(me.religion_known) {
+				std::vector<std::wstring const*> given;
+				for(auto const& [name, weight] : me.monarch_names) if(weight >= 0) given.push_back(&name);
+				uint64_t seed = 0x9e3779b97f4a7c15ull;
+				for(const auto c : me.tag) seed = (seed ^ uint64_t(uint8_t(c))) * 0x100000001b3ull;
+				const auto next = [&] { seed += 0x9e3779b97f4a7c15ull; uint64_t z = seed; z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+					z = (z ^ (z >> 27)) * 0x94d049bb133111ebull; return z ^ (z >> 31); };
+				const long long envoys = std::llround(me.diplomats);
+				for(long long n = 0; n < envoys; ++n) {
+					std::wstring name;
+					if(!given.empty()) name = *given[size_t(next() % given.size())];
+					if(!me.leader_names.empty()) name += (name.empty() ? L"" : L" ") + me.leader_names[size_t(next() % me.leader_names.size())];
+					row("diplomats", size_t(n), loc("ENVOY_FREE"), name.empty() ? std::wstring(L"-") : name);
+				}
+			}
+			// Merchants (FUN_1412bea50): the node, then INCOME_IN_TRADE2 "Collects §Y$VAL$§!¤" where it collects or
+			// TRANSFER_IN_TRADE2 "§Y$VAL$§!¤ to $WHERE$" where it steers; values in thousandths cut to two decimals (one from
+			// 100). A merchant still on its way shows OUTLINER_NUM_DAYS.
+			const auto trade_value = [](double v) {
+				const long long t = (long long)(v * 1000.0), a = std::llabs(t);
+				std::wstring whole = (t < 0 ? L"-" : L"") + std::to_wstring(a / 1000) + L".";
+				const std::wstring frac = std::to_wstring(a % 1000 + 1000).substr(1);
+				return whole + frac.substr(0, t < 100000 ? 2 : 1);
+			};
+			// A node by its localised name: the label its provinces carry (the trade view's row_name).
+			const auto node_label = [&](size_t n) {
+				for(size_t p = 1; p < catalog.province_profiles.size(); ++p)
+					if(catalog.province_profiles[p].trade_node && catalog.province_profiles[p].trade_node_index == n)
+						return std::wstring(catalog.province_labels.at(catalog.province_profiles[p].trade_node));
+				return n < catalog.trade_node_names.size() ? catalog.trade_node_names[n] : std::wstring(L"-");
+			};
+			size_t merchant_row = 0;
+			for(auto const& m : me.merchants_placed) {
+				const std::wstring node_name = node_label(m.node);
+				std::wstring row_text;
+				if(m.days_left) row_text = preview_replace(loc("OUTLINER_NUM_DAYS"), L"$NUM$", std::to_wstring(m.days_left));
+				else if(!m.steer) {
+					double v = 0;
+					if(m.node < catalog.trade_node_collected.size()) if(const auto f = catalog.trade_node_collected[m.node].find(country); f != catalog.trade_node_collected[m.node].end()) v = f->second;
+					row_text = preview_replace(loc("INCOME_IN_TRADE2"), L"$VAL$", trade_value(v));
+				} else {
+					double v = 0;
+					if(m.node < catalog.trade_node_steered.size()) if(const auto f = catalog.trade_node_steered[m.node].find(country); f != catalog.trade_node_steered[m.node].end()) v = f->second;
+					const auto& links = m.node < catalog.trade_outgoing.size() ? catalog.trade_outgoing[m.node] : std::vector<uint16_t>{};
+					const std::wstring where = m.direction < links.size() ? node_label(links[m.direction]) : std::wstring(L"?");
+					row_text = preview_replace(preview_replace(loc("TRANSFER_IN_TRADE2"), L"$VAL$", trade_value(v)), L"$WHERE$", where);
+				}
+				row("merchants", merchant_row++, node_name, row_text);
+			}
+			// Armies: men (regiment strength x 1000, thousands grouped) and name; navies: ships and name.
+			size_t army_row = 0, navy_row = 0;
+			for(auto const& army : catalog.armies) {
+				if(army.owner != country) continue;
+				if(army.navy) { row("navies", navy_row++, std::to_wstring(army.units.size()), army.name); continue; }
+				double men = 0;
+				for(auto const& unit : army.units) men += unit.strength * 1000.0;
+				std::wstring digits = std::to_wstring((long long)men), grouped;
+				for(size_t k = 0; k < digits.size(); ++k) { if(k && (digits.size() - k) % 3 == 0) grouped += L','; grouped += digits[k]; }
+				row("armies", army_row++, grouped, army.name);
+			}
+			// Estates: ESTATE_OL_ENTRY "£estate_loyalty $LOYALTY$ £estate_influence $INFL$ £estate_territory $TERR$"
+			// (FUN_1407170d0) with the estates view's loyalty and influence colours (FUN_14071cab0, FUN_14071c7e0) and the
+			// land share (FUN_14071d000); listed by name, as on the 1444 capture.
+			{
+				auto const& d = catalog.defines;
+				const auto whole_percent = [](double v, const wchar_t* colour) {
+					const long long t = std::llround(v * 1000.0);
+					return std::wstring(colour) + (t < 0 ? L"-" : L"") + std::to_wstring(std::llabs(t) / 1000) + L"%\u00a7!";
+				};
+				std::vector<size_t> order(me.estates.size());
+				for(size_t k = 0; k < order.size(); ++k) order[k] = k;
+				std::ranges::sort(order, [&](size_t x, size_t y) { return me.estates[x].first < me.estates[y].first; });
+				size_t estate_row = 0;
+				for(const auto k : order) {
+					const double loyalty = k < me.estate_loyalty.size() ? me.estate_loyalty[k] : 0.0;
+					const double influence = std::clamp(k < me.estate_influence.size() ? me.estate_influence[k] : 0.0, 0.0, 100.0);
+					const double land = k < me.estate_land.size() ? me.estate_land[k] : 0.0;
+					std::wstring row_text = loc("ESTATE_OL_ENTRY");
+					row_text = preview_replace(row_text, L"$LOYALTY$", whole_percent(loyalty, loyalty < d.get("NCountry.ESTATE_ANGRY_THRESHOLD", 30.0) ? L"\u00a7R" :
+						loyalty < d.get("NCountry.ESTATE_HAPPY_THRESHOLD", 60.0) ? L"\u00a7Y" : L"\u00a7G"));
+					row_text = preview_replace(row_text, L"$INFL$", whole_percent(influence, influence < d.get("NCountry.ESTATE_DANGER_THRESHOLD", 100.0) ? L"\u00a7Y" : L"\u00a7R"));
+					row_text = preview_replace(row_text, L"$TERR$", whole_percent(land, L"\u00a7Y"));
+					row("estates", estate_row++, me.estates[k].first, row_text);
+				}
+			}
+		}
 		std::array<std::wstring, 3> power_texts, power_gain_texts;
 		for(size_t k = 0; k < 3; ++k) {
 			power_texts[k] = nation.military.known ? std::to_wstring(std::lround(nation.military.power[k])) : std::wstring(L"-");
@@ -5156,7 +5316,7 @@ public:
 			return catalog.countries[lhs].label < catalog.countries[rhs].label;
 		});
 		installed_date_font = date_font.load(catalog, catalog.ui_date_font, load_dds);
-		if(installed_date_font) date_font.attach_coin(font_coin(catalog, load_dds));
+		if(installed_date_font) { date_font.attach_coin(font_coin(catalog, load_dds)); date_font.text_icon = &text_icon_lookup; }
 		// Font audit: every name and text the interface can show, checked against vic_18's glyphs.
 		if(font_audit_enabled() && installed_date_font) {
 			const auto check = [&](std::string_view where, std::wstring_view value) {
@@ -5198,7 +5358,7 @@ public:
 		for(auto name : {"GFX_status_message_window_bg", "SandboxFloaterBackground", "GFX_provinceview_foreign_bg_new"})
 			load_authored_image(catalog, name, load_dds);
 		for(auto const& [name, material] : catalog.interface_sprites)
-			if(name.starts_with("GFX_combat_terrain_")) load_authored_image(catalog, name, load_dds);
+			if(name.starts_with("GFX_combat_terrain_") || name.starts_with("GFX_text_")) load_authored_image(catalog, name, load_dds);
 		if(const auto found = catalog.interface_layouts.find("frontend"); found != catalog.interface_layouts.end())
 			lobby_layout = &found->second;
 		if(const auto found = catalog.interface_layouts.find("speed_controls"); found != catalog.interface_layouts.end()) {
@@ -5341,6 +5501,7 @@ public:
 						: std::filesystem::path(L"gfx/fonts") / (simple_fs::utf8_to_native(node.font) + L".fnt");
 					if(selected_font.load(catalog, font_file, load_dds)) {
 						selected_font.attach_coin(font_coin(catalog, load_dds));
+						selected_font.text_icon = &text_icon_lookup;
 						campaign_fonts.emplace(node.font, std::move(selected_font));
 					}
 				}

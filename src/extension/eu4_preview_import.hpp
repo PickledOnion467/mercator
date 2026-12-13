@@ -2106,6 +2106,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		// The government view's promoted-culture count (FUN_140f35910: accepted_culture_slots).
 		catalog.event_texts.try_emplace("ACCEPTED_CULTURES_COUNT");
 		catalog.event_texts.try_emplace("CROWN_LAND_NO_EFFECT");
+		// The outliner's row texts (FUN_1406ffcf0, FUN_1412bea50, FUN_1407170d0).
+		for(auto key : {"ENVOY_FREE", "INCOME_IN_TRADE2", "TRANSFER_IN_TRADE2", "OUTLINER_NUM_DAYS", "ESTATE_OL_ENTRY"}) catalog.event_texts.try_emplace(key);
 		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
 		for(size_t tree = 0; tree < technologies.size(); ++tree)
@@ -2311,12 +2313,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 										if(!name.empty()) entry.monarch_names.emplace_back(preview_script_text(name), std::atoi(document.nodes[item].value.c_str()));
 									}
 								// The country's own army and fleet names (common/countries: army_names, fleet_names).
-								if(node.block && (node.key == "army_names" || node.key == "fleet_names"))
+								if(node.block && (node.key == "army_names" || node.key == "fleet_names" || node.key == "leader_names"))
 									for(auto item = node.first_child; item; item = document.nodes[item].next_sibling) {
 										std::string_view name = document.nodes[item].value;
 										if(name.size() >= 2 && name.front() == '"' && name.back() == '"') name = name.substr(1, name.size() - 2);
 										if(name.empty()) continue;
-										auto& list = node.key == "army_names" ? entry.army_names : entry.fleet_names;
+										auto& list = node.key == "army_names" ? entry.army_names : node.key == "fleet_names" ? entry.fleet_names : entry.leader_names;
 										list.push_back(preview_script_text(std::string(name)));
 									}
 							}

@@ -35,6 +35,10 @@ struct bitmap_font_metrics {
 	int line_height = 0;
 	std::array<bitmap_glyph, 256> glyphs{};
 	std::vector<int8_t> kerning;
+	// Inline icons (EU4's "£name" text icons) stand in the text as private-use characters U+E000 + i, each as wide as
+	// inline_advances[i] font units, with no kerning on either side.
+	static constexpr wchar_t inline_icon_base = 0xE000;
+	mutable std::vector<int> inline_advances;
 
 	bool load(std::istream& metrics, int atlas_width, int atlas_height) {
 		line_height = 0;
@@ -78,6 +82,11 @@ struct bitmap_font_metrics {
 		int width = 0;
 		unsigned previous = 0;
 		for(const auto character : label) {
+			if(character >= inline_icon_base && size_t(character - inline_icon_base) < inline_advances.size()) {
+				width += inline_advances[size_t(character - inline_icon_base)];
+				previous = 0;
+				continue;
+			}
 			const auto id = bitmap_font_code(character);
 			if(id >= glyphs.size() || !glyphs[id].advance) return -1;
 			width += glyphs[id].advance + kerning[previous * 256 + id];

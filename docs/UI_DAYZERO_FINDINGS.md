@@ -119,6 +119,11 @@ than EU4's.
 | Clock buttons | timeline (eye), next song, achievements (grey), outliner | missing; clock cut at 89 px | button_timeline, button_nextsong, button_achievements (disabled: FUN_141435160 needs Steam), button_outliner; clock surface 106 px (date_bg art extent) | layout |
 | Paused marker | none (speed_indicator shows the paused frame) | gold bar under the date | removed | layout |
 | Outliner "+" | enabled (gold) | disabled (grey) | enabled; its configuration window is a TODO | layout |
+| Outliner sections | Diplomats, Merchants, Armies, Navies, Estates (FUN_1412adbc0 order) | Diplomacy (relations), Leaders | EU4's sections; Diplomats show ENVOY_FREE and names (given name from monarch_names, weight-0 names included, surname from leader_names; the generator is not traced, so names differ: Mercator picks evenly from a fixed per-country sequence) | layout; names |
+| Outliner merchants | Bordeaux "0.86¤ to C…", Valencia "Collects 0.00¤", each with an outliner_action icon | Champagne "Collects 2.35¤" | INCOME_IN_TRADE2 / TRANSFER_IN_TRADE2 with node_collected / node_steered (FUN_1412bea50); EU4 places both starting merchants elsewhere (simulation, see Envoys); the action icon (GFX_outliner_action, 22 frames) is not drawn yet | simulation; layout |
+| Outliner armies and navies | Armée royale 14,000, Armée des Flandres 11,000; two fleets | sections absent | rows are built (men grouped by thousands, ships), but Mercator raises its start armies in the first-day setup, after the start screen, so day zero has none | simulation / day zero |
+| Outliner estates | £icons with loyalty / influence / land | absent | ESTATE_OL_ENTRY with the estates view's colours; Mercator now draws EU4 "£name" text icons (GFX_text_<name>) inline in any bitmap-font text | layout |
+| Outliner row text | names end at x 3413 | 3416 | 2-3 px further right; EU4 also draws a thin orange line at the outliner's left edge that Mercator lacks | layout |
 | Mouse cursor | gfx/cursors/normal.cur | Windows arrow | normal.cur through the mod overlay; EU4's other cursors (selected, select_hint, move, build) are not used yet | layout |
 
 The value rows are what EU4 shows after its setup; Mercator's start screen shows the state before its first-day setup

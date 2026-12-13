@@ -19260,7 +19260,6 @@ guiTypes = {
 		}
 		# Outliner on the installed outliner.gui geometry: a top cap, then 18-unit rows packed downwards
 		# (headers on GFX_outliner_header, entries on GFX_outliner_standard), closed by the bottom cap.
-		# Rows hold historical records; EU4's simulated sections (envoys, armies, estates) are not shown.
 		containerWindowType = {
 			name = "outliner"
 			position = { x = -256 y = 80 }
@@ -19283,473 +19282,1137 @@ guiTypes = {
 				position = { x = 0 y = 33 }
 				size = { x = 256 y = 380 }
 				mercator_flow = "down"
+				# Sections in eu4.exe order (FUN_1412adbc0: ... DIPLOMACY_CONSTRUCTIONS, MERCHANT_CONSTRUCTIONS, NAVAL_COMBAT, ARMIES,
+				# NAVIES, ... ESTATES_TITLE ...); a section without rows is not shown. Headers are outliner_header_entry, rows the
+				# section's outliner.gui entry window (instantTextBox borderSize x 4: text inset 4).
 				containerWindowType = {
-					name = "outliner_diplomacy_header"
+					name = "outliner_diplomats_header"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_has_relations"
+					mercator_when = "outliner_diplomats_1_entry"
 					iconType = {
-						name = "outliner_diplomacy_header_bar"
+						name = "outliner_diplomats_header_bar"
 						position = { x = -9 y = -6 }
 						spriteType = "GFX_outliner_header"
 					}
 					instantTextBoxType = {
-						name = "outliner_diplomacy_header_text"
+						name = "outliner_diplomats_header_text"
 						position = { x = 28 y = 1 }
-						size = { x = 200 y = 18 }
+						size = { x = 188 y = 20 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						text = "Diplomacy"
-						mercator_shadow = "yes"
+						text = "Diplomats" # DIPLOMACY_CONSTRUCTIONS
 					}
 				}
 				containerWindowType = {
-					name = "outliner_relation_1"
+					name = "outliner_diplomats_1"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_relation_1_name"
+					mercator_when = "outliner_diplomats_1_entry"
 					iconType = {
-						name = "outliner_relation_1_bg"
+						name = "outliner_diplomats_1_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_relation_1_kind}: {outliner_relation_1_name} (start-date diplomacy)"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_1_info"
+						name = "outliner_diplomats_1_info"
 						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						size = { x = 105 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_relation_1_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_diplomats_1_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_1_entry"
+						name = "outliner_diplomats_1_entry"
 						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_relation_1_name"
+						mercator_binding = "outliner_diplomats_1_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_relation_2"
+					name = "outliner_diplomats_2"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_relation_2_name"
+					mercator_when = "outliner_diplomats_2_entry"
 					iconType = {
-						name = "outliner_relation_2_bg"
+						name = "outliner_diplomats_2_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_relation_2_kind}: {outliner_relation_2_name} (start-date diplomacy)"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_2_info"
+						name = "outliner_diplomats_2_info"
 						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						size = { x = 105 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_relation_2_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_diplomats_2_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_2_entry"
+						name = "outliner_diplomats_2_entry"
 						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_relation_2_name"
+						mercator_binding = "outliner_diplomats_2_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_relation_3"
+					name = "outliner_diplomats_3"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_relation_3_name"
+					mercator_when = "outliner_diplomats_3_entry"
 					iconType = {
-						name = "outliner_relation_3_bg"
+						name = "outliner_diplomats_3_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_relation_3_kind}: {outliner_relation_3_name} (start-date diplomacy)"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_3_info"
+						name = "outliner_diplomats_3_info"
 						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						size = { x = 105 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_relation_3_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_diplomats_3_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_3_entry"
+						name = "outliner_diplomats_3_entry"
 						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_relation_3_name"
+						mercator_binding = "outliner_diplomats_3_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_relation_4"
+					name = "outliner_diplomats_4"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_relation_4_name"
+					mercator_when = "outliner_diplomats_4_entry"
 					iconType = {
-						name = "outliner_relation_4_bg"
+						name = "outliner_diplomats_4_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_relation_4_kind}: {outliner_relation_4_name} (start-date diplomacy)"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_4_info"
+						name = "outliner_diplomats_4_info"
 						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						size = { x = 105 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_relation_4_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_diplomats_4_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_4_entry"
+						name = "outliner_diplomats_4_entry"
 						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_relation_4_name"
+						mercator_binding = "outliner_diplomats_4_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_relation_5"
+					name = "outliner_diplomats_5"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_relation_5_name"
+					mercator_when = "outliner_diplomats_5_entry"
 					iconType = {
-						name = "outliner_relation_5_bg"
+						name = "outliner_diplomats_5_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_relation_5_kind}: {outliner_relation_5_name} (start-date diplomacy)"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_5_info"
+						name = "outliner_diplomats_5_info"
 						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						size = { x = 105 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_relation_5_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_diplomats_5_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_5_entry"
+						name = "outliner_diplomats_5_entry"
 						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_relation_5_name"
+						mercator_binding = "outliner_diplomats_5_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_relation_6"
+					name = "outliner_diplomats_6"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_relation_6_name"
+					mercator_when = "outliner_diplomats_6_entry"
 					iconType = {
-						name = "outliner_relation_6_bg"
+						name = "outliner_diplomats_6_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_relation_6_kind}: {outliner_relation_6_name} (start-date diplomacy)"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_6_info"
+						name = "outliner_diplomats_6_info"
 						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						size = { x = 105 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_relation_6_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_diplomats_6_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_6_entry"
+						name = "outliner_diplomats_6_entry"
 						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_relation_6_name"
+						mercator_binding = "outliner_diplomats_6_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_relation_7"
+					name = "outliner_diplomats_7"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_relation_7_name"
+					mercator_when = "outliner_diplomats_7_entry"
 					iconType = {
-						name = "outliner_relation_7_bg"
+						name = "outliner_diplomats_7_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_relation_7_kind}: {outliner_relation_7_name} (start-date diplomacy)"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_7_info"
+						name = "outliner_diplomats_7_info"
 						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						size = { x = 105 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_relation_7_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_diplomats_7_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_7_entry"
+						name = "outliner_diplomats_7_entry"
 						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_relation_7_name"
+						mercator_binding = "outliner_diplomats_7_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_relation_8"
+					name = "outliner_diplomats_8"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_relation_8_name"
+					mercator_when = "outliner_diplomats_8_entry"
 					iconType = {
-						name = "outliner_relation_8_bg"
+						name = "outliner_diplomats_8_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_relation_8_kind}: {outliner_relation_8_name} (start-date diplomacy)"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_8_info"
+						name = "outliner_diplomats_8_info"
 						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						size = { x = 105 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_relation_8_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_diplomats_8_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_relation_8_entry"
+						name = "outliner_diplomats_8_entry"
 						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_relation_8_name"
+						mercator_binding = "outliner_diplomats_8_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_relations_more_row"
+					name = "outliner_merchants_header"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_relations_more"
+					mercator_when = "outliner_merchants_1_entry"
 					iconType = {
-						name = "outliner_relations_more_bg"
-						spriteType = "GFX_outliner_standard"
-					}
-					instantTextBoxType = {
-						name = "outliner_relations_more_text"
-						position = { x = 36 y = 0 }
-						size = { x = 200 y = 18 }
-						font = "vic_18"
-						mercator_binding = "outliner_relations_more"
-						mercator_color = "150 140 120"
-					}
-				}
-				containerWindowType = {
-					name = "outliner_leader_header"
-					size = { x = 256 y = 18 }
-					mercator_when = "outliner_has_leaders"
-					iconType = {
-						name = "outliner_leader_header_bar"
+						name = "outliner_merchants_header_bar"
 						position = { x = -9 y = -6 }
 						spriteType = "GFX_outliner_header"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_header_text"
+						name = "outliner_merchants_header_text"
 						position = { x = 28 y = 1 }
-						size = { x = 200 y = 18 }
+						size = { x = 188 y = 20 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						text = "Leaders"
-						mercator_shadow = "yes"
+						text = "Merchants" # MERCHANT_CONSTRUCTIONS
 					}
 				}
 				containerWindowType = {
-					name = "outliner_leader_1"
+					name = "outliner_merchants_1"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_leader_1_name"
+					mercator_when = "outliner_merchants_1_entry"
 					iconType = {
-						name = "outliner_leader_1_bg"
+						name = "outliner_merchants_1_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_leader_1_kind}: {outliner_leader_1_name} (historical leader)"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_1_info"
-						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						name = "outliner_merchants_1_info"
+						position = { x = 34 y = 0 }
+						size = { x = 88 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_leader_1_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_merchants_1_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_1_entry"
-						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						name = "outliner_merchants_1_entry"
+						position = { x = 119 y = 0 }
+						size = { x = 118 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_leader_1_name"
+						mercator_binding = "outliner_merchants_1_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_leader_2"
+					name = "outliner_merchants_2"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_leader_2_name"
+					mercator_when = "outliner_merchants_2_entry"
 					iconType = {
-						name = "outliner_leader_2_bg"
+						name = "outliner_merchants_2_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_leader_2_kind}: {outliner_leader_2_name} (historical leader)"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_2_info"
-						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						name = "outliner_merchants_2_info"
+						position = { x = 34 y = 0 }
+						size = { x = 88 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_leader_2_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_merchants_2_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_2_entry"
-						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						name = "outliner_merchants_2_entry"
+						position = { x = 119 y = 0 }
+						size = { x = 118 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_leader_2_name"
+						mercator_binding = "outliner_merchants_2_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_leader_3"
+					name = "outliner_merchants_3"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_leader_3_name"
+					mercator_when = "outliner_merchants_3_entry"
 					iconType = {
-						name = "outliner_leader_3_bg"
+						name = "outliner_merchants_3_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_leader_3_kind}: {outliner_leader_3_name} (historical leader)"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_3_info"
-						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						name = "outliner_merchants_3_info"
+						position = { x = 34 y = 0 }
+						size = { x = 88 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_leader_3_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_merchants_3_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_3_entry"
-						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						name = "outliner_merchants_3_entry"
+						position = { x = 119 y = 0 }
+						size = { x = 118 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_leader_3_name"
+						mercator_binding = "outliner_merchants_3_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_leader_4"
+					name = "outliner_merchants_4"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_leader_4_name"
+					mercator_when = "outliner_merchants_4_entry"
 					iconType = {
-						name = "outliner_leader_4_bg"
+						name = "outliner_merchants_4_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_leader_4_kind}: {outliner_leader_4_name} (historical leader)"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_4_info"
-						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						name = "outliner_merchants_4_info"
+						position = { x = 34 y = 0 }
+						size = { x = 88 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_leader_4_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_merchants_4_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_4_entry"
-						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						name = "outliner_merchants_4_entry"
+						position = { x = 119 y = 0 }
+						size = { x = 118 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_leader_4_name"
+						mercator_binding = "outliner_merchants_4_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_leader_5"
+					name = "outliner_merchants_5"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_leader_5_name"
+					mercator_when = "outliner_merchants_5_entry"
 					iconType = {
-						name = "outliner_leader_5_bg"
+						name = "outliner_merchants_5_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_leader_5_kind}: {outliner_leader_5_name} (historical leader)"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_5_info"
-						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						name = "outliner_merchants_5_info"
+						position = { x = 34 y = 0 }
+						size = { x = 88 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_leader_5_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_merchants_5_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_5_entry"
-						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						name = "outliner_merchants_5_entry"
+						position = { x = 119 y = 0 }
+						size = { x = 118 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_leader_5_name"
+						mercator_binding = "outliner_merchants_5_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_leader_6"
+					name = "outliner_merchants_6"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_leader_6_name"
+					mercator_when = "outliner_merchants_6_entry"
 					iconType = {
-						name = "outliner_leader_6_bg"
+						name = "outliner_merchants_6_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_leader_6_kind}: {outliner_leader_6_name} (historical leader)"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_6_info"
-						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						name = "outliner_merchants_6_info"
+						position = { x = 34 y = 0 }
+						size = { x = 88 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_leader_6_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_merchants_6_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_6_entry"
-						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						name = "outliner_merchants_6_entry"
+						position = { x = 119 y = 0 }
+						size = { x = 118 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_leader_6_name"
+						mercator_binding = "outliner_merchants_6_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_leader_7"
+					name = "outliner_merchants_7"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_leader_7_name"
+					mercator_when = "outliner_merchants_7_entry"
 					iconType = {
-						name = "outliner_leader_7_bg"
+						name = "outliner_merchants_7_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_leader_7_kind}: {outliner_leader_7_name} (historical leader)"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_7_info"
-						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						name = "outliner_merchants_7_info"
+						position = { x = 34 y = 0 }
+						size = { x = 88 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_leader_7_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_merchants_7_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_7_entry"
-						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						name = "outliner_merchants_7_entry"
+						position = { x = 119 y = 0 }
+						size = { x = 118 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_leader_7_name"
+						mercator_binding = "outliner_merchants_7_entry"
 					}
 				}
 				containerWindowType = {
-					name = "outliner_leader_8"
+					name = "outliner_merchants_8"
 					size = { x = 256 y = 18 }
-					mercator_when = "outliner_leader_8_name"
+					mercator_when = "outliner_merchants_8_entry"
 					iconType = {
-						name = "outliner_leader_8_bg"
+						name = "outliner_merchants_8_bg"
 						spriteType = "GFX_outliner_standard"
-						mercator_tooltip = "{outliner_leader_8_kind}: {outliner_leader_8_name} (historical leader)"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_8_info"
-						position = { x = 36 y = 0 }
-						size = { x = 90 y = 18 }
+						name = "outliner_merchants_8_info"
+						position = { x = 34 y = 0 }
+						size = { x = 88 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
-						mercator_binding = "outliner_leader_8_kind"
-						mercator_color = "237 207 146"
+						mercator_binding = "outliner_merchants_8_info"
 					}
 					instantTextBoxType = {
-						name = "outliner_leader_8_entry"
-						position = { x = 76 y = 0 }
-						size = { x = 160 y = 18 }
+						name = "outliner_merchants_8_entry"
+						position = { x = 119 y = 0 }
+						size = { x = 118 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
 						font = "vic_18"
 						format = "right"
-						mercator_binding = "outliner_leader_8_name"
+						mercator_binding = "outliner_merchants_8_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_armies_header"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_armies_1_entry"
+					iconType = {
+						name = "outliner_armies_header_bar"
+						position = { x = -9 y = -6 }
+						spriteType = "GFX_outliner_header"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_header_text"
+						position = { x = 28 y = 1 }
+						size = { x = 188 y = 20 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						text = "Armies" # ARMIES
+					}
+				}
+				containerWindowType = {
+					name = "outliner_armies_1"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_armies_1_entry"
+					iconType = {
+						name = "outliner_armies_1_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_1_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_armies_1_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_1_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_armies_1_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_armies_2"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_armies_2_entry"
+					iconType = {
+						name = "outliner_armies_2_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_2_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_armies_2_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_2_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_armies_2_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_armies_3"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_armies_3_entry"
+					iconType = {
+						name = "outliner_armies_3_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_3_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_armies_3_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_3_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_armies_3_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_armies_4"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_armies_4_entry"
+					iconType = {
+						name = "outliner_armies_4_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_4_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_armies_4_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_4_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_armies_4_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_armies_5"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_armies_5_entry"
+					iconType = {
+						name = "outliner_armies_5_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_5_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_armies_5_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_5_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_armies_5_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_armies_6"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_armies_6_entry"
+					iconType = {
+						name = "outliner_armies_6_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_6_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_armies_6_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_6_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_armies_6_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_armies_7"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_armies_7_entry"
+					iconType = {
+						name = "outliner_armies_7_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_7_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_armies_7_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_7_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_armies_7_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_armies_8"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_armies_8_entry"
+					iconType = {
+						name = "outliner_armies_8_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_8_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_armies_8_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_armies_8_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_armies_8_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_navies_header"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_navies_1_entry"
+					iconType = {
+						name = "outliner_navies_header_bar"
+						position = { x = -9 y = -6 }
+						spriteType = "GFX_outliner_header"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_header_text"
+						position = { x = 28 y = 1 }
+						size = { x = 188 y = 20 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						text = "Navies" # NAVIES
+					}
+				}
+				containerWindowType = {
+					name = "outliner_navies_1"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_navies_1_entry"
+					iconType = {
+						name = "outliner_navies_1_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_1_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_navies_1_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_1_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_navies_1_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_navies_2"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_navies_2_entry"
+					iconType = {
+						name = "outliner_navies_2_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_2_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_navies_2_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_2_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_navies_2_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_navies_3"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_navies_3_entry"
+					iconType = {
+						name = "outliner_navies_3_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_3_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_navies_3_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_3_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_navies_3_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_navies_4"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_navies_4_entry"
+					iconType = {
+						name = "outliner_navies_4_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_4_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_navies_4_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_4_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_navies_4_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_navies_5"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_navies_5_entry"
+					iconType = {
+						name = "outliner_navies_5_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_5_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_navies_5_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_5_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_navies_5_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_navies_6"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_navies_6_entry"
+					iconType = {
+						name = "outliner_navies_6_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_6_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_navies_6_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_6_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_navies_6_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_navies_7"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_navies_7_entry"
+					iconType = {
+						name = "outliner_navies_7_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_7_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_navies_7_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_7_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_navies_7_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_navies_8"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_navies_8_entry"
+					iconType = {
+						name = "outliner_navies_8_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_8_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_navies_8_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_navies_8_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_navies_8_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_estates_header"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_estates_1_entry"
+					iconType = {
+						name = "outliner_estates_header_bar"
+						position = { x = -9 y = -6 }
+						spriteType = "GFX_outliner_header"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_header_text"
+						position = { x = 28 y = 1 }
+						size = { x = 188 y = 20 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						text = "Estates" # ESTATES_TITLE
+					}
+				}
+				containerWindowType = {
+					name = "outliner_estates_1"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_estates_1_entry"
+					iconType = {
+						name = "outliner_estates_1_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_1_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_estates_1_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_1_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_estates_1_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_estates_2"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_estates_2_entry"
+					iconType = {
+						name = "outliner_estates_2_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_2_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_estates_2_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_2_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_estates_2_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_estates_3"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_estates_3_entry"
+					iconType = {
+						name = "outliner_estates_3_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_3_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_estates_3_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_3_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_estates_3_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_estates_4"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_estates_4_entry"
+					iconType = {
+						name = "outliner_estates_4_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_4_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_estates_4_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_4_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_estates_4_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_estates_5"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_estates_5_entry"
+					iconType = {
+						name = "outliner_estates_5_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_5_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_estates_5_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_5_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_estates_5_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_estates_6"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_estates_6_entry"
+					iconType = {
+						name = "outliner_estates_6_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_6_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_estates_6_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_6_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_estates_6_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_estates_7"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_estates_7_entry"
+					iconType = {
+						name = "outliner_estates_7_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_7_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_estates_7_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_7_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_estates_7_entry"
+					}
+				}
+				containerWindowType = {
+					name = "outliner_estates_8"
+					size = { x = 256 y = 18 }
+					mercator_when = "outliner_estates_8_entry"
+					iconType = {
+						name = "outliner_estates_8_bg"
+						spriteType = "GFX_outliner_standard"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_8_info"
+						position = { x = 36 y = 0 }
+						size = { x = 108 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						mercator_binding = "outliner_estates_8_info"
+					}
+					instantTextBoxType = {
+						name = "outliner_estates_8_entry"
+						position = { x = 76 y = 0 }
+						size = { x = 162 y = 18 }
+						mercator_padding = { x = 4 y = 0 }
+						font = "vic_18"
+						format = "right"
+						mercator_binding = "outliner_estates_8_entry"
 					}
 				}
 				iconType = {

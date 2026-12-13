@@ -374,6 +374,7 @@ struct preview_country {
 	std::string unit_type_key;                   // the land units' unit type (history unit_type, else the technology group)
 	std::vector<std::string> historical_units;   // common/countries historical_units (country +0xd80; preview_ai_pick_units)
 	std::vector<std::wstring> army_names, fleet_names; // common/countries army_names / fleet_names
+	std::vector<std::wstring> leader_names; // common/countries leader_names (surnames for generated people such as envoys)
 	// Land and naval quality at the start date (eu4_preview_military.hpp).
 	struct military_values {
 		bool known = false;
