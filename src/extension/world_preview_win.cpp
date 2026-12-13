@@ -582,10 +582,14 @@ struct preview {
 		if(reference_camera || !frontend.active || !perspective_view || data.synthetic) return std::nullopt;
 		return float(state.map_state.map_data.size_y) / (2.f * preview_camera::eu4_tan_half_fov * state.map_state.zoom);
 	}
-	// Whether the detailed map (models, army counters) shows: under EU4's camera below NGraphics DRAW_DETAILED_CUTOFF
-	// (FUN_1410a59a0's +0x640 alpha; its one-second fade is not modelled), else at Mercator's own zoom threshold.
+	// Whether the map objects (cities, forts, ports, armies and their counters) show. Under EU4's camera always: no
+	// camera-height test was found for them. DRAW_DETAILED_CUTOFF's alpha (FUN_1410a59a0 +0x640) feeds the terrain
+	// (FUN_1412e6890), border (FUN_1412e0e40) and name layers, not the objects. The map code's other reads of the eye
+	// height (+0x680, 0x141300000-0x141420000) are stores, address-ofs, or GUI windows' min/max height
+	// (FUN_1414058c0). EU4's captures show them at 310 (mm_*) and higher (ref3440/03_province_window). Mercator's own
+	// camera keeps its zoom threshold.
 	bool detailed_view() const {
-		if(const auto eye = eu4_camera_height()) return *eye < camera_settings.detailed_cutoff;
+		if(eu4_camera_height()) return true;
 		return state.map_state.zoom >= preview_meshes::minimum_zoom;
 	}
 	preview_camera camera_pose() const {
