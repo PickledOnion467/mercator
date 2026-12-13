@@ -418,24 +418,29 @@ guiTypes = {
 				mercator_tooltip = "Switch between terrain and political map modes."
 			}
 		}
+		# topbar.gui pause_window: CENTER_UP (-203, 100) inside the topbar window at y = -1, 406 x 70; the banner art at
+		# (0, -15), CORE_PAUSED in vic_22 at (140, 9), 120 x 32 with a 4-pixel border, centred.
 		containerWindowType = {
 			name = "paused_banner"
-			position = { x = -64 y = 118 }
-			size = { x = 128 y = 25 }
+			position = { x = -203 y = 99 }
+			size = { x = 406 y = 70 }
 			orientation = "UPPER_CENTER"
 			mercator_style = "floating"
-			clipping = "yes"
 			mercator_when = "calendar_paused"
 			iconType = {
 				name = "installed_pause_banner"
-				size = { x = 128 y = 25 }
+				position = { x = 0 y = -15 }
 				spriteType = "GFX_pause_banner"
 			}
 			instantTextBoxType = {
 				name = "paused_label"
-				size = { x = 128 y = 25 }
-				text = "Paused"
-				mercator_style = "accent"
+				position = { x = 140 y = 9 }
+				# EU4 centres inside maxWidth past the border, so the box is maxWidth plus both borders, text from the top.
+				size = { x = 128 y = 40 }
+				mercator_padding = { x = 4 y = 4 }
+				mercator_valign = "top"
+				font = "vic_22"
+				text = "Paused" # CORE_PAUSED
 				format = "center"
 			}
 		}
@@ -19537,6 +19542,14 @@ guiTypes = {
 						name = "outliner_merchants_1_bg"
 						spriteType = "GFX_outliner_standard"
 					}
+					iconType = {
+						# outliner.gui outliner_merchant_entry action: LOWER_LEFT (26,-14) in the 18-high row; frame 18 is the
+						# one both merchant rows show in the 01_map_hud capture.
+						name = "outliner_merchants_1_action"
+						position = { x = 26 y = 4 }
+						spriteType = "GFX_outliner_action"
+						frame = 18
+					}
 					instantTextBoxType = {
 						name = "outliner_merchants_1_info"
 						position = { x = 34 y = 0 }
@@ -19562,6 +19575,14 @@ guiTypes = {
 					iconType = {
 						name = "outliner_merchants_2_bg"
 						spriteType = "GFX_outliner_standard"
+					}
+					iconType = {
+						# outliner.gui outliner_merchant_entry action: LOWER_LEFT (26,-14) in the 18-high row; frame 18 is the
+						# one both merchant rows show in the 01_map_hud capture.
+						name = "outliner_merchants_2_action"
+						position = { x = 26 y = 4 }
+						spriteType = "GFX_outliner_action"
+						frame = 18
 					}
 					instantTextBoxType = {
 						name = "outliner_merchants_2_info"
@@ -19589,6 +19610,14 @@ guiTypes = {
 						name = "outliner_merchants_3_bg"
 						spriteType = "GFX_outliner_standard"
 					}
+					iconType = {
+						# outliner.gui outliner_merchant_entry action: LOWER_LEFT (26,-14) in the 18-high row; frame 18 is the
+						# one both merchant rows show in the 01_map_hud capture.
+						name = "outliner_merchants_3_action"
+						position = { x = 26 y = 4 }
+						spriteType = "GFX_outliner_action"
+						frame = 18
+					}
 					instantTextBoxType = {
 						name = "outliner_merchants_3_info"
 						position = { x = 34 y = 0 }
@@ -19614,6 +19643,14 @@ guiTypes = {
 					iconType = {
 						name = "outliner_merchants_4_bg"
 						spriteType = "GFX_outliner_standard"
+					}
+					iconType = {
+						# outliner.gui outliner_merchant_entry action: LOWER_LEFT (26,-14) in the 18-high row; frame 18 is the
+						# one both merchant rows show in the 01_map_hud capture.
+						name = "outliner_merchants_4_action"
+						position = { x = 26 y = 4 }
+						spriteType = "GFX_outliner_action"
+						frame = 18
 					}
 					instantTextBoxType = {
 						name = "outliner_merchants_4_info"
@@ -19641,6 +19678,14 @@ guiTypes = {
 						name = "outliner_merchants_5_bg"
 						spriteType = "GFX_outliner_standard"
 					}
+					iconType = {
+						# outliner.gui outliner_merchant_entry action: LOWER_LEFT (26,-14) in the 18-high row; frame 18 is the
+						# one both merchant rows show in the 01_map_hud capture.
+						name = "outliner_merchants_5_action"
+						position = { x = 26 y = 4 }
+						spriteType = "GFX_outliner_action"
+						frame = 18
+					}
 					instantTextBoxType = {
 						name = "outliner_merchants_5_info"
 						position = { x = 34 y = 0 }
@@ -19666,6 +19711,14 @@ guiTypes = {
 					iconType = {
 						name = "outliner_merchants_6_bg"
 						spriteType = "GFX_outliner_standard"
+					}
+					iconType = {
+						# outliner.gui outliner_merchant_entry action: LOWER_LEFT (26,-14) in the 18-high row; frame 18 is the
+						# one both merchant rows show in the 01_map_hud capture.
+						name = "outliner_merchants_6_action"
+						position = { x = 26 y = 4 }
+						spriteType = "GFX_outliner_action"
+						frame = 18
 					}
 					instantTextBoxType = {
 						name = "outliner_merchants_6_info"
@@ -19693,6 +19746,14 @@ guiTypes = {
 						name = "outliner_merchants_7_bg"
 						spriteType = "GFX_outliner_standard"
 					}
+					iconType = {
+						# outliner.gui outliner_merchant_entry action: LOWER_LEFT (26,-14) in the 18-high row; frame 18 is the
+						# one both merchant rows show in the 01_map_hud capture.
+						name = "outliner_merchants_7_action"
+						position = { x = 26 y = 4 }
+						spriteType = "GFX_outliner_action"
+						frame = 18
+					}
 					instantTextBoxType = {
 						name = "outliner_merchants_7_info"
 						position = { x = 34 y = 0 }
@@ -19718,6 +19779,14 @@ guiTypes = {
 					iconType = {
 						name = "outliner_merchants_8_bg"
 						spriteType = "GFX_outliner_standard"
+					}
+					iconType = {
+						# outliner.gui outliner_merchant_entry action: LOWER_LEFT (26,-14) in the 18-high row; frame 18 is the
+						# one both merchant rows show in the 01_map_hud capture.
+						name = "outliner_merchants_8_action"
+						position = { x = 26 y = 4 }
+						spriteType = "GFX_outliner_action"
+						frame = 18
 					}
 					instantTextBoxType = {
 						name = "outliner_merchants_8_info"
