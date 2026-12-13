@@ -80,6 +80,7 @@ inline void build_preview_palettes(mercator::eu4::DataFiles const& files, mercat
 	const auto trade = mercator::eu4::load_trade(files, unsigned(sdk.map.provinces.size() - 1));
 	const auto religions = read_preview_common_colors(files, "common/religions", 255.f, true);
 	const auto goods = read_preview_common_colors(files, "common/tradegoods", 1.f);
+	for(auto const& [name, color] : goods) catalog.goods_colors.emplace(name, color);
 	const auto nodes = read_preview_common_colors(files, "common/tradenodes", 255.f);
 	const auto geography_colors = [&](std::filesystem::path const& relative, std::string_view group = {}) {
 		preview_mode_colors colors;

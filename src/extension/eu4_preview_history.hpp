@@ -213,6 +213,7 @@ struct preview_province_record {
 	std::vector<std::string> modifiers; // permanent province modifiers, in application order
 	std::vector<std::string> triggered_modifiers; // add_province_triggered_modifier names
 	unsigned center_of_trade = 0;
+	std::vector<std::string> latent_goods; // latent_trade_goods = { ... }: goods the province can later reveal
 	double local_autonomy = 0; // add_local_autonomy up to the start date
 	bool parliament = false, city = false, hre = false;
 	std::vector<std::string> discovered_by; // technology groups or tags (`discovered_by`) up to the start date
@@ -225,6 +226,14 @@ inline preview_province_record historical_province_record(mercator::eu4::script:
 	std::vector<bool> built(building_keys.size());
 	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node, uint32_t index) {
 		const bool yes = node.value == "yes", no = node.value == "no";
+		if(node.block && node.key == "latent_trade_goods") {
+			record.latent_goods.clear();
+			for(auto child = node.first_child; child; child = document.nodes[child].next_sibling) {
+				auto const& item = document.nodes[child];
+				record.latent_goods.push_back(item.key.empty() ? item.value : item.key);
+			}
+			return;
+		}
 		if(node.block) {
 			if(node.key != "add_permanent_province_modifier") return;
 			for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)

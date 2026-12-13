@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include "eu4_ui_layout.hpp"
 #include "mercator/eu4/script.hpp"
 #include "eu4_preview_defines.hpp"
@@ -619,6 +620,7 @@ struct preview_province_profile {
 	// installed building keys in their common/buildings declaration order, and their labels.
 	uint32_t capital_name = 0, trade_node = 0;
 	unsigned center_of_trade = 0;
+	std::vector<std::string> latent_goods; // history latent_trade_goods, in file order
 	double local_autonomy = 0; // percent, from history (add_local_autonomy)
 	int terrain_defence = 0; // map/terrain.txt: the terrain's defence (eu4.exe's terrain object +0xd4, read by the fort AI)
 	bool parliament = false, coastal = false;
@@ -1297,6 +1299,7 @@ struct preview_catalog {
 	// of its two nodes' locations and its control points, map texels from the top.
 	struct trade_route_curve { uint32_t from = 0, to = 0; std::vector<glm::vec2> control; };
 	std::vector<trade_route_curve> trade_route_curves;
+	std::map<std::string, uint32_t, std::less<>> goods_colors; // common/tradegoods colour per good (mod overlay)
 	std::array<std::string, 3> trade_route_textures; // the tradeRouteType "traderoute" textureFile, textureFile2, textureFile3
 	unsigned flag_model = UINT_MAX; // the flag map item's model, drawn with the owner's flag
 	std::array<unsigned, 2> selection_models{UINT_MAX, UINT_MAX}; // EU4's "selection" and "selection_navy" rings
