@@ -18,7 +18,7 @@ Kinds:
 | great_power_button (shield, banner) | Great powers view (ranking, scores, great-power actions) | UI |
 | Mouse cursors besides normal.cur | selected, select_hint, friendly_move / attack_move / no_move over provinces with an army selected, build cursors | UI |
 | button_timeline, button_nextsong, button_outliner (clock) | Timeline view, music playback, collapsing the outliner | UI |
-| custom_mapmode slots: dynasty, coalition, institutions (empire now drawn, without its stripes); slot 1 is still the diagnostic, not EU4 diplomacy | Those map modes; the empire stripes; EU4 diplomacy base colours (not found in eu4.exe yet) | UI + Sim |
+| custom_mapmode slots: dynasty, coalition, institutions (empire now drawn with its stripes); slot 1 is still the diagnostic, not EU4 diplomacy | Those map modes; EU4 diplomacy base colours (not found in eu4.exe yet) | UI + Sim |
 | category_button_political / map / geographical / economical, history_button, menubar_modifiers_button, button_goto, button_pick_shortcut, OPENbutton | Map mode list window, history log, triggered modifiers view, go-to, hotkey picker, message log | UI |
 | liberty_desire_topbar (subjects) | Liberty desire in place of power projection for a subject | UI + Sim |
 | government_reforms (realm HUD) | Reform view is there; picking reforms needs reform progress spending | Sim |

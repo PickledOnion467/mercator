@@ -303,6 +303,13 @@ struct preview {
 	int water_study_operation = 0;
 	preview_map_mode map_mode = preview_map_mode::political;
 	bool diagnostic_mode() const { return unsigned(map_mode) >= 2; }
+	// EU4's map-mode bar modes are drawn like political, on the lit terrain with their stripes; Mercator's own
+	// diagnostic modes stay flat.
+	bool lit_mode() const {
+		using mode = preview_map_mode;
+		return !diagnostic_mode() || map_mode == mode::religions || map_mode == mode::trade || map_mode == mode::goods ||
+			map_mode == mode::cultures || map_mode == mode::empire;
+	}
 	bool terrain_available() const { return map_layers[0] && map_layers[1]; }
 	preview_clock clock;
 	std::vector<unsigned char> development_pixels, government_pixels;
@@ -2102,13 +2109,14 @@ struct preview {
 				const auto empire = empire_color(id);
 				if(map_mode == mode::empire && catalog.palettes[unsigned(mode::empire) - 2][id] != empire) upload(palette, empire);
 				catalog.palettes[unsigned(mode::empire) - 2][id] = empire;
+				if(map_mode == mode::empire && occupation_palette) upload(occupation_palette, empire_stripe(id));
 			}
 			const auto occupation = owner && controller != owner ? catalog.countries[controller].color : 0u;
 			if(catalog.occupation_colors[id] != occupation) {
 				catalog.occupations -= catalog.occupation_colors[id] != 0;
 				catalog.occupations += occupation != 0;
 				catalog.occupation_colors[id] = occupation;
-				if(occupation_palette) upload(occupation_palette, occupation);
+				if(occupation_palette && !diagnostic_mode()) upload(occupation_palette, occupation);
 			}
 		}
 		data.colors[id] = color;
@@ -2165,6 +2173,7 @@ struct preview {
 		map_mode = mode;
 		terrain = mode == preview_map_mode::terrain;
 		if(mode == preview_map_mode::empire) refresh_empire_palette();
+		refresh_stripes();
 		if(diagnostic_mode() || previous_diagnostic) {
 			auto& raster = state.map_state.map_data;
 			raster.gen_prov_color_texture(palette,
@@ -2201,7 +2210,38 @@ struct preview {
 		for(size_t id = 1; id < data.catalog.owners.size() && id < palette_colors.size(); ++id)
 			if(data.catalog.owners[id]) palette_colors[id] = empire_color(id);
 	}
-	// EU4's peace map mode while the peace window is open: the player's side dark green, the enemy provinces the peace
+	// The empire mode's stripes (pass 5 of FUN_1412fdcb0): a province outside the Empire whose owner's capital is in it
+	// takes the owner's empire colour (FUN_1412eea00); a province in the Empire whose owner, or for a subject its top
+	// overlord, has its capital outside (FUN_1409e2d30, CAPITAL_NOT_IN_EMPIRE / OVERLORD_CAPITAL_NOT_IN_EMPIRE) takes
+	// (255, 216, 0), or (255, 100, 0) when the owner is a subject. FUN_1409e2d30's exception for the Emperor's own
+	// overlord chain (a flag at +0xbe1 on the Emperor's list) is not modelled.
+	uint32_t empire_stripe(size_t id) const {
+		auto const& catalog = data.catalog;
+		const auto owner = catalog.owners[id];
+		if(!owner || id >= catalog.province_profiles.size()) return 0;
+		const auto in_empire = [&](size_t province) { return province && province < catalog.province_profiles.size() && catalog.province_profiles[province].hre; };
+		const auto capital_in_empire = [&](unsigned country) { return in_empire(catalog.countries[country].capital); };
+		if(!catalog.province_profiles[id].hre) return capital_in_empire(owner) ? empire_color(id) : 0u;
+		auto top = owner;
+		for(unsigned guard = 0; catalog.countries[top].overlord && guard < 16; ++guard) top = catalog.countries[top].overlord;
+		if(capital_in_empire(top)) return 0;
+		return rgb(255, catalog.countries[owner].overlord ? 100 : 216, 0);
+	}
+	// The stripe layer shows occupation in the political and terrain modes, the empire stripes in the empire mode and
+	// nothing in the other modes.
+	void refresh_stripes() {
+		if(!occupation_palette || data.synthetic) return;
+		auto const& catalog = data.catalog;
+		if(!diagnostic_mode()) {
+			state.map_state.map_data.gen_prov_color_texture(occupation_palette, catalog.occupation_colors);
+			return;
+		}
+		std::vector<uint32_t> stripes(catalog.occupation_colors.size(), 0u);
+		if(map_mode == preview_map_mode::empire)
+			for(size_t id = 1; id < stripes.size() && id < catalog.owners.size(); ++id) stripes[id] = empire_stripe(id);
+		state.map_state.map_data.gen_prov_color_texture(occupation_palette, stripes);
+	}
+		// EU4's peace map mode while the peace window is open: the player's side dark green, the enemy provinces the peace
 	// would take light green, the enemy side red (its provinces the peace cannot take dark red), everyone else grey.
 	// Colours fitted so the shaded map matches EU4 screenshots of the mode (rendered dark green 48,82,52, light green
 	// 77,143,83, red 130,68,84); closing the window restores the current map mode.
@@ -2908,9 +2948,9 @@ struct preview {
 		glUniform1f(glGetUniformLocation(active_program, "relief_amount"), displacement);
 		glActiveTexture(GL_TEXTURE5);
 		glBindTexture(GL_TEXTURE_2D, relief.handle());
-		glUniform1i(glGetUniformLocation(active_program, "world_light"), !diagnostic_mode() && light_terrain && ground_textures[0]);
+		glUniform1i(glGetUniformLocation(active_program, "world_light"), lit_mode() && light_terrain && ground_textures[0]);
 		glUniform1i(glGetUniformLocation(active_program, "political_surface"),
-			!diagnostic_mode() && light_terrain && map_layers[0] && terrain_mix < 1.f);
+			lit_mode() && light_terrain && map_layers[0] && terrain_mix < 1.f);
 		glUniform1i(glGetUniformLocation(active_program, "terrain_tiles_enabled"), detail_terrain && ground_textures[1]);
 		glUniform1i(glGetUniformLocation(active_program, "terrain_normals_enabled"), light_terrain && ground_textures[3]);
 		glUniform1i(glGetUniformLocation(active_program, "terrain_max_mip"), terrain_max_mip);
@@ -8565,6 +8605,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				state.map_state.zoom = 18.f;
 				for(unsigned i = 2; i < preview_map_mode_names.size(); ++i) {
 					view.select_map_mode(preview_map_mode(i));
+					if(view.lit_mode()) continue; // drawn on the lit terrain like political, not in its flat palette colour
 					view.draw();
 					const auto pt = view.screen(french.position.x, french.position.y);
 					std::array<unsigned char, 4> color{};
@@ -8596,6 +8637,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						const auto pt = view.screen(at.x, at.y);
 						std::array<uint8_t, 4> pixel{};
 						glReadPixels(pt.x, view.dock() + view.height - 1 - pt.y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
+						// EU4's bar modes are lit like political, so only their palette entry is compared.
+						if(view.lit_mode() && view.pick(pt.x, pt.y) == compact &&
+							data.catalog.palettes[unsigned(active) - 2].at(compact) == expected) return;
 						if(view.pick(pt.x, pt.y) != compact || rgb(pixel[0], pixel[1], pixel[2]) != expected)
 							throw std::runtime_error("Diagnostic map data disagrees for mode " + std::to_string(unsigned(active)) +
 								" at source province " + std::to_string(original));
