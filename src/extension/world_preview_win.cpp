@@ -327,7 +327,8 @@ struct preview {
 	std::array<GLuint, 2> surface_inputs{};
 	GLuint occupation_palette = 0, occupation_mask = 0, border_owners = 0;
 	std::array<GLuint, 2> border_material{};
-	std::array<GLuint, 2> sea_border_material{}; // border0 and its data: EU4's sea-zone border (FUN_1412dbfc0 kind 0)
+	// EU4's untinted border textures (diffuse, data) per preview_boundaries::eu4_strip_set: border0, border1, border6.
+	std::array<std::array<GLuint, 2>, 3> eu4_border_materials{};
 	std::array<GLint, 2> border_last_level{};
 	bool border_mip_filtering = true;
 	GLuint visibility_program = 0, visibility_texture = 0, visibility_scene = 0;
@@ -391,7 +392,7 @@ struct preview {
 			glDeleteTextures(1, &occupation_mask);
 			glDeleteTextures(1, &border_owners);
 			glDeleteTextures(GLsizei(border_material.size()), border_material.data());
-			glDeleteTextures(GLsizei(sea_border_material.size()), sea_border_material.data());
+			for(auto& pair : eu4_border_materials) glDeleteTextures(GLsizei(pair.size()), pair.data());
 			glDeleteBuffers(1, &elements);
 			glDeleteTextures(1, &raster.textures[0]);
 			raster.textures[0] = 0;
@@ -2789,8 +2790,13 @@ struct preview {
 	void load_border_material() {
 		// EU4's country border: border5 (two tinted bands with black edges and a clear centre), as in the live view.
 		border_last_level = load_border_pair(L"map/terrain/border5.dds", L"map/terrain/border5data.dds", border_material);
-		// EU4's sea-zone border: border0, drawn untinted (FUN_1412dbfc0 kind 0; FUN_1412ddf00 tints only passes 4, 5, 7).
-		load_border_pair(L"map/terrain/border0.dds", L"map/terrain/border0data.dds", sea_border_material);
+		// EU4's untinted kinds (FUN_1412dbfc0; FUN_1412ddf00 tints only passes 4, 5, 7): sea zones, plain province and
+		// shore edges, and area edges within a country.
+		constexpr std::array<std::array<wchar_t const*, 2>, 3> untinted{{
+			{L"map/terrain/border0.dds", L"map/terrain/border0data.dds"},
+			{L"map/terrain/border1.dds", L"map/terrain/border1data.dds"},
+			{L"map/terrain/border6.dds", L"map/terrain/border6data.dds"}}};
+		for(size_t i = 0; i < untinted.size(); ++i) load_border_pair(untinted[i][0], untinted[i][1], eu4_border_materials[i]);
 	}
 	std::array<GLint, 2> load_border_pair(wchar_t const* diffuse, wchar_t const* data_name, std::array<GLuint, 2>& material) {
 		const std::array names{diffuse, data_name};
@@ -3020,7 +3026,7 @@ struct preview {
 			load_seasonal_materials();
 			load_border_material();
 			boundaries.ribbon_available = border_material[0] && border_material[1];
-			boundaries.set_sea_border(sea_border_material, .5f * float(data.catalog.defines.get("NGraphics.BORDER_WIDTH", 1.5)));
+			boundaries.set_eu4_borders(eu4_border_materials, .5f * float(data.catalog.defines.get("NGraphics.BORDER_WIDTH", 1.5)));
 			if((occupation_mask = load_map_dds(L"occupation.dds"))) {
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 				glGenTextures(1, &occupation_palette);
@@ -3296,8 +3302,11 @@ struct preview {
 			// The coast outline is the traced vector line; the fragment line stays off.
 			glUniform1f(glGetUniformLocation(active_program, "height_coast_strength"), 0.f);
 		}
-		// EU4's border0 strip (preview_boundaries sea_vertices) is the sea-zone line; the fitted contour would double it.
-		if(boundaries.sea_vertices) stroke.ink[sea_border].a = 0.f;
+		// EU4's border0 and border1 strips (preview_boundaries eu4_strips) are the sea-zone, province and shore lines; the
+		// fitted contour would double them.
+		if(boundaries.eu4_strips_drawn(preview_boundaries::sea_strips)) stroke.ink[sea_border].a = 0.f;
+		if(boundaries.eu4_strips_drawn(preview_boundaries::plain_strips))
+			for(const auto kind : {province_border, coast_border, lake_border}) stroke.ink[kind].a = 0.f;
 		glUniform1fv(glGetUniformLocation(active_program, "border_radius[0]"), GLsizei(stroke.radius.size()), stroke.radius.data());
 		glUniform4fv(glGetUniformLocation(active_program, "border_ink[0]"), GLsizei(stroke.ink.size()), &stroke.ink.front().x);
 		glActiveTexture(GL_TEXTURE0 + preview_border_texture_unit);

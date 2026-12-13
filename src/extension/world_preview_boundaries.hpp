@@ -34,7 +34,7 @@ class preview_boundaries {
 	GLsizei strait_count = 0;
 	GLint strait_loc = -1, strait_dash_loc = -1;
 	// EU4's country border ribbon (border.shader with border7 / border7data): a mesh along each country border.
-	GLuint ribbon_program = 0, ribbon_vao = 0, ribbon_vbo = 0, sea_vao = 0, sea_vbo = 0;
+	GLuint ribbon_program = 0, ribbon_vao = 0, ribbon_vbo = 0;
 	GLsizei ribbon_vertices = 0;
 	// EU4's state borders (draw_state_borders): a soft dark band where one owner's provinces in different areas meet.
 	GLuint state_program = 0, state_vao = 0, state_vbo = 0;
@@ -165,6 +165,11 @@ public:
 	void flush_strips(std::span<const unsigned> owners) {
 		if(ribbon_dirty && ribbon_vao) ribbon_vertices = upload_strips(ribbon_vbo, build_strips(owners, false, ribbon_half));
 		if(state_dirty && state_vao) state_vertices = upload_strips(state_vbo, build_strips(owners, true, state_half));
+		// EU4's kind 1 and 6 strips follow the same ownership changes (FUN_1412dd0c0 re-kinds every border).
+		if(ribbon_dirty || state_dirty) {
+			build_eu4_strips(plain_strips, owners);
+			build_eu4_strips(state_strips, owners);
+		}
 		ribbon_dirty = state_dirty = false;
 	}
 	bool ribbon_dirty = false, state_dirty = false;
@@ -187,8 +192,10 @@ public:
 		if(strait_vao) glDeleteVertexArrays(1, &strait_vao);
 		if(ribbon_vao) glDeleteVertexArrays(1, &ribbon_vao);
 		if(ribbon_vbo) glDeleteBuffers(1, &ribbon_vbo);
-		if(sea_vao) glDeleteVertexArrays(1, &sea_vao);
-		if(sea_vbo) glDeleteBuffers(1, &sea_vbo);
+		for(auto& set : eu4_strips) {
+			if(set.vao) glDeleteVertexArrays(1, &set.vao);
+			if(set.vbo) glDeleteBuffers(1, &set.vbo);
+		}
 		if(ribbon_program) glDeleteProgram(ribbon_program);
 		if(state_vao) glDeleteVertexArrays(1, &state_vao);
 		if(state_vbo) glDeleteBuffers(1, &state_vbo);
@@ -908,7 +915,9 @@ void main() {
 		glGenVertexArrays(GLsizei(vaos.size()), vaos.data());
 		glGenBuffers(GLsizei(vbos.size()), vbos.data());
 		glGenBuffers(1, &indirect);
-		for(auto [vao, vbo] : {std::pair{&ribbon_vao, &ribbon_vbo}, std::pair{&state_vao, &state_vbo}, std::pair{&selection_vao, &selection_vbo}, std::pair{&sea_vao, &sea_vbo}}) {
+		for(auto [vao, vbo] : {std::pair{&ribbon_vao, &ribbon_vbo}, std::pair{&state_vao, &state_vbo}, std::pair{&selection_vao, &selection_vbo},
+				std::pair{&eu4_strips[0].vao, &eu4_strips[0].vbo}, std::pair{&eu4_strips[1].vao, &eu4_strips[1].vbo},
+				std::pair{&eu4_strips[2].vao, &eu4_strips[2].vbo}}) {
 			glGenVertexArrays(1, vao);
 			glGenBuffers(1, vbo);
 			glBindVertexArray(*vao);
@@ -990,9 +999,10 @@ void main() {
 		if(std::max(a, b) >= province_areas.size() || !owners[a] || owners[a] != owners[b]) return false;
 		return province_areas[a] && province_areas[b] && province_areas[a] != province_areas[b];
 	}
-	// sea_zones: the strips run along the edges between sea zones instead (EU4's kind-0 border).
+	// eu4_set: the strips run along one of EU4's untinted border kinds instead (see eu4_strip_set).
 	std::vector<ribbon_vertex> build_strips(std::span<const unsigned> owners, bool state, float half, uint16_t selection = 0,
-			bool sea_zones = false) const {
+			int eu4_set = -1) const {
+		const bool sea_zones = eu4_set == sea_strips;
 		std::vector<ribbon_vertex> mesh;
 		const auto key = [](point p) { return (uint32_t(p.x) << 16) | p.y; };
 		std::unordered_map<uint32_t, std::vector<uint32_t>> next;
@@ -1009,8 +1019,20 @@ void main() {
 			next[key(edge.a)].push_back(key(edge.b));
 			next[key(edge.b)].push_back(key(edge.a));
 		}
+		// EU4's kind 1 runs along shores too (FUN_1412dbfc0: land beside sea with neither +0x22a flag).
+		for(auto const& edge : eu4_set == plain_strips ? std::span(shore_segments) : std::span<const segment>()) {
+			if(key(edge.a) == key(edge.b)) continue;
+			next[key(edge.a)].push_back(key(edge.b));
+			next[key(edge.b)].push_back(key(edge.a));
+			provinces[(uint64_t(key(edge.a)) << 32) | key(edge.b)] = edge.attributes;
+			provinces[(uint64_t(key(edge.b)) << 32) | key(edge.a)] = {edge.attributes[1], edge.attributes[0]};
+		}
 		for(auto const& edge : sea_zones ? std::span(sea_segments) : std::span(land_segments)) {
-			if(!sea_zones && !wanted(edge)) continue;
+			if(eu4_set == plain_strips) {
+				if(international(edge, owners) || state_edge(edge, owners)) continue;
+			} else if(eu4_set == state_strips) {
+				if(!state_edge(edge, owners)) continue;
+			} else if(!sea_zones && !wanted(edge)) continue;
 			if(key(edge.a) == key(edge.b)) continue;
 			next[key(edge.a)].push_back(key(edge.b));
 			next[key(edge.b)].push_back(key(edge.a));
@@ -1042,7 +1064,7 @@ void main() {
 				const auto origin = p;
 				// EU4's state and country borders keep the province map's wiggle, so this pass is off for both (they keep the
 				// border's own light smoothing from vectorize); MERCATOR_RIBBON_SMOOTH sets the ribbon's rounds for study.
-				const int rounds = state || selection || sea_zones ? 0 : ribbon_smoothing();
+				const int rounds = state || selection || eu4_set >= 0 ? 0 : ribbon_smoothing();
 				for(int round = 0; round < rounds; ++round)
 					for(const float factor : {.6f, -.63f}) {
 						auto moved = p;
@@ -1071,7 +1093,7 @@ void main() {
 					if(closed) return size_t(((k % long(n - 1)) + long(n - 1)) % long(n - 1));
 					return size_t(std::clamp(k, 0L, long(n) - 1));
 				};
-				const long reach = state || selection || sea_zones || !ribbon_smoothing() ? 1 : 2;
+				const long reach = state || selection || eu4_set >= 0 || !ribbon_smoothing() ? 1 : 2;
 				auto d = p[index(long(i) + reach)] - p[index(long(i) - reach)];
 				const float len = glm::length(d);
 				const glm::vec2 m = len > 1e-5f ? glm::vec2(-d.y, d.x) / len : (i + 1 < n ? normal[i] : normal[n - 2]);
@@ -1113,17 +1135,31 @@ void main() {
 public:
 	std::vector<uint16_t> province_areas; // EU4 area per compact province (0 for none), for state borders; set before initialize
 	bool ribbon_available = false; // EU4's border textures loaded (the map pass binds them)
-	// EU4's sea-zone border (FUN_1412dbfc0 kind 0): border0 and its data texture, drawn untinted, and the strip's half
-	// width, NGraphics.BORDER_WIDTH x 0.5 (FUN_1412eaf80). Set before initialize.
-	std::array<GLuint, 2> sea_material{};
-	float sea_half = .75f;
-	// Sets EU4's sea-zone border material and half width after initialize, and builds its strips.
-	void set_sea_border(std::array<GLuint, 2> material, float half) {
-		sea_material = material;
-		sea_half = half;
-		sea_vertices = sea_material[0] && sea_material[1] && sea_vao ? upload_strips(sea_vbo, build_strips({}, false, sea_half, 0, true)) : 0;
+	// EU4's untinted border kinds, each a strip set with its own texture pair. FUN_1412dd0c0 gives every border a kind
+	// once (FUN_1412dbfc0) and FUN_1412ddf00 draws pass i with border{i}; passes 4, 5 and 7 are tinted, these are not:
+	//   sea_strips   kind 0, border0: both sides sea;
+	//   plain_strips kind 1, border1: land beside sea, or land of one owner and controller;
+	//   state_strips kind 6, border6: one owner, both owned, different areas (province +0x40).
+	// The country ribbon is kind 5 (border5). Kind 7 (occupied, border7) is not drawn yet.
+	enum eu4_strip_set : int { sea_strips, plain_strips, state_strips, eu4_strip_sets };
+	struct eu4_strip_mesh { GLuint vao = 0, vbo = 0; GLsizei vertices = 0; std::array<GLuint, 2> material{}; };
+	std::array<eu4_strip_mesh, eu4_strip_sets> eu4_strips{};
+	// Every strip's half width: NGraphics.BORDER_WIDTH x 0.5 (FUN_1412eaf80).
+	float eu4_half = .75f;
+	void build_eu4_strips(int set, std::span<const unsigned> owners) {
+		auto& strips = eu4_strips[set];
+		strips.vertices = strips.material[0] && strips.material[1] && strips.vao
+			? upload_strips(strips.vbo, build_strips(owners, false, eu4_half, 0, set)) : 0;
 	}
-	GLsizei sea_vertices = 0; // the sea-zone strips' vertex count (0: none drawn)
+	// Sets the texture pairs (diffuse, data) and half width after initialize, and builds the strips.
+	void set_eu4_borders(std::array<std::array<GLuint, 2>, eu4_strip_sets> const& materials, float half) {
+		eu4_half = half;
+		for(int set = 0; set < eu4_strip_sets; ++set) {
+			eu4_strips[set].material = materials[set];
+			build_eu4_strips(set, selection_owners);
+		}
+	}
+	bool eu4_strips_drawn(int set) const { return eu4_strips[set].vertices != 0; }
 
 	// Crossing ends in map texels (top-down, like the province raster).
 	void set_straits(std::vector<std::pair<glm::vec2, glm::vec2>> const& ends) {
@@ -1251,7 +1287,9 @@ public:
 			if(!river && !shore_line) ink.a *= vector_strength;
 			// Where EU4's ribbon is drawn it is the country border at every zoom; the plain stroke would double it.
 			if(i == nation_line && ribbon_vertices && ribbon_available) ink.a = 0.f;
-			if(i == sea && sea_vertices) ink.a = 0.f; // EU4's border0 strip draws it
+			// EU4's border0 and border1 strips draw these lines; the fitted strokes would double them.
+			if(i == sea && eu4_strips_drawn(sea_strips)) ink.a = 0.f;
+			if((i == province_line || i == coast || i == lake) && eu4_strips_drawn(plain_strips)) ink.a = 0.f;
 			if(ink.a < .01f && (river || (!selected && !country))) continue;
 			glUniform1i(shade_river_loc, river && river_lighting);
 			glUniform1i(river_segment_loc, river);
@@ -1329,7 +1367,43 @@ public:
 			rivers_marked = true;
 		}
 		finish_rivers();
-		if(state_vertices && borders) {
+		const auto draw_eu4_strips = [&](int set) {
+			auto const& strips = eu4_strips[set];
+			if(!strips.vertices || !borders) return;
+			// COLOR_TINT stays all ones in these passes, so the colour is diffuse + r + g + b of the data texture.
+			glUseProgram(ribbon_program);
+			glUniform2fv(glGetUniformLocation(ribbon_program, "viewport"), 1, &pose.viewport.x);
+			glUniform2fv(glGetUniformLocation(ribbon_program, "map_vertical_clip"), 1, &map_vertical_clip.x);
+			glUniform2fv(glGetUniformLocation(ribbon_program, "map_size"), 1, &pose.size.x);
+			glUniformMatrix4fv(glGetUniformLocation(ribbon_program, "camera_clip"), 1, GL_FALSE, &pose.clip[0].x);
+			glUniform1i(glGetUniformLocation(ribbon_program, "height_grid"), 5);
+			glUniform1i(glGetUniformLocation(ribbon_program, "height_sections"), GLint(sections));
+			glUniform1f(glGetUniformLocation(ribbon_program, "relief_amount"), displacement);
+			glUniform1f(glGetUniformLocation(ribbon_program, "ribbon_strength"), 1.f);
+			glUniform1i(glGetUniformLocation(ribbon_program, "ribbon_untinted"), 1);
+			GLint bound[2]{};
+			glActiveTexture(GL_TEXTURE16);
+			glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound[0]);
+			glBindTexture(GL_TEXTURE_2D, strips.material[0]);
+			glActiveTexture(GL_TEXTURE17);
+			glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound[1]);
+			glBindTexture(GL_TEXTURE_2D, strips.material[1]);
+			glBindVertexArray(strips.vao);
+			for(int copy = -1; copy <= 1; ++copy) {
+				const glm::vec2 center = (pos + glm::vec2(float(copy), 0.f)) * pose.size;
+				glUniform2fv(glGetUniformLocation(ribbon_program, "map_center"), 1, &center.x);
+				glDrawArrays(GL_TRIANGLES, 0, strips.vertices);
+				++submissions;
+			}
+			glUniform1i(glGetUniformLocation(ribbon_program, "ribbon_untinted"), 0);
+			glBindTexture(GL_TEXTURE_2D, GLuint(bound[1]));
+			glActiveTexture(GL_TEXTURE16);
+			glBindTexture(GL_TEXTURE_2D, GLuint(bound[0]));
+			glUseProgram(program);
+		};
+		// FUN_1412ddda0 draws passes 1 up to the last, then pass 0.
+		draw_eu4_strips(plain_strips);
+		if(state_vertices && borders && !eu4_strips_drawn(state_strips)) {
 			// State borders fade in from 1 to 2 px per texel, where the band is still about a pixel wide.
 			const float strength = glm::smoothstep(1.f, 2.f, pose.pixels_per_texel);
 			if(strength > .01f) {
@@ -1377,38 +1451,8 @@ public:
 				glUseProgram(program);
 			}
 		}
-		if(sea_vertices && borders && sea_material[0]) {
-			// Pass 0 of FUN_1412ddf00: COLOR_TINT stays all ones, so the colour is diffuse + r + g + b of the data texture.
-			glUseProgram(ribbon_program);
-			glUniform2fv(glGetUniformLocation(ribbon_program, "viewport"), 1, &pose.viewport.x);
-			glUniform2fv(glGetUniformLocation(ribbon_program, "map_vertical_clip"), 1, &map_vertical_clip.x);
-			glUniform2fv(glGetUniformLocation(ribbon_program, "map_size"), 1, &pose.size.x);
-			glUniformMatrix4fv(glGetUniformLocation(ribbon_program, "camera_clip"), 1, GL_FALSE, &pose.clip[0].x);
-			glUniform1i(glGetUniformLocation(ribbon_program, "height_grid"), 5);
-			glUniform1i(glGetUniformLocation(ribbon_program, "height_sections"), GLint(sections));
-			glUniform1f(glGetUniformLocation(ribbon_program, "relief_amount"), displacement);
-			glUniform1f(glGetUniformLocation(ribbon_program, "ribbon_strength"), 1.f);
-			glUniform1i(glGetUniformLocation(ribbon_program, "ribbon_untinted"), 1);
-			GLint bound[2]{};
-			glActiveTexture(GL_TEXTURE16);
-			glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound[0]);
-			glBindTexture(GL_TEXTURE_2D, sea_material[0]);
-			glActiveTexture(GL_TEXTURE17);
-			glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound[1]);
-			glBindTexture(GL_TEXTURE_2D, sea_material[1]);
-			glBindVertexArray(sea_vao);
-			for(int copy = -1; copy <= 1; ++copy) {
-				const glm::vec2 center = (pos + glm::vec2(float(copy), 0.f)) * pose.size;
-				glUniform2fv(glGetUniformLocation(ribbon_program, "map_center"), 1, &center.x);
-				glDrawArrays(GL_TRIANGLES, 0, sea_vertices);
-				++submissions;
-			}
-			glUniform1i(glGetUniformLocation(ribbon_program, "ribbon_untinted"), 0);
-			glBindTexture(GL_TEXTURE_2D, GLuint(bound[1]));
-			glActiveTexture(GL_TEXTURE16);
-			glBindTexture(GL_TEXTURE_2D, GLuint(bound[0]));
-			glUseProgram(program);
-		}
+		draw_eu4_strips(state_strips);
+		draw_eu4_strips(sea_strips);
 		if(strait_count && borders) {
 			// Measured on EU4's Fyn-Sjaelland crossing at about 20.5 px per texel: 18 px dashes every 25.5 px, 14 px
 			// wide, a deep red at 0.8 opacity (the texture's alpha).
