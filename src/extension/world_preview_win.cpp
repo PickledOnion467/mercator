@@ -2108,6 +2108,7 @@ struct preview {
 				colors[id] = catalog.countries[controller].color | 0xff000000u;
 		}
 		boundaries.set_controllers(catalog.controllers, colors);
+		if(!data.synthetic) boundaries.set_owner_colors(catalog.political_colors);
 	}
 	void set_country_color(unsigned country_id, uint32_t color) {
 		auto& catalog = data.catalog;

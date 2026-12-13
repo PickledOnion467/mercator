@@ -199,6 +199,7 @@ public:
 		if(state_vbo) glDeleteBuffers(1, &state_vbo);
 		if(state_program) glDeleteProgram(state_program);
 		if(controller_palette) glDeleteTextures(1, &controller_palette);
+		if(owner_palette) glDeleteTextures(1, &owner_palette);
 		if(selection_vao) glDeleteVertexArrays(1, &selection_vao);
 		if(selection_vbo) glDeleteBuffers(1, &selection_vbo);
 		if(selection_program) glDeleteProgram(selection_program);
@@ -770,6 +771,8 @@ uniform vec2 map_center;
 uniform vec2 map_size;
 uniform sampler2D political_palette;
 uniform sampler2D controller_palette;
+uniform sampler2D owner_palette;
+uniform bool owner_tint;
 uniform bool controller_tint;
 out vec2 ribbon_uv;
 flat out vec3 plus_color;
@@ -781,6 +784,9 @@ vec3 side_color(uint id) {
 		vec4 controller = texelFetch(controller_palette, at, 0);
 		if(controller.a > 0.0) return controller.rgb;
 	}
+	// Ribbons take the owner's country colour in every map mode (FUN_1412dbfc0 kind 5; EU4's diplomatic and other modes
+	// keep foreign countries' borders in their own colours), not the map mode's province colour.
+	if(owner_tint) return texelFetch(owner_palette, at, 0).rgb;
 	return texelFetch(political_palette, at, 0).rgb;
 }
 void main() {
@@ -827,6 +833,7 @@ void main() {
 			glUniform1i(glGetUniformLocation(ribbon_program, "ribbon_diffuse"), 16);
 			glUniform1i(glGetUniformLocation(ribbon_program, "ribbon_data"), 17);
 			glUniform1i(glGetUniformLocation(ribbon_program, "controller_palette"), 18);
+			glUniform1i(glGetUniformLocation(ribbon_program, "owner_palette"), 19);
 			// EU4's state border, measured in a live view of Aragon and Valencia at about 22 px per map texel: a dark band
 			// about 13 px (0.6 texels) wide at half depth, flat for its middle 8 px, where the land falls from about 48 to
 			// 14 luma (near-black at 0.7), with soft shoulders; province lines there are about 3 px wide.
@@ -1191,7 +1198,21 @@ public:
 	bool eu4_strips_drawn(int set) const { return eu4_strips[set].vertices != 0; }
 	// Each province's controller (compact ids), and the controller colour the occupied strips are tinted with.
 	std::vector<unsigned> province_controllers;
-	GLuint controller_palette = 0;
+	GLuint controller_palette = 0, owner_palette = 0;
+	// Each province's owner colour, as the political map paints it, for the ribbons in every map mode.
+	void set_owner_colors(std::span<const uint32_t> colors) {
+		const int rows = int((colors.size() + 255) / 256);
+		std::vector<uint32_t> pixels(size_t(std::max(rows, 1)) * 256, 0u);
+		std::copy(colors.begin(), colors.end(), pixels.begin());
+		if(!owner_palette) {
+			glGenTextures(1, &owner_palette);
+			glBindTexture(GL_TEXTURE_2D, owner_palette);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		}
+		glBindTexture(GL_TEXTURE_2D, owner_palette);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 256, std::max(rows, 1), 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+	}
 	void set_controllers(std::span<const unsigned> controllers, std::span<const uint32_t> colors) {
 		const bool changed = !std::equal(controllers.begin(), controllers.end(), province_controllers.begin(), province_controllers.end());
 		province_controllers.assign(controllers.begin(), controllers.end());
@@ -1420,6 +1441,12 @@ public:
 			if(!strips.vertices || !borders) return;
 			// COLOR_TINT stays all ones in these passes, so the colour is diffuse + r + g + b of the data texture.
 			glUseProgram(ribbon_program);
+			glUniform1i(glGetUniformLocation(ribbon_program, "owner_tint"), owner_palette != 0);
+			GLint active_unit = 0;
+			glGetIntegerv(GL_ACTIVE_TEXTURE, &active_unit);
+			glActiveTexture(GL_TEXTURE19);
+			glBindTexture(GL_TEXTURE_2D, owner_palette);
+			glActiveTexture(GLenum(active_unit));
 			glUniform2fv(glGetUniformLocation(ribbon_program, "viewport"), 1, &pose.viewport.x);
 			glUniform2fv(glGetUniformLocation(ribbon_program, "map_vertical_clip"), 1, &map_vertical_clip.x);
 			glUniform2fv(glGetUniformLocation(ribbon_program, "map_size"), 1, &pose.size.x);
@@ -1486,6 +1513,12 @@ public:
 			const float strength = 1.f;
 			if(strength > .01f) {
 				glUseProgram(ribbon_program);
+				glUniform1i(glGetUniformLocation(ribbon_program, "owner_tint"), owner_palette != 0);
+				GLint active_unit = 0;
+				glGetIntegerv(GL_ACTIVE_TEXTURE, &active_unit);
+				glActiveTexture(GL_TEXTURE19);
+				glBindTexture(GL_TEXTURE_2D, owner_palette);
+				glActiveTexture(GLenum(active_unit));
 				glUniform2fv(glGetUniformLocation(ribbon_program, "viewport"), 1, &pose.viewport.x);
 				glUniform2fv(glGetUniformLocation(ribbon_program, "map_vertical_clip"), 1, &map_vertical_clip.x);
 				glUniform2fv(glGetUniformLocation(ribbon_program, "map_size"), 1, &pose.size.x);
