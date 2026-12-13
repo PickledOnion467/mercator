@@ -3784,6 +3784,46 @@ struct preview {
 			}
 			frontend.draw_trade_modifier_icons(width, height, icons);
 		}
+		// EU4's trade goods map icons (FUN_141329d80 -> FUN_14132e860), in the trade goods map mode: every land province that
+		// is not wasteland (+0x228 bit 8 set, +0x229 bit 8 clear) shows its good's frame (+0x78) at the anchor FUN_140a412b0
+		// gives, the integer pixel mean (+0x7c) at max(terrain x 0.2, 19) + 2. FUN_14132e300 shows it only while the
+		// point's depth (FUN_14132e210, z / w under the 5 - 4000 projection) is within [0, 0.995] (DAT_141dc15f4); past
+		// 0.976 (DAT_141dc15ec) f = 1 - (depth - 0.976) / 0.019 (DAT_141dc14fc) shrinks it to 0.5 f + 0.5 (DAT_141d99d94)
+		// and fades it to 0.95 f + 0.05 (DAT_141dc15e8, DAT_141dc151c). Not modelled: the picked-good view (the
+		// +0x7484 branch), which hides other goods' icons.
+		if(frontend.active && map_mode == preview_map_mode::goods && pose.perspective) {
+			auto const& catalog = data.catalog;
+			const auto texels = map_size_texels();
+			const float near_plane = pose.near_plane, far_plane = pose.far_plane;
+			std::vector<std::tuple<unsigned, POINT, unsigned, float, unsigned>> icons;
+			for(unsigned id = 1; id < catalog.province_profiles.size() && id < catalog.source_ids.size(); ++id) {
+				if(id < catalog.water_province.size() && catalog.water_province[id]) continue;
+				if(id < catalog.impassable.size() && catalog.impassable[id]) continue;
+				auto const& profile = catalog.province_profiles[id];
+				if(!profile.goods_icon) continue;
+				const auto source = catalog.source_ids[id];
+				if(source >= catalog.province_centroids.size() || catalog.province_centroids[source].x < 0.f) continue;
+				if(visibility.active() && visibility.target_unexplored(uint16_t(id))) continue;
+				const glm::vec2 uv = catalog.province_centroids[source] / texels;
+				const float amount = terrain_amount();
+				const float rise = amount > 0.f ? amount * (relief.at(glm::mod(uv.x, 1.f), uv.y) + 2.f) : 0.f;
+				const glm::vec3 at(map_displacement(uv, pose), rise);
+				const float view = pose.view_depth(at);
+				if(view <= 0.f) continue;
+				const float depth = far_plane / (far_plane - near_plane) * (1.f - near_plane / view);
+				if(depth < 0.f || depth > 0.995f) continue;
+				float scale = 1.f, alpha = 1.f;
+				if(depth > 0.976f) {
+					const float f = 1.f - (depth - 0.976f) / 0.019f;
+					scale = f * 0.5f + 0.5f;
+					alpha = f * 0.95f + 0.05f;
+				}
+				const auto point = pose.screen(at);
+				icons.emplace_back(id, POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))},
+					profile.goods_icon - 1, scale, unsigned(std::lround(alpha * 255.f)));
+			}
+			frontend.draw_goods_icons(width, height, icons);
+		}
 		draw_selection_box();
 		if(frontend.active) {
 			frontend.draw(width, height, data.catalog, country, selected, ui_date, terrain, terrain_available(), clock.running, clock.speed, map_mode,

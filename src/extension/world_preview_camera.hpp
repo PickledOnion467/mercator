@@ -124,6 +124,9 @@ struct preview_camera {
 		return glm::dvec2(r.origin + depth * r.direction);
 	}
 
+	// The point's distance along the view axis in map units (clip w is that distance over `distance`).
+	float view_depth(glm::vec3 point) const { return (clip * glm::vec4(point, 1.f)).w * distance; }
+
 	glm::vec2 screen(glm::vec3 point) const {
 		const auto p = clip * glm::vec4(point, 1.f);
 		if(p.w <= 0.f || (perspective && p.z < -p.w)) return {-100000.f, -100000.f};

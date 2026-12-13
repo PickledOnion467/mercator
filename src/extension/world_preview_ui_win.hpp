@@ -6421,6 +6421,70 @@ void main() {
 	// modifier picture over it. The picture's drawn size is measured in mm_3_trade (London: about 24 px, as the frame), not
 	// traced: the item's 0.42 "icon" scale would give 27 px over GFX_idea_unknown's 64 px template.
 	std::unordered_map<unsigned, army_counter_texture> trade_icon_textures;
+	// EU4's trade goods map icons (FUN_14132e860, mapicons.gui "tradegoods_mapicon"): a 64 x 64 window holding the
+	// GFX_resource_icon_transparent frame of the province's good at (0, 0). FUN_14132e300 places the window's top-left
+	// 32 px above and left of the anchor; the icon is scaled by `scale` and moved by (1 - scale) x 32 on both axes
+	// (DAT_141dc1868), so it stays centred, and drawn at `alpha` (0-255).
+	std::unordered_map<unsigned, army_counter_texture> goods_icon_textures;
+	void draw_goods_icons(int viewport_width, int viewport_height,
+			std::span<const std::tuple<unsigned, POINT, unsigned, float, unsigned>> placed) {
+		if(!active || !program || placed.empty()) return;
+		const auto* strip = named_artwork("GFX_resource_icon_transparent");
+		if(!strip) return;
+		const float z = float(layout_dpi) / 96.f;
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		const int side = int(std::lround(64.f * z));
+		for(auto const& [province, at, frame, scale, alpha] : placed) {
+			if(frame >= strip->frames || alpha == 0) continue;
+			const int drawn = std::max(1, int(std::lround(64.f * z * scale)));
+			const long left = at.x - long(std::lround(32.f * z * scale)), top = at.y - long(std::lround(32.f * z * scale));
+			if(left + drawn < 0 || top + drawn < 0 || left >= viewport_width || top >= viewport_height) continue;
+			const std::wstring key = std::to_wstring(frame) + L"|" + std::to_wstring(alpha);
+			auto& entry = goods_icon_textures[province];
+			if(!entry.texture) {
+				glGenTextures(1, &entry.texture);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			if(entry.key != key || entry.width != side) {
+				canvas out(side, side, true);
+				if(!out.pixels) continue;
+				const RECT cell{0, 0, side, side};
+				out.blit(*strip, cell, alpha, &cell, frame);
+				GdiFlush();
+				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+				glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+				glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+				glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, side, side, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+				entry.key = key;
+				entry.width = side;
+				entry.height = side;
+			}
+			glViewport(left, viewport_height - (top + drawn), drawn, drawn);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		}
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
 	void draw_trade_modifier_icons(int viewport_width, int viewport_height,
 			std::span<const std::tuple<unsigned, POINT, std::vector<std::string>>> placed) {
 		if(!active || !program || placed.empty()) return;
@@ -6497,6 +6561,8 @@ void main() {
 		battle_counter_textures.clear();
 		for(auto& [index, entry] : trade_icon_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
 		trade_icon_textures.clear();
+		for(auto& [index, entry] : goods_icon_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
+		goods_icon_textures.clear();
 	}
 	bool has_authored_clock() const {
 		if(!dashboard_root) return false;
