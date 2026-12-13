@@ -16546,7 +16546,7 @@ guiTypes = {
 			}
 			iconType = {
 				name = "province_chrome"
-				position = { x = 0 y = 40 }
+				position = { x = -10 y = 39 }
 				spriteType = "GFX_provinceview_bg_new"
 				mercator_binding = "province_window_art"
 			}
@@ -16575,7 +16575,7 @@ guiTypes = {
 				mercator_when = "!area_view_open"
 				iconType = {
 					name = "capital_marker"
-					position = { x = 35 y = 51 }
+					position = { x = 35 y = 53 }
 					spriteType = "GFX_have_capital"
 					mercator_when = "province_capital"
 					mercator_tooltip = "{province_capital}"
@@ -16651,14 +16651,14 @@ guiTypes = {
 				}
 				guiButtonType = {
 					name = "close_province"
-					position = { x = 453 y = 47 }
+					position = { x = 452 y = 46 }
 					quadTextureSprite = "GFX_closebutton"
 					mercator_action = "close"
 					mercator_tooltip = "Close the province view (Esc)."
 				}
 				containerWindowType = {
 					name = "landscape_frame"
-					position = { x = 51 y = 93 }
+					position = { x = 45 y = 97 }
 					size = { x = 391 y = 82 }
 					clipping = "yes"
 					mercator_when = "province_landscape_available"
@@ -16672,7 +16672,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "river_indicator"
-					position = { x = 11 y = 145 }
+					position = { x = 5 y = 149 }
 					size = { x = 30 y = 30 }
 					spriteType = "GFX_river_indicator_icon"
 					mercator_style = "contain"
@@ -16724,7 +16724,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "tax_icon"
-					position = { x = 45 y = 181 }
+					position = { x = 46 y = 185 }
 					spriteType = "GFX_icon_tax_base"
 					mercator_when = "province_land&!province_owned_by_player"
 					mercator_tooltip = "Base tax: {province_tax}"
@@ -16741,7 +16741,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "production_icon"
-					position = { x = 130 y = 181 }
+					position = { x = 125 y = 184 }
 					spriteType = "GFX_production_icon"
 					mercator_when = "province_land&!province_owned_by_player"
 					mercator_tooltip = "Base production: {province_production}"
@@ -16831,7 +16831,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "devastation_icon"
-					position = { x = 18 y = 226 }
+					position = { x = 16 y = 222 }
 					spriteType = "GFX_devestation_icon"
 					mercator_when = "province_land"
 					mercator_tooltip = "Devastation: {province_devastation} (it rises while the province is occupied or besieged and recovers over time)."
@@ -16849,7 +16849,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "loot_icon"
-					position = { x = 16 y = 253 }
+					position = { x = 14 y = 250 }
 					spriteType = "GFX_loot_icon"
 					mercator_when = "province_land"
 					mercator_tooltip = "{province_loot_tip}"
@@ -16873,14 +16873,14 @@ guiTypes = {
 				}
 				iconType = {
 					name = "loot_bar"
-					position = { x = 54 y = 260 }
+					position = { x = 45 y = 255 }
 					spriteType = "GFX_loot_bar_frame"
 					mercator_when = "province_land"
 					mercator_tooltip = "{province_loot_tip}"
 				}
 				instantTextBoxType = {
 					name = "income_tax_label"
-					position = { x = 22 y = 288 }
+					position = { x = 19 y = 288 }
 					size = { x = 140 y = 20 }
 					font = "vic_18"
 					text = "Tax"
@@ -16898,7 +16898,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "income_production_label"
-					position = { x = 22 y = 308 }
+					position = { x = 19 y = 309 }
 					size = { x = 140 y = 20 }
 					font = "vic_18"
 					text = "Production"
@@ -16906,7 +16906,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "income_production_value"
-					position = { x = 63 y = 308 }
+					position = { x = 60 y = 309 }
 					size = { x = 50 y = 20 }
 					font = "vic_18"
 					format = "right"
@@ -16916,7 +16916,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "income_total_label"
-					position = { x = 22 y = 328 }
+					position = { x = 19 y = 330 }
 					size = { x = 140 y = 20 }
 					font = "vic_18"
 					text = "Total"
@@ -16934,7 +16934,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "unrest_label"
-					position = { x = 22 y = 355 }
+					position = { x = 26 y = 354 }
 					size = { x = 60 y = 20 }
 					font = "vic_18"
 					format = "center"
@@ -16953,7 +16953,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "autonomy_label"
-					position = { x = 22 y = 388 }
+					position = { x = 15 y = 389 }
 					size = { x = 140 y = 20 }
 					font = "vic_18"
 					text = "Autonomy"
@@ -17009,7 +17009,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "demographics_header"
-					position = { x = 154 y = 228 }
+					position = { x = 151 y = 229 }
 					size = { x = 140 y = 20 }
 					font = "vic_18"
 					text = "Demographics"
@@ -17018,7 +17018,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "cores_label"
-					position = { x = 149 y = 255 }
+					position = { x = 145 y = 256 }
 					size = { x = 120 y = 20 }
 					font = "vic_18"
 					text = "Cores & Claims"
@@ -17155,7 +17155,7 @@ guiTypes = {
 				}
 				guiButtonType = {
 					name = "add_core"
-					position = { x = 256 y = 269 }
+					position = { x = 249 y = 270 }
 					quadTextureSprite = "GFX_add_core_button"
 					mercator_when = "province_land"
 					mercator_enabled_when = "simulation_available"
@@ -17163,7 +17163,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "culture_label"
-					position = { x = 149 y = 316 }
+					position = { x = 145 y = 317 }
 					size = { x = 96 y = 20 }
 					font = "vic_18"
 					text = "Culture"
@@ -17180,7 +17180,7 @@ guiTypes = {
 				}
 				guiButtonType = {
 					name = "change_culture"
-					position = { x = 256 y = 317 }
+					position = { x = 249 y = 316 }
 					quadTextureSprite = "GFX_change_culture_button"
 					mercator_when = "province_land"
 					mercator_enabled_when = "simulation_available"
@@ -17188,7 +17188,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "religion_label"
-					position = { x = 149 y = 361 }
+					position = { x = 145 y = 362 }
 					size = { x = 96 y = 20 }
 					font = "vic_18"
 					text = "Religion"
@@ -17206,7 +17206,7 @@ guiTypes = {
 				# EU4's religion_button (send a missionary); the art keeps its place here.
 				guiButtonType = {
 					name = "religion_button_art"
-					position = { x = 253 y = 362 }
+					position = { x = 249 y = 361 }
 					quadTextureSprite = "GFX_province_religion_button"
 					mercator_when = "province_land"
 					mercator_enabled_when = "province_missionary_can"
@@ -17215,7 +17215,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "religion_icon"
-					position = { x = 258 y = 366 }
+					position = { x = 254 y = 366 }
 					spriteType = "GFX_icon_religion_small"
 					mercator_binding = "province_religion_icon"
 					mercator_when = "province_religion_icon_available"
@@ -17267,7 +17267,7 @@ guiTypes = {
 				}
 				guiButtonType = {
 					name = "institutions"
-					position = { x = 440 y = 450 }
+					position = { x = 432 y = 447 }
 					quadTextureSprite = "GFX_province_institutions_button"
 					mercator_when = "province_land"
 					mercator_enabled_when = "simulation_available"
@@ -17603,13 +17603,13 @@ guiTypes = {
 				}
 				iconType = {
 					name = "military_icon"
-					position = { x = 27 y = 493 }
+					position = { x = 22 y = 493 }
 					spriteType = "GFX_icon_powers_military"
 					mercator_when = "province_land"
 				}
 				instantTextBoxType = {
 					name = "military_header"
-					position = { x = 59 y = 499 }
+					position = { x = 54 y = 500 }
 					size = { x = 224 y = 20 }
 					font = "vic_18"
 					text = "Military"
@@ -17636,7 +17636,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "military_supply_label"
-					position = { x = 34 y = 550 }
+					position = { x = 29 y = 551 }
 					size = { x = 140 y = 20 }
 					font = "vic_18"
 					text = "Supply Limit"
@@ -17673,7 +17673,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "warscore_icon"
-					position = { x = 190 y = 529 }
+					position = { x = 189 y = 532 }
 					spriteType = "GFX_ticking_war_score_icon"
 					mercator_when = "province_land"
 					mercator_tooltip = "War score cost: {province_warscore}"
@@ -17782,7 +17782,7 @@ guiTypes = {
 				}
 				guiButtonType = {
 					name = "province_objective"
-					position = { x = 291 y = 565 }
+					position = { x = 283 y = 560 }
 					quadTextureSprite = "GFX_button_straight_148_32"
 					buttonText = "No Objective"
 					font = "vic_18"
@@ -17792,7 +17792,7 @@ guiTypes = {
 				}
 				guiButtonType = {
 					name = "open_siege_window"
-					position = { x = 437 y = 560 }
+					position = { x = 429 y = 555 }
 					quadTextureSprite = "GFX_button_show_siege"
 					mercator_when = "province_land"
 					mercator_enabled_when = "province_besieged"
@@ -17800,13 +17800,13 @@ guiTypes = {
 				}
 				iconType = {
 					name = "trade_icon"
-					position = { x = 26 y = 592 }
+					position = { x = 22 y = 591 }
 					spriteType = "GFX_diplomacy_traderights"
 					mercator_when = "province_land"
 				}
 				instantTextBoxType = {
 					name = "trade_header"
-					position = { x = 59 y = 599 }
+					position = { x = 54 y = 600 }
 					size = { x = 224 y = 20 }
 					font = "vic_18"
 					text = "Trade"
@@ -17853,7 +17853,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "goods_produced_label"
-					position = { x = 34 y = 670 }
+					position = { x = 29 y = 671 }
 					size = { x = 140 y = 20 }
 					font = "vic_18"
 					text = "Goods Produced"
@@ -17886,7 +17886,7 @@ guiTypes = {
 				}
 				guiButtonType = {
 					name = "tradepost_button"
-					position = { x = 350 y = 630 }
+					position = { x = 348 y = 628 }
 					spriteType = "GFX_trade_post_button"
 					mercator_when = "province_tradepost_shown"
 					mercator_enabled_when = "province_tradepost_enabled"
@@ -17904,7 +17904,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "goods_icon"
-					position = { x = 400 y = 617 }
+					position = { x = 395 y = 620 }
 					spriteType = "GFX_resource_icon"
 					mercator_binding = "province_goods_icon"
 					mercator_when = "province_goods_icon_available"
@@ -17945,12 +17945,12 @@ guiTypes = {
 					mercator_min_viewport = { x = 1280 y = 0 }
 					iconType = {
 						name = "buildings_art"
-						position = { x = -3 y = 0 }
+						position = { x = -7 y = 0 }
 						spriteType = "GFX_provinceview_building_bg"
 					}
 					instantTextBoxType = {
 						name = "buildings_header"
-						position = { x = 34 y = 25 }
+						position = { x = 28 y = 25 }
 						size = { x = 256 y = 26 }
 						font = "vic_22"
 						text = "Buildings"
@@ -17958,7 +17958,7 @@ guiTypes = {
 					}
 					guiButtonType = {
 						name = "close_buildings"
-						position = { x = 302 y = 4 }
+						position = { x = 299 y = 5 }
 						quadTextureSprite = "GFX_closebutton"
 						mercator_action = "toggle"
 						mercator_argument = "buildings_pane"
@@ -18166,7 +18166,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "building_slot_6_requires"
-						position = { x = 117 y = 122 }
+						position = { x = 111 y = 118 }
 						size = { x = 44 y = 20 }
 						font = "vic_18"
 						format = "right"
@@ -18324,7 +18324,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "province_values_header"
-						position = { x = 35 y = 238 }
+						position = { x = 31 y = 239 }
 						size = { x = 256 y = 26 }
 						font = "vic_22"
 						text = "Province Values"
@@ -18332,7 +18332,7 @@ guiTypes = {
 					}
 					iconType = {
 						name = "buildings_allowed_icon"
-						position = { x = 37 y = 273 }
+						position = { x = 31 y = 274 }
 						spriteType = "GFX_technologyView_show_buildings"
 						mercator_tooltip = "Building slots: {province_buildings_used} used of {province_buildings_allowed} (city, development and building modifiers)."
 					}
@@ -18348,7 +18348,7 @@ guiTypes = {
 					}
 					iconType = {
 						name = "construction_cost_icon"
-						position = { x = 134 y = 277 }
+						position = { x = 128 y = 278 }
 						spriteType = "GFX_build_cost"
 						mercator_enabled_when = "simulation_available"
 						mercator_tooltip = "Construction Cost: the province's local_build_cost plus the owner's build_cost."
@@ -18365,7 +18365,7 @@ guiTypes = {
 					}
 					iconType = {
 						name = "construction_time_icon"
-						position = { x = 229 y = 274 }
+						position = { x = 223 y = 275 }
 						spriteType = "GFX_build_time"
 						mercator_enabled_when = "simulation_available"
 						mercator_tooltip = "Construction Time: the province's local_build_time plus the owner's build_time."
@@ -18382,7 +18382,7 @@ guiTypes = {
 					}
 					iconType = {
 						name = "naval_force_limit_icon"
-						position = { x = 38 y = 320 }
+						position = { x = 32 y = 321 }
 						spriteType = "GFX_naval_forcelimit_icon"
 						mercator_tooltip = "Naval force limit from this province: 0.1 per development in ports."
 					}
@@ -18397,7 +18397,7 @@ guiTypes = {
 					}
 					iconType = {
 						name = "land_force_limit_icon"
-						position = { x = 135 y = 320 }
+						position = { x = 129 y = 321 }
 						spriteType = "GFX_land_forcelimit_icon"
 						mercator_tooltip = "Land force limit from this province: 0.1 per development."
 					}
@@ -18412,14 +18412,14 @@ guiTypes = {
 					}
 					iconType = {
 						name = "governing_cost_icon"
-						position = { x = 229 y = 320 }
+						position = { x = 223 y = 321 }
 						spriteType = "GFX_province_governing_cost"
 						mercator_enabled_when = "simulation_available"
 						mercator_tooltip = "Governing Cost: development x (1 + governing cost modifiers, at least 1%) + local_governing_cost_increase."
 					}
 					instantTextBoxType = {
 						name = "governing_cost_value"
-						position = { x = 258 y = 325 }
+						position = { x = 268 y = 327 }
 						size = { x = 50 y = 20 }
 						font = "vic_18"
 						format = "center"

@@ -539,6 +539,12 @@ class preview_world_interface {
 			if(!placement.visible) continue;
 			auto visible = intersect(placement.bounds, placement.clip);
 			if(visible.empty()) continue;
+			// MERCATOR_UI_RECTS: where each widget lands (name, sprite, screen rectangle), for comparing with EU4 captures.
+			if(static const char* rects_path = std::getenv("MERCATOR_UI_RECTS"); rects_path) {
+				static std::ofstream rects(rects_path, std::ios::app);
+				rects << node.name << ' ' << node.sprite << ' ' << placement.bounds.left + offset.x << ' ' << placement.bounds.top + offset.y
+					<< ' ' << placement.bounds.width() << ' ' << placement.bounds.height() << '\n';
+			}
 			const float unit = placement.scale > 0 ? placement.scale : zoom;
 			auto style = present(*control);
 			// EU4's colour codes (§X ... §!, interface/core.gfx textcolors) around a whole bound value colour its ink.
