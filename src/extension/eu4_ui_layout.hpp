@@ -47,6 +47,7 @@ struct preview_widget {
 	std::string progress_binding;        // mercator_progress: binding holding 0-1; the widget is drawn cropped to that share
 	bool progress_vertical = false;
 	std::string pie_binding;             // mercator_pie: binding holding "percent:r,g,b;..." slices, drawn clockwise from 12 o'clock      // mercator_progress_axis = "vertical": fills from the bottom (EU4's morale bars)
+	float alpha = 1.f;                   // alpha: EU4's own widget opacity (0-1), multiplying the art's
 	std::string tint_binding;            // mercator_tint_binding: "r,g,b" (0-255) multiplying the art, as EU4 colours a sprite
 	std::string offset_binding;          // mercator_offset_binding: "x,y" layout units added to the position (EU4 moving a window in code)
 	std::string repeat;                  // mercator_repeat: a list whose first child is a row template repeated per data row

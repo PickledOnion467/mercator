@@ -3975,6 +3975,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		cls.lpfnWndProc = preview_proc;
 		cls.hInstance = GetModuleHandleW(nullptr);
 		cls.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+		// EU4's own pointer: eu4.exe loads gfx/cursors/normal.cur (the "/cursors/normal.cur" path among its cursor table) as
+		// the ordinary map and interface cursor. Taken through the mod overlay, so a mod's cursor replaces it.
+		if(eu4 && data.catalog.asset) {
+			const auto cursor_file = data.catalog.asset(L"gfx/cursors/normal.cur");
+			std::error_code cursor_error;
+			if(!cursor_file.empty() && std::filesystem::is_regular_file(cursor_file, cursor_error))
+				if(const auto cursor = static_cast<HCURSOR>(LoadImageW(nullptr, cursor_file.c_str(), IMAGE_CURSOR, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE)))
+					cls.hCursor = cursor;
+		}
 		cls.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
 		cls.lpszClassName = L"MercatorWorldPreview";
 		if(!RegisterClassW(&cls)) throw std::runtime_error("Cannot register preview window");
@@ -6882,7 +6891,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				if(view.frontend.uses_docked_layout()) {
 					require(view.frontend.covers(45, 45) && !view.frontend.covers(view.width / 2, view.height / 4),
 						"The floating HUD obscured map input outside its windows");
-					require(view.frontend.point({preview_ui_action::back}).has_value(), "The historical HUD has no exit control");
+					// EU4's top bar has no exit control (topbar.gui: open_build_interface_button sits where Mercator's exit was);
+					// leaving the campaign is the in-game menu's (checked with the menu below).
+					require(!view.frontend.point({preview_ui_action::back}).has_value(), "The historical HUD shows an exit control EU4 lacks");
 					require(view.frontend.covers(view.width - int(layout.dpi / 2), MulDiv(122, int(layout.dpi), 96)),
 						"The native-art outliner does not occupy its upper-right layout bounds");
 				}

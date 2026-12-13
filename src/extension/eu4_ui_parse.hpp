@@ -177,6 +177,7 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 			return v;
 		};
 		if(const auto s = read_float(read("mercator_scale"), .05f, 8.f)) widget.subtree_scale = *s;
+		if(const auto a = read_float(read("alpha"), 0.f, 1.f)) widget.alpha = *a;
 		const auto fit = preview_ui_fold(read("mercator_fit"));
 		widget.fit_parent = fit == "yes" || fit == "1";
 		widget.fit_offset_fixed = preview_ui_fold(read("mercator_fit_offset")) == "fixed";

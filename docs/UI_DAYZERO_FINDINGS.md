@@ -112,6 +112,10 @@ than EU4's.
 | Monarch power | 84 / 98 / 84 | 98 / 70 / 98 | unchanged | simulation / day zero |
 | Power projection | +17 | - | unchanged: the total (great power rank, rivals) is not computed | simulation |
 | Alert icons below the flag | shown | missing (Mercator shows its diagnostic map buttons there) | unchanged | layout |
+| Whole top bar | topbar window at y = -1 | 1 px low | at y = -1 (topbar.gui); banner, icons, envoys, shield align at 0,0 against 01_map_hud | layout |
+| Shield glow | orange great-power frame | missing | GFX_shield_fancy_great_power_glow with Rights of Man or Emperor for a great power (FUN_141435530, FUN_1407cf050); EU4 pulses it ((sin 1.3t + 1) / 2 scaled by SHIELD_GLOW_RANGE, FUN_141435450), Mercator draws it still at the 0.95 measured on the capture, so a mod's SHIELD_GLOW_RANGE is not followed | layout; animation |
+| Shield buttons | build (hammer), reform disc (crown), great powers (banner) | red X (exit), white disc (the hover-only base_white sprite drawn as art) | EU4's open_build_interface_button, government_reforms_progress (green over red by progress / next cost, whole percent) and great_power_button_base / great_power_button (Rights of Man or Emperor); exit stays in the in-game menu | layout |
+| Mouse cursor | gfx/cursors/normal.cur | Windows arrow | normal.cur through the mod overlay; EU4's other cursors (selected, select_hint, move, build) are not used yet | layout |
 
 The value rows are what EU4 shows after its setup; Mercator's start screen shows the state before its first-day setup
 (start bookings, merchants), so they belong to day-zero simulation work.

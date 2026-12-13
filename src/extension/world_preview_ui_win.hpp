@@ -605,7 +605,7 @@ class preview_world_interface {
 				}
 			}
 			if(rendered && !rendered->rgba.empty()) {
-				const unsigned opacity = !style.enabled ? 255u : down ? 165u : highlighted || style.selected ? 255u : clickable ? 226u : 255u;
+				const unsigned opacity = unsigned(std::lround(node.alpha * float(!style.enabled ? 255u : down ? 165u : highlighted || style.selected ? 255u : clickable ? 226u : 255u)));
 				out.greyscale = !style.enabled;
 				out.art_tint = style.tint;
 				const struct reset_greyscale { canvas const& c; ~reset_greyscale() { c.greyscale = false; c.art_tint.reset(); } } greyscale_guard{out};
@@ -3614,6 +3614,25 @@ class preview_world_interface {
 			std::swprintf(gain, 64, L"%.2f", preview_reform_progress_month(catalog, unsigned(nation_country)));
 			reform_owned.emplace_back("nation_reform_progress", std::wstring(buf));
 			reform_owned.emplace_back("nation_reform_progress_monthly", std::wstring(gain));
+		}
+		{
+			// The shield's reform disc (FUN_141435530): the share of the next reform's cost in whole percent, cut towards zero
+			// (progress x 1000 / cost, x 100 / 1000); 100 once every reform level is filled or the next level costs nothing.
+			auto const& shield_owner = catalog.countries.at(country);
+			const auto levels = catalog.reform_levels.find(shield_owner.government_key);
+			const size_t filled = preview_reform_levels_filled(catalog, shield_owner);
+			const double cost = preview_next_reform_cost(catalog, shield_owner);
+			const bool last = levels == catalog.reform_levels.end() || filled >= levels->second.size();
+			const long long percent = last || cost < 1.0 ? 100 : std::clamp((long long)(shield_owner.reform_progress * 1000.0) * 1000 / (long long)(cost * 1000.0) * 100 / 1000, 0LL, 100LL);
+			reform_owned.emplace_back("topbar_reform_fill", std::to_wstring(double(percent) / 100.0));
+			reform_owned.emplace_back("topbar_reform_green", L"gfx/interface/government_reforms_button_base_green.dds");
+			// The great-power glow and button need Rights of Man or Emperor (FUN_1401295e0: flags 0x14233ff20, 0x14233ff44);
+			// the glow is for a great power (FUN_1407cf050).
+			const bool dlc = std::ranges::find(catalog.active_dlcs, std::string("Rights of Man")) != catalog.active_dlcs.end() ||
+				std::ranges::find(catalog.active_dlcs, std::string("Emperor")) != catalog.active_dlcs.end();
+			const bool great = std::ranges::find(catalog.great_powers, country) != catalog.great_powers.end();
+			reform_owned.emplace_back("great_power_dlc", dlc ? L"1" : L"");
+			reform_owned.emplace_back("player_great_power_glow", dlc && great ? L"1" : L"");
 		}
 		std::array<std::wstring, 3> power_texts, power_gain_texts;
 		for(size_t k = 0; k < 3; ++k) {

@@ -8,6 +8,7 @@ guiTypes = {
 		# the shield, country name and current age are bound to data.
 		containerWindowType = {
 			name = "realm_hud"
+			position = { x = 0 y = -1 } # topbar.gui windowType topbar: position = { x = 0 y = -1 }
 			size = { x = 927 y = 160 }
 			mercator_style = "floating"
 			mercator_fit = "yes"
@@ -27,6 +28,11 @@ guiTypes = {
 				spriteType = "GFX_topbar_banner"
 			}
 			iconType = {
+				name = "government_reforms_base"
+				position = { x = 93 y = 104 }
+				spriteType = "GFX_government_reforms_button_base"
+			}
+			iconType = {
 				name = "player_shield"
 				position = { x = -5 y = 2 }
 				size = { x = 152 y = 152 }
@@ -36,6 +42,61 @@ guiTypes = {
 				mercator_action = "open_page"
 				mercator_argument = "court"
 				mercator_tooltip = "{player_name}: open the country window.\\nRealm development: tax {realm_tax}, production {realm_production}, manpower {realm_manpower}"
+			}
+			# topbar.gui player_shield_glow: drawn for a great power with Rights of Man or Emperor (FUN_141435530, FUN_1401295e0,
+			# FUN_1407cf050). EU4 pulses its alpha as ((sin(1.3 t) + 1) / 2) x SHIELD_GLOW_RANGE + 1 - SHIELD_GLOW_RANGE over time
+			# (FUN_141435450); Mercator draws it still, at the 0.95 measured on the day-zero capture (01_map_hud).
+			iconType = {
+				name = "player_shield_glow"
+				position = { x = -5 y = 2 }
+				spriteType = "GFX_shield_fancy_great_power_glow"
+				alpha = 0.95
+				mercator_when = "player_great_power_glow"
+			}
+			guiButtonType = {
+				name = "open_build_interface_button"
+				position = { x = 6 y = 109 }
+				quadTextureSprite = "GFX_open_build_interface"
+				mercator_tooltip = "Build interface: not available yet."
+			}
+			# great_power_button_base / great_power_button: shown with Rights of Man or Emperor (FUN_141436e40, FUN_1401295e0).
+			iconType = {
+				name = "great_power_button_base"
+				position = { x = 111 y = 80 }
+				spriteType = "GFX_great_power_button_base"
+				mercator_when = "great_power_dlc"
+			}
+			guiButtonType = {
+				name = "great_power_button"
+				position = { x = 115 y = 84 }
+				quadTextureSprite = "GFX_great_power_button"
+				mercator_when = "great_power_dlc"
+				mercator_tooltip = "Great powers: not available yet."
+			}
+			# government_reforms_progress (GFX_government_reforms_progress, progress.lua, vertical): the green texture over the
+			# red one for the share of the next reform's cost (FUN_141435530: progress x 100 / (GOVERNMENT_REFORM_BASE_COST +
+			# GOVERNMENT_REFORM_COST_INCREASE x (levels - 1)), whole percent; 100 at the last level). The button's own sprite
+			# (government_reforms_button_base_white, button_overlay.lua) only lights on hover.
+			iconType = {
+				name = "government_reforms_progress_back"
+				position = { x = 100 y = 110 }
+				spriteType = "GFX_government_reforms_button_disabled"
+			}
+			iconType = {
+				name = "government_reforms_progress"
+				position = { x = 100 y = 110 }
+				size = { x = 40 y = 40 }
+				mercator_sprite_binding = "topbar_reform_green"
+				mercator_progress = "topbar_reform_fill"
+				mercator_progress_axis = "vertical"
+			}
+			guiButtonType = {
+				name = "government_reforms"
+				position = { x = 100 y = 110 }
+				size = { x = 40 y = 40 }
+				mercator_enabled_when = "simulation_available"
+				mercator_action = "reform_open"
+				mercator_tooltip = "Government reforms: reform progress {nation_reform_progress} (+{nation_reform_progress_monthly} a month). Click to enact the next reform."
 			}
 			instantTextBoxType = {
 				name = "player_country"
@@ -315,26 +376,6 @@ guiTypes = {
 				font = "vic_18"
 				mercator_binding = "current_age"
 				mercator_when = "current_age"
-			}
-			guiButtonType = {
-				name = "exit_campaign"
-				position = { x = 8 y = 111 }
-				quadTextureSprite = "GFX_closebutton"
-				mercator_action = "back"
-				mercator_tooltip = "Return to country selection."
-			}
-			iconType = {
-				name = "government_reforms_base"
-				position = { x = 93 y = 104 }
-				spriteType = "GFX_government_reforms_button_base"
-			}
-			guiButtonType = {
-				name = "government_reforms"
-				position = { x = 100 y = 110 }
-				quadTextureSprite = "GFX_government_reforms_button"
-				mercator_enabled_when = "simulation_available"
-				mercator_action = "reform_open"
-				mercator_tooltip = "Government reforms: reform progress {nation_reform_progress} (+{nation_reform_progress_monthly} a month). Click to enact the next reform."
 			}
 		}
 		containerWindowType = {
