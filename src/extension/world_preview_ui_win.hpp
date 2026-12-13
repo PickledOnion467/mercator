@@ -1048,7 +1048,7 @@ class preview_world_interface {
 			std::pair{"GFX_mapmode_political", preview_map_mode::political}, std::pair{"GFX_mapmode_trade", preview_map_mode::trade},
 			std::pair{"GFX_mapmode_dynasty", preview_map_mode::count}, std::pair{"GFX_mapmode_religion", preview_map_mode::religions},
 			std::pair{"GFX_mapmode_coalition", preview_map_mode::coalition}, std::pair{"GFX_mapmode_empire", preview_map_mode::empire},
-			std::pair{"GFX_mapmode_culture", preview_map_mode::cultures}, std::pair{"GFX_mapmode_institutions", preview_map_mode::count},
+			std::pair{"GFX_mapmode_culture", preview_map_mode::cultures}, std::pair{"GFX_mapmode_institutions", preview_map_mode::institutions},
 			std::pair{"GFX_mapmode_trade_goods", preview_map_mode::goods}};
 		static_assert(sources.size() == std::tuple_size_v<decltype(map_mode_controls)>);
 		for(size_t i = 0; i < sources.size(); ++i) {

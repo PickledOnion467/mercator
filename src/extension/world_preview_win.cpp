@@ -308,7 +308,8 @@ struct preview {
 	bool lit_mode() const {
 		using mode = preview_map_mode;
 		return !diagnostic_mode() || map_mode == mode::religions || map_mode == mode::trade || map_mode == mode::goods ||
-			map_mode == mode::cultures || map_mode == mode::empire || map_mode == mode::relations || map_mode == mode::coalition;
+			map_mode == mode::cultures || map_mode == mode::empire || map_mode == mode::relations || map_mode == mode::coalition ||
+			map_mode == mode::institutions;
 	}
 	bool terrain_available() const { return map_layers[0] && map_layers[1]; }
 	preview_clock clock;
@@ -2332,12 +2333,35 @@ struct preview {
 		}
 		return eu4_float_color(c.r, c.g, c.b);
 	}
+	// EU4's institutions map mode (button GFX_mapmode_institutions) with no institution picked: case 0x1d of FUN_1412f0b40.
+	// An owned province's share of the institutions that have appeared (gamestate +0x22a0, FUN_140770fe0) that it holds
+	// fully (presence above 99999 thousandths, FUN_140a28630), in thousandths, picks a colour on FUN_141513bf0's
+	// three-stop ramp 141fd5538 (0.85, 0.2, 0.2) - 141fd55a8 (0.85, 0.85, 0.2) - 141fd5618 (0.2, 0.85, 0.2); red when none has
+	// appeared. Unowned and water provinces keep their built colours. The stripes (pass 0x18: the latest institution
+	// still spreading into the province) are not drawn.
+	uint32_t institutions_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		int appeared = 0, held = 0;
+		for(size_t i = 0; i < catalog.institution_spawned.size(); ++i) {
+			if(!catalog.institution_spawned[i]) continue;
+			++appeared;
+			if(id < catalog.province_institutions.size() && i < catalog.province_institutions[id].size() && catalog.province_institutions[id][i] >= 100.f) ++held;
+		}
+		const float share = appeared > 0 ? float(held * 1000 / appeared) / 1000.f : 0.f;
+		struct rgbf { float r, g, b; };
+		const rgbf red{0.85f, 0.2f, 0.2f}, yellow{0.85f, 0.85f, 0.2f}, green{0.2f, 0.85f, 0.2f};
+		const auto blend = [](rgbf a, rgbf b, float t) { return rgbf{a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t}; };
+		const float t = std::clamp(share, 0.f, 1.f);
+		const auto c = t >= .5f ? blend(yellow, green, (t - .5f) * 2.f) : blend(red, yellow, t * 2.f);
+		return eu4_float_color(c.r, c.g, c.b);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
 	bool relations_dirty = true;
 	void refresh_relations_map(bool force = false) {
-		if(data.synthetic || (map_mode != preview_map_mode::relations && map_mode != preview_map_mode::coalition)) return;
+		if(data.synthetic || (map_mode != preview_map_mode::relations && map_mode != preview_map_mode::coalition &&
+			map_mode != preview_map_mode::institutions)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -2349,6 +2373,7 @@ struct preview {
 		std::vector<uint32_t> stripes(catalog.occupation_colors.size(), 0u);
 		for(size_t id = 1; id < catalog.owners.size() && id < colors.size(); ++id) {
 			if(!catalog.owners[id]) continue;
+			if(map_mode == preview_map_mode::institutions) { colors[id] = institutions_color(id); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
 		}
@@ -7173,7 +7198,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				if(view.width == 3440) {
 					// The map modes at EU4's start camera, to compare with the live captures (D:/eu4_ui_runs/mm_*.png).
 					view.choose_country(france);
-					for(const auto mode : {preview_map_mode::empire, preview_map_mode::relations, preview_map_mode::coalition, preview_map_mode::political}) {
+					for(const auto mode : {preview_map_mode::empire, preview_map_mode::relations, preview_map_mode::coalition, preview_map_mode::institutions,
+						preview_map_mode::political}) {
 						view.select_map_mode(mode);
 						view.draw();
 						if(mode != preview_map_mode::political)
