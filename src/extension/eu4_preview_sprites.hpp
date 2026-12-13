@@ -120,7 +120,16 @@ inline void read_preview_frontend_sprites(mercator::eu4::DataFiles const& files,
 		try {
 			auto definition = read_preview_gui(files, path);
 			if(definition.nodes.empty()) diagnostics.push_back("Missing UI layout " + mercator::eu4::display_path(path));
-			catalog.interface_layouts.emplace(name, parse_preview_ui(definition));
+			auto layout = parse_preview_ui(definition);
+			// EU4 draws a text box's text from its top, borderSize in (speed_controls' DateText: y 13 + 4, 01_map_hud), not
+			// centred down the box; Mercator's own layout bakes the border into its positions instead.
+			for(auto& widget : layout.widgets)
+				if(widget.kind == preview_widget_kind::text && widget.border_y >= 0) {
+					widget.valign_top = true;
+					widget.padding_x = widget.border_x;
+					widget.padding_y = widget.border_y;
+				}
+			catalog.interface_layouts.emplace(name, std::move(layout));
 		} catch(std::runtime_error const& error) { diagnostics.emplace_back(error.what()); }
 	}
 	const auto file = catalog.interface_layouts.find("frontend");

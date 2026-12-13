@@ -144,6 +144,7 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 				widget.resolutions.push_back(std::move(variant));
 				continue;
 			}
+			if(key == "bordersize") { widget.border_x = std::max(0, number(prop("x", child), 0)); widget.border_y = std::max(0, number(prop("y", child), 0)); continue; }
 			if(key != "position" && key != "size" && !key.starts_with("mercator_")) continue;
 			const int x = number(prop("x", child), 0), y = number(prop("y", child), 0);
 			if(key == "position") { widget.x = x; widget.y = y; }

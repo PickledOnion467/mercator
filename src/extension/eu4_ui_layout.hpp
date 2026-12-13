@@ -37,6 +37,7 @@ struct preview_widget {
 	ui::layout_rect source{};            // mercator_source/_size: draw only this texel rectangle of the sprite
 	int padding_x = 0, padding_y = 0;    // mercator_padding: text inset inside the widget
 	bool valign_top = false;             // mercator_valign = "top": text starts at the top inset, as EU4's borderSize places it
+	int border_x = -1, border_y = -1;    // borderSize (-1: none); an installed EU4 layout's text starts this far in from the top
 	std::optional<uint32_t> color;       // mercator_color: "R G B" text ink, 0x00BBGGRR
 	bool shadow = false;                 // mercator_shadow: soft drop shadow behind text
 	int text_size = 0;                   // mercator_text_size: fallback-face pixel height in layout units
