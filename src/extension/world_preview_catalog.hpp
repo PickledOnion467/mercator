@@ -280,6 +280,7 @@ struct preview_country {
 	unsigned ai_war_plan = 0;
 	bool ai_diplomacy_due = false;
 	bool rank_defaulted = false; // the history sets no government_rank at the start (the default applies)
+	int focus_changed = INT_MIN; // the day the player last changed national focus (catalog.start_days scale; INT_MIN: never)
 	// Factions (common/factions) of the government's reforms, with their influence; the top one's modifier is applied
 	// (preview_sync_factions) and recorded in faction_applied.
 	std::vector<std::pair<std::string, double>> factions;
@@ -454,7 +455,8 @@ inline double preview_stability_cost(preview_defines const& defines, preview_cou
 inline double preview_monthly_power(preview_defines const& defines, preview_country const& country, size_t kind) {
 	double gain = defines.get("NCountry.BASE_POWER_INCREASE", 3.0) + (country.ruler.empty() ? 0 : country.ruler_skills[kind]);
 	if(kind < 3 && country.advisors[kind]) gain += country.advisors[kind]->skill;
-	if(country.military.focus >= 0) gain += int(kind) == country.military.focus ? 2.0 : -1.0;
+	if(country.military.focus >= 0) // NCountry.NAT_FOCUS_INCREASE (2) in the focus, NAT_FOCUS_DECREASE (-1) in the others
+		gain += int(kind) == country.military.focus ? defines.get("NCountry.NAT_FOCUS_INCREASE", 2.0) : defines.get("NCountry.NAT_FOCUS_DECREASE", -1.0);
 	static constexpr std::array<char const*, 3> keys{"country_admin_power", "country_diplomatic_power", "country_military_power"};
 	if(kind < 3) if(const auto found = country.start_modifiers.find(keys[kind]); found != country.start_modifiers.end()) gain += std::floor(found->second);
 	return std::max(0.0, gain);

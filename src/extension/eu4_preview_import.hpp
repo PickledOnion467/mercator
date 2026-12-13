@@ -2107,7 +2107,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		// The outliner's row texts (FUN_1406ffcf0, FUN_1412bea50, FUN_1407170d0).
 		for(auto key : {"ENVOY_FREE", "INCOME_IN_TRADE2", "TRANSFER_IN_TRADE2", "OUTLINER_NUM_DAYS", "ESTATE_OL_ENTRY"}) catalog.event_texts.try_emplace(key);
 		// The treasury tooltip (FUN_140333750) and the ledger slot names (FUN_140af28a0 income, FUN_140af29f0 expenses).
-		for(auto key : {"CASH_IRO", "CASH_DRO", "YOU_HAVE_CASH", "THEY_HAVE_CASH", "INCOMETAX", "INCOMEPROD", "INCOMETRADE", "INCOMEGOLD",
+		for(auto key : {"NAT_FOCUS_DESC", "NAT_FOCUS_NOT_SET_DESC", "NAT_FOCUS_NOT_DESC", "NAT_FOCUS_CHANGE_DESC", "NAT_FOCUS_UNSET_DESC",
+				"NAT_FOCUS_COOLDOWN", "ADM", "DIP", "MIL", "January", "February", "March", "April", "May", "June", "July",
+				"August", "September", "October", "November", "December", "CASH_IRO", "CASH_DRO", "YOU_HAVE_CASH", "THEY_HAVE_CASH", "INCOMETAX", "INCOMEPROD", "INCOMETRADE", "INCOMEGOLD",
 				"INCOMETARRIFFS", "INCOMEVASSAL", "INCOMEHARBORFEES", "INCOMESUBS", "INCOME_WAR_REPARATION", "INCOMELOAN", "INCOMEGIFT",
 				"INCOMEEVENT", "SPOILS_OF_WAR_ECOVIEW", "INCOME_TREASURE_FLEET", "SIPHON_INCOME", "CONDOTTIERI", "KNOWLEDGE_SHARING",
 				"INC_BLOCKADES", "INC_LOOTING", "EXPENSECOURTMAINTENANCE", "EXPENSEINTEREST", "EXPENSE_STATE_MAINTENANCE",
@@ -2413,6 +2415,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.historical_friends = record.historical_friends;
 				entry.historical_rivals = record.historical_rivals;
 				entry.secondary_religion_key = record.secondary_religion;
+				// The history's national focus (the Court tab checks it: France starts on DIP, 6/7/6 a month).
+				if(record.national_focus == "ADM") entry.military.focus = 0;
+				else if(record.national_focus == "DIP") entry.military.focus = 1;
+				else if(record.national_focus == "MIL") entry.military.focus = 2;
 				// A history privilege whose is_valid needs a DLC that is not active is not held (inferred: England's
 				// estate_nobles_english_villeinage, is_valid has_dlc Domination, is absent from the 1445 save, 6 DLCs, and its
 				// +20 nobles influence would take the land split to 51% nobles against the save's 18%).

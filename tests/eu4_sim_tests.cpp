@@ -404,6 +404,29 @@ int main(int argc, char** argv) {
 			expect(base_winner == 25 && base_loser == 5 && modded_winner == 50 && modded_loser == 10,
 				"The war enthusiasm does not follow the war direction and PEACE_WAR_DIRECTION_FACTOR");
 		}
+		// National focus (NCountry.NAT_FOCUS_INCREASE / _DECREASE / _YEARS / _YEARS_RANK): the focus gains, the others lose,
+		// and a change waits out the cooldown; a mod's defines change all four.
+		{
+			preview_catalog catalog;
+			preview_country nation;
+			nation.ruler = L"r";
+			nation.ruler_skills = {4, 2, 4};
+			nation.military.focus = 1;
+			nation.rank = 2;
+			const bool vanilla = preview_monthly_power(catalog.defines, nation, 0) == 6 && preview_monthly_power(catalog.defines, nation, 1) == 7;
+			catalog.today = preview_day(0);
+			const bool changed = preview_set_focus(catalog, nation, 0) && nation.military.focus == 0;
+			const bool blocked = !preview_set_focus(catalog, nation, 2) && preview_focus_wait_days(catalog, nation) == 20 * 365;
+			catalog.today = preview_day(20 * 365);
+			const bool free_again = preview_focus_wait_days(catalog, nation) == 0;
+			catalog.defines.values["NCountry.NAT_FOCUS_INCREASE"] = 5;
+			catalog.defines.values["NCountry.NAT_FOCUS_DECREASE"] = -2;
+			catalog.defines.values["NCountry.NAT_FOCUS_YEARS"] = 10;
+			catalog.defines.values["NCountry.NAT_FOCUS_YEARS_RANK"] = 1;
+			const bool focus_modded = preview_monthly_power(catalog.defines, nation, 0) == 12 && preview_monthly_power(catalog.defines, nation, 1) == 3 &&
+				preview_focus_cooldown_days(catalog, nation) == 9 * 365;
+			expect(vanilla && changed && blocked && free_again && focus_modded, "The national focus does not follow the NAT_FOCUS defines");
+		}
 		// Unoccupied provinces of the losing war leader may be demanded (FUN_14097c300); an AI refuses a province whose
 		// connected land holds forts none of which the enemy has taken (FUN_14036eb10).
 		{

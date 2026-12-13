@@ -8035,6 +8035,26 @@ inline std::wstring preview_court_title(preview_catalog const& catalog, unsigned
 // The country's government name for its rank ("Kingdom"; eu4.exe FUN_140317a60, shown by the government view's
 // government_name): the rank list of the first common/government_names entry whose trigger holds, entry rank - 1; a
 // rank outside the list gives its first name. An undecided trigger ends the search, and no entry gives no name.
+// National focus cooldown in days: NCountry.NAT_FOCUS_YEARS (25) less NAT_FOCUS_YEARS_RANK (5) per government rank above 1,
+// plus the national_focus_years modifier (negative shortens it), as 365-day years.
+inline int preview_focus_cooldown_days(preview_catalog const& catalog, preview_country const& nation) {
+	double years = catalog.defines.get("NCountry.NAT_FOCUS_YEARS", 25.0) -
+		catalog.defines.get("NCountry.NAT_FOCUS_YEARS_RANK", 5.0) * double(std::max(1u, unsigned(nation.rank)) - 1);
+	if(const auto found = nation.start_modifiers.find("national_focus_years"); found != nation.start_modifiers.end()) years += found->second;
+	return int(std::max(0.0, years) * 365.0);
+}
+// Days until the focus can change again (0: now). A focus set by history has no cooldown.
+inline int preview_focus_wait_days(preview_catalog const& catalog, preview_country const& nation) {
+	if(nation.focus_changed == INT_MIN) return 0;
+	const int today = catalog.start_days + int(catalog.today);
+	return std::max(0, nation.focus_changed + preview_focus_cooldown_days(catalog, nation) - today);
+}
+inline bool preview_set_focus(preview_catalog& catalog, preview_country& nation, int focus) {
+	if(focus < 0 || focus > 2 || nation.military.focus == focus || preview_focus_wait_days(catalog, nation) > 0) return false;
+	nation.military.focus = focus;
+	nation.focus_changed = catalog.start_days + int(catalog.today);
+	return true;
+}
 inline std::wstring preview_government_rank_name(preview_catalog const& catalog, unsigned country) {
 	if(!country || country >= catalog.countries.size()) return {};
 	auto const& nation = catalog.countries[country];

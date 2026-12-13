@@ -946,6 +946,19 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::set_focus:
+			// The court's national focus buttons: the current focus removes it, another sets it (cooldown preview_focus_wait_days).
+			if(const auto player = frontend.playing_country(); player && target.argument >= 0 && target.argument <= 2) {
+				auto& nation = data.catalog.countries[player];
+				if(nation.military.focus == int(target.argument)) {
+					if(!preview_focus_wait_days(data.catalog, nation)) {
+						nation.military.focus = -1;
+						nation.focus_changed = data.catalog.start_days + int(data.catalog.today);
+					}
+				} else preview_set_focus(data.catalog, nation, int(target.argument));
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::advisor_promote:
 			// The court's promote button (preview_promote_advisor): +1 skill for 60 months of salary.
 			if(const auto player = frontend.playing_country(); player && target.argument >= 1 && target.argument <= 3) {

@@ -45,6 +45,7 @@ struct preview_country_record {
 	std::vector<uint32_t> effects;
 	std::vector<std::string> historical_friends, historical_rivals; // historical_friend / historical_rival tags (country+0x7f8 / +0x820)
 	std::string secondary_religion; // secondary_religion (Tengri syncretism)
+	std::string national_focus; // national_focus = ADM / DIP / MIL (ten 1444 histories: France DIP, Castile MIL, ...)
 	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names since the last `monarch`
 	bool ruler_female = false; // the last `monarch` has female = yes
 	// The last `monarch`'s adm / dip / mil read without regard to case (-1 when not given): 900 histories write ADM = / MIL =,
@@ -172,6 +173,7 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 		else if(node.key == "clear_scripted_personalities") record.ruler_personalities.clear();
 		else if(node.key == "government") record.reforms.clear();
 		else if(node.key == "secondary_religion") record.secondary_religion = node.value;
+		else if(node.key == "national_focus") record.national_focus = node.value;
 		else if((node.key == "historical_friend" || node.key == "add_historical_friend") && !node.value.empty()) record.historical_friends.push_back(node.value);
 		else if((node.key == "historical_rival" || node.key == "add_historical_rival") && !node.value.empty()) record.historical_rivals.push_back(node.value);
 		else if(node.key == "add_government_reform" && !node.value.empty() &&

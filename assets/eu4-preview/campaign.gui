@@ -9718,8 +9718,11 @@ guiTypes = {
 					name = "court_focus_adm"
 					position = { x = 407 y = 325 }
 					quadTextureSprite = "GFX_icon_national_focus_adm"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "National focus: not simulated yet."
+					mercator_frame_binding = "cv_focus_1_frame"
+					mercator_enabled_when = "cv_focus_1_can"
+					mercator_action = "set_focus"
+					mercator_argument = "0"
+					mercator_tooltip = "{cv_focus_1_tip}"
 				}
 				iconType = {
 					name = "court_focus_adm_icon"
@@ -9831,8 +9834,11 @@ guiTypes = {
 					name = "court_focus_dip"
 					position = { x = 407 y = 412 }
 					quadTextureSprite = "GFX_icon_national_focus_dip"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "National focus: not simulated yet."
+					mercator_frame_binding = "cv_focus_2_frame"
+					mercator_enabled_when = "cv_focus_2_can"
+					mercator_action = "set_focus"
+					mercator_argument = "1"
+					mercator_tooltip = "{cv_focus_2_tip}"
 				}
 				iconType = {
 					name = "court_focus_dip_icon"
@@ -9944,8 +9950,11 @@ guiTypes = {
 					name = "court_focus_mil"
 					position = { x = 407 y = 499 }
 					quadTextureSprite = "GFX_icon_national_focus_mil"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "National focus: not simulated yet."
+					mercator_frame_binding = "cv_focus_3_frame"
+					mercator_enabled_when = "cv_focus_3_can"
+					mercator_action = "set_focus"
+					mercator_argument = "2"
+					mercator_tooltip = "{cv_focus_3_tip}"
 				}
 				iconType = {
 					name = "court_focus_mil_icon"
