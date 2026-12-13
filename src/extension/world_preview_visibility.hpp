@@ -91,6 +91,13 @@ public:
 		auto const& item = provinces[province];
 		return std::lerp(float(item.from_terra), float(item.to_terra), weight()) >= 254.5f;
 	}
+	// Fogged or unexplored in the target state: EU4 draws no units there (FUN_1410b6c50 skips provinces whose fog
+	// flag, province +0x958 bit 2 set by FUN_140a0b150, is on).
+	bool unseen(uint16_t province) const {
+		if(province >= provinces.size()) return false;
+		auto const& item = provinces[province];
+		return item.to_fog != 0 || item.to_terra != 0;
+	}
 	std::span<const std::byte> pixels() const { return std::as_bytes(std::span(provinces)); }
 };
 }

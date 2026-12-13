@@ -3435,6 +3435,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	const bool mirror_geometry = map.geometry.edges.size() / 2 <= alice_geometry_capacity;
 	// The movement graph: every geometry edge between two non-wasteland provinces, in compact ids.
 	catalog.neighbors.assign(new_to_old.size(), {});
+	catalog.sight_neighbors.assign(new_to_old.size(), {});
 	catalog.water_province.assign(new_to_old.size(), 0);
 	catalog.impassable.assign(new_to_old.size(), 0);
 	for(size_t id = 1; id < count; ++id) if(old_to_new[id]) {
@@ -3442,6 +3443,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		catalog.impassable[old_to_new[id]] = uint8_t(map.provinces[id].wasteland);
 		for(auto edge = map.geometry.begin(uint16_t(id)); edge != map.geometry.end(uint16_t(id)); ++edge) {
 			const auto other = edge->to;
+			if(other != id && old_to_new[other]) {
+				auto& sight = catalog.sight_neighbors[old_to_new[id]];
+				if(std::ranges::find(sight, old_to_new[other]) == sight.end()) sight.push_back(old_to_new[other]);
+			}
 			if(other == id || !old_to_new[other] || map.provinces[id].wasteland || map.provinces[other].wasteland) continue;
 			auto& list = catalog.neighbors[old_to_new[id]];
 			if(std::ranges::find(list, old_to_new[other]) == list.end()) list.push_back(old_to_new[other]);

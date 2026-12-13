@@ -696,6 +696,7 @@ struct preview {
 	std::optional<POINT> army_screen_point(preview_army const& army) const {
 		auto const& positions = data.catalog.army_positions;
 		if(army.units.empty() || army.location >= positions.size()) return std::nullopt;
+		if(visibility.active() && visibility.unseen(army.location)) return std::nullopt; // hidden by the fog of war
 		glm::vec2 at = preview_army_anchor(data.catalog, army, army.location);
 		if(at.x < 0.f) return std::nullopt;
 		if(army.state == preview_army::activity::moving && !army.path.empty() && army.path.front() < positions.size() && army.travel_days > 0.f)
@@ -2406,6 +2407,69 @@ struct preview {
 		raster.gen_prov_color_texture(palette, colors);
 		if(occupation_palette) raster.gen_prov_color_texture(occupation_palette, stripes);
 	}
+	// EU4's fog of war for the player (FUN_1408275e0, run whenever the player's sight may change). A country shares its
+	// sight with the player (FUN_1403bb250) when they fight on the same side of a war (relation +0x1c), are allied
+	// (+0x80) or one is the other's subject (+0x128), or, failing those, through its overlord's sight (+0x18f0, unless
+	// the subject type is one FUN_1402f1c90 excludes). Not modelled: the +0x2a8 relation, the timed grants at country
+	// +0x238, the war-partner list at +0x1a30 and the province modifiers 0x28c6 / 0x3915; none applies on day zero.
+	bool fights_alongside(unsigned a, unsigned b) const {
+		for(auto const& w : data.catalog.wars) {
+			const auto has = [](auto const& side, unsigned c) { return std::ranges::find(side, c) != side.end(); };
+			if((has(w.attackers, a) && has(w.attackers, b)) || (has(w.defenders, a) && has(w.defenders, b))) return true;
+		}
+		return false;
+	}
+	bool shares_sight(unsigned from, unsigned player, int depth = 0) const {
+		auto const& countries = data.catalog.countries;
+		if(!from || from >= countries.size() || player >= countries.size() || depth > 8) return false;
+		if(from == player) return true;
+		auto const& c = countries[from];
+		if(fights_alongside(from, player)) return true;
+		if(std::ranges::find(c.allies, player) != c.allies.end()) return true;
+		if(c.overlord == player || countries[player].overlord == from) return true;
+		return c.overlord && shares_sight(c.overlord, player, depth + 1);
+	}
+	// Every province starts fogged. The player's owned or controlled provinces clear with their neighbours (province
+	// +0x168); a province whose owner or controller shares sight clears alone; the armies and fleets of the player and
+	// of countries sharing sight clear their province and its neighbours.
+	std::vector<preview_visibility> player_fog(unsigned player) const {
+		auto const& catalog = data.catalog;
+		std::vector<preview_visibility> fog(data.colors.size(), preview_visibility::unobserved);
+		if(!fog.empty()) fog[0] = preview_visibility::visible;
+		const auto clear = [&](size_t id, bool around) {
+			if(id >= fog.size()) return;
+			fog[id] = preview_visibility::visible;
+			if(around && id < catalog.sight_neighbors.size())
+				for(const auto q : catalog.sight_neighbors[id]) if(q < fog.size()) fog[q] = preview_visibility::visible;
+		};
+		std::vector<int8_t> sharing(catalog.countries.size(), -1);
+		const auto shares = [&](unsigned c) {
+			if(c >= sharing.size()) return false;
+			if(sharing[c] < 0) sharing[c] = int8_t(shares_sight(c, player));
+			return sharing[c] != 0;
+		};
+		for(size_t id = 1; id < fog.size(); ++id) {
+			const auto owner = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+			const auto controller = id < catalog.controllers.size() && catalog.controllers[id] ? catalog.controllers[id] : owner;
+			if(owner == player || controller == player) clear(id, true);
+			else if(shares(owner) || shares(controller)) clear(id, false);
+		}
+		for(auto const& army : catalog.armies)
+			if(!army.units.empty() && shares(army.owner)) clear(army.location, true);
+		return fog;
+	}
+	unsigned fog_key_player = 0;
+	int fog_key_day = INT_MIN;
+	void refresh_player_fog() {
+		if(data.synthetic) return;
+		const auto player = frontend.active ? frontend.playing_country() : 0u;
+		if(player == fog_key_player && int(data.catalog.today) == fog_key_day) return;
+		fog_key_player = player;
+		fog_key_day = int(data.catalog.today);
+		if(!player) { set_visibility(0, {}); return; }
+		const auto fog = player_fog(player);
+		set_visibility(player, fog);
+	}
 		// EU4's peace map mode while the peace window is open: the player's side dark green, the enemy provinces the peace
 	// would take light green, the enemy side red (its provinces the peace cannot take dark red), everyone else grey.
 	// Colours fitted so the shaded map matches EU4 screenshots of the mode (rendered dark green 48,82,52, light green
@@ -3085,6 +3149,7 @@ struct preview {
 	void draw(std::ostream* sampler_report = nullptr, preview_surface_probe probe = preview_surface_probe::none) {
 		refresh_peace_map(); // the peace map mode follows the peace window's target and selection
 		refresh_relations_map(); // the diplomacy map mode follows the selected country and the day
+		refresh_player_fog(); // EU4's fog of war follows the player and the day
 		const bool probing = probe != preview_surface_probe::none;
 		const auto active_program = probing ? surface_program : program;
 		draw_calls = 0;
@@ -3371,6 +3436,7 @@ struct preview {
 				data.catalog.foliage_calendar.column(date), seasonal_mix, winter_amount};
 			scene.flag_pass = flag_pass;
 			scene.time = wave_time;
+			scene.army_hidden = [this](uint16_t p) { return visibility.active() && visibility.unseen(p); };
 			scene.selected_armies = selected_armies.empty() && selected_army >= 0 ? std::vector<int>{selected_army} : selected_armies;
 			draw_calls += models.draw(data.catalog, [&](glm::vec2 uv, int margin) -> std::optional<glm::vec3> {
 				if(has_visibility && visibility.concealed(province_at(uv))) return std::nullopt;
@@ -3479,7 +3545,7 @@ struct preview {
 			for(size_t i = 0; i < data.catalog.battles.size(); ++i) {
 				auto const& b = data.catalog.battles[i];
 				if(b.over || b.attacker.armies.empty() || b.defender.armies.empty()) continue;
-				if(visibility.active() && visibility.concealed(b.province)) continue;
+				if(visibility.active() && visibility.unseen(b.province)) continue;
 				const auto attacker_at = army_screen_point(data.catalog.armies[b.attacker.armies.front()]);
 				const auto defender_at = army_screen_point(data.catalog.armies[b.defender.armies.front()]);
 				if(attacker_at && defender_at) battles_placed.emplace_back(unsigned(i), POINT{(attacker_at->x + defender_at->x) / 2, (attacker_at->y + defender_at->y) / 2});
@@ -3488,7 +3554,7 @@ struct preview {
 				auto const& army = data.catalog.armies[i];
 				if(army.units.empty()) continue;
 				if(army.battle < data.catalog.battles.size() && !data.catalog.battles[army.battle].over) continue;
-				if(visibility.active() && visibility.concealed(army.location)) continue;
+				if(visibility.active() && visibility.unseen(army.location)) continue;
 				if(auto point = army_screen_point(army)) {
 					point->y += long(slots[i]) * controls.scale(22);
 					placed.emplace_back(unsigned(i), *point);

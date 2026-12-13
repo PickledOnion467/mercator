@@ -11,6 +11,7 @@ struct preview_mesh_scene {
 	int flag_pass = 0;                        // 0: everything; 1: all but flags and crowns; 2: only flags and crowns
 	float time = 0.f;                         // seconds, for animated map items
 	std::vector<int> selected_armies;         // the armies whose selection rings are drawn
+	std::function<bool(uint16_t)> army_hidden; // provinces whose armies are not drawn (EU4's fog of war)
 };
 
 class preview_meshes {
@@ -421,6 +422,7 @@ void main() {
 		if(scene.sites && scene.flag_pass != 2) for(size_t a = 0; a < catalog.armies.size(); ++a) {
 			auto const& army = catalog.armies[a];
 			if(army.units.empty() || army.owner >= catalog.country_army_model.size()) continue;
+			if(scene.army_hidden && scene.army_hidden(army.location)) continue;
 			// Armies show their owner's infantry; fleets their first (strongest) ship's model.
 			const auto index = army.navy ? (army.units.front().type < catalog.unit_type_model.size() ?
 				catalog.unit_type_model[army.units.front().type] : UINT_MAX) : catalog.country_army_model[army.owner];

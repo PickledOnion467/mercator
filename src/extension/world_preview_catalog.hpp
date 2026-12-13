@@ -1074,6 +1074,9 @@ struct preview_catalog {
 	// Province graph (compact ids) for movement: land neighbours exclude wasteland; sea zones link to sea zones and
 	// to the coastal land they touch. water: sea or lake.
 	std::vector<std::vector<uint16_t>> neighbors;
+	// Every province each province touches, wasteland and water included: the adjacency list EU4's fog of war reveals
+	// around owned provinces and units (province +0x28 -> +0x168, read by FUN_1408275e0).
+	std::vector<std::vector<uint16_t>> sight_neighbors;
 	// Each country's cores in the order EU4's setup adds them (the country's core list, which the diplomacy view's
 	// "Provinces of Interest" walks): every province's undated history by province id, then dated entries up to the start in
 	// date order. Indexed by country; compact province ids. Filled for the interface only.
