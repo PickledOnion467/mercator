@@ -243,13 +243,16 @@ class preview_labels {
 		province_runs.assign(catalog.names.size(), {});
 		for(size_t id = 1; id < catalog.names.size() && id < catalog.province_texts.size(); ++id)
 			if(catalog.province_texts[id].authored && named_on_map(catalog, id) && !catalog.names[id].empty())
-				build_run(catalog.province_name(id), false, province_runs[id], province_glyph_source);
+				build_glyph_run(catalog.province_name(id), false, province_runs[id], province_glyph_source, 0, true);
 		return true;
 	}
 
 	// Lays a name's glyphs out in font units along one baseline starting at zero.
 	// spaces: that many spaces after every character but the last, as EU4 spreads a province name (FUN_140fd5b70).
-	bool build_glyph_run(std::wstring text, bool uppercase, glyph_run& run, std::vector<sprite>& out, int spaces = 0) const {
+	// province: EU4's province-name advance, xadvance plus kerning and nothing more (bitmapfont.cpp's measure
+	// FUN_14159e510 and the mesh builder FUN_14159da60). Country names keep Mercator's untraced extra line_height / 13.
+	bool build_glyph_run(std::wstring text, bool uppercase, glyph_run& run, std::vector<sprite>& out, int spaces = 0,
+			bool province = false) const {
 		const int line_height = installed_line_height;
 		if(!line_height) return false;
 		if(uppercase) CharUpperBuffW(text.data(), DWORD(text.size()));
@@ -274,7 +277,7 @@ class preview_labels {
 			unsigned id = static_cast<unsigned char>(narrow[j]);
 			if(!font_metrics[id].advance) id = '?';
 			const auto& m = font_metrics[id];
-			if(previous) x += font_kerning[previous * 256 + id] + line_height / 13;
+			if(previous) x += font_kerning[previous * 256 + id] + (province ? 0 : line_height / 13);
 			if(m.w && m.h) {
 				run.ink_area += float(m.w) * m.h;
 				const int left = x + m.left;
@@ -605,7 +608,7 @@ void main() {
 				for(int spaces = 1; spaces < 20; ++spaces) {
 					glyph_run trial;
 					std::vector<sprite> trial_glyphs;
-					if(!build_glyph_run(catalog.province_name(id), false, trial, trial_glyphs, spaces)) break;
+					if(!build_glyph_run(catalog.province_name(id), false, trial, trial_glyphs, spaces, true)) break;
 					if(double(trial.size.cx) / double(trial.size.cy) >= .7 * eu4_length / by_area) break;
 					spread_run = trial;
 					spread_glyphs = std::move(trial_glyphs);
@@ -752,7 +755,7 @@ void main() {
 		auto& run = province_runs[id];
 		run = {};
 		if(catalog.province_texts[id].authored && named_on_map(catalog, id))
-			build_glyph_run(catalog.province_name(id), false, run, province_glyph_source);
+			build_glyph_run(catalog.province_name(id), false, run, province_glyph_source, 0, true);
 		province_layout_valid = false;
 		province_cached.reset();
 	}
