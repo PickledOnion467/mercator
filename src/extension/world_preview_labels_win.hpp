@@ -248,14 +248,24 @@ class preview_labels {
 	}
 
 	// Lays a name's glyphs out in font units along one baseline starting at zero.
-	bool build_glyph_run(std::wstring text, bool uppercase, glyph_run& run, std::vector<sprite>& out) const {
+	// spaces: that many spaces after every character but the last, as EU4 spreads a province name (FUN_140fd5b70).
+	bool build_glyph_run(std::wstring text, bool uppercase, glyph_run& run, std::vector<sprite>& out, int spaces = 0) const {
 		const int line_height = installed_line_height;
 		if(!line_height) return false;
 		if(uppercase) CharUpperBuffW(text.data(), DWORD(text.size()));
 		std::string narrow(text.size(), '?');
-		const auto size = WideCharToMultiByte(1252, WC_NO_BEST_FIT_CHARS, text.data(), int(text.size()),
+		auto size = WideCharToMultiByte(1252, WC_NO_BEST_FIT_CHARS, text.data(), int(text.size()),
 			narrow.data(), int(narrow.size()), "?", nullptr);
 		if(size <= 0) return false;
+		if(spaces > 0) {
+			std::string spread;
+			for(int j = 0; j < size; ++j) {
+				spread.push_back(narrow[j]);
+				if(j + 1 < size) spread.append(size_t(spaces), ' ');
+			}
+			narrow = std::move(spread);
+			size = int(narrow.size());
+		}
 		run = {};
 		run.first = out.size();
 		run.ink_y = {std::numeric_limits<int>::max(), std::numeric_limits<int>::lowest()};
@@ -471,7 +481,7 @@ void main() {
 	// weighted least-squares quadratic of the province's texels in its principal-axis frame (weights: distance from
 	// the province edge), between the 5th and 95th percentiles along the axis, with the bow held to 12% of the chord.
 	// A nearly round province (elongation under 1.25) uses its authored text rotation from map/positions.txt.
-	// The name starts at EU4's size (eu4_line_height below, times the authored height entry) and shrinks until all nine
+	// The name starts at EU4's size and spread (eu4_line_length below, times the authored height entry) and shrinks until all nine
 	// samples of every letter lie inside the province; failing that, a straight line through the deepest point is
 	// tried, and a province with no fit gets no name. The arc and the inside test are Mercator's, not traced.
 	template<class ProvinceTexel>
@@ -495,17 +505,17 @@ void main() {
 		// EU4's name size (FUN_140fd5b70): the regression line of y on x across the province's box, or of x on y when
 		// that one is at least 1.2 times as long squared, has length L; the name's line height is the smaller of
 		// 0.7 L / (text width / text height) [0x141dc15a8] and 0.5 pixels / L [0x141d99d94], half the province's
-		// mean thickness across the line. (EU4 then tries breaking a name onto more lines; Mercator does not.)
-		const auto eu4_line_height = [&](size_t id, float aspect) -> float {
+		// mean thickness across the line. When the second is the smaller, EU4 keeps it and spreads the name instead:
+		// k = 1 to 19 spaces after every character (DAT_141c3d974 is " "), keeping the widest spread whose width at that
+		// height is still under 0.7 L.
+		const auto eu4_line_length = [&](size_t id) -> double {
 			auto const& m = sums[id];
 			auto const box = bounds[id];
 			const double dx = m.n * m.xx - m.x * m.x, dy = m.n * m.yy - m.y * m.y, cross = m.n * m.xy - m.x * m.y;
 			const double x0 = box.x, x1 = box.z + 1., y0 = box.y, y1 = box.w + 1.;
 			const double along_x = dx > 0. ? (x1 - x0) * (x1 - x0) * (1. + (cross / dx) * (cross / dx)) : 0.;
 			const double along_y = dy > 0. ? (y1 - y0) * (y1 - y0) * (1. + (cross / dy) * (cross / dy)) : 0.;
-			const double length = std::sqrt(along_y < along_x * 1.2 ? along_x : along_y);
-			if(length <= 0.) return 0.f;
-			return float(std::min(.7 * length / aspect, .5 * m.n / length));
+			return std::sqrt(along_y < along_x * 1.2 ? along_x : along_y);
 		};
 		std::vector<uint16_t> depth;
 		std::vector<float> reach;
@@ -584,8 +594,28 @@ void main() {
 			std::sort(reach.begin(), reach.end());
 			const double u0 = reach[size_t(.05 * (reach.size() - 1))], u1 = reach[size_t(.95 * (reach.size() - 1))];
 			const double chord = u1 - u0;
-			const float aspect = float(run.size.cx) / float(run.size.cy);
-			const float middle_y = .5f * float(run.ink_y.x + run.ink_y.y);
+			// EU4's size, and its spread when the province is too thin for the name at full width (eu4_line_length above).
+			const double eu4_length = eu4_line_length(id);
+			const float full_aspect = float(run.size.cx) / float(run.size.cy);
+			const double by_width = .7 * eu4_length / full_aspect, by_area = eu4_length > 0. ? .5 * sums[id].n / eu4_length : 0.;
+			glyph_run spread_run;
+			std::vector<sprite> spread_glyphs;
+			bool spaced = false;
+			if(eu4_length > 0. && by_area < by_width) {
+				for(int spaces = 1; spaces < 20; ++spaces) {
+					glyph_run trial;
+					std::vector<sprite> trial_glyphs;
+					if(!build_glyph_run(catalog.province_name(id), false, trial, trial_glyphs, spaces)) break;
+					if(double(trial.size.cx) / double(trial.size.cy) >= .7 * eu4_length / by_area) break;
+					spread_run = trial;
+					spread_glyphs = std::move(trial_glyphs);
+					spaced = true;
+				}
+			}
+			glyph_run const& shown = spaced ? spread_run : run;
+			std::vector<sprite> const& shown_glyphs = spaced ? spread_glyphs : province_glyph_source;
+			const float aspect = float(shown.size.cx) / float(shown.size.cy);
+			const float middle_y = .5f * float(shown.ink_y.x + shown.ink_y.y);
 			// Lay the name out along a curve given as points; true when every letter stays inside the province.
 			std::vector<preview_label_ink> candidate;
 			const auto place = [&](std::span<const glm::vec2> curve, float line) {
@@ -593,7 +623,7 @@ void main() {
 				const size_t points = std::min(curve.size(), arc.size());
 				for(size_t i = 1; i < points; ++i) arc[i] = arc[i - 1] + glm::length(curve[i] - curve[i - 1]);
 				const float length = arc[points - 1];
-				const float unit = line / float(run.size.cy), width = unit * float(run.size.cx);
+				const float unit = line / float(shown.size.cy), width = unit * float(shown.size.cx);
 				if(width > length) return false;
 				const auto at = [&](float t) {
 					t = std::clamp(t, 0.f, length);
@@ -606,8 +636,8 @@ void main() {
 					const float lead = std::clamp(share * length - .5f * width, 0.f, length - width);
 					candidate.clear();
 					bool fits = true;
-					for(auto n = run.first; n < run.last && fits; ++n) {
-						const auto glyph = province_glyph_source[n].screen;
+					for(auto n = shown.first; n < shown.last && fits; ++n) {
+						const auto glyph = shown_glyphs[n].screen;
 						const float x = lead + .5f * (glyph.x + glyph.z) * unit;
 						const float radius = std::max(.5f, .5f * unit * (glyph.z - glyph.x));
 						auto forward = at(x + radius) - at(x - radius);
@@ -625,7 +655,7 @@ void main() {
 			};
 			std::array<glm::vec2, 65> curve{};
 			bool fitted_name = false;
-			const float eu4_line = eu4_line_height(id, aspect) * text.height;
+			const float eu4_line = float(eu4_length > 0. ? std::min(by_width, by_area) : 0.) * text.height;
 			const float largest = eu4_line;
 			if(solved && chord > 1.) {
 				const double bend = std::clamp(r[0] / m[0], -.48 / chord, .48 / chord), slope = r[1] / m[4], offset = r[2] / m[8];
@@ -649,7 +679,7 @@ void main() {
 			if(!fitted_name) continue;
 			for(size_t n = 0; n < candidate.size(); ++n) {
 				province_map_ink.push_back(candidate[n]);
-				province_map_uv.push_back(province_glyph_source[run.first + n].uv);
+				province_map_uv.push_back(shown_glyphs[shown.first + n].uv);
 			}
 		}
 	}
