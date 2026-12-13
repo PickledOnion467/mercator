@@ -9807,7 +9807,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "court_ruler_age"
-					position = { x = 457 y = 128 }
+					position = { x = 453 y = 128 }
 					size = { x = 68 y = 26 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_18"
@@ -9876,7 +9876,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "court_ruler_personality_2"
-					position = { x = 239 y = 138 }
+					position = { x = 237 y = 138 }
 					size = { x = 64 y = 64 } # the ideas_EU4 icons are 64x64
 					mercator_sprite_binding = "cv_ruler_personality_2_icon"
 					mercator_when = "cv_ruler_personality_2_icon"
@@ -9942,7 +9942,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "court_heir_age"
-					position = { x = 457 y = 191 }
+					position = { x = 453 y = 191 }
 					size = { x = 68 y = 26 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_18"
@@ -9952,7 +9952,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "court_heir_claim"
-					position = { x = 247 y = 220 }
+					position = { x = 243 y = 220 }
 					size = { x = 248 y = 26 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_18"
@@ -10018,7 +10018,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "court_heir_personality_2"
-					position = { x = 239 y = 203 }
+					position = { x = 237 y = 203 }
 					size = { x = 64 y = 64 } # the ideas_EU4 icons are 64x64
 					mercator_sprite_binding = "cv_heir_personality_2_icon"
 					mercator_when = "cv_heir_personality_2_icon&cv_heir_shown"
@@ -10066,7 +10066,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "court_consort_age"
-					position = { x = 457 y = 254 }
+					position = { x = 453 y = 254 }
 					size = { x = 68 y = 26 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_18"
@@ -10132,7 +10132,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "court_consort_personality_2"
-					position = { x = 239 y = 265 }
+					position = { x = 237 y = 265 }
 					size = { x = 64 y = 64 } # the ideas_EU4 icons are 64x64
 					mercator_sprite_binding = "cv_consort_personality_2_icon"
 					mercator_when = "cv_consort_personality_2_icon&cv_consort_shown"
@@ -10233,7 +10233,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "court_advisor_1_gain"
-					position = { x = 478 y = 326 }
+					position = { x = 477 y = 326 }
 					size = { x = 63 y = 44 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_36"
@@ -10264,17 +10264,17 @@ guiTypes = {
 				}
 				iconType = {
 					name = "court_advisor_2_religion_ring"
-					position = { x = 15 y = 414 }
+					position = { x = 15 y = 413 }
 					spriteType = "GFX_advisor_indicator_religion"
 				}
 				iconType = {
 					name = "court_advisor_2_culture_ring"
-					position = { x = 15 y = 448 }
+					position = { x = 15 y = 447 }
 					spriteType = "GFX_advisor_indicator_culture"
 				}
 				guiButtonType = {
 					name = "court_advisor_2_button"
-					position = { x = 36 y = 412 }
+					position = { x = 36 y = 411 }
 					quadTextureSprite = "GFX_advisor_noAdvisorType"
 					mercator_action = "toggle"
 					mercator_argument = "court_select"
@@ -10282,12 +10282,12 @@ guiTypes = {
 				}
 				iconType = {
 					name = "court_advisor_2_skill_icon"
-					position = { x = 113 y = 409 }
+					position = { x = 113 y = 408 }
 					spriteType = "GFX_icon_powers_diplomatic"
 				}
 				instantTextBoxType = {
 					name = "court_advisor_2_skill"
-					position = { x = 133 y = 409 }
+					position = { x = 133 y = 408 }
 					size = { x = 38 y = 30 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_22"
@@ -10297,7 +10297,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "court_advisor_2_name"
-					position = { x = 169 y = 409 }
+					position = { x = 169 y = 408 }
 					size = { x = 168 y = 30 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_22"
@@ -10306,7 +10306,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "court_advisor_2_cost"
-					position = { x = 115 y = 460 }
+					position = { x = 115 y = 459 }
 					size = { x = 160 y = 26 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_18"
@@ -10316,7 +10316,7 @@ guiTypes = {
 				}
 				guiButtonType = {
 					name = "court_advisor_2_promote"
-					position = { x = 332 y = 408 }
+					position = { x = 332 y = 407 }
 					quadTextureSprite = "GFX_promote_advisor"
 					mercator_when = "court_advisor_2_promote"
 					mercator_action = "advisor_promote"
@@ -10325,7 +10325,7 @@ guiTypes = {
 				}
 				guiButtonType = {
 					name = "court_advisor_2_fire"
-					position = { x = 359 y = 408 }
+					position = { x = 359 y = 407 }
 					quadTextureSprite = "GFX_dismiss_leader"
 					mercator_when = "court_advisor_2_hired"
 					mercator_action = "advisor_fire"
@@ -10349,7 +10349,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "court_advisor_2_gain"
-					position = { x = 478 y = 413 }
+					position = { x = 477 y = 412 }
 					size = { x = 63 y = 44 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_36"
@@ -10358,12 +10358,12 @@ guiTypes = {
 				}
 				iconType = {
 					name = "court_advisor_2_power_frame"
-					position = { x = 396 y = 455 }
+					position = { x = 396 y = 454 }
 					spriteType = "GFX_progress_bar_frame"
 				}
 				iconType = {
 					name = "court_advisor_2_power_bar"
-					position = { x = 407 y = 459 }
+					position = { x = 407 y = 458 }
 					size = { x = 122 y = 17 }
 					mercator_sprite_binding = "cv_power_bar_texture"
 					mercator_progress = "cv_advisor_2_power_fill"
@@ -10371,7 +10371,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "court_advisor_2_power"
-					position = { x = 403 y = 456 }
+					position = { x = 403 y = 455 }
 					size = { x = 133 y = 26 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_18"
@@ -10380,17 +10380,17 @@ guiTypes = {
 				}
 				iconType = {
 					name = "court_advisor_3_religion_ring"
-					position = { x = 15 y = 501 }
+					position = { x = 15 y = 499 }
 					spriteType = "GFX_advisor_indicator_religion"
 				}
 				iconType = {
 					name = "court_advisor_3_culture_ring"
-					position = { x = 15 y = 535 }
+					position = { x = 15 y = 533 }
 					spriteType = "GFX_advisor_indicator_culture"
 				}
 				guiButtonType = {
 					name = "court_advisor_3_button"
-					position = { x = 36 y = 499 }
+					position = { x = 36 y = 497 }
 					quadTextureSprite = "GFX_advisor_noAdvisorType"
 					mercator_action = "toggle"
 					mercator_argument = "court_select"
@@ -10398,12 +10398,12 @@ guiTypes = {
 				}
 				iconType = {
 					name = "court_advisor_3_skill_icon"
-					position = { x = 113 y = 496 }
+					position = { x = 113 y = 494 }
 					spriteType = "GFX_icon_powers_military"
 				}
 				instantTextBoxType = {
 					name = "court_advisor_3_skill"
-					position = { x = 133 y = 496 }
+					position = { x = 133 y = 494 }
 					size = { x = 38 y = 30 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_22"
@@ -10413,7 +10413,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "court_advisor_3_name"
-					position = { x = 169 y = 496 }
+					position = { x = 169 y = 494 }
 					size = { x = 168 y = 30 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_22"
@@ -10422,7 +10422,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "court_advisor_3_cost"
-					position = { x = 115 y = 547 }
+					position = { x = 115 y = 545 }
 					size = { x = 160 y = 26 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_18"
@@ -10432,7 +10432,7 @@ guiTypes = {
 				}
 				guiButtonType = {
 					name = "court_advisor_3_promote"
-					position = { x = 332 y = 495 }
+					position = { x = 332 y = 493 }
 					quadTextureSprite = "GFX_promote_advisor"
 					mercator_when = "court_advisor_3_promote"
 					mercator_action = "advisor_promote"
@@ -10441,7 +10441,7 @@ guiTypes = {
 				}
 				guiButtonType = {
 					name = "court_advisor_3_fire"
-					position = { x = 359 y = 495 }
+					position = { x = 359 y = 493 }
 					quadTextureSprite = "GFX_dismiss_leader"
 					mercator_when = "court_advisor_3_hired"
 					mercator_action = "advisor_fire"
@@ -10465,7 +10465,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "court_advisor_3_gain"
-					position = { x = 478 y = 500 }
+					position = { x = 477 y = 498 }
 					size = { x = 63 y = 44 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_36"
@@ -10474,12 +10474,12 @@ guiTypes = {
 				}
 				iconType = {
 					name = "court_advisor_3_power_frame"
-					position = { x = 396 y = 542 }
+					position = { x = 396 y = 540 }
 					spriteType = "GFX_progress_bar_frame"
 				}
 				iconType = {
 					name = "court_advisor_3_power_bar"
-					position = { x = 407 y = 546 }
+					position = { x = 407 y = 544 }
 					size = { x = 122 y = 17 }
 					mercator_sprite_binding = "cv_power_bar_texture"
 					mercator_progress = "cv_advisor_3_power_fill"
@@ -10487,7 +10487,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "court_advisor_3_power"
-					position = { x = 403 y = 543 }
+					position = { x = 403 y = 541 }
 					size = { x = 133 y = 26 }
 					mercator_padding = { x = 4 y = 0 } # EU4 borderSize 4: the text starts 4 px in and 4 px down
 					font = "vic_18"
