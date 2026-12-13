@@ -16973,7 +16973,7 @@ guiTypes = {
 				}
 				guiButtonType = {
 					name = "return_province_button"
-					position = { x = 53 y = 448 }
+					position = { x = 52 y = 448 }
 					quadTextureSprite = "GFX_return_province_button"
 					mercator_when = "province_return_shown"
 					mercator_enabled_when = "province_return_enabled"
@@ -16981,7 +16981,7 @@ guiTypes = {
 				}
 				guiButtonType = {
 					name = "client_state_button"
-					position = { x = 93 y = 448 }
+					position = { x = 92 y = 448 }
 					quadTextureSprite = "GFX_client_state_button"
 					mercator_when = "province_client_state_shown"
 					mercator_enabled_when = "province_client_state_enabled"
@@ -17965,23 +17965,24 @@ guiTypes = {
 						mercator_tooltip = "Hide the buildings."
 					}
 					iconType = {
-						name = "building_slot_1_canbuild"
-						position = { x = 45 y = 51 }
-						spriteType = "GFX_building_canbuild_unique"
-						mercator_when = "province_slot_1_canbuild"
-					}
-					iconType = {
 						name = "building_slot_1"
-						position = { x = 53 y = 59 }
+						position = { x = 47 y = 57 }
 						size = { x = 46 y = 46 }
 						mercator_sprite_binding = "province_slot_1"
 						mercator_when = "province_slot_1"
 						mercator_tooltip = "{province_slot_1_name}"
 						mercator_action = "build_open"
 					}
+					iconType = {
+						# provinceview.gui building_progress_entry: the canbuild glow comes after the building, so it lies over it.
+						name = "building_slot_1_canbuild"
+						position = { x = 39 y = 49 }
+						spriteType = "GFX_building_canbuild_unique"
+						mercator_when = "province_slot_1_canbuild"
+					}
 					guiButtonType = {
 						name = "building_slot_1_demolish"
-						position = { x = 49 y = 55 }
+						position = { x = 43 y = 53 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_1_built&province_owned_by_player"
 						mercator_enabled_when = "province_slot_1_demolish_can"
@@ -17991,7 +17992,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "building_slot_1_requires"
-						position = { x = 53 y = 57 }
+						position = { x = 47 y = 55 }
 						size = { x = 44 y = 20 }
 						font = "vic_18"
 						format = "right"
@@ -18000,23 +18001,24 @@ guiTypes = {
 						mercator_when = "province_slot_1_requires"
 					}
 					iconType = {
-						name = "building_slot_2_canbuild"
-						position = { x = 109 y = 51 }
-						spriteType = "GFX_building_canbuild_unique"
-						mercator_when = "province_slot_2_canbuild"
-					}
-					iconType = {
 						name = "building_slot_2"
-						position = { x = 117 y = 59 }
+						position = { x = 111 y = 57 }
 						size = { x = 46 y = 46 }
 						mercator_sprite_binding = "province_slot_2"
 						mercator_when = "province_slot_2"
 						mercator_tooltip = "{province_slot_2_name}"
 						mercator_action = "build_open"
 					}
+					iconType = {
+						# provinceview.gui building_progress_entry: the canbuild glow comes after the building, so it lies over it.
+						name = "building_slot_2_canbuild"
+						position = { x = 103 y = 49 }
+						spriteType = "GFX_building_canbuild_unique"
+						mercator_when = "province_slot_2_canbuild"
+					}
 					guiButtonType = {
 						name = "building_slot_2_demolish"
-						position = { x = 113 y = 55 }
+						position = { x = 107 y = 53 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_2_built&province_owned_by_player"
 						mercator_enabled_when = "province_slot_2_demolish_can"
@@ -18026,7 +18028,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "building_slot_2_requires"
-						position = { x = 117 y = 57 }
+						position = { x = 111 y = 55 }
 						size = { x = 44 y = 20 }
 						font = "vic_18"
 						format = "right"
@@ -18035,23 +18037,24 @@ guiTypes = {
 						mercator_when = "province_slot_2_requires"
 					}
 					iconType = {
-						name = "building_slot_3_canbuild"
-						position = { x = 173 y = 51 }
-						spriteType = "GFX_building_canbuild_unique"
-						mercator_when = "province_slot_3_canbuild"
-					}
-					iconType = {
 						name = "building_slot_3"
-						position = { x = 181 y = 59 }
+						position = { x = 175 y = 57 }
 						size = { x = 46 y = 46 }
 						mercator_sprite_binding = "province_slot_3"
 						mercator_when = "province_slot_3"
 						mercator_tooltip = "{province_slot_3_name}"
 						mercator_action = "build_open"
 					}
+					iconType = {
+						# provinceview.gui building_progress_entry: the canbuild glow comes after the building, so it lies over it.
+						name = "building_slot_3_canbuild"
+						position = { x = 167 y = 49 }
+						spriteType = "GFX_building_canbuild_unique"
+						mercator_when = "province_slot_3_canbuild"
+					}
 					guiButtonType = {
 						name = "building_slot_3_demolish"
-						position = { x = 177 y = 55 }
+						position = { x = 171 y = 53 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_3_built&province_owned_by_player"
 						mercator_enabled_when = "province_slot_3_demolish_can"
@@ -18061,7 +18064,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "building_slot_3_requires"
-						position = { x = 181 y = 57 }
+						position = { x = 175 y = 55 }
 						size = { x = 44 y = 20 }
 						font = "vic_18"
 						format = "right"
@@ -18070,23 +18073,24 @@ guiTypes = {
 						mercator_when = "province_slot_3_requires"
 					}
 					iconType = {
-						name = "building_slot_4_canbuild"
-						position = { x = 237 y = 51 }
-						spriteType = "GFX_building_canbuild_unique"
-						mercator_when = "province_slot_4_canbuild"
-					}
-					iconType = {
 						name = "building_slot_4"
-						position = { x = 245 y = 59 }
+						position = { x = 239 y = 57 }
 						size = { x = 46 y = 46 }
 						mercator_sprite_binding = "province_slot_4"
 						mercator_when = "province_slot_4"
 						mercator_tooltip = "{province_slot_4_name}"
 						mercator_action = "build_open"
 					}
+					iconType = {
+						# provinceview.gui building_progress_entry: the canbuild glow comes after the building, so it lies over it.
+						name = "building_slot_4_canbuild"
+						position = { x = 231 y = 49 }
+						spriteType = "GFX_building_canbuild_unique"
+						mercator_when = "province_slot_4_canbuild"
+					}
 					guiButtonType = {
 						name = "building_slot_4_demolish"
-						position = { x = 241 y = 55 }
+						position = { x = 235 y = 53 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_4_built&province_owned_by_player"
 						mercator_enabled_when = "province_slot_4_demolish_can"
@@ -18096,7 +18100,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "building_slot_4_requires"
-						position = { x = 245 y = 57 }
+						position = { x = 239 y = 55 }
 						size = { x = 44 y = 20 }
 						font = "vic_18"
 						format = "right"
@@ -18105,23 +18109,24 @@ guiTypes = {
 						mercator_when = "province_slot_4_requires"
 					}
 					iconType = {
-						name = "building_slot_5_canbuild"
-						position = { x = 45 y = 116 }
-						spriteType = "GFX_building_canbuild_unique"
-						mercator_when = "province_slot_5_canbuild"
-					}
-					iconType = {
 						name = "building_slot_5"
-						position = { x = 53 y = 124 }
+						position = { x = 47 y = 122 }
 						size = { x = 46 y = 46 }
 						mercator_sprite_binding = "province_slot_5"
 						mercator_when = "province_slot_5"
 						mercator_tooltip = "{province_slot_5_name}"
 						mercator_action = "build_open"
 					}
+					iconType = {
+						# provinceview.gui building_progress_entry: the canbuild glow comes after the building, so it lies over it.
+						name = "building_slot_5_canbuild"
+						position = { x = 39 y = 114 }
+						spriteType = "GFX_building_canbuild_unique"
+						mercator_when = "province_slot_5_canbuild"
+					}
 					guiButtonType = {
 						name = "building_slot_5_demolish"
-						position = { x = 49 y = 120 }
+						position = { x = 43 y = 118 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_5_built&province_owned_by_player"
 						mercator_enabled_when = "province_slot_5_demolish_can"
@@ -18131,7 +18136,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "building_slot_5_requires"
-						position = { x = 53 y = 122 }
+						position = { x = 47 y = 120 }
 						size = { x = 44 y = 20 }
 						font = "vic_18"
 						format = "right"
@@ -18140,23 +18145,24 @@ guiTypes = {
 						mercator_when = "province_slot_5_requires"
 					}
 					iconType = {
-						name = "building_slot_6_canbuild"
-						position = { x = 109 y = 116 }
-						spriteType = "GFX_building_canbuild_unique"
-						mercator_when = "province_slot_6_canbuild"
-					}
-					iconType = {
 						name = "building_slot_6"
-						position = { x = 117 y = 124 }
+						position = { x = 111 y = 122 }
 						size = { x = 46 y = 46 }
 						mercator_sprite_binding = "province_slot_6"
 						mercator_when = "province_slot_6"
 						mercator_tooltip = "{province_slot_6_name}"
 						mercator_action = "build_open"
 					}
+					iconType = {
+						# provinceview.gui building_progress_entry: the canbuild glow comes after the building, so it lies over it.
+						name = "building_slot_6_canbuild"
+						position = { x = 103 y = 114 }
+						spriteType = "GFX_building_canbuild_unique"
+						mercator_when = "province_slot_6_canbuild"
+					}
 					guiButtonType = {
 						name = "building_slot_6_demolish"
-						position = { x = 113 y = 120 }
+						position = { x = 107 y = 118 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_6_built&province_owned_by_player"
 						mercator_enabled_when = "province_slot_6_demolish_can"
@@ -18175,23 +18181,24 @@ guiTypes = {
 						mercator_when = "province_slot_6_requires"
 					}
 					iconType = {
-						name = "building_slot_7_canbuild"
-						position = { x = 173 y = 116 }
-						spriteType = "GFX_building_canbuild_unique"
-						mercator_when = "province_slot_7_canbuild"
-					}
-					iconType = {
 						name = "building_slot_7"
-						position = { x = 181 y = 124 }
+						position = { x = 175 y = 122 }
 						size = { x = 46 y = 46 }
 						mercator_sprite_binding = "province_slot_7"
 						mercator_when = "province_slot_7"
 						mercator_tooltip = "{province_slot_7_name}"
 						mercator_action = "build_open"
 					}
+					iconType = {
+						# provinceview.gui building_progress_entry: the canbuild glow comes after the building, so it lies over it.
+						name = "building_slot_7_canbuild"
+						position = { x = 167 y = 114 }
+						spriteType = "GFX_building_canbuild_unique"
+						mercator_when = "province_slot_7_canbuild"
+					}
 					guiButtonType = {
 						name = "building_slot_7_demolish"
-						position = { x = 177 y = 120 }
+						position = { x = 171 y = 118 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_7_built&province_owned_by_player"
 						mercator_enabled_when = "province_slot_7_demolish_can"
@@ -18201,7 +18208,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "building_slot_7_requires"
-						position = { x = 181 y = 122 }
+						position = { x = 175 y = 120 }
 						size = { x = 44 y = 20 }
 						font = "vic_18"
 						format = "right"
@@ -18210,23 +18217,24 @@ guiTypes = {
 						mercator_when = "province_slot_7_requires"
 					}
 					iconType = {
-						name = "building_slot_8_canbuild"
-						position = { x = 237 y = 116 }
-						spriteType = "GFX_building_canbuild_unique"
-						mercator_when = "province_slot_8_canbuild"
-					}
-					iconType = {
 						name = "building_slot_8"
-						position = { x = 245 y = 124 }
+						position = { x = 239 y = 122 }
 						size = { x = 46 y = 46 }
 						mercator_sprite_binding = "province_slot_8"
 						mercator_when = "province_slot_8"
 						mercator_tooltip = "{province_slot_8_name}"
 						mercator_action = "build_open"
 					}
+					iconType = {
+						# provinceview.gui building_progress_entry: the canbuild glow comes after the building, so it lies over it.
+						name = "building_slot_8_canbuild"
+						position = { x = 231 y = 114 }
+						spriteType = "GFX_building_canbuild_unique"
+						mercator_when = "province_slot_8_canbuild"
+					}
 					guiButtonType = {
 						name = "building_slot_8_demolish"
-						position = { x = 241 y = 120 }
+						position = { x = 235 y = 118 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_8_built&province_owned_by_player"
 						mercator_enabled_when = "province_slot_8_demolish_can"
@@ -18236,7 +18244,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "building_slot_8_requires"
-						position = { x = 245 y = 122 }
+						position = { x = 239 y = 120 }
 						size = { x = 44 y = 20 }
 						font = "vic_18"
 						format = "right"
@@ -18245,23 +18253,24 @@ guiTypes = {
 						mercator_when = "province_slot_8_requires"
 					}
 					iconType = {
-						name = "building_slot_9_canbuild"
-						position = { x = 45 y = 181 }
-						spriteType = "GFX_building_canbuild_unique"
-						mercator_when = "province_slot_9_canbuild"
-					}
-					iconType = {
 						name = "building_slot_9"
-						position = { x = 53 y = 189 }
+						position = { x = 47 y = 187 }
 						size = { x = 46 y = 46 }
 						mercator_sprite_binding = "province_slot_9"
 						mercator_when = "province_slot_9"
 						mercator_tooltip = "{province_slot_9_name}"
 						mercator_action = "build_open"
 					}
+					iconType = {
+						# provinceview.gui building_progress_entry: the canbuild glow comes after the building, so it lies over it.
+						name = "building_slot_9_canbuild"
+						position = { x = 39 y = 179 }
+						spriteType = "GFX_building_canbuild_unique"
+						mercator_when = "province_slot_9_canbuild"
+					}
 					guiButtonType = {
 						name = "building_slot_9_demolish"
-						position = { x = 49 y = 185 }
+						position = { x = 43 y = 183 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_9_built&province_owned_by_player"
 						mercator_enabled_when = "province_slot_9_demolish_can"
@@ -18271,7 +18280,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "building_slot_9_requires"
-						position = { x = 53 y = 187 }
+						position = { x = 47 y = 185 }
 						size = { x = 44 y = 20 }
 						font = "vic_18"
 						format = "right"
@@ -18280,23 +18289,24 @@ guiTypes = {
 						mercator_when = "province_slot_9_requires"
 					}
 					iconType = {
-						name = "building_slot_10_canbuild"
-						position = { x = 109 y = 181 }
-						spriteType = "GFX_building_canbuild_unique"
-						mercator_when = "province_slot_10_canbuild"
-					}
-					iconType = {
 						name = "building_slot_10"
-						position = { x = 117 y = 189 }
+						position = { x = 111 y = 187 }
 						size = { x = 46 y = 46 }
 						mercator_sprite_binding = "province_slot_10"
 						mercator_when = "province_slot_10"
 						mercator_tooltip = "{province_slot_10_name}"
 						mercator_action = "build_open"
 					}
+					iconType = {
+						# provinceview.gui building_progress_entry: the canbuild glow comes after the building, so it lies over it.
+						name = "building_slot_10_canbuild"
+						position = { x = 103 y = 179 }
+						spriteType = "GFX_building_canbuild_unique"
+						mercator_when = "province_slot_10_canbuild"
+					}
 					guiButtonType = {
 						name = "building_slot_10_demolish"
-						position = { x = 113 y = 185 }
+						position = { x = 107 y = 183 }
 						quadTextureSprite = "GFX_building_destroy"
 						mercator_when = "province_slot_10_built&province_owned_by_player"
 						mercator_enabled_when = "province_slot_10_demolish_can"
@@ -18306,7 +18316,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "building_slot_10_requires"
-						position = { x = 117 y = 187 }
+						position = { x = 111 y = 185 }
 						size = { x = 44 y = 20 }
 						font = "vic_18"
 						format = "right"

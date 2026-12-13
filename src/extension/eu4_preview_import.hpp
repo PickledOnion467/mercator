@@ -701,6 +701,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						const auto found = logged.find(name);
 						return found != logged.end() && !found->second;
 					});
+				// The log is EU4's own record: a DLC it set up as Enabled counts even when no dlc/<folder>/*.dlc names it
+				// (Common Sense, Art of War, Rights of Man and others ship without one in this install).
+				for(auto const& [name, enabled] : logged)
+					if(enabled && std::ranges::find(installed_dlcs, name) == installed_dlcs.end()) installed_dlcs.push_back(name);
 			}
 		}
 		// Studies: MERCATOR_DLCS=<a save's meta file> uses that save's dlc_enabled list instead, so Mercator's start can be
