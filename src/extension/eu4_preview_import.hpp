@@ -541,6 +541,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				double forcelimit_share = 0, pays = 0, trust_on_start = 0;
 				bool joins_wars = false, military_focus = false;
 				bool takes_slot = true; // takes_diplo_slot (the default type's "yes"; the march says "no")
+				std::pair<std::string, std::string> diplomacy_sprites;
 				preview_catalog::subject_liberty_info liberty;
 				std::pair<bool, double> annex{false, 8.0}; // can_be_annexed, annex_cost_per_development (default's)
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
@@ -550,6 +551,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!f.block && f.key == "trust_on_start") trust_on_start = std::atof(f.value.c_str());
 					if(!f.block && f.key == "joins_overlords_wars") joins_wars = f.value == "yes";
 					if(!f.block && f.key == "takes_diplo_slot") takes_slot = f.value == "yes";
+					if(!f.block && f.key == "diplomacy_overlord_sprite") diplomacy_sprites.first = f.value;
+					if(!f.block && f.key == "diplomacy_subject_sprite") diplomacy_sprites.second = f.value;
+					if(!f.block && f.key == "copy_from")
+						if(const auto base = catalog.subject_diplomacy_sprites.find(f.value); base != catalog.subject_diplomacy_sprites.end()) diplomacy_sprites = base->second;
 					if(!f.block && f.key == "copy_from")
 						if(const auto base = catalog.subject_takes_diplo_slot.find(f.value); base != catalog.subject_takes_diplo_slot.end()) takes_slot = base->second;
 					if(!f.block && f.key == "uses_military_focus") military_focus = f.value == "yes";
@@ -585,6 +590,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.subject_trust_on_start.insert_or_assign(document.nodes[top].key, trust_on_start);
 				catalog.subject_joins_overlord_wars.insert_or_assign(document.nodes[top].key, joins_wars);
 				catalog.subject_takes_diplo_slot.insert_or_assign(document.nodes[top].key, takes_slot);
+				catalog.subject_diplomacy_sprites.insert_or_assign(document.nodes[top].key, diplomacy_sprites);
 				catalog.subject_military_focus.insert_or_assign(document.nodes[top].key, military_focus);
 				catalog.subject_liberty.insert_or_assign(document.nodes[top].key, liberty);
 				catalog.subject_annex.insert_or_assign(document.nodes[top].key, annex);

@@ -302,7 +302,8 @@ class preview_world_interface {
 	std::array<std::wstring, 3> event_window_texts; // title, description, picture sprite
 	std::vector<std::wstring> event_option_rows, event_option_tooltips;
 	std::vector<uint16_t> trade_row_nodes; // the trade page's rows: their node indices
-	std::vector<std::wstring> diplomacy_texts, diplomacy_enemy_tags;
+	std::vector<std::wstring> diplomacy_texts, diplomacy_enemy_tags, diplomacy_rival_tags;
+	std::vector<preview_diplomacy_row> diplomacy_rows_live; // the relation rows, rebuilt with the values
 	// The action list: Declare War, then each category, its actions listed under it while it is open, as in EU4.
 	std::array<bool, 9> diplomacy_open_categories{};
 	struct diplomacy_action_row { int category = -1; bool action = false; std::wstring label; std::string sprite; };
@@ -2031,7 +2032,7 @@ class preview_world_interface {
 			if(list == "accepted_cultures") return nation.accepted_cultures.size();
 			if(list == "estates") return nation.estates.size();
 			if(list == "other_cultures") return nation.other_cultures.size();
-			if(list == "diplomacy_rows") return catalog.management.at(nation_country).diplomacy.size();
+			if(list == "diplomacy_rows") return diplomacy_rows_live.size();
 			if(list == "diplomacy_actions") return diplomacy_action_rows.size();
 			if(list == "diplomacy_opinions") return diplomacy_opinion_rows.size();
 			if(list == "diplomacy_interest") return interest_provinces().size();
@@ -2188,17 +2189,29 @@ class preview_world_interface {
 				return {};
 			}
 			if(list == "diplomacy_rows") {
-				auto const& rows_here = catalog.management.at(nation_country).diplomacy;
+				auto const& rows_here = diplomacy_rows_live;
 				if(row >= rows_here.size()) return {};
 				auto const& entry = rows_here[row];
 				if(field == "row_sprite") return simple_fs::utf8_to_native(entry.sprite);
 				if(field == "row_label") return entry.label;
-				if(field.starts_with("row_flag_")) {
+				if(field.starts_with("row_flag_") && !field.ends_with("_offset")) {
 					unsigned slot = 0;
 					for(const auto c : field.substr(9)) slot = slot * 10 + unsigned(c - '0');
 					if(!slot || slot > entry.countries.size()) return {};
 					const auto id = entry.countries[slot - 1];
 					return id < catalog.countries.size() ? simple_fs::utf8_to_native(catalog.countries[id].tag) : std::wstring{};
+				}
+				// Items in the row's OverlappingElementsBox (x 30, 190 wide): shielditem 28 wide, shieldprogressitem 32 wide with
+				// its shield 1 px lower, each one pixel past the last (05_country_tab_2: 29 and 33 apart). A row too long for the
+				// box is squeezed to fit; that spacing is not traced.
+				if(field.starts_with("row_flag_") && field.ends_with("_offset")) {
+					unsigned slot = 0;
+					for(const auto c : field.substr(9)) { if(c < '0' || c > '9') break; slot = slot * 10 + unsigned(c - '0'); }
+					if(!slot || slot > entry.countries.size()) return {};
+					const int width = entry.progress ? 32 : 28, count = int(std::min<size_t>(entry.countries.size(), 7));
+					int pitch = width + 1;
+					if(count > 1 && (count - 1) * pitch + width > 190) pitch = (190 - width) / (count - 1);
+					return std::to_wstring(int(slot - 1) * pitch) + L"," + (entry.progress ? L"1" : L"0");
 				}
 				if(field == "row_more") return entry.countries.size() > 7 ? L"+" + std::to_wstring(entry.countries.size() - 7) : std::wstring{};
 				return {};
@@ -2872,12 +2885,81 @@ class preview_world_interface {
 		values.emplace_back("diplomacy_ruler_adm", diplomacy_texts[9]);
 		values.emplace_back("diplomacy_ruler_dip", diplomacy_texts[10]);
 		values.emplace_back("diplomacy_ruler_mil", diplomacy_texts[11]);
+		// The relation rows (eu4.exe FUN_140f01fb0), in its order: alliances; one row per subject sprite (the subject type's
+		// diplomacy_overlord_sprite, "LEADSUBJECTSLIST"); the overlord (diplomacy_subject_sprite, "WEAKSUBJECTSLIST"); royal
+		// marriages; casus belli held ("HASCBON"); guaranteed by; guaranteeing; military access given and held. Overlord and
+		// subject give each other access, as France's appanages fill both access rows on day zero (05_country_tab_2). War,
+		// truce, relation-improvement, trade, coalition and the later rows are not modelled.
+		diplomacy_rows_live.clear();
+		if(nation_country && nation_country < catalog.countries.size()) {
+			auto const& k = catalog.countries[nation_country];
+			std::vector<char> holds(catalog.countries.size(), 0);
+			for(const auto holder : catalog.owners) if(holder < holds.size()) holds[holder] = 1;
+			const auto alive = [&](unsigned c) { return c && c < holds.size() && holds[c]; };
+			const auto add = [&](std::string sprite, std::wstring label, unsigned other) {
+				if(sprite.empty() || !alive(other)) return;
+				auto row = std::ranges::find(diplomacy_rows_live, sprite, &preview_diplomacy_row::sprite);
+				if(row == diplomacy_rows_live.end()) { diplomacy_rows_live.push_back({sprite, std::move(label), {}}); row = diplomacy_rows_live.end() - 1; }
+				if(std::ranges::find(row->countries, other) == row->countries.end()) row->countries.push_back(other);
+			};
+			const auto sprites = [&](std::string const& type) {
+				const auto found = catalog.subject_diplomacy_sprites.find(type);
+				return found != catalog.subject_diplomacy_sprites.end() ? found->second : std::pair<std::string, std::string>{};
+			};
+			for(const auto ally : k.allies) add("GFX_diplomacy_alliances", L"Allies", ally);
+			std::vector<unsigned> subjects;
+			for(unsigned c = 1; c < catalog.countries.size(); ++c)
+				if(catalog.countries[c].overlord == nation_country && alive(c)) subjects.push_back(c);
+			for(const auto c : subjects) {
+				const auto sprite = sprites(catalog.countries[c].subject_type).first;
+				add(sprite, L"Subjects", c);
+				if(const auto row = std::ranges::find(diplomacy_rows_live, sprite, &preview_diplomacy_row::sprite); row != diplomacy_rows_live.end()) row->progress = true;
+			}
+			if(k.overlord) add(sprites(k.subject_type).second, L"Overlord", k.overlord);
+			for(const auto spouse : k.royal_marriages) add("GFX_diplomacy_royalmarriage", L"Royal marriages", spouse);
+			const int year = int((catalog.start_days + catalog.today) / 365);
+			for(unsigned c = 1; c < catalog.countries.size(); ++c) {
+				if(c == nation_country || !alive(c)) continue;
+				for(auto const& [type, def] : catalog.cb_types)
+					if(preview_has_casus_belli(catalog, nation_country, c, type, year).value_or(false)) { add("GFX_diplomacy_casusbellis", L"Casus belli on", c); break; }
+			}
+			for(const auto by : k.guaranteed_by) add("GFX_diplomacy_guaranteed", L"Guaranteed by", by);
+			for(unsigned c = 1; c < catalog.countries.size(); ++c)
+				if(std::ranges::find(catalog.countries[c].guaranteed_by, nation_country) != catalog.countries[c].guaranteed_by.end())
+					add("GFX_diplomacy_guaranting", L"Guaranteeing", c);
+			for(const auto access : {"GFX_diplomacy_giveaccess", "GFX_diplomacy_hasaccess"}) {
+				const std::wstring access_label = std::string_view(access) == "GFX_diplomacy_giveaccess" ? L"Gives military access to" : L"Has military access in";
+				if(k.overlord) add(access, access_label, k.overlord);
+				for(const auto c : subjects) add(access, access_label, c);
+			}
+		}
+		// Enemies and rivals (FUN_140efd450): enemies_box lists country +0x2218, the countries that have the viewed one as a
+		// rival, in the order they chose it; rivals_box lists +0x2248, its own rivals, and on the player's own view fills the
+		// NUM_POSSIBLE_RIVALS - rivals empty slots with placeholder shields (the rebel flag, 05_country_tab_2).
 		diplomacy_enemy_tags.clear();
-		for(size_t i = 0; i < 8; ++i)
-			diplomacy_enemy_tags.push_back(i < diplomacy.enemies.size() ? tag_text(diplomacy.enemies[i]) : std::wstring{});
+		diplomacy_rival_tags.clear();
+		if(nation_country && nation_country < catalog.countries.size()) {
+			std::vector<std::pair<int, unsigned>> rivalled_by;
+			for(unsigned c = 1; c < catalog.countries.size(); ++c)
+				for(auto const& [rival, day] : catalog.countries[c].rivals)
+					if(rival == nation_country) rivalled_by.push_back({day, c});
+			std::ranges::stable_sort(rivalled_by, {}, &std::pair<int, unsigned>::first);
+			for(auto const& by : rivalled_by) diplomacy_enemy_tags.push_back(tag_text(by.second));
+			auto const& own_rivals = catalog.countries[nation_country].rivals;
+			for(auto const& held : own_rivals) diplomacy_rival_tags.push_back(tag_text(held.first));
+			if(nation_country == country) {
+				const int slots = catalog.defines.get_int("NDiplomacy.NUM_POSSIBLE_RIVALS", 3) - int(own_rivals.size());
+				for(int i = 0; i < slots; ++i) diplomacy_rival_tags.push_back(L"REB");
+			}
+		}
+		diplomacy_enemy_tags.resize(8);
+		diplomacy_rival_tags.resize(6);
 		static constexpr std::array<std::string_view, 8> enemy_keys{"diplomacy_enemy_1", "diplomacy_enemy_2", "diplomacy_enemy_3",
 			"diplomacy_enemy_4", "diplomacy_enemy_5", "diplomacy_enemy_6", "diplomacy_enemy_7", "diplomacy_enemy_8"};
 		for(size_t i = 0; i < enemy_keys.size(); ++i) values.emplace_back(enemy_keys[i], diplomacy_enemy_tags[i]);
+		static constexpr std::array<std::string_view, 6> rival_keys{"diplomacy_rival_1", "diplomacy_rival_2", "diplomacy_rival_3",
+			"diplomacy_rival_4", "diplomacy_rival_5", "diplomacy_rival_6"};
+		for(size_t i = 0; i < rival_keys.size(); ++i) values.emplace_back(rival_keys[i], diplomacy_rival_tags[i]);
 		static constexpr std::array<std::string_view, 9> category_sprites{"GFX_diplomacy_action_alliance", "GFX_diplomacy_action_influence",
 			"GFX_diplomacy_action_relation", "GFX_diplomacy_action_dynasty", "GFX_diplomacy_action_covert", "GFX_diplomacy_action_economy",
 			"GFX_diplomacy_action_access", "GFX_diplomacy_action_favors", "GFX_diplomacy_action_great_powers"};

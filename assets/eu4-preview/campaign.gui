@@ -2624,7 +2624,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "diplomacy_enemies_label"
-					position = { x = 47 y = 322 }
+					position = { x = 51 y = 325 } # label_enemies (40, 312) +7, +10, plus borderSize 4 (text 4, 3 in)
 					size = { x = 64 y = 20 }
 					font = "vic_18"
 					format = "left"
@@ -2632,7 +2632,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "diplomacy_enemy_1"
-					position = { x = 104 y = 314 }
+					position = { x = 107 y = 314 } # enemies_box (100, 305) +7, +10: shielditem (shield at y -1) 28 wide, one pixel apart
 					size = { x = 32 y = 32 }
 					mercator_country_binding = "diplomacy_enemy_1"
 					mercator_style = "masked_shield"
@@ -2640,7 +2640,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "diplomacy_enemy_2"
-					position = { x = 132 y = 314 }
+					position = { x = 136 y = 314 }
 					size = { x = 32 y = 32 }
 					mercator_country_binding = "diplomacy_enemy_2"
 					mercator_style = "masked_shield"
@@ -2648,7 +2648,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "diplomacy_enemy_3"
-					position = { x = 160 y = 314 }
+					position = { x = 165 y = 314 }
 					size = { x = 32 y = 32 }
 					mercator_country_binding = "diplomacy_enemy_3"
 					mercator_style = "masked_shield"
@@ -2656,7 +2656,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "diplomacy_enemy_4"
-					position = { x = 188 y = 314 }
+					position = { x = 194 y = 314 }
 					size = { x = 32 y = 32 }
 					mercator_country_binding = "diplomacy_enemy_4"
 					mercator_style = "masked_shield"
@@ -2664,7 +2664,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "diplomacy_enemy_5"
-					position = { x = 216 y = 314 }
+					position = { x = 223 y = 314 }
 					size = { x = 32 y = 32 }
 					mercator_country_binding = "diplomacy_enemy_5"
 					mercator_style = "masked_shield"
@@ -2672,7 +2672,7 @@ guiTypes = {
 				}
 				iconType = {
 					name = "diplomacy_enemy_6"
-					position = { x = 244 y = 314 }
+					position = { x = 252 y = 314 }
 					size = { x = 32 y = 32 }
 					mercator_country_binding = "diplomacy_enemy_6"
 					mercator_style = "masked_shield"
@@ -2680,84 +2680,158 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "diplomacy_rivals_label"
-					position = { x = 47 y = 356 }
+					position = { x = 51 y = 359 } # label_rivals (40, 346) +7, +10, plus borderSize 4 (text 4, 3 in)
 					size = { x = 64 y = 20 }
 					font = "vic_18"
 					format = "left"
 					text = "Rivals:"
-					mercator_tooltip = "Rivals are chosen in play; none are chosen at the start date."
+					mercator_tooltip = "Rivals: chosen by each country (NUM_POSSIBLE_RIVALS slots)."
+				}
+				iconType = {
+					name = "diplomacy_rival_1"
+					position = { x = 107 y = 354 } # rivals_box (100, 336) +7, +10: shielditem_rival, shield at y 8, 28 wide, one pixel apart
+					size = { x = 32 y = 32 }
+					mercator_country_binding = "diplomacy_rival_1"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_small"
+				}
+				iconType = {
+					name = "diplomacy_rival_2"
+					position = { x = 136 y = 354 }
+					size = { x = 32 y = 32 }
+					mercator_country_binding = "diplomacy_rival_2"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_small"
+				}
+				iconType = {
+					name = "diplomacy_rival_3"
+					position = { x = 165 y = 354 }
+					size = { x = 32 y = 32 }
+					mercator_country_binding = "diplomacy_rival_3"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_small"
+				}
+				iconType = {
+					name = "diplomacy_rival_4"
+					position = { x = 194 y = 354 }
+					size = { x = 32 y = 32 }
+					mercator_country_binding = "diplomacy_rival_4"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_small"
+				}
+				iconType = {
+					name = "diplomacy_rival_5"
+					position = { x = 223 y = 354 }
+					size = { x = 32 y = 32 }
+					mercator_country_binding = "diplomacy_rival_5"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_small"
+				}
+				iconType = {
+					name = "diplomacy_rival_6"
+					position = { x = 252 y = 354 }
+					size = { x = 32 y = 32 }
+					mercator_country_binding = "diplomacy_rival_6"
+					mercator_style = "masked_shield"
+					mercator_shield = "GFX_shield_small"
 				}
 				listBoxType = {
 					name = "diplomacy_relations"
-					position = { x = 42 y = 395 }
-					size = { x = 243 y = 190 }
+					position = { x = 35 y = 395 } # EU4 diplomatic_listbox (35, 385) +7, +10, less the 7 px its row icons reach left of it
+					# diplomatic_listbox: IFRES 160 (to 867 px), 190 (868-1047), 152 (from 1048), plus FUN_140ef97c0's
+					# countrydiploview_scaling_large_min_inc (114 from 900 px) or _huge_ (304 from 1080 px).
+					size = { x = 250 y = 160 }
+					if_resolution = {
+						min_height = 868
+						max_height = 899
+						size = { x = 250 y = 190 }
+					}
+					if_resolution = {
+						min_height = 900
+						max_height = 1047
+						size = { x = 250 y = 304 }
+					}
+					if_resolution = {
+						min_height = 1048
+						max_height = 1079
+						size = { x = 250 y = 266 }
+					}
+					if_resolution = {
+						min_height = 1080
+						size = { x = 250 y = 456 }
+					}
 					mercator_repeat = "diplomacy_rows"
 					clipping = "yes"
 					containerWindowType = {
 						name = "diplomacy_relations_row"
 						position = { x = 0 y = 0 }
-						size = { x = 243 y = 38 }
+						size = { x = 250 y = 38 }
 						iconType = {
 							name = "diplomacy_relations_row_icon"
-							position = { x = 0 y = 2 }
-							size = { x = 30 y = 30 }
-							mercator_style = "contain"
+							position = { x = 0 y = 7 } # drawn at its own size 7 px left of and 7 px below the row (05_country_tab_2)
 							mercator_sprite_binding = "row_sprite"
 							mercator_tooltip = "{row_label}"
 						}
 						iconType = {
 							name = "diplomacy_relations_row_flag_1"
-							position = { x = 29 y = 2 }
+							position = { x = 37 y = -1 } # countrydiplomacyview_diplistitem box (30, 0), +7 for the list; shielditem shield at y -1; row_flag_<k>_offset places each item
 							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag_1"
+							mercator_offset_binding = "row_flag_1_offset"
 							mercator_style = "masked_shield"
 							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "diplomacy_relations_row_flag_2"
-							position = { x = 57 y = 2 }
+							position = { x = 37 y = -1 }
 							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag_2"
+							mercator_offset_binding = "row_flag_2_offset"
 							mercator_style = "masked_shield"
 							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "diplomacy_relations_row_flag_3"
-							position = { x = 85 y = 2 }
+							position = { x = 37 y = -1 }
 							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag_3"
+							mercator_offset_binding = "row_flag_3_offset"
 							mercator_style = "masked_shield"
 							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "diplomacy_relations_row_flag_4"
-							position = { x = 113 y = 2 }
+							position = { x = 37 y = -1 }
 							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag_4"
+							mercator_offset_binding = "row_flag_4_offset"
 							mercator_style = "masked_shield"
 							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "diplomacy_relations_row_flag_5"
-							position = { x = 141 y = 2 }
+							position = { x = 37 y = -1 }
 							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag_5"
+							mercator_offset_binding = "row_flag_5_offset"
 							mercator_style = "masked_shield"
 							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "diplomacy_relations_row_flag_6"
-							position = { x = 169 y = 2 }
+							position = { x = 37 y = -1 }
 							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag_6"
+							mercator_offset_binding = "row_flag_6_offset"
 							mercator_style = "masked_shield"
 							mercator_shield = "GFX_shield_small"
 						}
 						iconType = {
 							name = "diplomacy_relations_row_flag_7"
-							position = { x = 197 y = 2 }
+							position = { x = 37 y = -1 }
 							size = { x = 32 y = 32 }
 							mercator_country_binding = "row_flag_7"
+							mercator_offset_binding = "row_flag_7_offset"
 							mercator_style = "masked_shield"
 							mercator_shield = "GFX_shield_small"
 						}

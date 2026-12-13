@@ -54,6 +54,8 @@ Kinds:
 | diplomacy header: attitude icons, score | The attitude icons beside another country's opinions (needs the hostile/outraged attitudes) and the country score | Sim |
 | diplomacy_filter_1-5, search box | Filtering (neighbours, enemies, friends) and search in the opinion list (Name and Opinion sorting work) | UI |
 | diplomacy opinion rows | Clicking a country opens its diplomacy view | UI |
+| diplomacy relation rows, enemies, rivals | Clicking a shield opens that country's diplomacy view; the rival placeholders open the choose-rivals window | UI |
+| diplomacy rivals (start) | The AI's first rivals chosen before the first day (EU4 shows enemies at day zero) and never for the player | Sim |
 | diplomacy_create_vassals | Releasing nations as vassals | Sim |
 | diplomacy_action_entry (all actions except Declare War) | Alliances, royal marriages, guarantees, improve relations, insults, claims, access, subsidies, vassalisation, etc., and the AI accepting or refusing them | Sim |
 

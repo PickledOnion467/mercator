@@ -590,6 +590,7 @@ struct preview_diplomacy_row {
 	std::string sprite;
 	std::wstring label;
 	std::vector<unsigned> countries;
+	bool progress = false; // subjects: countrydiplomacyview_shieldprogressitem (32 wide, shield at y 0) rather than shielditem
 };
 struct preview_historical_management {
 	std::wstring government;
@@ -1009,6 +1010,8 @@ struct preview_catalog {
 	// (copy_from applied in order).
 	std::unordered_map<std::string, double> subject_trust_on_start;
 	std::unordered_map<std::string, bool> subject_takes_diplo_slot; // common/subject_types takes_diplo_slot
+	// common/subject_types diplomacy_overlord_sprite / diplomacy_subject_sprite: the diplomacy view row the overlord / subject sees.
+	std::unordered_map<std::string, std::pair<std::string, std::string>> subject_diplomacy_sprites;
 	// common/subject_types joins_overlords_wars (default block: yes; copy_from applied in order): the subject joins its
 	// overlord's wars on the overlord's side.
 	std::unordered_map<std::string, bool> subject_joins_overlord_wars;
