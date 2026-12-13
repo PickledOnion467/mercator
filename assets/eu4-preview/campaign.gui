@@ -11037,6 +11037,7 @@ guiTypes = {
 					position = { x = 74 y = 149 }
 					quadTextureSprite = "GFX_sort_button_128"
 					buttonText = "Name"
+					buttonFont = "vic_18" # countrysubjectsview.gui sort_name_button / sort_action_button
 					format = "center"
 					mercator_tooltip = "Sort by name"
 				}
@@ -11081,6 +11082,7 @@ guiTypes = {
 					position = { x = 440 y = 149 }
 					quadTextureSprite = "GFX_sort_button_100"
 					buttonText = "Interactions"
+					buttonFont = "vic_18" # countrysubjectsview.gui sort_name_button / sort_action_button
 					format = "center"
 					mercator_tooltip = "Interactions"
 				}
@@ -11439,7 +11441,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "subjects_colony_income_efficiency_value_standard"
 					position = { x = 215 y = 449 }
-					size = { x = 98 y = 40 } # maxWidth/maxHeight + 2 x borderSize
+					size = { x = 94 y = 40 } # maxWidth 90 + borderSize: right-aligned text ends 4 px short of maxWidth + 2 x borderSize, as drawn in 05_country_tab_12
 					font = "vic_22"
 					format = "right"
 					mercator_max_viewport = { x = 0 y = 899 }
@@ -11463,7 +11465,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "subjects_vassal_income_efficiency_value_standard"
 					position = { x = 215 y = 485 }
-					size = { x = 98 y = 40 } # maxWidth/maxHeight + 2 x borderSize
+					size = { x = 94 y = 40 } # maxWidth 90 + borderSize: right-aligned text ends 4 px short of maxWidth + 2 x borderSize, as drawn in 05_country_tab_12
 					font = "vic_22"
 					format = "right"
 					mercator_max_viewport = { x = 0 y = 899 }
@@ -11565,7 +11567,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "subjects_colony_income_efficiency_value_large"
 					position = { x = 215 y = 597 }
-					size = { x = 98 y = 40 } # maxWidth/maxHeight + 2 x borderSize
+					size = { x = 94 y = 40 } # maxWidth 90 + borderSize: right-aligned text ends 4 px short of maxWidth + 2 x borderSize, as drawn in 05_country_tab_12
 					font = "vic_22"
 					format = "right"
 					mercator_min_viewport = { x = 0 y = 900 }
@@ -11591,7 +11593,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "subjects_vassal_income_efficiency_value_large"
 					position = { x = 215 y = 633 }
-					size = { x = 98 y = 40 } # maxWidth/maxHeight + 2 x borderSize
+					size = { x = 94 y = 40 } # maxWidth 90 + borderSize: right-aligned text ends 4 px short of maxWidth + 2 x borderSize, as drawn in 05_country_tab_12
 					font = "vic_22"
 					format = "right"
 					mercator_min_viewport = { x = 0 y = 900 }
@@ -11693,7 +11695,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "subjects_colony_income_efficiency_value_huge"
 					position = { x = 215 y = 777 }
-					size = { x = 98 y = 40 } # maxWidth/maxHeight + 2 x borderSize
+					size = { x = 94 y = 40 } # maxWidth 90 + borderSize: right-aligned text ends 4 px short of maxWidth + 2 x borderSize, as drawn in 05_country_tab_12
 					font = "vic_22"
 					format = "right"
 					mercator_min_viewport = { x = 0 y = 1080 }
@@ -11717,7 +11719,7 @@ guiTypes = {
 				instantTextBoxType = {
 					name = "subjects_vassal_income_efficiency_value_huge"
 					position = { x = 215 y = 813 }
-					size = { x = 98 y = 40 } # maxWidth/maxHeight + 2 x borderSize
+					size = { x = 94 y = 40 } # maxWidth 90 + borderSize: right-aligned text ends 4 px short of maxWidth + 2 x borderSize, as drawn in 05_country_tab_12
 					font = "vic_22"
 					format = "right"
 					mercator_min_viewport = { x = 0 y = 1080 }

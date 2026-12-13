@@ -715,8 +715,25 @@ class preview_world_interface {
 				text_rect.right = std::max(text_rect.left, text_rect.right - pad_x);
 				text_rect.top = std::min(text_rect.bottom, text_rect.top + pad_y);
 				text_rect.bottom = std::max(text_rect.top, text_rect.bottom - pad_y);
-				auto text_clip = native_rect(intersect(logical_rect(text_rect), visible));
 				const int glyph_pixels = font ? int(std::lround(unit * node.scale * font->line_height)) : 0;
+				// A button's label sits at half the button less half the text, each halved down on its own: "Manage" (44) and
+				// "Boost" (32) in the 105 px standard_button_105 start 30 and 36 px in (05_country_tab_9), "Latin Medieval
+				// Infantry" (133) in the 220 px military_view_change_unit 44 (05_country_tab_11). Down the button the leftover
+				// half pixel goes below: vic_18 (18) in the 21 px sort_button_128 / sort_136 sits 2 px down (05_country_tab_12,
+				// _tab_4), in the 20 px culture_name_sort 1.
+				auto text_alignment = node.alignment;
+				if(node.type == "guiButtonType" && !node.sprite.empty() && !node.valign_top && font && glyph_pixels > 0 &&
+						node.alignment == ui::alignment::centered && !wrap) {
+					if((text_rect.bottom - text_rect.top - glyph_pixels) % 2 != 0) ++text_rect.top;
+					const int measured = font->measure(style.text.find(L'\u00a7') == std::wstring::npos ? std::wstring_view(style.text) : std::wstring_view{});
+					const int text_width = measured > 0 ? MulDiv(measured, glyph_pixels, font->line_height) : 0;
+					const int box_width = int(text_rect.right - text_rect.left);
+					if(text_width > 0 && text_width <= box_width) {
+						text_rect.left += box_width / 2 - text_width / 2;
+						text_alignment = ui::alignment::left;
+					}
+				}
+				auto text_clip = native_rect(intersect(logical_rect(text_rect), visible));
 				// Colour codes inside the text (EU4's "Age: §Y41§!") colour their part; the font's own textcolors come first.
 				const std::function<std::optional<COLORREF>(wchar_t)> inline_codes = [&](wchar_t code) -> std::optional<COLORREF> {
 					const auto font_colors = font_text_colors.find(node.font.empty() ? std::string("vic_18") : node.font);
@@ -748,7 +765,7 @@ class preview_world_interface {
 				const bool drawn = font && (wrap ?
 					font->draw_lines(out, inline_coded ? coded_view : style.text, text_clip, glyph_pixels, node.alignment, color, node.shadow,
 						inline_coded ? &inline_codes : nullptr) :
-					font->draw(out, inline_coded ? coded_view : style.text, text_clip, glyph_pixels, node.alignment, color, node.shadow,
+					font->draw(out, inline_coded ? coded_view : style.text, text_clip, glyph_pixels, text_alignment, color, node.shadow,
 						inline_coded ? &inline_codes : nullptr));
 				if(!drawn) font_audit_note("fallback", node.name, style.text);
 				else if(wrap && glyph_pixels > 0) {
