@@ -79,6 +79,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_lighting.hpp"
 #include "world_preview_contour_raster.hpp"
 #include "world_preview_boundaries.hpp"
+#include "world_preview_trade_routes.hpp"
 #include "world_preview_contours_glsl.hpp"
 #include "world_preview_terrain_glsl.hpp"
 #include "world_preview_season_glsl.hpp"
@@ -256,6 +257,7 @@ struct preview {
 	std::vector<uint8_t> dirty_label_countries;
 	preview_relief relief;
 	preview_boundaries boundaries;
+	preview_trade_routes trade_routes;
 	std::array<GLuint, 4> ground_textures{};
 	GLint terrain_max_mip = 0;
 	bool raised_terrain = true, light_terrain = true, detail_terrain = true, terrain_source_lod = false;
@@ -2814,6 +2816,25 @@ struct preview {
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 		models.set_flags(atlas, std::move(cells));
 	}
+	// EU4's trade-route arrows (see preview_trade_routes): the traderoute object's textures, wrapped both ways as
+	// traderoute.shader's samplers are.
+	void load_trade_routes(unsigned map_width, unsigned map_height) {
+		auto const& names = data.catalog.trade_route_textures;
+		if(data.synthetic || names[0].empty() || data.catalog.trade_route_curves.empty()) return;
+		std::array<GLuint, 2> textures{};
+		for(size_t i = 0; i < names.size(); ++i) {
+			if(names[i].empty()) continue;
+			uint32_t w = 0, h = 0;
+			textures[i] = load_preview_dds(data.catalog.asset(names[i]), w, h);
+			if(!textures[i]) continue;
+			glBindTexture(GL_TEXTURE_2D, textures[i]);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+		}
+		trade_routes.initialize(preview_trade_routes::build(data.catalog.trade_route_curves, data.catalog.trade_positions,
+			relief.heights, map_width, map_height), textures[0], textures[1]);
+		if(trade_routes.program) lighting.bind(trade_routes.program); // CalculateLighting: the object light
+	}
 	void load_border_material() {
 		// EU4's country border: border5 (two tinted bands with black edges and a clear centre), as in the live view.
 		border_last_level = load_border_pair(L"map/terrain/border5.dds", L"map/terrain/border5data.dds", border_material);
@@ -3062,6 +3083,7 @@ struct preview {
 			boundaries.ribbon_available = border_material[0] && border_material[1];
 			upload_border_controllers();
 			boundaries.set_eu4_borders(eu4_border_materials, .5f * float(data.catalog.defines.get("NGraphics.BORDER_WIDTH", 1.5)));
+			load_trade_routes(raster.size_x, raster.size_y);
 			if((occupation_mask = load_map_dds(L"occupation.dds"))) {
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 				glGenTextures(1, &occupation_palette);
@@ -3543,6 +3565,8 @@ struct preview {
 				drawn_terrain_palette, second, seasonal_mix, animate_water ? wave_time : 0.f, vector_stroke,
 				1.f - contour_mix, contour_offset, vector_shore_strokes && (!align_shore_strokes || !fragment_owns_shore),
 				selected, country, vertical_clip, wave_time);
+			if(map_mode == preview_map_mode::trade)
+				draw_calls += trade_routes.draw(pose, camera.pos, displacement, relief.subdivisions(), vertical_clip, wave_time);
 		}
 		if(clip_with_stencil) {
 			glDisable(GL_STENCIL_TEST);

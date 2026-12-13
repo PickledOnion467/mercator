@@ -46,6 +46,84 @@ inline std::string preview_history_emperor(Files const& files, Date date) {
 	}
 	return emperor;
 }
+// The trade links EU4 draws arrows along. FUN_1410afa70 makes a "traderoute" object for every outgoing link of a node
+// whose control list is not empty; the control list is "x y" pairs in map texels from the bottom. Later files replace
+// earlier nodes of the same name, as the mod overlay lists them.
+inline void read_preview_trade_route_curves(mercator::eu4::DataFiles const& files, preview_catalog& catalog, float map_height) {
+	struct node { uint32_t location = 0; std::vector<std::pair<std::string, std::vector<glm::vec2>>> links; };
+	std::vector<std::pair<std::string, node>> nodes;
+	const auto number = [](std::string_view token, float& value) {
+		const auto [after, ec] = std::from_chars(token.data(), token.data() + token.size(), value);
+		return ec == std::errc{} && after == token.data() + token.size() && std::isfinite(value);
+	};
+	const auto unquote = [](std::string_view token) {
+		if(token.size() >= 2 && token.front() == '"' && token.back() == '"') token = token.substr(1, token.size() - 2);
+		return std::string(token);
+	};
+	for(auto const& entry : files.list("common/tradenodes", ".txt")) {
+		const auto path = files.resolve(entry);
+		const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+		for(uint32_t id = document.nodes[0].first_child; id; id = document.nodes[id].next_sibling) {
+			node result;
+			for(uint32_t field = document.nodes[id].first_child; field; field = document.nodes[field].next_sibling) {
+				auto const& key = document.nodes[field].key;
+				if(key == "location") {
+					float value = 0.f;
+					if(number(document.nodes[field].value, value) && value >= 0.f) result.location = uint32_t(value);
+				} else if(key == "outgoing") {
+					std::string name;
+					std::vector<glm::vec2> control;
+					for(uint32_t item = document.nodes[field].first_child; item; item = document.nodes[item].next_sibling) {
+						if(document.nodes[item].key == "name") name = unquote(document.nodes[item].value);
+						if(document.nodes[item].key != "control") continue;
+						std::vector<float> values;
+						for(uint32_t v = document.nodes[item].first_child; v; v = document.nodes[v].next_sibling) {
+							float value = 0.f;
+							if(number(document.nodes[v].value, value)) values.push_back(value);
+						}
+						for(size_t i = 0; i + 1 < values.size(); i += 2) control.emplace_back(values[i], map_height - values[i + 1]);
+					}
+					if(!name.empty()) result.links.emplace_back(std::move(name), std::move(control));
+				}
+			}
+			const auto& name = document.nodes[id].key;
+			const auto existing = std::find_if(nodes.begin(), nodes.end(), [&](auto const& n) { return n.first == name; });
+			if(existing != nodes.end()) existing->second = std::move(result);
+			else nodes.emplace_back(name, std::move(result));
+		}
+	}
+	// The arrow material: interface/*.gfx objectTypes, tradeRouteType name = "traderoute" (interface/traderoutes.gfx).
+	catalog.trade_route_textures = {};
+	for(auto const& entry : files.list("interface", ".gfx")) {
+		const auto path = files.resolve(entry);
+		const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+		for(uint32_t group = document.nodes[0].first_child; group; group = document.nodes[group].next_sibling) {
+			if(document.nodes[group].key != "objectTypes") continue;
+			for(uint32_t type = document.nodes[group].first_child; type; type = document.nodes[type].next_sibling) {
+				if(document.nodes[type].key != "tradeRouteType") continue;
+				std::string name;
+				std::array<std::string, 2> textures;
+				for(uint32_t field = document.nodes[type].first_child; field; field = document.nodes[field].next_sibling) {
+					auto const& key = document.nodes[field].key;
+					auto value = unquote(document.nodes[field].value);
+					for(size_t at; (at = value.find("//")) != std::string::npos;) value.erase(at, 1);
+					if(key == "name") name = value;
+					else if(key == "textureFile") textures[0] = value;
+					else if(key == "textureFile2") textures[1] = value;
+				}
+				if(name == "traderoute") catalog.trade_route_textures = textures;
+			}
+		}
+	}
+	catalog.trade_route_curves.clear();
+	for(auto const& [name, from] : nodes)
+		for(auto const& [target, control] : from.links) {
+			const auto to = std::find_if(nodes.begin(), nodes.end(), [&](auto const& n) { return n.first == target; });
+			if(control.empty() || to == nodes.end() || !from.location || !to->second.location) continue;
+			catalog.trade_route_curves.push_back({from.location, to->second.location, control});
+		}
+}
+
 inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesystem::path const& directory,
 		std::vector<uint32_t>& colors, std::vector<std::wstring>& details, preview_catalog& catalog,
 		std::vector<mercator::eu4::Mod> mods, std::ostream* trace = nullptr, bool frontend_ui = false) {
@@ -3364,6 +3442,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		const preview_model_definitions bindings(files, "interface/assets", ".gfx", "pdxmesh");
 		phase("site models");
 		collect_preview_models(files, sdk, entities, bindings, catalog, new_to_old, float(map.height));
+		read_preview_trade_route_curves(files, catalog, float(map.height));
 		phase("ground decorations");
 		collect_preview_ground_objects(files, map, entities, bindings, catalog);
 	}

@@ -269,6 +269,7 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 	}
 	struct rotations { float city = 0.f, port = 0.f; };
 	std::vector<rotations> angles(sdk.owner.size());
+	catalog.trade_positions.assign(sdk.owner.size(), glm::vec2(-1.f));
 	std::vector<preview_province_text> texts(sdk.owner.size());
 	std::vector<glm::vec2> unit_positions(sdk.owner.size(), glm::vec2(-1.f)); // positions.txt unit slot, map texels from the top
 	const auto numbers = [&](uint32_t list) {
@@ -291,6 +292,11 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 			const auto& field = positions.nodes[child].key;
 			const auto values = field == "position" || field == "rotation" || field == "height" ? numbers(child) : std::vector<float>{};
 			auto& text = texts[original];
+			// The fifth pair is the trade-node position: trade links' control lists end on it (lubeck -> english_channel
+			// ends at 2868 1576, province 1269's fifth pair).
+			if(field == "position" && values.size() >= 10 && std::isfinite(values[8]) && std::isfinite(values[9]) &&
+					original < catalog.trade_positions.size())
+				catalog.trade_positions[original] = {values[8], map_height - values[9]};
 			if(field == "position" && values.size() >= 4 && std::isfinite(values[2]) && std::isfinite(values[3]))
 				unit_positions[original] = {values[2], map_height - values[3]};
 			if(field == "position" && values.size() >= 6 && std::isfinite(values[4]) && std::isfinite(values[5])) {

@@ -1291,6 +1291,13 @@ struct preview_catalog {
 	std::vector<unsigned> country_army_model; // per country: its infantry unit model (UINT_MAX when none)
 	std::vector<unsigned> unit_type_model;    // per unit type: its ship model (UINT_MAX for land units or none)
 	std::vector<glm::vec2> port_positions;    // per compact province: its port (positions.txt), normalized; -1 when none
+	// per source province: its trade-node slot (positions.txt's fifth pair), map texels from the top; -1 when none.
+	std::vector<glm::vec2> trade_positions;
+	// Each trade link EU4 draws an arrow along (common/tradenodes outgoing with a control list): the source provinces
+	// of its two nodes' locations and its control points, map texels from the top.
+	struct trade_route_curve { uint32_t from = 0, to = 0; std::vector<glm::vec2> control; };
+	std::vector<trade_route_curve> trade_route_curves;
+	std::array<std::string, 2> trade_route_textures; // the tradeRouteType "traderoute" textureFile and textureFile2
 	unsigned flag_model = UINT_MAX; // the flag map item's model, drawn with the owner's flag
 	std::array<unsigned, 2> selection_models{UINT_MAX, UINT_MAX}; // EU4's "selection" and "selection_navy" rings
 	std::vector<uint32_t> political_colors, occupation_colors;
