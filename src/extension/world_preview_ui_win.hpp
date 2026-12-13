@@ -1154,7 +1154,9 @@ class preview_world_interface {
 			const int width = measure(label);
 			if(width < 0) return false;
 			const auto scaled = [&](int value) { return MulDiv(value, pixels, line_height); };
-			const int origin = alignment == ui::alignment::centered ? int(rect.left + rect.right - scaled(width)) / 2 :
+			// Centred text rounds its half-pixel to the right, as EU4 does (the "Paused" banner and the topbar envoy counts in
+			// 01_map_hud sit 1 pixel right of a rounded-down centre).
+			const int origin = alignment == ui::alignment::centered ? int(rect.left + rect.right - scaled(width) + 1) / 2 :
 				alignment == ui::alignment::right ? int(rect.right - scaled(width)) : int(rect.left);
 			const int top = int(rect.top + rect.bottom - pixels) / 2;
 			GdiFlush();
@@ -1263,6 +1265,11 @@ class preview_world_interface {
 	};
 	bitmap_font date_font;
 	bool installed_date_font = false;
+	// EU4's tooltip (interface/core.gui textBoxType ToolTip): its texture sliced by borderSize, the text font, the border
+	// and maxWidth. Empty art leaves Mercator's own tooltip box.
+	image eu4_tooltip_art;
+	std::string eu4_tooltip_font = "vic_18";
+	int eu4_tooltip_border = 0, eu4_tooltip_max_width = 0;
 	std::unordered_map<std::string, bitmap_font> campaign_fonts;
 	std::unordered_map<std::string, std::string> font_aliases; // EU4 bitmapfont name -> font path without extension
 	std::unordered_map<wchar_t, COLORREF> text_colors; // EU4's textcolors (interface/core.gfx): code letter -> ink
@@ -3582,7 +3589,7 @@ class preview_world_interface {
 		values.emplace_back("army_morale", army_morale);
 		values.emplace_back("army_quality", army_quality);
 		// Recruitment: the selected province's queue, the player's manpower pool and the last recruit result.
-		std::wstring province_land_queue = L"0", nation_manpower = L"-", recruit_title, ship_title;
+		std::wstring province_land_queue = L"0", nation_manpower = L"-", recruit_title, ship_title, treasury_tooltip;
 		{
 			unsigned queued = 0;
 			for(auto const& r : catalog.recruitments) queued += r.province == province;
@@ -3603,6 +3610,62 @@ class preview_world_interface {
 		recruit_title = L"Recruit · " + nation_treasury + L" ducats · manpower " + nation_manpower_grouped;
 		ship_title = L"Build ships · " + nation_treasury + L" ducats";
 		values.emplace_back("nation_treasury", nation_treasury);
+		// The treasury tooltip (FUN_140333750): CASH_IRO with YOU_HAVE (YOU_HAVE_CASH, THEY_HAVE_CASH for another country)
+		// and MONTHLY, then the 14-dash line EU4 puts between a tooltip's two parts, then CASH_DRO and one line per
+		// non-zero slot of last month's ledger, "<slot name>: §G+v§!¤" for income and "§R-v" for expenses, in slot order.
+		// Income slots 9-11, 13, 14 and expense slots 11-14, 16-20, 28, 32, 35, 36 are left out. Amounts are eu4.exe's
+		// thousandths cut to two decimals; MONTHLY is income minus expenses with a "+" when positive. Last month is the
+		// ledger between the two most recent month ticks (military_values::income_tick - income_closed).
+		if(nation.military.known) {
+			const auto loc = [&](std::string const& key) {
+				const auto found = catalog.event_texts.find(key);
+				auto text = found != catalog.event_texts.end() && !found->second.empty() ? found->second : std::wstring(key.begin(), key.end());
+				for(size_t at = text.find(L"\\n"); at != text.npos; at = text.find(L"\\n", at + 1)) text.replace(at, 2, L"\n");
+				return text;
+			};
+			const auto fill = [](std::wstring text, std::wstring_view name, std::wstring const& with) {
+				const auto token = L"$" + std::wstring(name) + L"$";
+				if(const auto at = text.find(token); at != text.npos) text.replace(at, token.size(), with);
+				return text;
+			};
+			const auto amount = [](double ducats) {
+				const auto thousandths = std::llround(std::abs(ducats) * 1000.0);
+				std::wstring digits = std::to_wstring(thousandths % 1000 + 1000);
+				return std::to_wstring(thousandths / 1000) + L"." + digits.substr(1, 2);
+			};
+			static constexpr std::array<char const*, 19> income_names{"INCOMETAX", "INCOMEPROD", "INCOMETRADE", "INCOMEGOLD",
+				"INCOMETARRIFFS", "INCOMEVASSAL", "INCOMEHARBORFEES", "INCOMESUBS", "INCOME_WAR_REPARATION", "INCOMELOAN", "INCOMEGIFT",
+				"INCOMEEVENT", "SPOILS_OF_WAR_ECOVIEW", "INCOME_TREASURE_FLEET", "SIPHON_INCOME", "CONDOTTIERI", "KNOWLEDGE_SHARING",
+				"INC_BLOCKADES", "INC_LOOTING"};
+			static constexpr std::array<char const*, 38> expense_names{"EXPENSECOURTMAINTENANCE", "EXPENSEINTEREST",
+				"EXPENSE_STATE_MAINTENANCE", "EXPENSEHARBORFEES", "EXPENSESUBS", "EXPENSE_WAR_REPARATIONS", "EXPENSEAM", "EXPENSEFM",
+				"EXPENSEFORTM", "COLONIAL_MAINTENANCE", "EXPENSEMISSIONARY", "EXPENSEARMY", "EXPENSEFLEET", "EXPENSEFORT", "EXPENSEMAN",
+				"EXPENSESUPPORTREBELS", "EXPENSELOAN", "EXPENSEGIFT", "EXPENSECOURT", "EXPENSEEVENTS", "EXPENSEPEACE", "EXPENSEVASSAL",
+				"EXPENSETARIFFS", "SUPPORT_LOYALISTS", "SEND_OFFICERS", "EXPENSE_SIPHON_INCOME", "CONDOTTIERI", "EXPENSE_CORRUPTION",
+				"EXPENSE_TECHNOLOGY", "EXPENSE_GREAT_POWER", "KNOWLEDGE_SHARING", "TRADE_COMPANY_INVESTMENTS", "NONE", "EXP_BLOCKADES",
+				"EXP_LOOTING", "EXPENSEGREATPROJECTS", "CENTRE_OF_TRADE_UPGRADE", "COLONY_CHANGES"};
+			auto const& m = nation.military;
+			std::wstring lines;
+			double balance = 0;
+			for(size_t i = 0; i < income_names.size(); ++i) {
+				const double v = m.income_tick[i] - m.income_closed[i];
+				balance += v;
+				if(std::llround(v * 1000.0) == 0 || i == 9 || i == 10 || i == 11 || i == 13 || i == 14) continue;
+				lines += loc(income_names[i]) + L": \u00a7G+" + amount(v) + L"\u00a7!\u00a4\n";
+			}
+			for(size_t i = 0; i < expense_names.size(); ++i) {
+				const double v = m.expense_tick[i] - m.expense_closed[i];
+				balance -= v;
+				if(std::llround(v * 1000.0) == 0 || (i >= 11 && i <= 14) || (i >= 16 && i <= 20) || i == 28 || i == 32 || i == 35 || i == 36) continue;
+				lines += loc(expense_names[i]) + L": \u00a7R-" + amount(v) + L"\u00a7!\u00a4\n";
+			}
+			const auto have = fill(loc(nation_country == campaign_country ? "YOU_HAVE_CASH" : "THEY_HAVE_CASH"), L"CURRENT",
+				(m.treasury < 0 ? L"-" : L"") + amount(m.treasury));
+			const auto monthly = (balance > 0 ? L"+" : balance < 0 ? L"-" : L"") + amount(balance);
+			treasury_tooltip = fill(fill(loc("CASH_IRO"), L"YOU_HAVE", have), L"MONTHLY", monthly) + L"\n--------------\n" + loc("CASH_DRO") + lines;
+			while(!treasury_tooltip.empty() && treasury_tooltip.back() == L'\n') treasury_tooltip.pop_back();
+		}
+		values.emplace_back("treasury_tooltip", treasury_tooltip);
 		static const std::array<char const*, 3> power_keys{"nation_adm_power", "nation_dip_power", "nation_mil_power"};
 		static const std::array<char const*, 3> power_gain_keys{"nation_adm_gain", "nation_dip_gain", "nation_mil_gain"};
 		// values holds views: the texts live in arrays that outlast it.
@@ -3633,7 +3696,7 @@ class preview_world_interface {
 		// - corruption (FUN_140325070): rounded up to a whole number, 100 shown as 99 until it is exactly 100;
 		// - envoys (FUN_141431dd0): "free/total", §G when all are free, §W when some are, §g when none are. Merchants on
 		//   their way or placed are busy; diplomats, colonists and missionaries are not sent in the preview, so all are free.
-		std::array<std::wstring, 7> bar_texts{L"-", L"-", L"-", L"-", L"-", L"-", L"-"};
+		std::array<std::wstring, 8> bar_texts{L"-", L"-", L"-", L"-", L"-", L"-", L"-", L""};
 		if(nation.military.known) {
 			const long long stability = (long long)nation.stability;
 			bar_texts[0] = stability < 0 ? L"\u00a7R" + std::to_wstring(stability) + L"\u00a7!" : L"\u00a7W+" + std::to_wstring(stability) + L"\u00a7!";
@@ -3655,9 +3718,17 @@ class preview_world_interface {
 			bar_texts[4] = envoy(std::lround(nation.colonists), 0);
 			bar_texts[5] = envoy(std::lround(nation.diplomats), 0);
 			bar_texts[6] = envoy(std::lround(nation.missionaries), 0);
+			// The powerprojection_topbar window (FUN_141432de0) shows for a country that is not a subject (eu4.exe
+			// FUN_1414353c0 also keeps it for some subject types; a subject otherwise gets liberty_desire_topbar, not built).
+			// Its text (FUN_141434650): the power projection cut to whole points, "§W+n" above 0, "§Y0" at 0, "§R-n" below.
+			if(!nation.overlord) {
+				const int projection = int(preview_power_projection(nation));
+				bar_texts[7] = projection > 0 ? L"\u00a7W+" + std::to_wstring(projection) :
+					projection < 0 ? L"\u00a7R" + std::to_wstring(projection) : std::wstring(L"\u00a7Y0");
+			}
 		}
-		static constexpr std::array<char const*, 7> bar_keys{"topbar_stability", "topbar_corruption", "topbar_prestige", "topbar_merchants",
-			"topbar_colonists", "topbar_diplomats", "topbar_missionaries"};
+		static constexpr std::array<char const*, 8> bar_keys{"topbar_stability", "topbar_corruption", "topbar_prestige", "topbar_merchants",
+			"topbar_colonists", "topbar_diplomats", "topbar_missionaries", "topbar_power_projection"};
 		for(size_t k = 0; k < bar_keys.size(); ++k) values.emplace_back(bar_keys[k], bar_texts[k]);
 		{
 			wchar_t buf[64];
@@ -5033,6 +5104,88 @@ class preview_world_interface {
 			if(source != campaign_controls.end()) {
 				const auto help = expand_bindings(campaign_tooltips[source->widget], values);
 				const auto region = std::ranges::find(targets, hovered, &ui::target_region<preview_ui_target>::token);
+				if(!help.empty() && region != targets.end() && !eu4_tooltip_art.rgba.empty() && eu4_tooltip_max_width > 2 * eu4_tooltip_border) {
+					// EU4's tooltip box: the text in the ToolTip font, wrapped at maxWidth less both borders, the box as wide
+					// as its widest line plus the borders and its texture sliced by the border; wrapped at maxWidth less four borders. A colour code holds across
+					// line breaks until §! (each drawn line starts again with the colour in force).
+					const auto* font = installed_font(eu4_tooltip_font);
+					const std::function<std::optional<COLORREF>(wchar_t)> codes = [&](wchar_t code) -> std::optional<COLORREF> {
+						const auto font_colors = font_text_colors.find(eu4_tooltip_font);
+						if(font_colors != font_text_colors.end())
+							if(const auto found = font_colors->second.find(code); found != font_colors->second.end()) return found->second;
+						if(const auto found = text_colors.find(code); found != text_colors.end()) return found->second;
+						return std::nullopt;
+					};
+					if(font) {
+						const int pixels = scale(font->line_height), border = scale(eu4_tooltip_border);
+						// The wrap width: maxWidth less the border twice on each side. Inferred from 02_tooltip_treasury, where a
+						// 323-pixel line stays whole and a 335-pixel one breaks (400 - 4 x 18 = 328).
+						const int limit = font->line_height > 0 ? eu4_tooltip_max_width - 4 * eu4_tooltip_border : 0;
+						const auto plain_width = [&](std::wstring_view coded) {
+							std::wstring plain;
+							for(size_t k = 0; k < coded.size(); ++k) {
+								if(coded[k] == L'\u00a7') { ++k; continue; }
+								plain += coded[k];
+							}
+							return font->measure(font->with_icons(plain));
+						};
+						std::vector<std::wstring> lines;
+						wchar_t colour_code = 0;
+						int widest = 0;
+						const auto track = [&](std::wstring_view coded) {
+							for(size_t k = 0; k + 1 < coded.size(); ++k)
+								if(coded[k] == L'\u00a7') { colour_code = coded[k + 1] == L'!' ? 0 : coded[k + 1]; ++k; }
+						};
+						size_t para_start = 0;
+						while(para_start <= help.size()) {
+							size_t para_end = help.find(L'\n', para_start);
+							if(para_end == help.npos) para_end = help.size();
+							std::wstring_view paragraph(help.data() + para_start, para_end - para_start);
+							if(!paragraph.empty() && paragraph.back() == L'\r') paragraph.remove_suffix(1);
+							std::wstring line = colour_code ? std::wstring(L"\u00a7") + colour_code : std::wstring{};
+							bool filled = false;
+							size_t at = 0;
+							while(at <= paragraph.size()) {
+								auto space = paragraph.find(L' ', at);
+								if(space == paragraph.npos) space = paragraph.size();
+								const auto word = paragraph.substr(at, space - at);
+								at = space + 1;
+								if(word.empty() && space < paragraph.size()) continue;
+								if(word.empty()) break;
+								const auto joined = filled ? line + L" " + std::wstring(word) : line + std::wstring(word);
+								if(!filled || plain_width(joined) < limit) { line = joined; filled = true; }
+								else {
+									widest = std::max(widest, plain_width(line));
+									lines.push_back(std::move(line));
+									line = colour_code ? std::wstring(L"\u00a7") + colour_code : std::wstring{};
+									line += word;
+								}
+								track(word);
+							}
+							widest = std::max(widest, plain_width(line));
+							lines.push_back(std::move(line));
+							if(para_end >= help.size()) break;
+							para_start = para_end + 1;
+						}
+						const int width = std::min(host.clip.width(), MulDiv(std::max(widest, 0), pixels, font->line_height) + 2 * border);
+						const int height = std::min(host.clip.height(), int(lines.size()) * pixels + 2 * border);
+						int top = region->area.bottom + scale(5);
+						if(top + height > host.clip.bottom) top = region->area.top - scale(5) - height;
+						top = std::clamp(top, host.clip.top, std::max(host.clip.top, host.clip.bottom - height));
+						const int left = std::clamp(region->area.left, host.clip.left, std::max(host.clip.left, host.clip.right - width));
+						const RECT box{left, top, left + width, top + height};
+						campaign_surfaces.push_back(box);
+						campaign_opaque.push_back(box);
+						out.blit(eu4_tooltip_art, box, 255, &box, 0, float(scale(1000)) / 1000.f);
+						int y = box.top + border;
+						for(auto const& line : lines) {
+							if(y >= box.bottom - border) break;
+							if(!line.empty()) font->draw(out, line, {box.left + border, y, box.right, y + pixels}, pixels, ui::alignment::left, ink, false, &codes);
+							y += pixels;
+						}
+						goto tooltip_done;
+					}
+				}
 				if(!help.empty() && region != targets.end()) {
 					const auto& node = campaign_layout->widgets[source->widget];
 					const auto body = present(*source);
@@ -5084,6 +5237,7 @@ class preview_world_interface {
 				}
 			}
 		}
+		tooltip_done:
 		for(auto rect : campaign_opaque) out.make_opaque(rect);
 	}
 
@@ -5353,6 +5507,47 @@ public:
 		shield_types = catalog.interface_shields;
 		for(auto name : {"GFX_status_message_window_bg", "SandboxFloaterBackground", "GFX_provinceview_foreign_bg_new"})
 			load_authored_image(catalog, name, load_dds);
+		if(std::ifstream core(catalog.asset(L"interface/core.gui")); core) {
+			const std::string text((std::istreambuf_iterator<char>(core)), std::istreambuf_iterator<char>());
+			for(size_t at = text.find("textBoxType"); at != text.npos; at = text.find("textBoxType", at + 11)) {
+				const auto open = text.find('{', at);
+				size_t close = open, depth = 0;
+				for(; close < text.size(); ++close) {
+					if(text[close] == '{') ++depth;
+					else if(text[close] == '}' && --depth == 0) break;
+				}
+				if(open == text.npos || close >= text.size()) break;
+				std::string block = text.substr(open, close - open);
+				for(size_t c = block.find('#'); c != block.npos; c = block.find('#', c)) block.erase(c, block.find('\n', c) - c);
+				const auto quoted = [&](std::string_view key) -> std::string {
+					const auto k = block.find(key);
+					if(k == block.npos) return {};
+					const auto a = block.find('"', k), b = a == block.npos ? block.npos : block.find('"', a + 1);
+					return b == block.npos ? std::string{} : block.substr(a + 1, b - a - 1);
+				};
+				const auto number = [&](std::string_view key, std::string_view inner = {}) {
+					auto k = block.find(key);
+					if(k != block.npos && !inner.empty()) k = block.find(inner, k);
+					if(k == block.npos) return 0;
+					const auto d = block.find_first_of("-0123456789", block.find('=', k));
+					return d == block.npos ? 0 : std::atoi(block.c_str() + d);
+				};
+				if(quoted("name") != "ToolTip") continue;
+				auto texture_file = quoted("textureFile");
+				for(auto& ch : texture_file) if(ch == '\\') ch = '/';
+				while(texture_file.find("//") != texture_file.npos) texture_file.erase(texture_file.find("//"), 1);
+				if(!texture_file.empty() && texture_file.find("..") == texture_file.npos) {
+					std::filesystem::path path(texture_file);
+					eu4_tooltip_art = load_image({catalog.asset(path.wstring()), 1}, load_dds);
+					if(eu4_tooltip_art.rgba.empty()) { path.replace_extension(L".dds"); eu4_tooltip_art = load_image({catalog.asset(path.wstring()), 1}, load_dds); }
+				}
+				if(const auto font = quoted("font"); !font.empty()) eu4_tooltip_font = font;
+				eu4_tooltip_border = number("borderSize", "x");
+				eu4_tooltip_max_width = number("maxWidth");
+				eu4_tooltip_art.border_x = eu4_tooltip_art.border_y = eu4_tooltip_border;
+				break;
+			}
+		}
 		for(auto const& [name, material] : catalog.interface_sprites)
 			if(name.starts_with("GFX_combat_terrain_") || name.starts_with("GFX_text_")) load_authored_image(catalog, name, load_dds);
 		if(const auto found = catalog.interface_layouts.find("frontend"); found != catalog.interface_layouts.end())

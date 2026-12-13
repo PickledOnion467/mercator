@@ -2108,6 +2108,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		catalog.event_texts.try_emplace("CROWN_LAND_NO_EFFECT");
 		// The outliner's row texts (FUN_1406ffcf0, FUN_1412bea50, FUN_1407170d0).
 		for(auto key : {"ENVOY_FREE", "INCOME_IN_TRADE2", "TRANSFER_IN_TRADE2", "OUTLINER_NUM_DAYS", "ESTATE_OL_ENTRY"}) catalog.event_texts.try_emplace(key);
+		// The treasury tooltip (FUN_140333750) and the ledger slot names (FUN_140af28a0 income, FUN_140af29f0 expenses).
+		for(auto key : {"CASH_IRO", "CASH_DRO", "YOU_HAVE_CASH", "THEY_HAVE_CASH", "INCOMETAX", "INCOMEPROD", "INCOMETRADE", "INCOMEGOLD",
+				"INCOMETARRIFFS", "INCOMEVASSAL", "INCOMEHARBORFEES", "INCOMESUBS", "INCOME_WAR_REPARATION", "INCOMELOAN", "INCOMEGIFT",
+				"INCOMEEVENT", "SPOILS_OF_WAR_ECOVIEW", "INCOME_TREASURE_FLEET", "SIPHON_INCOME", "CONDOTTIERI", "KNOWLEDGE_SHARING",
+				"INC_BLOCKADES", "INC_LOOTING", "EXPENSECOURTMAINTENANCE", "EXPENSEINTEREST", "EXPENSE_STATE_MAINTENANCE",
+				"EXPENSEHARBORFEES", "EXPENSESUBS", "EXPENSE_WAR_REPARATIONS", "EXPENSEAM", "EXPENSEFM", "EXPENSEFORTM",
+				"COLONIAL_MAINTENANCE", "EXPENSEMISSIONARY", "EXPENSEARMY", "EXPENSEFLEET", "EXPENSEFORT", "EXPENSEMAN",
+				"EXPENSESUPPORTREBELS", "EXPENSELOAN", "EXPENSEGIFT", "EXPENSECOURT", "EXPENSEEVENTS", "EXPENSEPEACE", "EXPENSEVASSAL",
+				"EXPENSETARIFFS", "SUPPORT_LOYALISTS", "SEND_OFFICERS", "EXPENSE_SIPHON_INCOME", "EXPENSE_CORRUPTION", "EXPENSE_TECHNOLOGY",
+				"EXPENSE_GREAT_POWER", "TRADE_COMPANY_INVESTMENTS", "EXP_BLOCKADES", "EXP_LOOTING", "EXPENSEGREATPROJECTS",
+				"CENTRE_OF_TRADE_UPGRADE", "COLONY_CHANGES"}) catalog.event_texts.try_emplace(key);
 		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
 		for(size_t tree = 0; tree < technologies.size(); ++tree)

@@ -6980,6 +6980,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				out << "inspector_button=" << inspector->x << ',' << inspector->y << '\n';
 				const auto campaign_capture = capture.parent_path() / (capture.stem().wstring() + L"-campaign.bmp");
 				view.capture(campaign_capture);
+				// The treasury tooltip (the 02_tooltip_treasury reference): hover the top bar's gold icon.
+				if(const auto& top_ui = catalog.interface_layouts.at("mercator_campaign"); view.width == 3440)
+					if(const auto gold = top_ui.find(0, "treasury_icon"))
+						if(const auto spot = view.frontend.point({preview_ui_action::tooltip, gold})) {
+							SendMessageW(view.hwnd, WM_MOUSEMOVE, 0, MAKELPARAM(spot->x, spot->y));
+							Sleep(600);
+							view.draw();
+							require(view.frontend.showing_tooltip(), "Hovering the treasury did not raise its tooltip");
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-treasury-tooltip.bmp"));
+							SendMessageW(view.hwnd, WM_MOUSELEAVE, 0, 0);
+							view.draw();
+						}
 				if(view.frontend.uses_docked_layout()) {
 					const auto province_action = view.frontend.point({preview_ui_action::inspect_owner});
 					require(province_action && province_action->x < view.width / 3 && province_action->y > view.height / 3,

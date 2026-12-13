@@ -100,8 +100,12 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "player_country"
+				# topbar.gui PlayerNationText: (151, 50), maxWidth 340, borderSize 4, format left; text from the top of the box.
 				position = { x = 151 y = 50 }
-				size = { x = 340 y = 26 }
+				size = { x = 348 y = 40 }
+				mercator_padding = { x = 4 y = 4 }
+				mercator_valign = "top"
+				format = "left"
 				font = "vic_22"
 				mercator_binding = "player_name"
 				mercator_shadow = "yes"
@@ -110,16 +114,19 @@ guiTypes = {
 				name = "treasury_icon"
 				position = { x = 146 y = 10 }
 				spriteType = "GFX_icon_gold_strip"
-				mercator_tooltip = "Treasury: {nation_treasury} ducats. Approximate: tax and production come in and land upkeep goes out each month; trade, advisors, state and naval upkeep are not modelled."
+				mercator_tooltip = "{treasury_tooltip}"
 			}
 			instantTextBoxType = {
 				name = "treasury_value"
-				position = { x = 178 y = 13 }
-				size = { x = 44 y = 20 }
+				# topbar.gui text_gold: (152, 13), maxWidth 60, borderSize 4, format right; text from the top of the box.
+				position = { x = 152 y = 13 }
+				size = { x = 60 y = 40 }
+				mercator_padding = { x = 0 y = 4 }
+				mercator_valign = "top"
+				format = "right"
 				font = "vic_18"
-				format = "center"
 				mercator_binding = "nation_treasury"
-				mercator_tooltip = "Treasury: {nation_treasury} ducats. Approximate: tax and production come in and land upkeep goes out each month; trade, advisors, state and naval upkeep are not modelled."
+				mercator_tooltip = "{treasury_tooltip}"
 			}
 			iconType = {
 				name = "manpower_icon"
@@ -129,10 +136,13 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "manpower_value"
+				# topbar.gui text_manpower: (248, 13), maxWidth 50, borderSize 4, format right; text from the top of the box.
 				position = { x = 248 y = 13 }
-				size = { x = 50 y = 20 }
-				font = "vic_18"
+				size = { x = 50 y = 40 }
+				mercator_padding = { x = 0 y = 4 }
+				mercator_valign = "top"
 				format = "right"
+				font = "vic_18"
 				mercator_binding = "nation_manpower_grouped"
 				mercator_tooltip = "Manpower: {nation_manpower_grouped} of {nation_max_manpower}. The pool starts full (EU4's start pools are not derivable) and recovers monthly."
 			}
@@ -144,10 +154,13 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "sailors_value"
+				# topbar.gui text_sailors: (331, 13), maxWidth 50, borderSize 4, format right; text from the top of the box.
 				position = { x = 331 y = 13 }
-				size = { x = 50 y = 20 }
-				font = "vic_18"
+				size = { x = 50 y = 40 }
+				mercator_padding = { x = 0 y = 4 }
+				mercator_valign = "top"
 				format = "right"
+				font = "vic_18"
 				mercator_binding = "nation_sailors"
 				mercator_tooltip = "Sailors: {nation_sailors} of {nation_max_sailors}. 60 per development in ports; the pool starts full and refills monthly. Ships need 200 (heavy) or 50."
 			}
@@ -159,12 +172,14 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "stability_value"
+				# topbar.gui text_stability: (405, 13), maxWidth 40, borderSize 4, format right; text from the top of the box.
 				position = { x = 405 y = 13 }
-				size = { x = 40 y = 20 }
-				font = "vic_18"
+				size = { x = 40 y = 40 }
+				mercator_padding = { x = 0 y = 4 }
+				mercator_valign = "top"
 				format = "right"
-				mercator_binding = "topbar_stability"
-				mercator_padding = { x = 4 y = 0 } # EU4 borderSize
+				font = "vic_18"
+				mercator_binding = "topbar_stability" # EU4 borderSize
 				mercator_tooltip = "Stability: {nation_stability}. Every country starts at 0; events, actions and their effects are not simulated yet."
 			}
 			iconType = {
@@ -175,12 +190,14 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "corruption_value"
+				# topbar.gui text_corruption: (463, 13), maxWidth 46, borderSize 4, format right; text from the top of the box.
 				position = { x = 463 y = 13 }
-				size = { x = 46 y = 20 }
-				font = "vic_18"
+				size = { x = 46 y = 40 }
+				mercator_padding = { x = 0 y = 4 }
+				mercator_valign = "top"
 				format = "right"
-				mercator_binding = "topbar_corruption"
-				mercator_padding = { x = 4 y = 0 } # EU4 borderSize
+				font = "vic_18"
+				mercator_binding = "topbar_corruption" # EU4 borderSize
 				mercator_tooltip = "Corruption: {nation_corruption}. It changes each month by a twelfth of the yearly corruption (stability, overextension, lagging technology, ideas); rooting it out is set in the economy view."
 			}
 			iconType = {
@@ -191,12 +208,14 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "prestige_value"
+				# topbar.gui text_prestige: (536, 13), maxWidth 40, borderSize 4, format right; text from the top of the box.
 				position = { x = 536 y = 13 }
-				size = { x = 40 y = 20 }
-				font = "vic_18"
+				size = { x = 40 y = 40 }
+				mercator_padding = { x = 0 y = 4 }
+				mercator_valign = "top"
 				format = "right"
-				mercator_binding = "topbar_prestige"
-				mercator_padding = { x = 4 y = 0 } # EU4 borderSize
+				font = "vic_18"
+				mercator_binding = "topbar_prestige" # EU4 borderSize
 				mercator_tooltip = "Prestige: {nation_prestige}. +5 for an independent country, -5 for a subject at the start (as in the 1444 save); each month it moves by a twelfth of the yearly prestige modifier and loses a twelfth of 5% (prestige_decay)."
 			}
 			iconType = {
@@ -208,30 +227,42 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "legitimacy_value"
-				position = { x = 606 y = 13 }
-				size = { x = 40 y = 20 }
-				font = "vic_18"
+				# topbar.gui text_leg: (605, 13), maxWidth 40, borderSize 4, format right; text from the top of the box.
+				position = { x = 605 y = 13 }
+				size = { x = 40 y = 40 }
+				mercator_padding = { x = 0 y = 4 }
+				mercator_valign = "top"
 				format = "right"
-				mercator_binding = "nation_legitimacy"
-				mercator_padding = { x = 4 y = 0 } # EU4 borderSize
+				font = "vic_18"
+				mercator_binding = "nation_legitimacy" # EU4 borderSize
 				mercator_tooltip = "Legitimacy: {nation_legitimacy}. Monarchies start at 100; republican tradition and devotion are not simulated yet."
+			}
+			# topbar.gui powerprojection_topbar (x 148): its frame segment at (491, -1) and icon at (518, 10).
+			iconType = {
+				name = "power_projection_overlay"
+				position = { x = 639 y = -1 }
+				spriteType = "GFX_topbar_liberty_overlay"
+				mercator_when = "topbar_power_projection"
 			}
 			iconType = {
 				name = "power_projection_icon"
 				position = { x = 666 y = 10 }
 				spriteType = "GFX_icon_powerprojection"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Power Projection: not simulated: it needs the running economy, which Mercator does not model yet."
+				mercator_when = "topbar_power_projection"
+				mercator_tooltip = "Power Projection: {topbar_power_projection}"
 			}
 			instantTextBoxType = {
 				name = "power_projection_value"
+				# topbar.gui text_powerprojection: (675, 13), maxWidth 40, borderSize 4, format right; text from the top of the box.
 				position = { x = 675 y = 13 }
-				size = { x = 40 y = 20 }
-				font = "vic_18"
+				size = { x = 40 y = 40 }
+				mercator_padding = { x = 0 y = 4 }
+				mercator_valign = "top"
 				format = "right"
-				text = "-"
-				mercator_color = "150 140 120"
-				mercator_tooltip = "Power Projection: not simulated: it needs the running economy, which Mercator does not model yet."
+				font = "vic_18"
+				mercator_binding = "topbar_power_projection"
+				mercator_when = "topbar_power_projection"
+				mercator_tooltip = "Power Projection: {topbar_power_projection}"
 			}
 			iconType = {
 				name = "adm_icon"
@@ -241,12 +272,14 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "adm_value"
+				# topbar.gui text_ADM: (520, 52), maxWidth 36, borderSize 4, format left; text from the top of the box.
 				position = { x = 520 y = 52 }
-				size = { x = 36 y = 20 }
-				font = "vic_18"
+				size = { x = 44 y = 40 }
+				mercator_padding = { x = 4 y = 4 }
+				mercator_valign = "top"
 				format = "left"
-				mercator_binding = "nation_adm_power"
-				mercator_padding = { x = 4 y = 0 } # EU4 borderSize: the text starts 4 px in
+				font = "vic_18"
+				mercator_binding = "nation_adm_power" # EU4 borderSize: the text starts 4 px in
 				mercator_tooltip = "Administrative power: {nation_adm_power} ({nation_adm_gain} a month: 3 + the ruler's skill + the advisor's skill; +2 in the national focus, -1 in the others)."
 			}
 			iconType = {
@@ -257,12 +290,14 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "dip_value"
+				# topbar.gui text_DIP: (581, 52), maxWidth 36, borderSize 4, format left; text from the top of the box.
 				position = { x = 581 y = 52 }
-				size = { x = 36 y = 20 }
-				font = "vic_18"
+				size = { x = 44 y = 40 }
+				mercator_padding = { x = 4 y = 4 }
+				mercator_valign = "top"
 				format = "left"
-				mercator_binding = "nation_dip_power"
-				mercator_padding = { x = 4 y = 0 } # EU4 borderSize: the text starts 4 px in
+				font = "vic_18"
+				mercator_binding = "nation_dip_power" # EU4 borderSize: the text starts 4 px in
 				mercator_tooltip = "Diplomatic power: {nation_dip_power} ({nation_dip_gain} a month: 3 + the ruler's skill + the advisor's skill; +2 in the national focus, -1 in the others)."
 			}
 			iconType = {
@@ -273,12 +308,14 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "mil_value"
+				# topbar.gui text_MIL: (639, 52), maxWidth 36, borderSize 4, format left; text from the top of the box.
 				position = { x = 639 y = 52 }
-				size = { x = 36 y = 20 }
-				font = "vic_18"
+				size = { x = 44 y = 40 }
+				mercator_padding = { x = 4 y = 4 }
+				mercator_valign = "top"
 				format = "left"
-				mercator_binding = "nation_mil_power"
-				mercator_padding = { x = 4 y = 0 } # EU4 borderSize: the text starts 4 px in
+				font = "vic_18"
+				mercator_binding = "nation_mil_power" # EU4 borderSize: the text starts 4 px in
 				mercator_tooltip = "Military power: {nation_mil_power} ({nation_mil_gain} a month: 3 + the ruler's skill + the advisor's skill; +2 in the national focus, -1 in the others)."
 			}
 			iconType = {
@@ -294,10 +331,13 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "merchants_value"
+				# topbar.gui text_merchants: (732, 34), maxWidth 42, borderSize 0, format center; text from the top of the box.
 				position = { x = 732 y = 34 }
-				size = { x = 41 y = 18 }
-				font = "ToolTip_Font"
+				size = { x = 42 y = 32 }
+				mercator_padding = { x = 0 y = 0 }
+				mercator_valign = "top"
 				format = "center"
+				font = "vic_18" # topbar.gui names ToolTip_Font then vic_18; the later key wins
 				mercator_binding = "topbar_merchants"
 				mercator_tooltip = "Merchants: {nation_merchants} (base 2, plus religion and national traditions). Sending them is not simulated yet."
 			}
@@ -309,10 +349,13 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "colonists_value"
-				position = { x = 773 y = 32 }
-				size = { x = 41 y = 18 }
-				font = "vic_18"
+				# topbar.gui text_settlers: (773, 34), maxWidth 42, borderSize 0, format center; text from the top of the box.
+				position = { x = 773 y = 34 }
+				size = { x = 42 y = 32 }
+				mercator_padding = { x = 0 y = 0 }
+				mercator_valign = "top"
 				format = "center"
+				font = "vic_18"
 				mercator_binding = "topbar_colonists"
 				mercator_tooltip = "Colonists: {nation_colonists} (from religion and national traditions). Colonising is not simulated yet."
 			}
@@ -324,10 +367,13 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "diplomats_value"
+				# topbar.gui text_diplomats: (814, 34), maxWidth 42, borderSize 0, format center; text from the top of the box.
 				position = { x = 814 y = 34 }
-				size = { x = 41 y = 18 }
-				font = "ToolTip_Font"
+				size = { x = 42 y = 32 }
+				mercator_padding = { x = 0 y = 0 }
+				mercator_valign = "top"
 				format = "center"
+				font = "vic_18" # topbar.gui names ToolTip_Font then vic_18; the later key wins
 				mercator_binding = "topbar_diplomats"
 				mercator_tooltip = "Diplomats: {nation_diplomats} (base 2, plus religion and national traditions; government reforms and the AI's own extra diplomat are not counted). Diplomacy is not simulated yet."
 			}
@@ -339,10 +385,13 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "missionaries_value"
+				# topbar.gui text_missionaries: (855, 34), maxWidth 42, borderSize 0, format center; text from the top of the box.
 				position = { x = 855 y = 34 }
-				size = { x = 41 y = 18 }
-				font = "ToolTip_Font"
+				size = { x = 42 y = 32 }
+				mercator_padding = { x = 0 y = 0 }
+				mercator_valign = "top"
 				format = "center"
+				font = "vic_18" # topbar.gui names ToolTip_Font then vic_18; the later key wins
 				mercator_binding = "topbar_missionaries"
 				mercator_tooltip = "Missionaries: {nation_missionaries} (base 1, plus religion and national traditions). Conversion is not simulated yet."
 			}
@@ -370,9 +419,12 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "age_title"
+				# topbar.gui age_title: (740, 52), maxWidth 160, borderSize 4, format left; text from the top of the box.
 				position = { x = 740 y = 52 }
+				size = { x = 168 y = 40 }
+				mercator_padding = { x = 4 y = 4 }
+				mercator_valign = "top"
 				format = "left"
-				size = { x = 160 y = 22 }
 				font = "vic_18"
 				mercator_binding = "current_age"
 				mercator_when = "current_age"
