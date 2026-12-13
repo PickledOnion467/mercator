@@ -39,14 +39,13 @@ struct preview_label_limits {
 constexpr uint32_t preview_label_water = UINT32_MAX - 1;
 // Lake water: crossed freely, and counted with the country's land when judging how much of a name stands on it.
 constexpr uint32_t preview_label_lake = UINT32_MAX - 2;
-// NGraphics.MIN_PROVINCES_FOR_NAME_ON_MAP in the installed defines.
-constexpr unsigned preview_label_minimum_provinces = 2;
 // Line heights in map texels, read from the registered live Baltic view (1.55 px per texel). Mapfont capitals are
 // 0.6 of its 100-unit line; the smallest name there (Rostov) has 6 px capitals, a line of about 6.5 texels. No name is
 // capped by a screen size.
 // EU4's names run across lakes and overhang their borders a little (Novgorod over Ladoga and Onega), so a glyph may
 // leave two of its nine samples off the country's land.
-constexpr preview_label_limits preview_map_label_limits{6.5f, 160.f, 22.f, preview_label_minimum_provinces, 7};
+// minimum_provinces is set from NGraphics.MIN_PROVINCES_FOR_NAME_ON_MAP when the names are laid out (layout_map).
+constexpr preview_label_limits preview_map_label_limits{6.5f, 160.f, 22.f, 0, 7};
 
 struct preview_label_ink {
 	glm::vec2 corner{}, along{}, down{};
@@ -1313,8 +1312,12 @@ void main() {
 		flat.height = map_size.y;
 		flat.pixels_per_texel = 1.f;
 		flat.uniform_scale = true;
+		// EU4 names a detached territory only with at least NGraphics.MIN_PROVINCES_FOR_NAME_ON_MAP provinces
+		// (DAT_14233ea70, registered in FUN_14048c940 and read by FUN_1410a9be0's country-name mode).
+		auto limits = preview_map_label_limits;
+		limits.minimum_provinces = unsigned(std::max(0, catalog.defines.get_int("NGraphics.MIN_PROVINCES_FOR_NAME_ON_MAP", 2)));
 		layout(catalog, [&](glm::vec2 uv) { return uv * glm::vec2(map_size); },
-			[&](int x, int y) { return owner_texel(x, y); }, flat, &preview_map_label_limits);
+			[&](int x, int y) { return owner_texel(x, y); }, flat, &limits);
 		map_placed.swap(placed);
 		map_ink.swap(ink);
 		placed.clear();
