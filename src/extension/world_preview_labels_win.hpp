@@ -655,7 +655,15 @@ void main() {
 			};
 			std::array<glm::vec2, 65> curve{};
 			bool fitted_name = false;
-			const float eu4_line = float(eu4_length > 0. ? std::min(by_width, by_area) : 0.) * text.height;
+			// The scale (map texels per font unit) is then snapped down to the largest of EU4's fixed steps not above it, the
+			// first step being the floor (FUN_140fd5b70 over the 16 floats at 0x141c357e0, set by FUN_1410af670; an engine
+			// table, not a define).
+			constexpr std::array<float, 16> eu4_name_scales{.01f, .02f, .03f, .04f, .05f, .06f, .07f, .08f, .09f, .1f, .15f, .2f,
+				.4f, .8f, 1.6f, 3.2f};
+			const float raw_scale = float(eu4_length > 0. ? std::min(by_width, by_area) : 0.) / float(shown.size.cy);
+			float snapped_scale = eu4_name_scales.front();
+			for(const float step : eu4_name_scales) if(step <= raw_scale) snapped_scale = step;
+			const float eu4_line = eu4_length > 0. ? snapped_scale * float(shown.size.cy) * text.height : 0.f;
 			const float largest = eu4_line;
 			if(solved && chord > 1.) {
 				const double bend = std::clamp(r[0] / m[0], -.48 / chord, .48 / chord), slope = r[1] / m[4], offset = r[2] / m[8];
