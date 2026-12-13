@@ -797,9 +797,15 @@ struct preview {
 		frontend.selected_army = -1;
 		selected = pick(x, y);
 		if(visibility.concealed(selected)) selected = 0;
+		// Sea and lake tiles are not selectable: a click on water clears the selection and opens no province window.
+		if(selected && selected < data.catalog.province_profiles.size()) {
+			const auto kind = data.catalog.province_profiles[selected].kind;
+			if(kind == preview_province_kind::sea || kind == preview_province_kind::lake) selected = 0;
+		}
 		state.map_state.set_selected_province(province::from_map_id(selected));
 		if(frontend.playing_country()) {
-			frontend.show_province();
+			if(selected) frontend.show_province();
+			else frontend.close_province();
 			update_label();
 		} else if(frontend.active && selected && data.catalog.owners[selected]) {
 			choose_country(data.catalog.owners[selected], false);
