@@ -104,3 +104,11 @@ Open: deep water stays about 10 levels bright and grainier (3.7 against 2.4); no
 the province-name fade +0x640 (FUN_1410a59a0), so EU4's fog is fully on below NGraphics.DRAW_DETAILED_CUTOFF and fades
 out above it; Mercator keeps it at 1. EU4's GetFoW is saturate(alpha + 0.5 + wave), which leaves the fog edge brighter
 than Mercator's mix. EU4 also fogs Côte d'Argent on day zero where Mercator shows it as visible.
+
+Political sea tint (later the same day): Mercator's political palette gave every sea and lake its fitted `ocean`
+colour (44, 83, 113) at full alpha, and every map mode but trade copies that palette. EU4's water shader blends toward
+the province colour by its alpha, so the sea was pulled toward that grey-blue. Sea and lakes now carry no alpha
+(the RGB stays for the older water path); the trade mode still colours its nodes' sea. EU4's deep sea also varies by
+about +-25% between the twelve captures at the start position (fog-of-war shimmer and cloud shadows move), so the
+comparison now uses their mean: open Atlantic (30, 34, 41) against (29, 33, 42), the Channel (32, 39, 47) against
+(33, 40, 49). Deep Biscay remains brighter and less blue: (28, 31, 35) against (22, 25, 32).

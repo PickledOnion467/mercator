@@ -1111,9 +1111,13 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const auto color = geo.lake ? rgb(105,153,180) : geo.sea ? ocean :
 				geo.wasteland ? rgb(105,104,100) : owner ? state.world.nation_get_color(countries[owner]) : rgb(190,184,167);
 			colors.push_back(color);
-			// Alpha controls where a political layer covers the original ground material.
+			// Alpha controls where a political layer covers the original ground material. EU4's water shader blends the sea
+			// toward the province colour by its alpha (pdxwater.shader: lerp(waterColor, vSample.rgb, saturate(vSample.a))),
+			// and its political captures show the sea in colormap_water's own blue, so sea and lakes carry no alpha here.
+			// The colour stays for Mercator's older water path, which reads only the RGB. Map modes that do colour the sea
+			// (trade nodes) set their own entries.
 			const bool painted = owner && !is_water && !geo.wasteland;
-			catalog.political_colors.push_back(is_water || painted ? color : color & 0x00ffffffu);
+			catalog.political_colors.push_back(painted ? color : color & 0x00ffffffu);
 			uint32_t occupation = 0;
 			unsigned controller_id = owner;
 			if(painted && !source.controller.empty() && source.controller != "---" && source.controller != country.tag) {
