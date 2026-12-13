@@ -109,6 +109,9 @@ class preview_labels {
 		glm::ivec2 ink_y{};
 		size_t first = 0, last = 0;
 		float ink_area = 0.f;
+		// lo: the leftmost ink in font units before the run was shifted to start at zero; advance: the summed advances
+		// and kerning, EU4's measured width (FUN_14159e510).
+		int lo = 0, advance = 0;
 	};
 	struct sprite {
 		glm::vec4 screen, uv;
@@ -252,7 +255,9 @@ class preview_labels {
 	// Each character advances by its xadvance plus kerning and nothing more, as every routine of EU4's bitmap font
 	// that applies kerning does (the measure FUN_14159e510, the mesh builders FUN_14159da60 and FUN_14159c600, and
 	// FUN_141596660, FUN_1415988e0, FUN_14159b470, FUN_14159b7c0, FUN_14159ec30, FUN_14159f510).
-	bool build_glyph_run(std::wstring text, bool uppercase, glyph_run& run, std::vector<sprite>& out, int spaces = 0) const {
+	// characters: when given, receives each sprite's character index in the laid-out string, and characters_total its length.
+	bool build_glyph_run(std::wstring text, bool uppercase, glyph_run& run, std::vector<sprite>& out, int spaces = 0,
+			std::vector<int>* characters = nullptr, int* characters_total = nullptr, std::string* laid = nullptr) const {
 		const int line_height = installed_line_height;
 		if(!line_height) return false;
 		if(uppercase) CharUpperBuffW(text.data(), DWORD(text.size()));
@@ -287,6 +292,7 @@ class preview_labels {
 				run.ink_y.y = std::max(run.ink_y.y, m.top + m.h);
 				out.push_back({{left, m.top, left + m.w, m.top + m.h}, {float(m.x) / font_atlas_w, float(m.y) / font_atlas_h,
 					float(m.x + m.w) / font_atlas_w, float(m.y + m.h) / font_atlas_h}});
+				if(characters) characters->push_back(j);
 			}
 			x += m.advance;
 			previous = int(id);
@@ -298,6 +304,10 @@ class preview_labels {
 			out[n].screen.z -= float(lo);
 		}
 		run.size = {std::max(x, hi) - lo, line_height};
+		run.lo = lo;
+		run.advance = x;
+		if(characters_total) *characters_total = size;
+		if(laid) *laid = narrow;
 		return true;
 	}
 
@@ -519,6 +529,7 @@ void main() {
 		// For province names nothing outside the province counts as inside (FUN_1410af270 sets the sea byte +0x3a to 0);
 		// provinces with static flag +0x228 bit 0x10 would also count, which is not identified and not modelled.
 		std::vector<glm::ivec2> line_points;
+		glm::vec4 eu4_ends{};
 		const auto eu4_line_length = [&](size_t id) -> double {
 			auto const& m = sums[id];
 			auto const box = bounds[id];
@@ -545,8 +556,9 @@ void main() {
 				int best = 0, best_end = 0, current = 0;
 				for(size_t i = 0; i < line_points.size(); ++i) {
 					const auto point = line_points[i];
-					const bool in = point.x >= 0 && point.y >= 0 && point.x < map_size.x && point.y < map_size.y
-						&& size_t(province_at(point.x, point.y)) == id;
+					// Points off the map are skipped without ending a run (FUN_140fd3120).
+					if(point.x < 0 || point.y < 0 || point.x >= map_size.x || point.y >= map_size.y) continue;
+					const bool in = size_t(province_at(point.x, point.y)) == id;
 					current = in ? current + 1 : 0;
 					if(current > best) { best = current; best_end = int(i); }
 				}
@@ -577,6 +589,7 @@ void main() {
 			}
 			const glm::vec2 da{kept_a.z - kept_a.x, kept_a.w - kept_a.y}, db{kept_b.z - kept_b.x, kept_b.w - kept_b.y};
 			const double along_a = double(da.x) * da.x + double(da.y) * da.y, along_b = double(db.x) * db.x + double(db.y) * db.y;
+			eu4_ends = along_b < along_a * 1.2 ? kept_a : kept_b;
 			return std::sqrt(along_b < along_a * 1.2 ? along_a : along_b);
 		};
 		std::vector<uint16_t> depth;
@@ -663,6 +676,8 @@ void main() {
 			glyph_run spread_run;
 			std::vector<sprite> spread_glyphs;
 			bool spaced = false;
+			int spread_spaces = 0;
+			const glm::vec4 line_ends = eu4_ends;
 			if(eu4_length > 0. && by_area < by_width) {
 				for(int spaces = 1; spaces < 20; ++spaces) {
 					glyph_run trial;
@@ -672,6 +687,7 @@ void main() {
 					spread_run = trial;
 					spread_glyphs = std::move(trial_glyphs);
 					spaced = true;
+					spread_spaces = spaces;
 				}
 			}
 			glyph_run const& shown = spaced ? spread_run : run;
@@ -727,6 +743,146 @@ void main() {
 			for(const float step : eu4_name_scales) if(step <= raw_scale) snapped_scale = step;
 			const float eu4_line = eu4_length > 0. ? snapped_scale * float(shown.size.cy) * text.height : 0.f;
 			const float largest = eu4_line;
+			// EU4's name curve (FUN_140fd3850, called from FUN_140fd5b70) for a province whose authored text rotation is under
+			// 0.02 (FUN_1410af270 sends the others to FUN_140fd7200, not traced, which keep Mercator's arc below). The glyphs are
+			// first laid straight along the clipped line: the pen starts half the measured width before the line's midpoint and
+			// the line box (lineHeight) is centred on it (FUN_14159da60). For each glyph a line through its centre c,
+			// perpendicular to the name line (vertical when the line's ends differ by at most 0.01 [0x141dc14ec] in y), cut to
+			// the box, is walked for its runs inside the province; among them one nearer to c wins unless the other is over 1.4
+			// [0x141dc165c] times as long (FUN_140fd3120 with c as the preferred point). Its run's midpoint m (c with no run)
+			// enters the mean M; the first and last glyphs give the ends F and E as 0.5 (m + c) [0x141d99d94]. Phantom points
+			// C1 and C2 are built from F, M and E, the ends swapped when E lies left of F, and character i of n (spaces
+			// included) is centred at t = i / (n - 1) on the Catmull-Rom spline through F, M and E (FUN_140fd8570), turned to
+			// its tangent over 0.01 in t; names of at most two characters keep the line's direction. Each glyph keeps its
+			// own size and is centred on the spline, except an apostrophe or full stop, which keeps its height in the line.
+			// EU4 draws the result without testing that it stays inside the province.
+			const auto place_eu4 = [&]() -> bool {
+				glyph_run lay;
+				std::vector<sprite> lay_glyphs;
+				std::vector<int> lay_characters;
+				int characters = 0;
+				std::string laid;
+				if(!build_glyph_run(catalog.province_name(id), false, lay, lay_glyphs, spread_spaces, &lay_characters, &characters, &laid))
+					return false;
+				const float unit = snapped_scale * text.height;
+				glm::vec2 line_start{line_ends.x, line_ends.y}, line_end{line_ends.z, line_ends.w};
+				if(line_end.x < line_start.x) std::swap(line_start, line_end);
+				const auto span = line_end - line_start;
+				if(glm::length(span) <= 0.f) return false;
+				const auto forward = glm::normalize(span);
+				const glm::vec2 down{-forward.y, forward.x};
+				const auto middle_point = .5f * (line_start + line_end);
+				const float pen = -float(lay.advance / 2), half_line = .5f * float(lay.size.cy);
+				const float bx0 = float(box.x), by0 = float(box.y), bx1 = float(box.z + 1), by1 = float(box.w + 1);
+				const size_t glyphs = lay_glyphs.size();
+				std::vector<glm::vec2> centres(glyphs);
+				glm::dvec2 sum{};
+				glm::vec2 first_point{}, last_point{};
+				for(size_t n = 0; n < glyphs; ++n) {
+					const auto g = lay_glyphs[n].screen;
+					const float cx = pen + g.x + float(lay.lo) + .5f * (g.z - g.x), cy = g.y + .5f * (g.w - g.y) - half_line;
+					const auto c = middle_point + forward * (cx * unit) + down * (cy * unit);
+					centres[n] = c;
+					glm::vec2 a{}, b{};
+					if(std::abs(line_end.y - line_start.y) <= .01f) {
+						a = {c.x, by0};
+						b = {c.x, by1};
+					} else {
+						const float slope = -(line_end.x - line_start.x) / (line_end.y - line_start.y), offset = c.y - slope * c.x;
+						const auto clip = [&](float x) {
+							float y = slope * x + offset;
+							const float held = std::clamp(y, by0, by1);
+							if(held != y) { x = (held - offset) / slope; y = held; }
+							return glm::vec2{x, y};
+						};
+						a = clip(bx0);
+						b = clip(bx1);
+					}
+					{
+						int ax = int(a.x), ay = int(a.y), ex = int(b.x), ey = int(b.y);
+						line_points.clear();
+						const int step_x = ax < ex ? 1 : -1, step_y = ay < ey ? 1 : -1, span_x = std::abs(ex - ax), span_y = -std::abs(ey - ay);
+						for(int error = span_x + span_y;;) {
+							line_points.push_back({ax, ay});
+							if(ax == ex && ay == ey) break;
+							const int twice = 2 * error;
+							if(twice >= span_y) { error += span_y; ax += step_x; }
+							if(twice <= span_x) { error += span_x; ay += step_y; }
+						}
+					}
+					const int px = int(c.x), py = int(c.y);
+					int best = 0, best_start = 0, best_closest = INT_MAX, current = 0;
+					const auto close_run = [&](int after) {
+						if(!current) return;
+						const int from = after - current;
+						int closest = INT_MAX;
+						for(int k = std::max(from, 0); k < after; ++k) {
+							const int dx = line_points[size_t(k)].x - px, dy = line_points[size_t(k)].y - py;
+							closest = std::min(closest, dx * dx + dy * dy);
+						}
+						const float fresh = float(current) * (closest < best_closest ? 1.4f : 1.f);
+						const float kept = float(best) * (best_closest < closest ? 1.4f : 1.f);
+						if(int(kept) < int(fresh)) { best = current; best_start = from; best_closest = closest; }
+					};
+					for(size_t k = 0; k < line_points.size(); ++k) {
+						const auto point = line_points[k];
+						if(point.x < 0 || point.y < 0 || point.x >= map_size.x || point.y >= map_size.y) continue;
+						if(size_t(province_at(point.x, point.y)) == id) ++current;
+						else { close_run(int(k)); current = 0; }
+					}
+					close_run(int(line_points.size()));
+					glm::vec2 m = c;
+					if(best > 0) {
+						const auto p0 = line_points[size_t(std::max(best_start, 0))], p1 = line_points[size_t(std::max(best_start + best - 1, 0))];
+						m = .5f * (glm::vec2(p0) + glm::vec2(p1));
+					}
+					sum += glm::dvec2(m);
+					if(n == 0) first_point = .5f * (m + c);
+					if(n + 1 == glyphs) last_point = .5f * (m + c);
+				}
+				if(!glyphs) return false;
+				const glm::dvec2 mean_point = sum / double(glyphs);
+				glm::dvec2 f(first_point), e(last_point);
+				const auto unit_of = [](glm::dvec2 v) { const double l = std::sqrt(v.x * v.x + v.y * v.y); return l > 0. ? v / l : v; };
+				const auto u = unit_of(mean_point - e);
+				const auto v = f - mean_point;
+				const double a1 = v.x * u.x + v.y * u.y, b1 = v.y * u.x - v.x * u.y;
+				const auto vh = unit_of(v);
+				glm::dvec2 c1{vh.x * a1 - vh.y * b1 + f.x, vh.y * a1 + vh.x * b1 + f.y};
+				const auto w = e - mean_point;
+				const auto z = unit_of(mean_point - f);
+				const double a2 = w.x * z.x + w.y * z.y, b2 = z.y * w.x - w.y * z.x;
+				const auto wh = unit_of(w);
+				glm::dvec2 c2{wh.y * b2 + wh.x * a2 + e.x, wh.y * a2 - wh.x * b2 + e.y};
+				if(e.x < f.x) { std::swap(f, e); std::swap(c1, c2); }
+				const auto catmull = [](glm::vec2 p0, glm::vec2 p1, glm::vec2 p2, glm::vec2 p3, float t) {
+					const float t2 = t * t, t3 = t2 * t;
+					return .5f * ((2.f * t2 - t3 - t) * p0 + (3.f * t3 - 5.f * t2 + 2.f) * p1 + (4.f * t2 - 3.f * t3 + t) * p2 + (t3 - t2) * p3);
+				};
+				const glm::vec2 P0(c1), P1(f), P2(mean_point), P3(e), P4(c2);
+				candidate.clear();
+				for(size_t n = 0; n < glyphs; ++n) {
+					const int character = lay_characters[n];
+					float t = characters > 1 ? float(character) / float(characters - 1) : 1.f;
+					const bool second = t > .5f;
+					if(second) t -= .5f;
+					t += t;
+					const auto at = [&](float s) { return second ? catmull(P1, P2, P3, P4, s) : catmull(P0, P1, P2, P3, s); };
+					const auto point = at(t);
+					glm::vec2 tangent = t <= .5f ? at(t + .01f) - point : point - at(t - .01f);
+					if(characters <= 2 || glm::length(tangent) <= 0.f) tangent = forward;
+					tangent = glm::normalize(tangent);
+					const glm::vec2 across{-tangent.y, tangent.x};
+					const auto g = lay_glyphs[n].screen;
+					const float gw = (g.z - g.x) * unit, gh = (g.w - g.y) * unit;
+					auto centre = point;
+					const char letter = laid[size_t(character)];
+					if(letter == '\'' || letter == '.') centre += across * ((g.y + .5f * (g.w - g.y) - half_line) * unit);
+					candidate.push_back({centre - .5f * tangent * gw - .5f * across * gh, tangent * gw, across * gh});
+				}
+				return true;
+			};
+			if(std::abs(text.rotation) < .02f && eu4_length > 0.) fitted_name = place_eu4();
 			if(solved && chord > 1.) {
 				const double bend = std::clamp(r[0] / m[0], -.48 / chord, .48 / chord), slope = r[1] / m[4], offset = r[2] / m[8];
 				for(size_t i = 0; i < curve.size(); ++i) {
