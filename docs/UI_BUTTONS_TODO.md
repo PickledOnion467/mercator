@@ -18,7 +18,7 @@ Kinds:
 | great_power_button (shield, banner) | Great powers view (ranking, scores, great-power actions) | UI |
 | Mouse cursors besides normal.cur | selected, select_hint, friendly_move / attack_move / no_move over provinces with an army selected, build cursors | UI |
 | button_timeline, button_nextsong, button_outliner (clock) | Timeline view, music playback, collapsing the outliner | UI |
-| custom_mapmode slot: dynasty (empire, diplomacy, coalition and institutions now drawn) | Dynasty (case 0x21 of FUN_1412f0b40); institutions' stripes and picked-institution view; coalition's stripe pass 0x1e; diplomacy's warnings, federations, independence support and the +0x4a8 / +0x1948 cases need sim state Mercator lacks | UI + Sim |
+| custom_mapmode slots: all ten drawn (dynasty last) | Institutions' stripes and picked-institution view; dynasty's La Marche colour; coalition's stripe pass 0x1e; diplomacy's warnings, federations, independence support and the +0x4a8 / +0x1948 cases need sim state Mercator lacks | UI + Sim |
 | category_button_political / map / geographical / economical, history_button, menubar_modifiers_button, button_goto, button_pick_shortcut, OPENbutton | Map mode list window, history log, triggered modifiers view, go-to, hotkey picker, message log | UI |
 | liberty_desire_topbar (subjects) | Liberty desire in place of power projection for a subject | UI + Sim |
 | government_reforms (realm HUD) | Reform view is there; picking reforms needs reform progress spending | Sim |

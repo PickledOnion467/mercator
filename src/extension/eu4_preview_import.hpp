@@ -808,6 +808,22 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	catalog.start_days = preview_calendar_days(uint32_t(sdk.date));
 	catalog.start_year = int(sdk.date / 10000);
 	catalog.defines = read_preview_defines(files);
+	for(auto const& entry : files.list("common/dynasty_colors", ".txt")) {
+		const auto path = files.resolve(entry);
+		std::ifstream stream(path, std::ios::binary);
+		if(!stream) continue;
+		const std::string source(std::istreambuf_iterator<char>{stream}, {});
+		const auto document = mercator::eu4::script::parse(source, mercator::eu4::display_path(path));
+		if(document.nodes.empty()) continue;
+		for(auto top = document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+			auto const& n = document.nodes[top];
+			if(!n.block || n.key != "color") continue;
+			std::array<int, 3> rgb{};
+			size_t k = 0;
+			for(auto c = n.first_child; c && k < 3; c = document.nodes[c].next_sibling) rgb[k++] = int(preview_script_number(document.nodes[c].value));
+			if(k == 3) catalog.dynasty_colors.push_back(rgb);
+		}
+	}
 	catalog.sim_rules = preview_military_sim_rules::from(catalog.defines);
 	// MERCATOR_DEFINES_DUMP=<file>: the resolved defines (base game and mods), one "NAMESPACE.NAME value" a line.
 	if(const char* dump_path = std::getenv("MERCATOR_DEFINES_DUMP"))

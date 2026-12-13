@@ -309,7 +309,7 @@ struct preview {
 		using mode = preview_map_mode;
 		return !diagnostic_mode() || map_mode == mode::religions || map_mode == mode::trade || map_mode == mode::goods ||
 			map_mode == mode::cultures || map_mode == mode::empire || map_mode == mode::relations || map_mode == mode::coalition ||
-			map_mode == mode::institutions;
+			map_mode == mode::institutions || map_mode == mode::dynasty;
 	}
 	bool terrain_available() const { return map_layers[0] && map_layers[1]; }
 	preview_clock clock;
@@ -2355,13 +2355,37 @@ struct preview {
 		const auto c = t >= .5f ? blend(yellow, green, (t - .5f) * 2.f) : blend(red, yellow, t * 2.f);
 		return eu4_float_color(c.r, c.g, c.b);
 	}
+	// EU4's dynasty map mode (button GFX_mapmode_dynasty): case 0x21 of FUN_1412f0b40. An owned province takes its owner's
+	// dynasty colour (FUN_14030fa50: the monarch's dynasty (+0x1280) unless it is a regent (+0x78), else the heir's (+0x1298),
+	// else none, and a province without one keeps the 0.5 grey): FUN_1405b9980 hashes the dynasty name (h = (c
+	// + h) * 61 over its Windows-1252 bytes as signed chars) and gives each new hash the next common/dynasty_colors entry
+	// in turn, wrapping, for the rest of the session; the map walks provinces in id order, so the first owners met take
+	// the first colours. Unowned and water provinces keep their built colours.
+	std::unordered_map<int32_t, size_t> dynasty_slots;
+	size_t dynasty_next = 0;
+	uint32_t dynasty_color(size_t id) {
+		auto const& catalog = data.catalog;
+		auto const& owner = catalog.countries[catalog.owners[id]];
+		static const std::wstring none;
+		auto const& name = !owner.ruler.empty() && !owner.regency ? owner.ruler_dynasty : !owner.heir.empty() ? owner.heir_dynasty : none;
+		if(name.empty() || catalog.dynasty_colors.empty()) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		std::string bytes(name.size() * 2 + 1, '\0');
+		const int written = WideCharToMultiByte(1252, 0, name.data(), int(name.size()), bytes.data(), int(bytes.size()), nullptr, nullptr);
+		bytes.resize(size_t(std::max(written, 0)));
+		uint32_t hash = 0;
+		for(const char c : bytes) hash = (uint32_t(int32_t(static_cast<signed char>(c))) + hash) * 61u;
+		auto [slot, fresh] = dynasty_slots.try_emplace(int32_t(hash), dynasty_next);
+		if(fresh) dynasty_next = (dynasty_next + 1) % catalog.dynasty_colors.size();
+		auto const& rgb8 = catalog.dynasty_colors[slot->second % catalog.dynasty_colors.size()];
+		return eu4_float_color(float(rgb8[0]) / 255.f, float(rgb8[1]) / 255.f, float(rgb8[2]) / 255.f);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
 	bool relations_dirty = true;
 	void refresh_relations_map(bool force = false) {
 		if(data.synthetic || (map_mode != preview_map_mode::relations && map_mode != preview_map_mode::coalition &&
-			map_mode != preview_map_mode::institutions)) return;
+			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -2374,6 +2398,7 @@ struct preview {
 		for(size_t id = 1; id < catalog.owners.size() && id < colors.size(); ++id) {
 			if(!catalog.owners[id]) continue;
 			if(map_mode == preview_map_mode::institutions) { colors[id] = institutions_color(id); continue; }
+			if(map_mode == preview_map_mode::dynasty) { colors[id] = dynasty_color(id); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
 		}
@@ -7199,7 +7224,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					// The map modes at EU4's start camera, to compare with the live captures (D:/eu4_ui_runs/mm_*.png).
 					view.choose_country(france);
 					for(const auto mode : {preview_map_mode::empire, preview_map_mode::relations, preview_map_mode::coalition, preview_map_mode::institutions,
-						preview_map_mode::political}) {
+						preview_map_mode::dynasty, 						preview_map_mode::political}) {
 						view.select_map_mode(mode);
 						view.draw();
 						if(mode != preview_map_mode::political)

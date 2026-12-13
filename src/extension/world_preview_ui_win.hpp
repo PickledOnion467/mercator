@@ -1046,7 +1046,7 @@ class preview_world_interface {
 		// keep their art without an action.
 		constexpr std::array sources{std::pair{"GFX_mapmode_diplomatic", preview_map_mode::relations},
 			std::pair{"GFX_mapmode_political", preview_map_mode::political}, std::pair{"GFX_mapmode_trade", preview_map_mode::trade},
-			std::pair{"GFX_mapmode_dynasty", preview_map_mode::count}, std::pair{"GFX_mapmode_religion", preview_map_mode::religions},
+			std::pair{"GFX_mapmode_dynasty", preview_map_mode::dynasty}, std::pair{"GFX_mapmode_religion", preview_map_mode::religions},
 			std::pair{"GFX_mapmode_coalition", preview_map_mode::coalition}, std::pair{"GFX_mapmode_empire", preview_map_mode::empire},
 			std::pair{"GFX_mapmode_culture", preview_map_mode::cultures}, std::pair{"GFX_mapmode_institutions", preview_map_mode::institutions},
 			std::pair{"GFX_mapmode_trade_goods", preview_map_mode::goods}};

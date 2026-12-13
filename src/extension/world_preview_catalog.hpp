@@ -566,13 +566,13 @@ struct preview_sprite {
 enum class preview_map_mode : unsigned {
 	political, terrain, province_ids, countries, cultures, religions, development, goods, areas, regions,
 	superregions, continents, trade, impassable, administrative, diplomatic, military, terrain_types,
-	climate, winter, monsoon, empire, relations, coalition, institutions, count
+	climate, winter, monsoon, empire, relations, coalition, institutions, dynasty, count
 };
 inline constexpr std::array preview_map_mode_names{
 	L"Political", L"Terrain", L"Province IDs", L"Countries", L"Culture", L"Religion", L"Development", L"Trade goods",
 	L"Areas", L"Regions", L"Superregions", L"Continents", L"Trade nodes", L"Impassable terrain",
 	L"Administrative development", L"Diplomatic development", L"Military development", L"Terrain categories",
-	L"Climate", L"Winter severity", L"Monsoon severity", L"Empire", L"Diplomacy", L"Coalition", L"Institutions"};
+	L"Climate", L"Winter severity", L"Monsoon severity", L"Empire", L"Diplomacy", L"Coalition", L"Institutions", L"Dynasty"};
 static_assert(preview_map_mode_names.size() == unsigned(preview_map_mode::count));
 enum class preview_management_page : unsigned { inspector, government, diplomacy, economy, military, technology, ideas, religion, missions, court, subjects, trade, stability, decisions, estates, count };
 inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military", L"Technology", L"Ideas", L"Religion", L"Missions", L"Court", L"Subjects", L"Trade", L"Stability", L"Decisions", L"Estates"};
@@ -713,6 +713,8 @@ struct preview_military_sim_rules {
 	}
 };
 struct preview_catalog {
+	// common/dynasty_colors through the mod overlay, in load order (the dynasty map mode's palette, FUN_1405b9980).
+	std::vector<std::array<int, 3>> dynasty_colors;
 	// common/defines.lua with common/defines/ overrides, through the mod overlay (eu4_preview_definitions.hpp read_preview_defines).
 	preview_defines defines;
 	std::filesystem::path root, development_sprite, ui_date_font;

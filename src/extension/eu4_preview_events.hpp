@@ -4921,7 +4921,21 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		for(size_t k = 0; k < 3; ++k)
 			if(skills[k] < 0) skills[k] = ctx.random ? std::uniform_int_distribution<int>(0, std::max(0, max_random[k]))(*ctx.random) : 0;
 		const int birth = age >= 0 ? int(ctx.today) - age * 365 : INT_MIN;
-		if(dynasty == "ROOT" || dynasty == "original_dynasty") dynasty.clear();
+		// dynasty = <scope word or tag>: that country's ruler's dynasty; PREV (not tracked in effects) and original_dynasty
+		// keep the current one rather than storing the word.
+		std::optional<std::wstring> scoped_dynasty;
+		if(dynasty == "original_dynasty" || dynasty == "PREV" || dynasty == "prev" || dynasty == "Prev") dynasty.clear();
+		else if(!dynasty.empty() && ctx.catalog) {
+			const bool word = dynasty == "ROOT" || dynasty == "root" || dynasty == "Root" || dynasty == "FROM" || dynasty == "from" ||
+				dynasty == "From" || dynasty == "THIS" || dynasty == "this" || dynasty == "This" || dynasty.starts_with("event_target:");
+			const bool tag = dynasty.size() == 3 && ctx.catalog->tag_index.contains(dynasty);
+			if(word || tag) {
+				const preview_trigger_scope scope{ctx.catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from};
+				const auto who = preview_scope_country(scope, dynasty);
+				if(who && *who && *who < ctx.catalog->countries.size()) scoped_dynasty = ctx.catalog->countries[*who].ruler_dynasty;
+				dynasty.clear();
+			}
+		}
 		if(key == "define_ruler") {
 			for(auto const& m : c.ruler_modifiers) preview_remove_country_modifier(catalog, ctx.country, m);
 			c.ruler_modifiers.clear();
@@ -4933,6 +4947,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			if(!name.empty()) c.ruler = simple_fs::utf8_to_native(name);
 			else if(c.ruler.empty()) c.ruler = L"-";
 			if(!dynasty.empty()) c.ruler_dynasty = simple_fs::utf8_to_native(dynasty);
+			else if(scoped_dynasty && !scoped_dynasty->empty()) c.ruler_dynasty = *scoped_dynasty;
 			c.ruler_skills = skills;
 			c.ruler_birth = birth;
 			c.ruler_age = age;
@@ -4942,6 +4957,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		} else if(key == "define_heir") {
 			c.heir = name.empty() ? (c.heir.empty() ? std::wstring(L"-") : c.heir) : simple_fs::utf8_to_native(name);
 			if(!dynasty.empty()) c.heir_dynasty = simple_fs::utf8_to_native(dynasty);
+			else if(scoped_dynasty && !scoped_dynasty->empty()) c.heir_dynasty = *scoped_dynasty;
 			else if(c.heir_dynasty.empty()) c.heir_dynasty = c.ruler_dynasty;
 			c.heir_skills = skills;
 			// No age (or age 0): born today (FUN_140656db0: a birth year below 10, the unset 1.1.1, becomes today).
@@ -4953,6 +4969,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			c.has_consort = true;
 			if(!name.empty()) c.consort_name = simple_fs::utf8_to_native(name);
 			if(!dynasty.empty()) c.consort_dynasty = simple_fs::utf8_to_native(dynasty);
+			else if(scoped_dynasty && !scoped_dynasty->empty()) c.consort_dynasty = *scoped_dynasty;
 			c.consort_skills = skills;
 			c.consort_birth = birth;
 			// No age: the mean of two rolls over AGE_OF_ADULTHOOD (15) .. MAX_QUEEN_AGE (35) 360-day years, in days
