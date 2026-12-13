@@ -24,6 +24,7 @@ struct preview_technology_level {
 	std::vector<std::pair<std::string, double>> modifiers;
 	std::vector<std::pair<std::string, double>> expects_institution; // cost penalty while the institution is not embraced
 	std::vector<std::string> enables; // units the level unlocks (`enable = <unit>`), in file order
+	std::vector<std::string> unlocks; // `<key> = yes`: buildings, governments and may_* flags the level allows, in file order
 };
 
 // One mission of a starting mission tree: column (slot 1-5), row, name, icon sprite and prerequisites.

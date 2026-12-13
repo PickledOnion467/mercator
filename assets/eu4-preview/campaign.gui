@@ -4829,6 +4829,168 @@ guiTypes = {
 						mercator_binding = "tech_adm_research"
 						mercator_tooltip = "Next: {tech_adm_next} (from {tech_adm_next_year}): {tech_adm_cost} administrative power."
 					}
+					# tech_researchitems (OverlappingElementsBox at tech_research + 12, 52; drawn 2 px right and 1 px down in the capture): the next level's items, 32 px apart; one
+					# widget per item scale (the item windows' scales: 1, 0.7 units, 0.6 buildings and flags, 0.5 morale and growth).
+					iconType = {
+						name = "technology_adm_item1_s100"
+						position = { x = 39 y = 106 }
+						scale = 1
+						mercator_sprite_binding = "tech_adm_item1_sprite"
+						mercator_frame_binding = "tech_adm_item1_frame"
+						mercator_when = "tech_adm_item1_s100"
+					}
+					iconType = {
+						name = "technology_adm_item1_s70"
+						position = { x = 39 y = 106 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_adm_item1_sprite"
+						mercator_frame_binding = "tech_adm_item1_frame"
+						mercator_when = "tech_adm_item1_s70"
+					}
+					iconType = {
+						name = "technology_adm_item1_s60"
+						position = { x = 39 y = 106 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_adm_item1_sprite"
+						mercator_frame_binding = "tech_adm_item1_frame"
+						mercator_when = "tech_adm_item1_s60"
+					}
+					iconType = {
+						name = "technology_adm_item1_s50"
+						position = { x = 39 y = 106 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_adm_item1_sprite"
+						mercator_frame_binding = "tech_adm_item1_frame"
+						mercator_when = "tech_adm_item1_s50"
+					}
+					iconType = {
+						name = "technology_adm_item2_s100"
+						position = { x = 71 y = 106 }
+						scale = 1
+						mercator_sprite_binding = "tech_adm_item2_sprite"
+						mercator_frame_binding = "tech_adm_item2_frame"
+						mercator_when = "tech_adm_item2_s100"
+					}
+					iconType = {
+						name = "technology_adm_item2_s70"
+						position = { x = 71 y = 106 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_adm_item2_sprite"
+						mercator_frame_binding = "tech_adm_item2_frame"
+						mercator_when = "tech_adm_item2_s70"
+					}
+					iconType = {
+						name = "technology_adm_item2_s60"
+						position = { x = 71 y = 106 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_adm_item2_sprite"
+						mercator_frame_binding = "tech_adm_item2_frame"
+						mercator_when = "tech_adm_item2_s60"
+					}
+					iconType = {
+						name = "technology_adm_item2_s50"
+						position = { x = 71 y = 106 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_adm_item2_sprite"
+						mercator_frame_binding = "tech_adm_item2_frame"
+						mercator_when = "tech_adm_item2_s50"
+					}
+					iconType = {
+						name = "technology_adm_item3_s100"
+						position = { x = 103 y = 106 }
+						scale = 1
+						mercator_sprite_binding = "tech_adm_item3_sprite"
+						mercator_frame_binding = "tech_adm_item3_frame"
+						mercator_when = "tech_adm_item3_s100"
+					}
+					iconType = {
+						name = "technology_adm_item3_s70"
+						position = { x = 103 y = 106 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_adm_item3_sprite"
+						mercator_frame_binding = "tech_adm_item3_frame"
+						mercator_when = "tech_adm_item3_s70"
+					}
+					iconType = {
+						name = "technology_adm_item3_s60"
+						position = { x = 103 y = 106 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_adm_item3_sprite"
+						mercator_frame_binding = "tech_adm_item3_frame"
+						mercator_when = "tech_adm_item3_s60"
+					}
+					iconType = {
+						name = "technology_adm_item3_s50"
+						position = { x = 103 y = 106 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_adm_item3_sprite"
+						mercator_frame_binding = "tech_adm_item3_frame"
+						mercator_when = "tech_adm_item3_s50"
+					}
+					iconType = {
+						name = "technology_adm_item4_s100"
+						position = { x = 135 y = 106 }
+						scale = 1
+						mercator_sprite_binding = "tech_adm_item4_sprite"
+						mercator_frame_binding = "tech_adm_item4_frame"
+						mercator_when = "tech_adm_item4_s100"
+					}
+					iconType = {
+						name = "technology_adm_item4_s70"
+						position = { x = 135 y = 106 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_adm_item4_sprite"
+						mercator_frame_binding = "tech_adm_item4_frame"
+						mercator_when = "tech_adm_item4_s70"
+					}
+					iconType = {
+						name = "technology_adm_item4_s60"
+						position = { x = 135 y = 106 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_adm_item4_sprite"
+						mercator_frame_binding = "tech_adm_item4_frame"
+						mercator_when = "tech_adm_item4_s60"
+					}
+					iconType = {
+						name = "technology_adm_item4_s50"
+						position = { x = 135 y = 106 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_adm_item4_sprite"
+						mercator_frame_binding = "tech_adm_item4_frame"
+						mercator_when = "tech_adm_item4_s50"
+					}
+					iconType = {
+						name = "technology_adm_item5_s100"
+						position = { x = 167 y = 106 }
+						scale = 1
+						mercator_sprite_binding = "tech_adm_item5_sprite"
+						mercator_frame_binding = "tech_adm_item5_frame"
+						mercator_when = "tech_adm_item5_s100"
+					}
+					iconType = {
+						name = "technology_adm_item5_s70"
+						position = { x = 167 y = 106 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_adm_item5_sprite"
+						mercator_frame_binding = "tech_adm_item5_frame"
+						mercator_when = "tech_adm_item5_s70"
+					}
+					iconType = {
+						name = "technology_adm_item5_s60"
+						position = { x = 167 y = 106 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_adm_item5_sprite"
+						mercator_frame_binding = "tech_adm_item5_frame"
+						mercator_when = "tech_adm_item5_s60"
+					}
+					iconType = {
+						name = "technology_adm_item5_s50"
+						position = { x = 167 y = 106 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_adm_item5_sprite"
+						mercator_frame_binding = "tech_adm_item5_frame"
+						mercator_when = "tech_adm_item5_s50"
+					}
 					iconType = {
 						name = "technology_adm_power_progress"
 						# GFX_technologyView_progressbar (151 x 11) at power_progress (41, 146): power over cost.
@@ -4883,8 +5045,8 @@ guiTypes = {
 						spriteType = "GFX_icon_number_of_allowed_idea_groups"
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_adm_tech_allowed_idea_groups_value"
 						position = { x = 492 y = 68 }
@@ -4900,8 +5062,8 @@ guiTypes = {
 						spriteType = "GFX_icon_production_efficiency"
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_adm_tech_production_efficiency_value"
 						position = { x = 496 y = 98 }
@@ -4918,8 +5080,8 @@ guiTypes = {
 						size = { x = 32 y = 32 }
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_adm_tech_administrative_efficiency_value"
 						position = { x = 430 y = 68 }
@@ -4936,8 +5098,8 @@ guiTypes = {
 						size = { x = 31 y = 28 }
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_adm_tech_development_cost_modifier_value"
 						position = { x = 430 y = 98 }
@@ -4965,8 +5127,8 @@ guiTypes = {
 						size = { x = 27 y = 26 }
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_adm_tech_governing_capacity_value"
 						position = { x = 492 y = 125 }
@@ -5035,6 +5197,168 @@ guiTypes = {
 						format = "left"
 						mercator_binding = "tech_dip_research"
 						mercator_tooltip = "Next: {tech_dip_next} (from {tech_dip_next_year}): {tech_dip_cost} diplomatic power."
+					}
+					# tech_researchitems (OverlappingElementsBox at tech_research + 12, 52; drawn 2 px right and 1 px down in the capture): the next level's items, 32 px apart; one
+					# widget per item scale (the item windows' scales: 1, 0.7 units, 0.6 buildings and flags, 0.5 morale and growth).
+					iconType = {
+						name = "technology_dip_item1_s100"
+						position = { x = 39 y = 95 }
+						scale = 1
+						mercator_sprite_binding = "tech_dip_item1_sprite"
+						mercator_frame_binding = "tech_dip_item1_frame"
+						mercator_when = "tech_dip_item1_s100"
+					}
+					iconType = {
+						name = "technology_dip_item1_s70"
+						position = { x = 39 y = 95 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_dip_item1_sprite"
+						mercator_frame_binding = "tech_dip_item1_frame"
+						mercator_when = "tech_dip_item1_s70"
+					}
+					iconType = {
+						name = "technology_dip_item1_s60"
+						position = { x = 39 y = 95 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_dip_item1_sprite"
+						mercator_frame_binding = "tech_dip_item1_frame"
+						mercator_when = "tech_dip_item1_s60"
+					}
+					iconType = {
+						name = "technology_dip_item1_s50"
+						position = { x = 39 y = 95 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_dip_item1_sprite"
+						mercator_frame_binding = "tech_dip_item1_frame"
+						mercator_when = "tech_dip_item1_s50"
+					}
+					iconType = {
+						name = "technology_dip_item2_s100"
+						position = { x = 71 y = 95 }
+						scale = 1
+						mercator_sprite_binding = "tech_dip_item2_sprite"
+						mercator_frame_binding = "tech_dip_item2_frame"
+						mercator_when = "tech_dip_item2_s100"
+					}
+					iconType = {
+						name = "technology_dip_item2_s70"
+						position = { x = 71 y = 95 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_dip_item2_sprite"
+						mercator_frame_binding = "tech_dip_item2_frame"
+						mercator_when = "tech_dip_item2_s70"
+					}
+					iconType = {
+						name = "technology_dip_item2_s60"
+						position = { x = 71 y = 95 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_dip_item2_sprite"
+						mercator_frame_binding = "tech_dip_item2_frame"
+						mercator_when = "tech_dip_item2_s60"
+					}
+					iconType = {
+						name = "technology_dip_item2_s50"
+						position = { x = 71 y = 95 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_dip_item2_sprite"
+						mercator_frame_binding = "tech_dip_item2_frame"
+						mercator_when = "tech_dip_item2_s50"
+					}
+					iconType = {
+						name = "technology_dip_item3_s100"
+						position = { x = 103 y = 95 }
+						scale = 1
+						mercator_sprite_binding = "tech_dip_item3_sprite"
+						mercator_frame_binding = "tech_dip_item3_frame"
+						mercator_when = "tech_dip_item3_s100"
+					}
+					iconType = {
+						name = "technology_dip_item3_s70"
+						position = { x = 103 y = 95 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_dip_item3_sprite"
+						mercator_frame_binding = "tech_dip_item3_frame"
+						mercator_when = "tech_dip_item3_s70"
+					}
+					iconType = {
+						name = "technology_dip_item3_s60"
+						position = { x = 103 y = 95 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_dip_item3_sprite"
+						mercator_frame_binding = "tech_dip_item3_frame"
+						mercator_when = "tech_dip_item3_s60"
+					}
+					iconType = {
+						name = "technology_dip_item3_s50"
+						position = { x = 103 y = 95 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_dip_item3_sprite"
+						mercator_frame_binding = "tech_dip_item3_frame"
+						mercator_when = "tech_dip_item3_s50"
+					}
+					iconType = {
+						name = "technology_dip_item4_s100"
+						position = { x = 135 y = 95 }
+						scale = 1
+						mercator_sprite_binding = "tech_dip_item4_sprite"
+						mercator_frame_binding = "tech_dip_item4_frame"
+						mercator_when = "tech_dip_item4_s100"
+					}
+					iconType = {
+						name = "technology_dip_item4_s70"
+						position = { x = 135 y = 95 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_dip_item4_sprite"
+						mercator_frame_binding = "tech_dip_item4_frame"
+						mercator_when = "tech_dip_item4_s70"
+					}
+					iconType = {
+						name = "technology_dip_item4_s60"
+						position = { x = 135 y = 95 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_dip_item4_sprite"
+						mercator_frame_binding = "tech_dip_item4_frame"
+						mercator_when = "tech_dip_item4_s60"
+					}
+					iconType = {
+						name = "technology_dip_item4_s50"
+						position = { x = 135 y = 95 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_dip_item4_sprite"
+						mercator_frame_binding = "tech_dip_item4_frame"
+						mercator_when = "tech_dip_item4_s50"
+					}
+					iconType = {
+						name = "technology_dip_item5_s100"
+						position = { x = 167 y = 95 }
+						scale = 1
+						mercator_sprite_binding = "tech_dip_item5_sprite"
+						mercator_frame_binding = "tech_dip_item5_frame"
+						mercator_when = "tech_dip_item5_s100"
+					}
+					iconType = {
+						name = "technology_dip_item5_s70"
+						position = { x = 167 y = 95 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_dip_item5_sprite"
+						mercator_frame_binding = "tech_dip_item5_frame"
+						mercator_when = "tech_dip_item5_s70"
+					}
+					iconType = {
+						name = "technology_dip_item5_s60"
+						position = { x = 167 y = 95 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_dip_item5_sprite"
+						mercator_frame_binding = "tech_dip_item5_frame"
+						mercator_when = "tech_dip_item5_s60"
+					}
+					iconType = {
+						name = "technology_dip_item5_s50"
+						position = { x = 167 y = 95 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_dip_item5_sprite"
+						mercator_frame_binding = "tech_dip_item5_frame"
+						mercator_when = "tech_dip_item5_s50"
 					}
 					iconType = {
 						name = "technology_dip_power_progress"
@@ -5171,8 +5495,8 @@ guiTypes = {
 						spriteType = "GFX_accepted_cultures"
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_dip_tech_accepted_cultures_value"
 						position = { x = 500 y = 130 }
@@ -5188,8 +5512,8 @@ guiTypes = {
 						spriteType = "GFX_engagement_width_icon"
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_dip_tech_engagement_value"
 						position = { x = 352 y = 130 }
@@ -5206,8 +5530,8 @@ guiTypes = {
 						size = { x = 32 y = 32 }
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_dip_tech_naval_morale_value"
 						position = { x = 426 y = 102 }
@@ -5224,8 +5548,8 @@ guiTypes = {
 						spriteType = "GFX_icon_maintenance"
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_dip_tech_maintenance_value"
 						position = { x = 426 y = 74 }
@@ -5242,8 +5566,8 @@ guiTypes = {
 						spriteType = "GFX_icon_trade_efficiency"
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_dip_tech_trade_efficiency_value"
 						position = { x = 426 y = 44 }
@@ -5259,8 +5583,8 @@ guiTypes = {
 						spriteType = "GFX_icon_trade_range"
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_dip_tech_trade_range_value"
 						position = { x = 492 y = 44 }
@@ -5276,8 +5600,8 @@ guiTypes = {
 						spriteType = "GFX_icon_tech_range"
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_dip_tech_range_value"
 						position = { x = 492 y = 74 }
@@ -5294,8 +5618,8 @@ guiTypes = {
 						size = { x = 32 y = 32 }
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_dip_tech_colonial_growth_value"
 						position = { x = 492 y = 102 }
@@ -5370,6 +5694,168 @@ guiTypes = {
 						format = "left"
 						mercator_binding = "tech_mil_research"
 						mercator_tooltip = "Next: {tech_mil_next} (from {tech_mil_next_year}): {tech_mil_cost} military power."
+					}
+					# tech_researchitems (OverlappingElementsBox at tech_research + 12, 52; drawn 2 px right and 1 px down in the capture): the next level's items, 32 px apart; one
+					# widget per item scale (the item windows' scales: 1, 0.7 units, 0.6 buildings and flags, 0.5 morale and growth).
+					iconType = {
+						name = "technology_mil_item1_s100"
+						position = { x = 39 y = 94 }
+						scale = 1
+						mercator_sprite_binding = "tech_mil_item1_sprite"
+						mercator_frame_binding = "tech_mil_item1_frame"
+						mercator_when = "tech_mil_item1_s100"
+					}
+					iconType = {
+						name = "technology_mil_item1_s70"
+						position = { x = 39 y = 94 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_mil_item1_sprite"
+						mercator_frame_binding = "tech_mil_item1_frame"
+						mercator_when = "tech_mil_item1_s70"
+					}
+					iconType = {
+						name = "technology_mil_item1_s60"
+						position = { x = 39 y = 94 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_mil_item1_sprite"
+						mercator_frame_binding = "tech_mil_item1_frame"
+						mercator_when = "tech_mil_item1_s60"
+					}
+					iconType = {
+						name = "technology_mil_item1_s50"
+						position = { x = 39 y = 94 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_mil_item1_sprite"
+						mercator_frame_binding = "tech_mil_item1_frame"
+						mercator_when = "tech_mil_item1_s50"
+					}
+					iconType = {
+						name = "technology_mil_item2_s100"
+						position = { x = 71 y = 94 }
+						scale = 1
+						mercator_sprite_binding = "tech_mil_item2_sprite"
+						mercator_frame_binding = "tech_mil_item2_frame"
+						mercator_when = "tech_mil_item2_s100"
+					}
+					iconType = {
+						name = "technology_mil_item2_s70"
+						position = { x = 71 y = 94 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_mil_item2_sprite"
+						mercator_frame_binding = "tech_mil_item2_frame"
+						mercator_when = "tech_mil_item2_s70"
+					}
+					iconType = {
+						name = "technology_mil_item2_s60"
+						position = { x = 71 y = 94 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_mil_item2_sprite"
+						mercator_frame_binding = "tech_mil_item2_frame"
+						mercator_when = "tech_mil_item2_s60"
+					}
+					iconType = {
+						name = "technology_mil_item2_s50"
+						position = { x = 71 y = 94 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_mil_item2_sprite"
+						mercator_frame_binding = "tech_mil_item2_frame"
+						mercator_when = "tech_mil_item2_s50"
+					}
+					iconType = {
+						name = "technology_mil_item3_s100"
+						position = { x = 103 y = 94 }
+						scale = 1
+						mercator_sprite_binding = "tech_mil_item3_sprite"
+						mercator_frame_binding = "tech_mil_item3_frame"
+						mercator_when = "tech_mil_item3_s100"
+					}
+					iconType = {
+						name = "technology_mil_item3_s70"
+						position = { x = 103 y = 94 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_mil_item3_sprite"
+						mercator_frame_binding = "tech_mil_item3_frame"
+						mercator_when = "tech_mil_item3_s70"
+					}
+					iconType = {
+						name = "technology_mil_item3_s60"
+						position = { x = 103 y = 94 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_mil_item3_sprite"
+						mercator_frame_binding = "tech_mil_item3_frame"
+						mercator_when = "tech_mil_item3_s60"
+					}
+					iconType = {
+						name = "technology_mil_item3_s50"
+						position = { x = 103 y = 94 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_mil_item3_sprite"
+						mercator_frame_binding = "tech_mil_item3_frame"
+						mercator_when = "tech_mil_item3_s50"
+					}
+					iconType = {
+						name = "technology_mil_item4_s100"
+						position = { x = 135 y = 94 }
+						scale = 1
+						mercator_sprite_binding = "tech_mil_item4_sprite"
+						mercator_frame_binding = "tech_mil_item4_frame"
+						mercator_when = "tech_mil_item4_s100"
+					}
+					iconType = {
+						name = "technology_mil_item4_s70"
+						position = { x = 135 y = 94 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_mil_item4_sprite"
+						mercator_frame_binding = "tech_mil_item4_frame"
+						mercator_when = "tech_mil_item4_s70"
+					}
+					iconType = {
+						name = "technology_mil_item4_s60"
+						position = { x = 135 y = 94 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_mil_item4_sprite"
+						mercator_frame_binding = "tech_mil_item4_frame"
+						mercator_when = "tech_mil_item4_s60"
+					}
+					iconType = {
+						name = "technology_mil_item4_s50"
+						position = { x = 135 y = 94 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_mil_item4_sprite"
+						mercator_frame_binding = "tech_mil_item4_frame"
+						mercator_when = "tech_mil_item4_s50"
+					}
+					iconType = {
+						name = "technology_mil_item5_s100"
+						position = { x = 167 y = 94 }
+						scale = 1
+						mercator_sprite_binding = "tech_mil_item5_sprite"
+						mercator_frame_binding = "tech_mil_item5_frame"
+						mercator_when = "tech_mil_item5_s100"
+					}
+					iconType = {
+						name = "technology_mil_item5_s70"
+						position = { x = 167 y = 94 }
+						scale = 0.7
+						mercator_sprite_binding = "tech_mil_item5_sprite"
+						mercator_frame_binding = "tech_mil_item5_frame"
+						mercator_when = "tech_mil_item5_s70"
+					}
+					iconType = {
+						name = "technology_mil_item5_s60"
+						position = { x = 167 y = 94 }
+						scale = 0.6
+						mercator_sprite_binding = "tech_mil_item5_sprite"
+						mercator_frame_binding = "tech_mil_item5_frame"
+						mercator_when = "tech_mil_item5_s60"
+					}
+					iconType = {
+						name = "technology_mil_item5_s50"
+						position = { x = 167 y = 94 }
+						scale = 0.5
+						mercator_sprite_binding = "tech_mil_item5_sprite"
+						mercator_frame_binding = "tech_mil_item5_frame"
+						mercator_when = "tech_mil_item5_s50"
 					}
 					iconType = {
 						name = "technology_mil_power_progress"
@@ -5591,8 +6077,8 @@ guiTypes = {
 						size = { x = 32 y = 32 }
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_mil_tech_land_morale_value"
 						position = { x = 420 y = 84 }
@@ -5609,8 +6095,8 @@ guiTypes = {
 						spriteType = "GFX_icon_supply_limit"
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_mil_tech_supply_limit_value"
 						position = { x = 420 y = 114 }
@@ -5626,8 +6112,8 @@ guiTypes = {
 						spriteType = "GFX_icon_military_tactics"
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_mil_tech_military_tactics_value"
 						position = { x = 493 y = 54 }
@@ -5643,8 +6129,8 @@ guiTypes = {
 						spriteType = "GFX_icon_combat_width"
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_mil_tech_combatwidth_value"
 						position = { x = 492 y = 84 }
@@ -5660,8 +6146,8 @@ guiTypes = {
 						spriteType = "GFX_icon_maneuver"
 					}
 					instantTextBoxType = {
-						# EU4 borderSize 4: text inset 4 px and drawn from the top.
-						mercator_padding = { x = 4 y = 4 }
+						# EU4 borderSize 4: drawn from the top; right-aligned text ends at x + maxWidth (no right border).
+						mercator_padding = { x = 0 y = 4 }
 						mercator_valign = "top"
 						name = "technology_mil_tech_maneuver_value"
 						position = { x = 420 y = 54 }
@@ -5847,7 +6333,7 @@ guiTypes = {
 					name = "technology_innovativeness_text"
 					position = { x = 453 y = 125 }
 					size = { x = 50 y = 32 }
-					mercator_padding = { x = 4 y = 4 } # EU4 borderSize 4, text from the top
+					mercator_padding = { x = 0 y = 4 } # EU4 borderSize 4, text from the top
 					mercator_valign = "top"
 					font = "vic_22"
 					format = "right"

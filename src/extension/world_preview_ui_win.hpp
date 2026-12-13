@@ -199,6 +199,39 @@ class preview_world_interface {
 				if(span_y != source.height) edge_y = 0;
 			}
 			const int border_x = std::lround(edge_x * border_scale), border_y = std::lround(edge_y * border_scale);
+			// A plain sprite drawn smaller than its art (scale below 1, no 9-slice edges): EU4's GPU filters it, so a thin bright
+			// edge blends into its neighbours (the technology items' 0.6 buildings lose their gold frame's glare). Each output
+			// pixel averages the source pixels it covers, weighted by overlap, in premultiplied alpha.
+			if(!edge_x && !edge_y && !mask && !greyscale && !art_tint && (w < span_x || h < span_y)) {
+				const double fx = double(span_x) / w, fy = double(span_y) / h;
+				for(int y = std::max(0L, visible.top); y < std::min(long(height), visible.bottom); ++y) {
+					const double sy0 = (y - rect.top) * fy, sy1 = sy0 + fy;
+					for(int x = std::max(0L, visible.left); x < std::min(long(width), visible.right); ++x) {
+						const double sx0 = (x - rect.left) * fx, sx1 = sx0 + fx;
+						double sum[4]{}, weight = 0;
+						for(int sy = int(sy0); sy < int(std::ceil(sy1)) && sy < span_y; ++sy) {
+							const double wy = std::min(sy1, sy + 1.0) - std::max(sy0, double(sy));
+							for(int sx = int(sx0); sx < int(std::ceil(sx1)) && sx < span_x; ++sx) {
+								const double wgt = wy * (std::min(sx1, sx + 1.0) - std::max(sx0, double(sx)));
+								const auto i = 4 * (size_t(frame_top + sy) * source.width + frame_left + sx);
+								const double alpha = source.rgba[i + 3] / 255.0;
+								for(int c = 0; c < 3; ++c) sum[c] += wgt * alpha * source.rgba[i + 2 - c];
+								sum[3] += wgt * alpha;
+								weight += wgt;
+							}
+						}
+						if(weight <= 0 || sum[3] <= 0) continue;
+						const unsigned a = unsigned(std::lround(sum[3] / weight * 255.0)) * opacity / 255;
+						auto* out = pixels + 4 * (size_t(y) * width + x);
+						if(transparent) out[3] = static_cast<unsigned char>(a + (out[3] * (255 - a) + 127) / 255);
+						for(int c = 0; c < 3; ++c) {
+							const double colour = sum[c] / sum[3]; // un-premultiplied
+							out[c] = static_cast<unsigned char>((unsigned(std::lround(colour)) * a + out[c] * (255 - a) + 127) / 255);
+						}
+					}
+				}
+				return;
+			}
 			for(int y = std::max(0L, visible.top); y < std::min(long(height), visible.bottom); ++y) {
 				const auto row = frame_top + ui::sliced_axis(y - rect.top, h, span_y, edge_y, border_y);
 				for(int x = std::max(0L, visible.left); x < std::min(long(width), visible.right); ++x) {
@@ -1700,6 +1733,57 @@ class preview_world_interface {
 						const bool embraced = std::ranges::find(nation.institutions, institution) != nation.institutions.end();
 						tech_values.emplace_back(key + "sprite", L"GFX_tech_institution_" + simple_fs::utf8_to_native(institution));
 						tech_values.emplace_back(key + "frame", embraced ? L"4" : preview_institution_present(catalog, institution) ? L"5" : L"2");
+					}
+				}
+				// tech_researchitems (countrytechnologyview.gui, an OverlappingElementsBox at 37,105): one icon for each thing the
+				// next level brings, one item window per kind. The order is the item windows' order in the gui (inferred from the
+				// capture: Marketplace before trade range though the file lists trade_range first; tactics before morale); the
+				// unit strip's frames (1 infantry, 2 cavalry, 3 artillery, 4-7 heavy, light, galley, transport) are inferred.
+				{
+					auto const& next_level = levels[tech_level + 1];
+					std::vector<std::pair<std::wstring, std::wstring>> items; // sprite, scale tag (+ frame after '#')
+					static constexpr std::array<std::string_view, 7> unit_kinds{"infantry", "cavalry", "artillery", "heavy_ship", "light_ship", "galley", "transport"};
+					for(auto const& unit : next_level.enables)
+						for(auto const& type : catalog.unit_types)
+							if(type.key == unit)
+								if(const auto kind = std::ranges::find(unit_kinds, std::string_view(type.kind)); kind != unit_kinds.end())
+									items.emplace_back(L"GFX_unit_types_strip_mil_center_view#" + std::to_wstring(kind - unit_kinds.begin() + 1), L"70");
+					for(auto const& key : next_level.unlocks)
+						if(std::ranges::any_of(catalog.building_defs, [&](auto const& b) { return b.key == key; }))
+							items.emplace_back(L"GFX_" + simple_fs::utf8_to_native(key), L"60");
+					const auto has = [&](std::string_view key) { return std::ranges::any_of(next_level.modifiers, [&](auto const& m) { return m.first == key; }); };
+					const auto unlocked = [&](std::string_view key) { return std::ranges::find(next_level.unlocks, key) != next_level.unlocks.end(); };
+					if(has("military_tactics")) items.emplace_back(L"GFX_icon_military_tactics", L"100");
+					if(has("land_morale")) items.emplace_back(L"GFX_icon_land_moral", L"50");
+					if(has("supply_limit")) items.emplace_back(L"GFX_icon_supply_limit", L"100");
+					if(has("naval_morale")) items.emplace_back(L"GFX_icon_naval_moral", L"50");
+					if(has("naval_maintenance")) items.emplace_back(L"GFX_icon_maintenance", L"100");
+					if(has("trade_efficiency")) items.emplace_back(L"GFX_icon_trade_efficiency", L"100");
+					if(has("trade_range")) items.emplace_back(L"GFX_icon_trade_range", L"100");
+					if(has("range")) items.emplace_back(L"GFX_icon_tech_range", L"100");
+					if(has("global_colonial_growth")) items.emplace_back(L"GFX_colonial_growth", L"50");
+					if(unlocked("may_support_rebels")) items.emplace_back(L"GFX_diplomacy_spy_icon", L"100");
+					for(auto const& key : next_level.unlocks)
+						if(key.starts_with("may_") && key != "may_support_rebels") { items.emplace_back(L"GFX_icon_tech_may_study_technology", L"60"); break; }
+					if(has("allowed_idea_groups")) items.emplace_back(L"GFX_icon_tech_idea_unlocked", L"100");
+					if(has("governing_capacity")) items.emplace_back(L"GFX_icon_states", L"100");
+					if(has("production_efficiency")) items.emplace_back(L"GFX_icon_production_efficiency", L"100");
+					if(has("administrative_efficiency")) items.emplace_back(L"GFX_icon_administrative_efficiency", L"50");
+					if(has("development_cost_modifier")) items.emplace_back(L"GFX_icon_development_cost_modifier", L"100");
+					if(has("num_accepted_cultures")) items.emplace_back(L"GFX_icon_accepted_cultures", L"100");
+					if(has("combat_width")) items.emplace_back(L"GFX_icon_combat_width", L"100");
+					if(has("naval_engagement_width")) items.emplace_back(L"GFX_engagement_width_icon", L"100");
+					if(has("infantry_fire") || has("cavalry_fire") || has("artillery_fire")) items.emplace_back(L"GFX_icon_fire", L"100");
+					if(has("infantry_shock") || has("cavalry_shock") || has("artillery_shock")) items.emplace_back(L"GFX_icon_shock", L"100");
+					if(has("maneuver_value")) items.emplace_back(L"GFX_icon_maneuver", L"100");
+					for(size_t k = 0; k < items.size() && k < 5; ++k) {
+						const std::string key = prefix + "item" + std::to_string(k + 1) + "_";
+						auto sprite = items[k].first;
+						std::wstring frame = L"1";
+						if(const auto hash = sprite.find(L'#'); hash != sprite.npos) { frame = sprite.substr(hash + 1); sprite.resize(hash); }
+						tech_values.emplace_back(key + "sprite", sprite);
+						tech_values.emplace_back(key + "frame", frame);
+						tech_values.emplace_back(key + "s" + simple_fs::native_to_utf8(items[k].second), L"yes");
 					}
 				}
 				// time_value (FUN_141009350): the tree's cost modifiers + the institution penalty + TECH_AHEAD_OF_TIME per year
