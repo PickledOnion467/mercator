@@ -72,15 +72,20 @@ struct preview_camera {
 	// EU4's in-game camera (FUN_14109b830 builds it with FUN_141581880: vertical field of view 0.785 rad, near 5, far 4000).
 	// Its eye stands `back` map units south of the point it looks at on the ground (FUN_14109d140 / FUN_14109ec30:
 	// camera_tilt x 0.3, the setting defaulting to 100 in FUN_140ad2380) at `height` above it, so the pitch from overhead
-	// is atan(back / height).
+	// is atan(back / height). Heights are EU4's: the target is at 0 and the sea surface, Mercator's map plane, at 19
+	// (gfx/FX/pdxmap.fxh WATER_HEIGHT; the zoom target height 19.0 in FUN_14109ec30), so the map plane sits 19 above the
+	// target. Checked against the five start-fra landmarks of mm_2_political: RMS 6.3 px with nothing fitted.
 	static constexpr float eu4_tan_half_fov = .41421356f; // tan(0.785 / 2)
+	static constexpr float eu4_sea_level = 19.f;
+	float eu4_ground = 0.f; // EU4 height of Mercator's map plane (eu4_sea_level for EU4's camera)
 	static preview_camera eu4(glm::vec2 map_size, glm::vec2 window, float height, float back) {
 		preview_camera pose(map_size, window);
 		pose.perspective = true;
 		pose.distance = std::sqrt(height * height + back * back);
 		pose.sine = back / pose.distance;
 		pose.cosine = height / pose.distance;
-		pose.focus_height = 0.f;
+		pose.focus_height = -eu4_sea_level;
+		pose.eu4_ground = eu4_sea_level;
 		pose.pixels_per_texel = window.y / (2.f * eu4_tan_half_fov * pose.distance);
 		pose.near_plane = 5.f;
 		pose.far_plane = 4000.f;

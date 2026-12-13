@@ -569,8 +569,8 @@ struct preview {
 		if(reference_camera) return *reference_camera;
 		const auto& camera = state.map_state;
 		const auto& raster = camera.map_data;
-		// In EU4's interface the map is seen through EU4's camera (preview_camera::eu4); the zoom sets its height.
-		if(frontend.active && !perspective_view && !data.synthetic)
+		// In EU4's interface the perspective view is EU4's camera (preview_camera::eu4); the zoom sets its height.
+		if(frontend.active && perspective_view && !data.synthetic)
 			return preview_camera::eu4({float(raster.size_x), float(raster.size_y)}, {float(width), float(height)},
 				float(raster.size_y) / (2.f * preview_camera::eu4_tan_half_fov * camera.zoom), eu4_camera_back);
 		return {camera_settings, {float(raster.size_x), float(raster.size_y)}, {float(width), float(height)},
@@ -3503,12 +3503,14 @@ struct preview {
 		if(captions && (!diagnostic_mode() || map_mode == preview_map_mode::countries)) {
 			refresh_territory_labels();
 			const auto& owners_raster = state.map_state.map_data;
-			// Names cross-fade as the camera closes in. The installed data sets no distance for country names; around the
-			// province-name distance (NGraphics.PROVINCE_NAME_DRAW_DISTANCE = 500) country names fade out from 550 to 300
-			// while province names fade in from 520 to 380.
-			const float camera_height = (pose.perspective ? pose.distance : pose.overhead_eye_height(camera.zoom)) * 2048.f / pose.size.y;
-			country_name_target = glm::smoothstep(300.f, 550.f, camera_height);
-			province_name_target = 1.f - glm::smoothstep(380.f, 520.f, camera_height);
+			// Country names give way to province names below NGraphics.DRAW_DETAILED_CUTOFF (FUN_1410a59a0: with the eye
+			// height, camera +0x680, at or above the cutoff the country-name fade (+0x63c) rises and the province-name fade
+			// (+0x640) falls, and the reverse below it). The fade speed is not traced; advance_visuals eases over 0.2 s.
+			const float eye_height = (pose.perspective ? pose.distance * pose.cosine + pose.focus_height + pose.eu4_ground
+				: pose.overhead_eye_height(camera.zoom)) * 2048.f / pose.size.y;
+			const float detailed_cutoff = float(data.catalog.defines.get_int("NGraphics.DRAW_DETAILED_CUTOFF", 400));
+			country_name_target = eye_height >= detailed_cutoff ? 1.f : 0.f;
+			province_name_target = 1.f - country_name_target;
 			const float name_opacity = ease_name_fades ? country_name_fade : country_name_target;
 			draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen_point(at.x, at.y, pose); },
 				[&](int x, int y) {
