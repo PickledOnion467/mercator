@@ -2356,6 +2356,29 @@ struct preview {
 		const auto c = t >= .5f ? blend(yellow, green, (t - .5f) * 2.f) : blend(red, yellow, t * 2.f);
 		return eu4_float_color(c.r, c.g, c.b);
 	}
+	// The institutions map mode's stripes (FUN_1412fdcb0 pass 0x18, no institution picked): an owned province whose
+	// appeared institutions include one under 100% there with a positive yearly speed (FUN_140854740,
+	// preview_institution_speed) takes the highest such index i; t = i / the index of the last appeared institution
+	// (thousandths), on the same red-yellow-green ramp (DAT_1424635f0 / 590 / 5c0: 141dc2520 / 2540 / 2530). Else no stripe.
+	uint32_t institutions_stripe(size_t id) const {
+		auto const& catalog = data.catalog;
+		if(id >= catalog.owners.size() || !catalog.owners[id] || id >= catalog.province_institutions.size()) return 0u;
+		int last_appeared = -1, spreading = -1;
+		const int year = preview_calendar_year(catalog);
+		for(size_t i = 0; i < catalog.institution_spawned.size() && i < catalog.institutions.size(); ++i) {
+			if(!catalog.institution_spawned[i]) continue;
+			last_appeared = int(i);
+			const float progress = i < catalog.province_institutions[id].size() ? catalog.province_institutions[id][i] : 0.f;
+			if(progress < 100.f && preview_institution_speed(catalog, i, uint16_t(id), year) > 0.0) spreading = int(i);
+		}
+		if(spreading < 0) return 0u;
+		const float t = std::clamp(last_appeared < 1 ? 0.f : float(spreading * 1000000 / (last_appeared * 1000)) / 1000.f, 0.f, 1.f);
+		struct rgbf { float r, g, b; };
+		const rgbf red{0.85f, 0.2f, 0.2f}, yellow{0.85f, 0.85f, 0.2f}, green{0.2f, 0.85f, 0.2f};
+		const auto blend = [](rgbf x, rgbf y, float u) { return rgbf{x.r + (y.r - x.r) * u, x.g + (y.g - x.g) * u, x.b + (y.b - x.b) * u}; };
+		const auto c = t >= .5f ? blend(yellow, green, (t - .5f) * 2.f) : blend(red, yellow, t * 2.f);
+		return eu4_float_color(c.r, c.g, c.b);
+	}
 	// EU4's dynasty map mode (button GFX_mapmode_dynasty): case 0x21 of FUN_1412f0b40. An owned province takes its owner's
 	// dynasty colour (FUN_14030fa50: the monarch's dynasty (+0x1280) unless it is a regent (+0x78), else the heir's (+0x1298),
 	// else none, and a province without one keeps the 0.5 grey): FUN_1405b9980 hashes the dynasty name (h = (c
@@ -2398,7 +2421,11 @@ struct preview {
 		std::vector<uint32_t> stripes(catalog.occupation_colors.size(), 0u);
 		for(size_t id = 1; id < catalog.owners.size() && id < colors.size(); ++id) {
 			if(!catalog.owners[id]) continue;
-			if(map_mode == preview_map_mode::institutions) { colors[id] = institutions_color(id); continue; }
+			if(map_mode == preview_map_mode::institutions) {
+				colors[id] = institutions_color(id);
+				if(id < stripes.size()) stripes[id] = institutions_stripe(id);
+				continue;
+			}
 			if(map_mode == preview_map_mode::dynasty) { colors[id] = dynasty_color(id); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
