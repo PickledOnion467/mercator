@@ -3729,6 +3729,49 @@ struct preview {
 			frontend.draw_army_counters(width, height, data.catalog, placed, at_war);
 			frontend.draw_battle_counters(width, height, data.catalog, battles_placed, at_war);
 		}
+		// EU4's trade map mode modifier icons (FUN_141336f90): each province modifier with a positive trade_efficiency,
+		// province_trade_power_value, province_trade_power_modifier, trade_goods_size, trade_goods_size_modifier, trade_value
+		// or trade_value_modifier (modifier indexes 0xe, 0xf, 0x10, 0x14, 0x15, 0x65, 0x70), at the province's map anchor
+		// (+0x7c) two units above max(terrain, sea level) (DAT_141dc1728). Not yet: modifiers other than the province's permanent
+		// ones (timed event and triggered modifiers).
+		if(frontend.active && map_mode == preview_map_mode::trade) {
+			static constexpr std::array<std::string_view, 7> trade_effects{"trade_efficiency", "province_trade_power_value",
+				"province_trade_power_modifier", "trade_goods_size", "trade_goods_size_modifier", "trade_value", "trade_value_modifier"};
+			auto const& catalog = data.catalog;
+			const auto texels = map_size_texels();
+			std::vector<std::tuple<unsigned, POINT, std::vector<std::string>>> icons;
+			for(unsigned id = 1; id < catalog.province_profiles.size() && id < catalog.source_ids.size(); ++id) {
+				const auto source = catalog.source_ids[id];
+				if(source >= catalog.province_centroids.size() || catalog.province_centroids[source].x < 0.f) continue;
+				// Map icons show through the fog of war; only terra incognita hides them (EU4 mm_3_trade shows London's under fog).
+				if(visibility.active() && visibility.target_unexplored(uint16_t(id))) continue;
+				auto const& profile = catalog.province_profiles[id];
+				std::vector<std::string> pictures;
+				// A centre of trade (+0x960) comes first: FUN_14122a9c0 sets the sprite FUN_141223160 names,
+				// GFX_center_of_trade_map_<coastal|inland>_<level> (interface/centers_of_trade.gfx).
+				if(profile.center_of_trade)
+					pictures.push_back(std::string("GFX_center_of_trade_map_") + (profile.coastal ? "coastal_" : "inland_") +
+						std::to_string(profile.center_of_trade));
+				for(size_t i = 0; i < profile.modifiers.size(); ++i) {
+					const auto effects = catalog.named_modifiers.find(profile.modifiers[i]);
+					if(effects == catalog.named_modifiers.end()) continue;
+					const bool trade = std::ranges::any_of(effects->second, [&](auto const& effect) {
+						return effect.second > 0 && std::ranges::find(trade_effects, effect.first) != trade_effects.end();
+					});
+					if(!trade) continue;
+					const auto& picture = i < profile.modifier_pictures.size() ? profile.modifier_pictures[i] : std::string{};
+					pictures.push_back(picture.empty() ? std::string("GFX_idea_unknown") : picture);
+				}
+				if(pictures.empty()) continue;
+				const glm::vec2 uv = catalog.province_centroids[source] / texels;
+				const float amount = terrain_amount();
+				const float rise = amount > 0.f ? amount * (relief.at(glm::mod(uv.x, 1.f), uv.y) + 2.f) : 0.f;
+				const auto point = pose.screen(glm::vec3(map_displacement(uv, pose), rise));
+				icons.emplace_back(id, POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))},
+					std::move(pictures));
+			}
+			frontend.draw_trade_modifier_icons(width, height, icons);
+		}
 		draw_selection_box();
 		if(frontend.active) {
 			frontend.draw(width, height, data.catalog, country, selected, ui_date, terrain, terrain_available(), clock.running, clock.speed, map_mode,

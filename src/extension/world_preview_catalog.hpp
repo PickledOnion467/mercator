@@ -1310,6 +1310,9 @@ struct preview_catalog {
 	// common/province_names files, keyed by original province id, and each compact province's original id.
 	std::vector<std::unordered_map<uint16_t, std::wstring>> province_name_sets;
 	std::vector<uint16_t> source_ids;
+	// per source province: EU4's map anchor (provincetemplate FUN_140a40d10, +0x7c/+0x7e): the integer mean of its pixels,
+	// with rows counted from the bottom; stored as map texels from the top like positions.txt points. -1 when none.
+	std::vector<glm::vec2> province_centroids;
 	// The province's name as its owner calls it (EU4: the owner's tag file, then its primary culture's, then its
 	// culture group's), or its localized name.
 	std::wstring const& province_name(size_t id) const {

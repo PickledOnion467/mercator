@@ -190,6 +190,21 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	if(frontend_ui)
 		for(size_t i = 0; i < map.pixels.size(); ++i)
 			if(geography.river_indices[i] <= 11 && map.pixels[i] < river_pixels.size()) ++river_pixels[map.pixels[i]];
+	{
+		// FUN_140a40d10 sums x and y over the province's pixel runs (rows from the bottom) and divides by the count, as integers.
+		std::vector<int64_t> sum_x(map.provinces.size()), sum_y(map.provinces.size()), pixel_count(map.provinces.size());
+		for(size_t i = 0; i < map.pixels.size(); ++i) {
+			const auto id = map.pixels[i];
+			if(!id || id >= pixel_count.size()) continue;
+			sum_x[id] += int64_t(i % map.width);
+			sum_y[id] += int64_t(map.height - 1 - i / map.width);
+			++pixel_count[id];
+		}
+		catalog.province_centroids.assign(map.provinces.size(), glm::vec2(-1.f));
+		for(size_t id = 1; id < pixel_count.size(); ++id)
+			if(pixel_count[id])
+				catalog.province_centroids[id] = {float(sum_x[id] / pixel_count[id]), float(map.height) - float(sum_y[id] / pixel_count[id])};
+	}
 	std::vector<std::string> extra_terms;
 	std::unordered_map<std::string, std::string> defined_texts; // customizable_localization name -> localisation key
 	for(auto const& key : building_keys) extra_terms.push_back("building_" + key);

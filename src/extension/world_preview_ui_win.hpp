@@ -6415,6 +6415,76 @@ void main() {
 		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
 	}
 
+	// EU4's trade map mode modifier icons (FUN_141336f90, interface/mapicons.gui "trade_modifier"): a 64 x 64 window centred
+	// on the province's map anchor (FUN_14132e300 subtracts half the window), its "modifiers" box listing a 25 px wide
+	// "trade_modifier_item" per modifier, left to right. Each item draws GFX_prov_modifier_bg at (15, 20), scale 0.75, and the
+	// modifier picture over it. The picture's drawn size is measured in mm_3_trade (London: about 24 px, as the frame), not
+	// traced: the item's 0.42 "icon" scale would give 27 px over GFX_idea_unknown's 64 px template.
+	std::unordered_map<unsigned, army_counter_texture> trade_icon_textures;
+	void draw_trade_modifier_icons(int viewport_width, int viewport_height,
+			std::span<const std::tuple<unsigned, POINT, std::vector<std::string>>> placed) {
+		if(!active || !program || placed.empty()) return;
+		const float z = float(layout_dpi) / 96.f;
+		const auto u = [z](float v) { return long(std::lround(v * z)); };
+		const auto* frame_art = named_artwork("GFX_prov_modifier_bg");
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		for(auto const& [province, at, pictures] : placed) {
+			if(pictures.empty()) continue;
+			const int w = int(u(25.f * float(pictures.size()) + 25.f)), h = int(u(64.f));
+			const long left = at.x - u(32.f), top = at.y - u(32.f);
+			if(left + w < 0 || top + h < 0 || left >= viewport_width || top >= viewport_height) continue;
+			std::wstring key;
+			for(auto const& picture : pictures) key += simple_fs::utf8_to_native(picture) + L"|";
+			auto& entry = trade_icon_textures[province];
+			if(!entry.texture) {
+				glGenTextures(1, &entry.texture);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			if(entry.key != key || entry.width != w || entry.height != h) {
+				canvas out(w, h, true);
+				if(!out.pixels) continue;
+				for(size_t i = 0; i < pictures.size(); ++i) {
+					const float x = 25.f * float(i) + 15.f;
+					const RECT cell{u(x), u(20.f), u(x + 24.f), u(44.f)};
+					if(frame_art) out.blit(*frame_art, cell, 255, &cell);
+					if(const auto* art = named_artwork(pictures[i])) out.blit(*art, cell, 255, &cell);
+				}
+				GdiFlush();
+				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+				glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+				glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+				glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+				entry.key = std::move(key);
+				entry.width = w;
+				entry.height = h;
+			}
+			glViewport(left, viewport_height - (top + h), w, h);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		}
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
+
 	void release() {
 		release_faces();
 		glDeleteProgram(program);
@@ -6425,6 +6495,8 @@ void main() {
 		army_counter_textures.clear();
 		for(auto& [index, entry] : battle_counter_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
 		battle_counter_textures.clear();
+		for(auto& [index, entry] : trade_icon_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
+		trade_icon_textures.clear();
 	}
 	bool has_authored_clock() const {
 		if(!dashboard_root) return false;
