@@ -308,7 +308,7 @@ struct preview {
 	bool lit_mode() const {
 		using mode = preview_map_mode;
 		return !diagnostic_mode() || map_mode == mode::religions || map_mode == mode::trade || map_mode == mode::goods ||
-			map_mode == mode::cultures || map_mode == mode::empire;
+			map_mode == mode::cultures || map_mode == mode::empire || map_mode == mode::relations;
 	}
 	bool terrain_available() const { return map_layers[0] && map_layers[1]; }
 	preview_clock clock;
@@ -2111,6 +2111,7 @@ struct preview {
 				catalog.palettes[unsigned(mode::empire) - 2][id] = empire;
 				if(map_mode == mode::empire && occupation_palette) upload(occupation_palette, empire_stripe(id));
 			}
+			relations_dirty = true;
 			const auto occupation = owner && controller != owner ? catalog.countries[controller].color : 0u;
 			if(catalog.occupation_colors[id] != occupation) {
 				catalog.occupations -= catalog.occupation_colors[id] != 0;
@@ -2174,12 +2175,14 @@ struct preview {
 		terrain = mode == preview_map_mode::terrain;
 		if(mode == preview_map_mode::empire) refresh_empire_palette();
 		refresh_stripes();
+		relations_dirty = true;
 		if(diagnostic_mode() || previous_diagnostic) {
 			auto& raster = state.map_state.map_data;
 			raster.gen_prov_color_texture(palette,
 				diagnostic_mode() ? data.catalog.palettes[unsigned(mode) - 2] : data.catalog.political_colors);
 			terrain_mix = 0.f;
 		}
+		refresh_relations_map(true);
 		update_label();
 	}
 	// EU4's empire map mode (MAPMODE_EMPIRE, button GFX_mapmode_empire): FUN_1412eea00 colours a province by its owner,
@@ -2240,6 +2243,84 @@ struct preview {
 		if(map_mode == preview_map_mode::empire)
 			for(size_t id = 1; id < stripes.size() && id < catalog.owners.size(); ++id) stripes[id] = empire_stripe(id);
 		state.map_state.map_data.gen_prov_color_texture(occupation_palette, stripes);
+	}
+	// EU4's diplomacy map mode (MAPMODE_DIPLOMACY, button GFX_mapmode_diplomatic), drawn for the selected country (the
+	// player's when none is selected; FUN_140904a40). The base colours are case 5 of FUN_1412f0b40, the per-mode base
+	// colour switch (each colour a float RGBA constant written as int(f * 255)): the selected country's own provinces
+	// 141fd6a88 (0.1, 0.66, 0.1), or 141fd6868 (0.7, 1, 0.3) when the province's +0x4a8 list names it (FUN_140a28530; not
+	// identified, not modelled); provinces it occupies 141fd68d8 (0.7, 1, 0.3); otherwise the owner's relation with it
+	// (country +0x1510 entry, FUN_1400c9cc0), first match: fighting a war on the same side (+0x1c, the
+	// NO_WAR_FIGHTING_WAR_TOGETHER field) 141fd7228 (0.05, 0.344, 0.05); a subject relation either way (+0x128,
+	// FUN_140a69930) 141fd7298 (0.03, 0.76, 0.6); allied (+0x80, FUN_140a68d50) 141fd7308 (0.035, 0.426, 0.91); at war
+	// (+0x50, the war list behind ATWARWITH) 141fd7378 (0.7, 0, 0); the +0x1948 object's list (FUN_1403739e0; not
+	// identified, not modelled) 141fd73e8; royal marriage (+0x68) 141fd74c8 (0.4, 0.11, 0.58); a guarantee either way
+	// (+0x1a0, GUARANTING / GUARANTEED) 141fd75f8 (0.5, 0.1, 0.9); a warning either way (+0x1b8, WARNED) 141fd7538
+	// (1, 0.8, 0.3); the same federation (FUN_140373dc0) 141fd7458; support of independence (+0x170) 141fd7668; else
+	// 141fd67f8 (0.5, 0.5, 0.5). Mercator has no warnings, federations or independence support, so those never match.
+	// Unowned and water provinces keep their built colours.
+	static constexpr uint32_t eu4_float_color(float r, float g, float b) {
+		return 0xff000000u | uint32_t(int(r * 255.f)) | uint32_t(int(g * 255.f)) << 8 | uint32_t(int(b * 255.f)) << 16;
+	}
+	unsigned relations_country() const { return country ? country : frontend.playing_country(); }
+	uint32_t relations_color(size_t id, unsigned focus) const {
+		auto const& catalog = data.catalog;
+		const auto owner = catalog.owners[id];
+		if(owner == focus) return eu4_float_color(0.1f, 0.66f, 0.1f);
+		if(catalog.controllers[id] == focus) return eu4_float_color(0.7f, 1.f, 0.3f);
+		auto const& o = catalog.countries[owner];
+		auto const& s = catalog.countries[focus];
+		const auto has = [](std::vector<unsigned> const& list, unsigned x) { return std::ranges::find(list, x) != list.end(); };
+		bool together = false, enemies = false;
+		for(auto const& war : catalog.wars) {
+			const bool oa = has(war.attackers, owner), od = has(war.defenders, owner);
+			const bool sa = has(war.attackers, focus), sd = has(war.defenders, focus);
+			together = together || (oa && sa) || (od && sd);
+			enemies = enemies || (oa && sd) || (od && sa);
+		}
+		if(together) return eu4_float_color(0.05f, 0.344f, 0.05f);
+		if(o.overlord == focus || s.overlord == owner) return eu4_float_color(0.03f, 0.76f, 0.6f);
+		if(has(o.allies, focus)) return eu4_float_color(0.035f, 0.426f, 0.91f);
+		if(enemies) return eu4_float_color(0.7f, 0.f, 0.f);
+		if(has(o.royal_marriages, focus)) return eu4_float_color(0.4f, 0.11f, 0.58f);
+		if(has(o.guaranteed_by, focus) || has(s.guaranteed_by, owner)) return eu4_float_color(0.5f, 0.1f, 0.9f);
+		return eu4_float_color(0.5f, 0.5f, 0.5f);
+	}
+	// The diplomacy mode's stripes (pass 6 of FUN_1412fdcb0, chosen by FUN_1406ec450): on the focus country's own
+	// provinces (25, 168, 25) where it has no core (FUN_140098840; (25, 198, 198) when FUN_140a1b9d0 finds a +0x4d8 entry
+	// of type 6, and the FUN_140a284e0 case, are not modelled); elsewhere DAT_141dc2500 (0.1, 0.66, 0.1) where it has a
+	// core and DAT_141dc2510 (1, 0.78, 0.11) where it has a claim (province +0x4c0).
+	uint32_t relations_stripe(size_t id, unsigned focus) const {
+		auto const& catalog = data.catalog;
+		if(id >= catalog.province_profiles.size()) return 0;
+		auto const& profile = catalog.province_profiles[id];
+		const bool core = std::ranges::find(profile.core_countries, focus) != profile.core_countries.end();
+		if(catalog.owners[id] == focus) return core ? 0u : rgb(25, 168, 25);
+		if(core) return eu4_float_color(0.1f, 0.66f, 0.1f);
+		if(std::ranges::find(profile.claim_countries, focus) != profile.claim_countries.end()) return eu4_float_color(1.f, 0.78f, 0.11f);
+		return 0;
+	}
+	// Rebuilt when the focus country or the day changes, or an ownership change marks it dirty.
+	unsigned relations_key_country = 0;
+	int relations_key_day = INT_MIN;
+	bool relations_dirty = true;
+	void refresh_relations_map(bool force = false) {
+		if(data.synthetic || map_mode != preview_map_mode::relations) return;
+		auto& catalog = data.catalog;
+		const auto focus = relations_country();
+		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
+		relations_key_country = focus;
+		relations_key_day = int(catalog.today);
+		relations_dirty = false;
+		auto& colors = catalog.palettes[unsigned(preview_map_mode::relations) - 2];
+		std::vector<uint32_t> stripes(catalog.occupation_colors.size(), 0u);
+		for(size_t id = 1; id < catalog.owners.size() && id < colors.size(); ++id) {
+			if(!catalog.owners[id]) continue;
+			colors[id] = focus ? relations_color(id, focus) : eu4_float_color(0.5f, 0.5f, 0.5f);
+			if(focus && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
+		}
+		auto& raster = state.map_state.map_data;
+		raster.gen_prov_color_texture(palette, colors);
+		if(occupation_palette) raster.gen_prov_color_texture(occupation_palette, stripes);
 	}
 		// EU4's peace map mode while the peace window is open: the player's side dark green, the enemy provinces the peace
 	// would take light green, the enemy side red (its provinces the peace cannot take dark red), everyone else grey.
@@ -2919,6 +3000,7 @@ struct preview {
 
 	void draw(std::ostream* sampler_report = nullptr, preview_surface_probe probe = preview_surface_probe::none) {
 		refresh_peace_map(); // the peace map mode follows the peace window's target and selection
+		refresh_relations_map(); // the diplomacy map mode follows the selected country and the day
 		const bool probing = probe != preview_surface_probe::none;
 		const auto active_program = probing ? surface_program : program;
 		draw_calls = 0;
@@ -7057,7 +7139,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				if(view.width == 3440) {
 					// The map modes at EU4's start camera, to compare with the live captures (D:/eu4_ui_runs/mm_*.png).
 					view.choose_country(france);
-					for(const auto mode : {preview_map_mode::empire, preview_map_mode::political}) {
+					for(const auto mode : {preview_map_mode::empire, preview_map_mode::relations, preview_map_mode::political}) {
 						view.select_map_mode(mode);
 						view.draw();
 						if(mode != preview_map_mode::political)
