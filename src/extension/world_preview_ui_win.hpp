@@ -5352,6 +5352,7 @@ class preview_world_interface {
 				if(condition == "province_main_trade_port") return province_capital && owner && owner == player &&
 					std::ranges::find(catalog.active_dlcs, std::string("Wealth of Nations")) != catalog.active_dlcs.end();
 				if(condition == "province_fort") return province_land && profile.fort_level > 0;
+				if(condition == "province_coastal") return province_land && profile.coastal;
 				if(condition == "province_occupied") return occupied;
 				if(condition == "province_besieged") return province_land && std::ranges::any_of(catalog.sieges, [&](auto const& k) { return k.province == province; });
 				if(condition == "province_unowned") return province_land && !owner;
