@@ -57,7 +57,10 @@ void main() {
 		shade += sin((noise + fract(visibility_time * .1)) * 6.28318531) * .1;
 		grain = textureGrad(visibility_noise, tile * 2.0, dx * 2.0, dy * 2.0).r - .5;
 	}
-	vec3 fog = scene * mix(1.0, clamp(shade, 0.0, 1.0), mask.y * clamp(visibility_opacity, 0.0, 1.0));
+	// The FoW alpha is the bilinear visible share (1 - mask.y), added before saturating, so the factor reaches 1 about
+	// halfway across a fog edge instead of blending linearly across it.
+	float fow = clamp(1.0 - mask.y + shade, 0.0, 1.0);
+	vec3 fog = scene * mix(1.0, fow, clamp(visibility_opacity, 0.0, 1.0));
 	vec3 incognita = vec3(.129, .149, .169) + grain * .10;
 	frag_color = vec4(mix(fog, incognita, mask.x), 1.0);
 }

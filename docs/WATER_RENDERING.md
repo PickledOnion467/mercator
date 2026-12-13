@@ -102,8 +102,8 @@ matches. Fine wave grain in the Channel is 3.2 against EU4's 3.5 (was 1.4).
 Open: deep water stays about 10 levels bright and grainier (3.7 against 2.4); not modelled are the shadow term
 (SHADOW_WEIGHT_WATER 0.5), ice and snow. Fog of war's strength `vFoWOpacity_Time.x` is renderer +0xfc, copied from
 the province-name fade +0x640 (FUN_1410a59a0), so EU4's fog is fully on below NGraphics.DRAW_DETAILED_CUTOFF and fades
-out above it; Mercator now does the same. EU4's GetFoW is saturate(alpha + 0.5 + wave), which leaves the fog edge brighter
-than Mercator's mix. (An earlier note here said EU4 fogs the Côte d'Argent sea zone (1276) on day zero: wrong. It borders French Saintonge (4111, 17 shared pixel edges) and is clear in both.)
+out above it; Mercator now does the same. EU4's GetFoW is saturate(alpha + 0.5 + wave); Mercator now adds the visible share the same way (it
+blended linearly before), so fog edges reach full brightness halfway across. (An earlier note here said EU4 fogs the Côte d'Argent sea zone (1276) on day zero: wrong. It borders French Saintonge (4111, 17 shared pixel edges) and is clear in both.)
 
 Political sea tint (later the same day): Mercator's political palette gave every sea and lake its fitted `ocean`
 colour (44, 83, 113) at full alpha, and every map mode but trade copies that palette. EU4's water shader blends toward
@@ -114,3 +114,5 @@ comparison now uses their mean: open Atlantic (30, 34, 41) against (29, 33, 42),
 (33, 40, 49). Deep Biscay remains brighter and less blue: (28, 31, 35) against (22, 25, 32).
 
 The dark blotches over EU4's fogged open sea are GetFoW's noise (Fogofwar.dds at map position / 256, drifting by time x 0.02, with a +-0.1 shimmer of phase frac(time / 10)), not cloud shadows: EU4 ships no cloud texture or shader, and its shadow map comes from models. Mercator draws the same noise at its own clock, so single frames do not line up; deep Biscay (28) lies at the top of EU4's range over the twelve captures (17 to 29).
+
+Fog edges: with GetFoW's saturate(alpha + shade) in place of the linear blend, the 138k pixels the change touched on mm_2_political average luma 76.6 against 76.8 for the mean of EU4's twelve start captures (63.7 before).
