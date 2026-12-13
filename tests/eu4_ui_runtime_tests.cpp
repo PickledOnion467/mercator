@@ -501,11 +501,14 @@ int main(int argc, char** argv) {
 			expect(words.fit(L"ab", 10) == std::optional<std::wstring>(L"ab") && words.fit(L"ababab", 25) == std::optional<std::wstring>(L"a ...") &&
 				words.fit(L"abababab", 35) == std::optional<std::wstring>(L"aba ...") && words.fit(L"abab", 18) == std::optional<std::wstring>(L"") &&
 				!words.fit(L"z", 50), "Ellipsis fitting failed");
-			const auto lines = words.wrap(L"ab ab ab\r\nab", 26);
-			// A line that reaches the limit wraps, as EU4 breaks FULL_UNITY in the religion view.
+			// EU4 measures a word with the space after it and keeps that space on a broken line: "ab ab " is 30 wide.
+			const auto lines = words.wrap(L"ab ab ab\r\nab", 30);
+			// The last word has no space, so a line exactly at the limit stays ("Retake Gascony" at maxWidth 90) while
+			// the same width followed by another word breaks (FULL_UNITY in the religion view).
 			const auto exact = words.wrap(L"ab ab", 25);
-			expect(lines && lines->size() == 3 && (*lines)[0] == L"ab ab" && (*lines)[1] == L"ab" && (*lines)[2] == L"ab" &&
-				exact && exact->size() == 2 &&
+			const auto broken = words.wrap(L"ab ab ab", 29);
+			expect(lines && lines->size() == 3 && (*lines)[0] == L"ab ab " && (*lines)[1] == L"ab" && (*lines)[2] == L"ab" &&
+				exact && exact->size() == 1 && broken && broken->size() == 2 && (*broken)[0] == L"ab " && (*broken)[1] == L"ab ab" &&
 				words.wrap(L"aaaaaaaa", 20)->size() == 2 && !words.wrap(L"ab z", 50), "Word wrapping failed");
 		}
 		std::cout << "Synthetic external layouts, layering, bindings, input, scrolling, atlas, bitmap font, "

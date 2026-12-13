@@ -128,18 +128,22 @@ struct bitmap_font_metrics {
 			std::wstring line;
 			size_t at = 0;
 			bool any = false;
+			// EU4 lays a word out with the space after it: the pair must fit within the limit, and a line that breaks
+			// keeps that space, so centred text sits half a space left (05_country_tab_7: "Liberate " centred 2 px
+			// left of "Liberate"). The last word has no space, so "Retake Gascony" at exactly maxWidth 90 stays on one
+			// line while the religion view breaks a 482-wide line before "the".
 			while(at < paragraph.size()) {
 				const auto space = paragraph.find(L' ', at);
-				const auto word = paragraph.substr(at, space == paragraph.npos ? paragraph.npos : space - at);
+				auto word = std::wstring(paragraph.substr(at, space == paragraph.npos ? paragraph.npos : space - at));
 				at = space == paragraph.npos ? paragraph.size() : space + 1;
 				if(word.empty()) continue;
 				if(measure(word) < 0) return std::nullopt;
-				const auto joined = line.empty() ? std::wstring(word) : line + L" " + std::wstring(word);
-				// A line that reaches the limit wraps: EU4's religion view breaks FULL_UNITY before "the" where
-				// vic_18 measures the line at exactly maxWidth - 2 x borderSize (482).
-				if(measure(joined) < limit) { line = joined; any = true; continue; }
+				if(at < paragraph.size() && paragraph.find_first_not_of(L' ', at) != paragraph.npos) word += L' ';
+				const auto joined = line + word;
+				if(measure(joined) <= limit) { line = joined; any = true; continue; }
 				if(!line.empty()) lines.push_back(std::move(line));
 				line.clear();
+				if(measure(word) <= limit) { line = std::move(word); any = true; continue; }
 				std::wstring piece;
 				for(const auto character : word) {
 					if(!piece.empty() && measure(piece + character) > limit) { lines.push_back(std::move(piece)); piece.clear(); }
