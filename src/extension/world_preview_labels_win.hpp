@@ -965,9 +965,12 @@ void main() {
 	size_t province_glyph_count() const { return province_sprites.size(); }
 	// Provinces whose name is written on the map: painted land and the sea zones (EU4 names Bay of Biscay, Quiberon Bay
 	// and the Celtic Sea with the province names at the start camera, mm_2_political).
+	// EU4's province-name list (FUN_1410af270) takes every visible province, wasteland included ("THE ALPS" over the
+	// Alpine wasteland at the 1444 start), and lakes, which never carry a name of their own.
 	static bool named_on_map(preview_catalog const& catalog, size_t id) {
-		if(id < catalog.paintable_land.size() && catalog.paintable_land[id]) return true;
-		return id < catalog.water_province.size() && catalog.water_province[id] && !(id < catalog.lakes.size() && catalog.lakes[id]);
+		if(id < catalog.lakes.size() && catalog.lakes[id]) return false;
+		return (id < catalog.paintable_land.size() && catalog.paintable_land[id]) ||
+			(id < catalog.water_province.size() && catalog.water_province[id]) || id < catalog.province_texts.size();
 	}
 	// A province changed hands: EU4 renames it after its new owner, so its map name is rebuilt.
 	void rename_province(preview_catalog const& catalog, size_t id) {
