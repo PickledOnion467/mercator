@@ -6,7 +6,7 @@ Mercator uses 11 November 1444 ownership, the original province bitmap and the l
 
 `gfx/fonts/Mapfont.fnt` is a single-page BMFont text descriptor for bold Trajan Pro. The inspected installation has a 100-unit line height, 78-unit baseline, 218 glyph records and 3,789 kerning pairs. `Mapfont.dds` is a 1024×1024 32-bit atlas with 11 authored mip levels. Its alpha channel encodes antialiased glyph coverage, including the subtle baked outline. The stock shader in `gfx/FX/mapname.shader` samples the atlas and applies distance fog. Mercator blends the installed atlas color and alpha through its own GLSL program.
 
-The loader applies atlas advances, kerning, and fixed additional tracking to uppercase localized names. Alpha readback at initialization trims transparent padding from glyph bounds while preserving the advance. The original atlas covers ANSI characters. Missing characters use the question glyph. If the descriptor or atlas fails to load, a Windows font generates a fallback atlas for straight labels.
+The loader applies atlas advances and kerning to uppercase localized names, and nothing more: every routine of EU4's bitmap font that applies kerning advances by xadvance x scale plus kerning only (FUN_14159e510, FUN_14159da60, FUN_14159c600 and the others listed in UI_DAYZERO_FINDINGS.md), so the former fixed extra tracking of line height / 13 was dropped. Alpha readback at initialization trims transparent padding from glyph bounds while preserving the advance. The original atlas covers ANSI characters. Missing characters use the question glyph. If the descriptor or atlas fails to load, a Windows font generates a fallback atlas for straight labels.
 
 ## Glyph atlas sampling
 
@@ -130,7 +130,7 @@ tilted camera foreshortens the vertical slightly.
 
 Open: Novgorod and Muscovy now follow the diagonal main axis of their land, where EU4 keeps them nearly level.
 Individual sizes still differ by up to about 40% either way, with no common scale. EU4's letter spacing varies with the
-territory (Tver's letters are spread wide); Mercator's tracking is fixed.
+territory (Tver's letters are spread wide): EU4 lays country names out per territory through the same routine as province names (FUN_1410a9be0 -> FUN_140fd7140 -> FUN_140fd5b70), which inserts 1-19 spaces after every letter when the area bound is the smaller; Mercator's country layout does not yet do this.
 
 ### Name curves
 

@@ -243,16 +243,16 @@ class preview_labels {
 		province_runs.assign(catalog.names.size(), {});
 		for(size_t id = 1; id < catalog.names.size() && id < catalog.province_texts.size(); ++id)
 			if(catalog.province_texts[id].authored && named_on_map(catalog, id) && !catalog.names[id].empty())
-				build_glyph_run(catalog.province_name(id), false, province_runs[id], province_glyph_source, 0, true);
+				build_glyph_run(catalog.province_name(id), false, province_runs[id], province_glyph_source);
 		return true;
 	}
 
 	// Lays a name's glyphs out in font units along one baseline starting at zero.
 	// spaces: that many spaces after every character but the last, as EU4 spreads a province name (FUN_140fd5b70).
-	// province: EU4's province-name advance, xadvance plus kerning and nothing more (bitmapfont.cpp's measure
-	// FUN_14159e510 and the mesh builder FUN_14159da60). Country names keep Mercator's untraced extra line_height / 13.
-	bool build_glyph_run(std::wstring text, bool uppercase, glyph_run& run, std::vector<sprite>& out, int spaces = 0,
-			bool province = false) const {
+	// Each character advances by its xadvance plus kerning and nothing more, as every routine of EU4's bitmap font
+	// that applies kerning does (the measure FUN_14159e510, the mesh builders FUN_14159da60 and FUN_14159c600, and
+	// FUN_141596660, FUN_1415988e0, FUN_14159b470, FUN_14159b7c0, FUN_14159ec30, FUN_14159f510).
+	bool build_glyph_run(std::wstring text, bool uppercase, glyph_run& run, std::vector<sprite>& out, int spaces = 0) const {
 		const int line_height = installed_line_height;
 		if(!line_height) return false;
 		if(uppercase) CharUpperBuffW(text.data(), DWORD(text.size()));
@@ -277,7 +277,7 @@ class preview_labels {
 			unsigned id = static_cast<unsigned char>(narrow[j]);
 			if(!font_metrics[id].advance) id = '?';
 			const auto& m = font_metrics[id];
-			if(previous) x += font_kerning[previous * 256 + id] + (province ? 0 : line_height / 13);
+			if(previous) x += font_kerning[previous * 256 + id];
 			if(m.w && m.h) {
 				run.ink_area += float(m.w) * m.h;
 				const int left = x + m.left;
@@ -667,7 +667,7 @@ void main() {
 				for(int spaces = 1; spaces < 20; ++spaces) {
 					glyph_run trial;
 					std::vector<sprite> trial_glyphs;
-					if(!build_glyph_run(catalog.province_name(id), false, trial, trial_glyphs, spaces, true)) break;
+					if(!build_glyph_run(catalog.province_name(id), false, trial, trial_glyphs, spaces)) break;
 					if(double(trial.size.cx) / double(trial.size.cy) >= .7 * eu4_length / by_area) break;
 					spread_run = trial;
 					spread_glyphs = std::move(trial_glyphs);
@@ -814,7 +814,7 @@ void main() {
 		auto& run = province_runs[id];
 		run = {};
 		if(catalog.province_texts[id].authored && named_on_map(catalog, id))
-			build_glyph_run(catalog.province_name(id), false, run, province_glyph_source, 0, true);
+			build_glyph_run(catalog.province_name(id), false, run, province_glyph_source);
 		province_layout_valid = false;
 		province_cached.reset();
 	}
