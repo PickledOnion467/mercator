@@ -5568,7 +5568,9 @@ class preview_world_interface {
 							para_start = para_end + 1;
 						}
 						const int width = std::min(host.clip.width(), MulDiv(std::max(widest, 0), pixels, font->line_height) + 2 * border);
-						const int height = std::min(host.clip.height(), int(lines.size()) * pixels + 2 * border);
+						// The box is 2 px shorter than its lines and both borders: measured on 02_tooltip_treasury (16 lines, frame
+						// 57-370) and 08_icon_hover (5 lines, frame 828-943), both lines x 18 + 26 between the frame rows.
+						const int height = std::min(host.clip.height(), int(lines.size()) * pixels + 2 * border - scale(2));
 						int top = region->area.bottom + scale(5);
 						if(top + height > host.clip.bottom) top = region->area.top - scale(5) - height;
 						top = std::clamp(top, host.clip.top, std::max(host.clip.top, host.clip.bottom - height));
