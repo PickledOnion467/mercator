@@ -534,7 +534,12 @@ struct preview {
 			selected = entry.capital;
 			state.map_state.set_selected_province(province::from_map_id(selected));
 			state.map_state.pos = entry.position;
-			state.map_state.zoom = std::max(fit_zoom(), 7.f);
+			// EU4 starts on the capital (FUN_141475db0 -> FUN_14139c6a0) and keeps the lobby camera's normalised zoom
+			// (FUN_14109db50 / FUN_14109d830: height = ground + z^2 (max - ground)); where that zoom comes from is not
+			// traced. The value is measured: Mercator's camera fitted to five coast landmarks of the live 3440x1440 FRA
+			// start (D:/eu4_ui_runs/mm_2_political.png, 5 landmarks, RMS 8.4 px; docs/NATIVE_REFERENCE_COMPARISONS.md).
+			constexpr float eu4_start_zoom = 8.336f;
+			state.map_state.zoom = std::max(fit_zoom(), eu4_start_zoom);
 		}
 		update_label();
 	}

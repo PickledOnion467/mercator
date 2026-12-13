@@ -27,6 +27,7 @@ The Mediterranean reference is an existing 3440×1440 native main-menu screensho
 | East Asia political lobby | 3 | 0.838 | 1.66 px | 1.96 px |
 | Both lobby regions in one fit | 7 | 0.834 | 4.72 px | 6.04 px |
 | Mediterranean main-menu terrain | 5 | 3.176 | 30.40 px | 47.88 px |
+| FRA start camera (live game, 2026-12-13) | 5 | 8.336 | 8.39 px | 12.38 px |
 
 The source island centroids use a downsampled land and water mask from the province raster and map classification lists. The screen centroids use the corresponding visible land components from each local capture. Color thresholds, coastline rendering and output compression can shift a centroid. The recorded errors describe the input landmarks. Independent holdouts and matched regional zoom series remain open.
 
@@ -35,3 +36,8 @@ The source island centroids use a downsampled land and water mask from the provi
 - In the Mediterranean, the broad relief and foliage bands are recognizable across renders. The measured offsets increase toward Crete and Cyprus. Apparent differences in surface detail, snow, vegetation and water remain qualitative at this camera. The main-menu capture needs a better camera and scene match.
 
 The synthetic CTest generates known overhead and perspective views with relief across the horizontal seam and verifies that the fitter recovers both. It also rejects malformed and unsafe landmark data. The installed-game capture path rejects out-of-bounds coordinates with a source line number. [Visual regression tests](VISUAL_REGRESSION_TESTS.md).
+
+## Start camera
+
+The FRA start view (`start-fra` in the landmark file) fits a perspective camera centred at map (2839, 559), 5 texels from Paris's city position (2842, 554), at zoom 8.336 with an eye height of 442. eu4.exe centres the start on the capital (FUN_141475db0 calls FUN_14139c6a0, which places it at ((width + panel) / 2, height / 2)) and keeps the camera's normalised zoom z, where height = ground + z^2 (max - ground) (FUN_14109db50, FUN_14109d830). The lobby's country selection caps z at an NGui focus define (FUN_1411c76f0). Where the start z comes from is not traced, so Mercator's start zoom uses the measured 8.336 (world_preview_win.cpp, choose_country).
+

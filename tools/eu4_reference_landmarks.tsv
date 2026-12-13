@@ -21,3 +21,9 @@ menu-mediterranean	sardinia	2946.71	721.66	1708.82	1062.86
 menu-mediterranean	sicily	3026.43	768.38	1893.64	1150.76
 menu-mediterranean	crete	3192.98	811.52	2276.29	1214.27
 menu-mediterranean	cyprus	3323.94	815.21	2568.52	1195.29
+# 11 November 1444 FRA start camera, 3440 x 1440 (D:/eu4_ui_runs/mm_2_political.png). Coast points read off zoomed crops of the capture and provinces.bmp.
+start-fra	lands-end	2717	527.5	995	537
+start-fra	cap-de-la-hague	2776	536	1345	588
+start-fra	barfleur	2786.5	536	1395	585
+start-fra	cap-de-la-heve	2807	539	1530	590
+start-fra	pointe-de-grave	2787.5	619	1403	1093
