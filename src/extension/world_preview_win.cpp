@@ -327,8 +327,8 @@ struct preview {
 	std::array<GLuint, 2> surface_inputs{};
 	GLuint occupation_palette = 0, occupation_mask = 0, border_owners = 0;
 	std::array<GLuint, 2> border_material{};
-	// EU4's untinted border textures (diffuse, data) per preview_boundaries::eu4_strip_set: border0, border1, border6.
-	std::array<std::array<GLuint, 2>, 3> eu4_border_materials{};
+	// EU4's border textures (diffuse, data) per preview_boundaries::eu4_strip_set: border0, border1, border6, border7.
+	std::array<std::array<GLuint, 2>, 4> eu4_border_materials{};
 	std::array<GLint, 2> border_last_level{};
 	bool border_mip_filtering = true;
 	GLuint visibility_program = 0, visibility_texture = 0, visibility_scene = 0;
@@ -2072,6 +2072,7 @@ struct preview {
 		catalog.owners[id] = owner;
 		{ const preview_clock_profile _p("ownership: palette"); update_province_palette(id); }
 		preview_boundaries::update_result update;
+		upload_border_controllers();
 		if(former != owner) {
 			const preview_clock_profile _p("ownership: owner");
 			const std::array<uint16_t, 2> lookup{uint16_t(owner), catalog.lakes.size() > id ? catalog.lakes[id] : uint8_t(0)};
@@ -2093,6 +2094,17 @@ struct preview {
 		return update;
 	}
 
+	// The occupied border strips' sides: each province's controller and that controller's colour where it is occupied.
+	void upload_border_controllers() {
+		auto const& catalog = data.catalog;
+		std::vector<uint32_t> colors(catalog.controllers.size(), 0u);
+		for(size_t id = 1; id < colors.size(); ++id) {
+			const auto owner = id < catalog.owners.size() ? catalog.owners[id] : 0u, controller = catalog.controllers[id];
+			if(owner && controller && controller != owner && controller < catalog.countries.size())
+				colors[id] = catalog.countries[controller].color | 0xff000000u;
+		}
+		boundaries.set_controllers(catalog.controllers, colors);
+	}
 	void set_country_color(unsigned country_id, uint32_t color) {
 		auto& catalog = data.catalog;
 		if(!country_id || country_id >= catalog.countries.size()) throw std::invalid_argument("Invalid preview country");
@@ -2103,6 +2115,7 @@ struct preview {
 		for(size_t id = 1; id < catalog.owners.size(); ++id)
 			if(catalog.paintable_land[id] && (catalog.owners[id] == country_id || catalog.controllers[id] == country_id))
 				update_province_palette(uint16_t(id));
+		upload_border_controllers();
 	}
 
 	void update_province_palette(uint16_t id) {
@@ -2790,13 +2803,14 @@ struct preview {
 	void load_border_material() {
 		// EU4's country border: border5 (two tinted bands with black edges and a clear centre), as in the live view.
 		border_last_level = load_border_pair(L"map/terrain/border5.dds", L"map/terrain/border5data.dds", border_material);
-		// EU4's untinted kinds (FUN_1412dbfc0; FUN_1412ddf00 tints only passes 4, 5, 7): sea zones, plain province and
-		// shore edges, and area edges within a country.
-		constexpr std::array<std::array<wchar_t const*, 2>, 3> untinted{{
+		// EU4's other kinds (FUN_1412dbfc0; FUN_1412ddf00 tints only passes 4, 5, 7): sea zones, plain province and shore
+		// edges, area edges within a country, and occupied edges (tinted by the controllers).
+		constexpr std::array<std::array<wchar_t const*, 2>, 4> kinds{{
 			{L"map/terrain/border0.dds", L"map/terrain/border0data.dds"},
 			{L"map/terrain/border1.dds", L"map/terrain/border1data.dds"},
-			{L"map/terrain/border6.dds", L"map/terrain/border6data.dds"}}};
-		for(size_t i = 0; i < untinted.size(); ++i) load_border_pair(untinted[i][0], untinted[i][1], eu4_border_materials[i]);
+			{L"map/terrain/border6.dds", L"map/terrain/border6data.dds"},
+			{L"map/terrain/border7.dds", L"map/terrain/border7data.dds"}}};
+		for(size_t i = 0; i < kinds.size(); ++i) load_border_pair(kinds[i][0], kinds[i][1], eu4_border_materials[i]);
 	}
 	std::array<GLint, 2> load_border_pair(wchar_t const* diffuse, wchar_t const* data_name, std::array<GLuint, 2>& material) {
 		const std::array names{diffuse, data_name};
@@ -3026,6 +3040,7 @@ struct preview {
 			load_seasonal_materials();
 			load_border_material();
 			boundaries.ribbon_available = border_material[0] && border_material[1];
+			upload_border_controllers();
 			boundaries.set_eu4_borders(eu4_border_materials, .5f * float(data.catalog.defines.get("NGraphics.BORDER_WIDTH", 1.5)));
 			if((occupation_mask = load_map_dds(L"occupation.dds"))) {
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);

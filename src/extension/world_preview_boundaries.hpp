@@ -165,11 +165,9 @@ public:
 	void flush_strips(std::span<const unsigned> owners) {
 		if(ribbon_dirty && ribbon_vao) ribbon_vertices = upload_strips(ribbon_vbo, build_strips(owners, false, ribbon_half));
 		if(state_dirty && state_vao) state_vertices = upload_strips(state_vbo, build_strips(owners, true, state_half));
-		// EU4's kind 1 and 6 strips follow the same ownership changes (FUN_1412dd0c0 re-kinds every border).
-		if(ribbon_dirty || state_dirty) {
-			build_eu4_strips(plain_strips, owners);
-			build_eu4_strips(state_strips, owners);
-		}
+		// EU4's kind 1, 6 and 7 strips follow the same changes (FUN_1412dd0c0 re-kinds every border).
+		if(ribbon_dirty || state_dirty)
+			for(const int set : {int(plain_strips), int(state_strips), int(occupied_strips)}) build_eu4_strips(set, owners);
 		ribbon_dirty = state_dirty = false;
 	}
 	bool ribbon_dirty = false, state_dirty = false;
@@ -200,6 +198,7 @@ public:
 		if(state_vao) glDeleteVertexArrays(1, &state_vao);
 		if(state_vbo) glDeleteBuffers(1, &state_vbo);
 		if(state_program) glDeleteProgram(state_program);
+		if(controller_palette) glDeleteTextures(1, &controller_palette);
 		if(selection_vao) glDeleteVertexArrays(1, &selection_vao);
 		if(selection_vbo) glDeleteBuffers(1, &selection_vbo);
 		if(selection_program) glDeleteProgram(selection_program);
@@ -770,17 +769,28 @@ layout(location=1) in uvec2 sides;
 uniform vec2 map_center;
 uniform vec2 map_size;
 uniform sampler2D political_palette;
+uniform sampler2D controller_palette;
+uniform bool controller_tint;
 out vec2 ribbon_uv;
 flat out vec3 plus_color;
 flat out vec3 minus_color;
+vec3 side_color(uint id) {
+	ivec2 at = ivec2(int(id) % 256, int(id) / 256);
+	// Occupied strips take the controller's colour where the province has one (FUN_1412dbfc0, kind 7).
+	if(controller_tint) {
+		vec4 controller = texelFetch(controller_palette, at, 0);
+		if(controller.a > 0.0) return controller.rgb;
+	}
+	return texelFetch(political_palette, at, 0).rgb;
+}
 void main() {
 	vec2 map_point = point_uv.xy;
 	vec4 clip = project_map_point(map_point - map_center, relief_at(map_point / map_size));
 	clip.z -= .0006 * clip.w;
 	gl_Position = clip;
 	ribbon_uv = point_uv.zw;
-	plus_color = texelFetch(political_palette, ivec2(int(sides.x) % 256, int(sides.x) / 256), 0).rgb;
-	minus_color = texelFetch(political_palette, ivec2(int(sides.y) % 256, int(sides.y) / 256), 0).rgb;
+	plus_color = side_color(sides.x);
+	minus_color = side_color(sides.y);
 }
 )GLSL";
 			constexpr char ribbon_fragment_glsl[] = R"GLSL(
@@ -816,6 +826,7 @@ void main() {
 			glUniform1i(glGetUniformLocation(ribbon_program, "political_palette"), 1);
 			glUniform1i(glGetUniformLocation(ribbon_program, "ribbon_diffuse"), 16);
 			glUniform1i(glGetUniformLocation(ribbon_program, "ribbon_data"), 17);
+			glUniform1i(glGetUniformLocation(ribbon_program, "controller_palette"), 18);
 			// EU4's state border, measured in a live view of Aragon and Valencia at about 22 px per map texel: a dark band
 			// about 13 px (0.6 texels) wide at half depth, flat for its middle 8 px, where the land falls from about 48 to
 			// 14 luma (near-black at 0.7), with soft shoulders; province lines there are about 3 px wide.
@@ -917,7 +928,7 @@ void main() {
 		glGenBuffers(1, &indirect);
 		for(auto [vao, vbo] : {std::pair{&ribbon_vao, &ribbon_vbo}, std::pair{&state_vao, &state_vbo}, std::pair{&selection_vao, &selection_vbo},
 				std::pair{&eu4_strips[0].vao, &eu4_strips[0].vbo}, std::pair{&eu4_strips[1].vao, &eu4_strips[1].vbo},
-				std::pair{&eu4_strips[2].vao, &eu4_strips[2].vbo}}) {
+				std::pair{&eu4_strips[2].vao, &eu4_strips[2].vbo}, std::pair{&eu4_strips[3].vao, &eu4_strips[3].vbo}}) {
 			glGenVertexArrays(1, vao);
 			glGenBuffers(1, vbo);
 			glBindVertexArray(*vao);
@@ -994,9 +1005,23 @@ void main() {
 		glBufferData(GL_ARRAY_BUFFER, mesh.size() * sizeof(ribbon_vertex), mesh.data(), GL_STATIC_DRAW);
 		return GLsizei(mesh.size());
 	}
+	// The province's controller (its owner where none is recorded).
+	unsigned controller(unsigned id, std::span<const unsigned> owners) const {
+		return id < province_controllers.size() ? province_controllers[id] : owners[id];
+	}
+	// FUN_1412dbfc0: an edge whose sides differ in owner or controller is kind 7 when either side's controller is set
+	// (occupied), and kind 4/5 (the country ribbon) otherwise.
+	bool occupied_edge(segment const& edge, std::span<const unsigned> owners) const {
+		const auto [a, b] = edge.attributes;
+		if(std::max(a, b) >= owners.size()) return false;
+		if(owners[a] == owners[b] && controller(a, owners) == controller(b, owners)) return false;
+		const auto occupied = [&](unsigned id) { return owners[id] && controller(id, owners) != owners[id]; };
+		return occupied(a) || occupied(b);
+	}
 	bool state_edge(segment const& edge, std::span<const unsigned> owners) const {
 		const auto [a, b] = edge.attributes;
 		if(std::max(a, b) >= province_areas.size() || !owners[a] || owners[a] != owners[b]) return false;
+		if(occupied_edge(edge, owners)) return false;
 		return province_areas[a] && province_areas[b] && province_areas[a] != province_areas[b];
 	}
 	// eu4_set: the strips run along one of EU4's untinted border kinds instead (see eu4_strip_set).
@@ -1012,7 +1037,7 @@ void main() {
 		const auto edge_key = [](uint32_t a, uint32_t b) { return a < b ? (uint64_t(a) << 32) | b : (uint64_t(b) << 32) | a; };
 		const auto wanted = [&](segment const& edge) {
 			if(selection) return edge.attributes[0] == selection || edge.attributes[1] == selection;
-			return state ? state_edge(edge, owners) : international(edge, owners);
+			return state ? state_edge(edge, owners) : international(edge, owners) && !occupied_edge(edge, owners);
 		};
 		for(auto const& edge : selection ? std::span(shore_segments) : std::span<const segment>()) {
 			if(!wanted(edge) || key(edge.a) == key(edge.b)) continue;
@@ -1029,7 +1054,9 @@ void main() {
 		}
 		for(auto const& edge : sea_zones ? std::span(sea_segments) : std::span(land_segments)) {
 			if(eu4_set == plain_strips) {
-				if(international(edge, owners) || state_edge(edge, owners)) continue;
+				if(international(edge, owners) || state_edge(edge, owners) || occupied_edge(edge, owners)) continue;
+			} else if(eu4_set == occupied_strips) {
+				if(!occupied_edge(edge, owners)) continue;
 			} else if(eu4_set == state_strips) {
 				if(!state_edge(edge, owners)) continue;
 			} else if(!sea_zones && !wanted(edge)) continue;
@@ -1140,8 +1167,10 @@ public:
 	//   sea_strips   kind 0, border0: both sides sea;
 	//   plain_strips kind 1, border1: land beside sea, or land of one owner and controller;
 	//   state_strips kind 6, border6: one owner, both owned, different areas (province +0x40).
-	// The country ribbon is kind 5 (border5). Kind 7 (occupied, border7) is not drawn yet.
-	enum eu4_strip_set : int { sea_strips, plain_strips, state_strips, eu4_strip_sets };
+	//   occupied_strips kind 7, border7: sides differing in owner or controller, one occupied; tinted per side by the
+	//                   controller's colour (country +0x2510), as the ribbon is by the owner's.
+	// The country ribbon is kind 5 (border5).
+	enum eu4_strip_set : int { sea_strips, plain_strips, state_strips, occupied_strips, eu4_strip_sets };
 	struct eu4_strip_mesh { GLuint vao = 0, vbo = 0; GLsizei vertices = 0; std::array<GLuint, 2> material{}; };
 	std::array<eu4_strip_mesh, eu4_strip_sets> eu4_strips{};
 	// Every strip's half width: NGraphics.BORDER_WIDTH x 0.5 (FUN_1412eaf80).
@@ -1160,6 +1189,25 @@ public:
 		}
 	}
 	bool eu4_strips_drawn(int set) const { return eu4_strips[set].vertices != 0; }
+	// Each province's controller (compact ids), and the controller colour the occupied strips are tinted with.
+	std::vector<unsigned> province_controllers;
+	GLuint controller_palette = 0;
+	void set_controllers(std::span<const unsigned> controllers, std::span<const uint32_t> colors) {
+		const bool changed = !std::equal(controllers.begin(), controllers.end(), province_controllers.begin(), province_controllers.end());
+		province_controllers.assign(controllers.begin(), controllers.end());
+		const int rows = int((colors.size() + 255) / 256);
+		std::vector<uint32_t> pixels(size_t(rows) * 256, 0u);
+		std::copy(colors.begin(), colors.end(), pixels.begin());
+		if(!controller_palette) {
+			glGenTextures(1, &controller_palette);
+			glBindTexture(GL_TEXTURE_2D, controller_palette);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		}
+		glBindTexture(GL_TEXTURE_2D, controller_palette);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 256, std::max(rows, 1), 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+		if(changed) ribbon_dirty = state_dirty = true;
+	}
 
 	// Crossing ends in map texels (top-down, like the province raster).
 	void set_straits(std::vector<std::pair<glm::vec2, glm::vec2>> const& ends) {
@@ -1380,7 +1428,11 @@ public:
 			glUniform1i(glGetUniformLocation(ribbon_program, "height_sections"), GLint(sections));
 			glUniform1f(glGetUniformLocation(ribbon_program, "relief_amount"), displacement);
 			glUniform1f(glGetUniformLocation(ribbon_program, "ribbon_strength"), 1.f);
-			glUniform1i(glGetUniformLocation(ribbon_program, "ribbon_untinted"), 1);
+			const bool tinted = set == occupied_strips;
+			glUniform1i(glGetUniformLocation(ribbon_program, "ribbon_untinted"), !tinted);
+			glUniform1i(glGetUniformLocation(ribbon_program, "controller_tint"), tinted && controller_palette);
+			glActiveTexture(GL_TEXTURE18);
+			glBindTexture(GL_TEXTURE_2D, controller_palette);
 			GLint bound[2]{};
 			glActiveTexture(GL_TEXTURE16);
 			glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound[0]);
@@ -1396,6 +1448,7 @@ public:
 				++submissions;
 			}
 			glUniform1i(glGetUniformLocation(ribbon_program, "ribbon_untinted"), 0);
+			glUniform1i(glGetUniformLocation(ribbon_program, "controller_tint"), 0);
 			glBindTexture(GL_TEXTURE_2D, GLuint(bound[1]));
 			glActiveTexture(GL_TEXTURE16);
 			glBindTexture(GL_TEXTURE_2D, GLuint(bound[0]));
@@ -1452,6 +1505,7 @@ public:
 			}
 		}
 		draw_eu4_strips(state_strips);
+		draw_eu4_strips(occupied_strips);
 		draw_eu4_strips(sea_strips);
 		if(strait_count && borders) {
 			// Measured on EU4's Fyn-Sjaelland crossing at about 20.5 px per texel: 18 px dashes every 25.5 px, 14 px
