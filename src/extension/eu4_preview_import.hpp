@@ -674,10 +674,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!document.nodes[field].block && document.nodes[field].key == "name") installed_dlcs.push_back(document.nodes[field].value);
 			}
 		}
-		// Installed is not active: Steam installs DLC data the player may not own. EU4 writes the DLCs it ran with to
-		// <Documents>/Paradox Interactive/Europa Universalis IV/logs/game.log ("Setting up DLC <name> : Enabled"), so
-		// when that log exists only the DLCs it enabled count for has_dlc (France then gets its base mission tree
-		// without Domination, as the game shows it). Without a log, every installed DLC counts.
+		// EU4 writes the DLCs it set up to <Documents>/Paradox Interactive/Europa Universalis IV/logs/game.log
+		// ("Setting up DLC <name> : Enabled"); the names there extend the installed list.
 		{
 			PWSTR documents = nullptr;
 			if(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &documents))) {
@@ -696,15 +694,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					while(!dlc_state.empty() && (dlc_state.back() == '\r' || dlc_state.back() == ' ')) dlc_state.remove_suffix(1);
 					logged[std::string(rest.substr(0, split))] = dlc_state == "Enabled";
 				}
-				if(!logged.empty())
-					std::erase_if(installed_dlcs, [&](std::string const& name) {
-						const auto found = logged.find(name);
-						return found != logged.end() && !found->second;
-					});
-				// The log is EU4's own record: a DLC it set up as Enabled counts even when no dlc/<folder>/*.dlc names it
-				// (Common Sense, Art of War, Rights of Man and others ship without one in this install).
+				// Mercator runs with every DLC: a DLC the log names counts whether that launch enabled it or not, and also when
+				// no dlc/<folder>/*.dlc names it (Common Sense, Art of War, Rights of Man and others ship without one here).
+				// MERCATOR_DLCS below still narrows the list for studies of saves made under other DLCs.
 				for(auto const& [name, enabled] : logged)
-					if(enabled && std::ranges::find(installed_dlcs, name) == installed_dlcs.end()) installed_dlcs.push_back(name);
+					if(std::ranges::find(installed_dlcs, name) == installed_dlcs.end()) installed_dlcs.push_back(name);
 			}
 		}
 		// Studies: MERCATOR_DLCS=<a save's meta file> uses that save's dlc_enabled list instead, so Mercator's start can be
