@@ -301,7 +301,10 @@ class preview_world_interface {
 	preview_ui_document const* dashboard_layout = nullptr;
 	uint32_t dashboard_root = 0;
 	preview_ui_document const* lobby_layout = nullptr;
-	std::array<authored_control, 6> dashboard_controls{};
+	// speed_controls.gui widgets in file order; speed_indicator stays last (painted with the speed frame). The first five
+	// are what the installed clock needs; the rest are drawn when the install has them.
+	std::array<authored_control, 13> dashboard_controls{};
+	static constexpr size_t dashboard_required = 5;
 	std::unordered_map<std::string, image> authored_images;
 	unsigned campaign_country = 0;
 	bool inspect_province = false;
@@ -722,10 +725,6 @@ class preview_world_interface {
 					if(saved) RestoreDC(out.dc, saved);
 				}
 			}
-			if(style.selected && target.action == preview_ui_action::calendar) {
-				const auto bar_top = std::max(clipped.top, clipped.bottom - 2);
-				out.fill({clipped.left + 2, bar_top, clipped.right - 2, clipped.bottom}, RGB(221, 189, 121));
-			}
 			if(target.action != preview_ui_action::none && (style.enabled || tooltip_only(target)) &&
 					(rendered || backdrop || button_surface || !style.text.empty() || node.kind == preview_widget_kind::button)) {
 				RECT hit = clipped;
@@ -817,9 +816,17 @@ class preview_world_interface {
 					indicator.frame = speed - 1 + (running ? 0 : maximum_speed);
 					return indicator;
 				}
+				// text_score / text_score_rank (FUN_1414321d0): the score (age scores, +0xbe8, and the score total) in whole
+				// thousandths and the rank among countries with a higher score. Score is not simulated: shown as "-".
+				auto const& name = dashboard_layout->widgets[control.widget].name;
+				const std::wstring_view widget_text = name == "text_score" || name == "text_score_rank" ? std::wstring_view{L"-"} : date;
+				// button_achievements is enabled only where achievements can be earned (FUN_141435160: Steam running, else
+				// ACHIEVEMENTS_NO_STEAM, then the game's own conditions, ACHIEVEMENTS_DISABLED_BECAUSE); the preview has no
+				// Steam session or achievements, so it shows disabled, as EU4 started without Steam does.
 				return authored_presentation{
-					dashboard_layout->widgets[control.widget].kind == preview_widget_kind::text ? date : std::wstring_view{},
-					nullptr, action == preview_ui_action::slower ? speed > 1 : action == preview_ui_action::faster ? speed < maximum_speed : true,
+					dashboard_layout->widgets[control.widget].kind == preview_widget_kind::text ? widget_text : std::wstring_view{},
+					nullptr, action == preview_ui_action::slower ? speed > 1 : action == preview_ui_action::faster ? speed < maximum_speed :
+						name != "button_achievements",
 					action == preview_ui_action::calendar && !running};
 			};
 			paint_widgets(out, dashboard_layout, dashboard_root, dashboard_controls, {viewport, viewport},
@@ -842,12 +849,8 @@ class preview_world_interface {
 		}
 		const auto status = (running ? L"Running" : L"Paused") + std::wstring(L" · Speed ") + std::to_wstring(speed) +
 			(speed == maximum_speed ? L" (max)" : L"");
-		if(clock_transparent) {
-			// Inside the installed frame's second row, where the game shows its own status line.
-			const auto unit = std::min(float(layout_dpi) / 96.f, float(out.width) / 254.f);
-			const auto at = [&](float v) { return long(std::lround(v * unit)); };
-			text(status, {at(44), at(43), at(168), at(66)}, muted, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-		} else {
+		// The installed frame's second row holds EU4's score and rank (drawn above); the speed shows in speed_indicator.
+		if(!clock_transparent) {
 			text(status, {scale(14), date_height, out.width - scale(12), out.height - scale(9)}, muted, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 		}
 		if(previous) SelectObject(out.dc, previous);
@@ -5201,9 +5204,14 @@ public:
 		if(const auto found = catalog.interface_layouts.find("speed_controls"); found != catalog.interface_layouts.end()) {
 			dashboard_layout = &found->second;
 			dashboard_root = dashboard_layout->find(0, "speed_controls");
-			constexpr std::array names{"icon_date_bg", "button_pause", "DateText", "button_speedup", "button_speeddown", "speed_indicator"};
+			constexpr std::array names{"icon_date_bg", "button_pause", "DateText", "button_speedup", "button_speeddown",
+				"icon_score", "text_score", "text_score_rank", "button_nextsong", "button_timeline", "button_achievements",
+				"button_outliner", "speed_indicator"};
 			constexpr std::array actions{preview_ui_action::none, preview_ui_action::calendar, preview_ui_action::none,
-				preview_ui_action::faster, preview_ui_action::slower, preview_ui_action::none};
+				preview_ui_action::faster, preview_ui_action::slower, preview_ui_action::none, preview_ui_action::none,
+				preview_ui_action::none, preview_ui_action::none, preview_ui_action::none, preview_ui_action::none,
+				preview_ui_action::none, preview_ui_action::none};
+			static_assert(names.size() == std::tuple_size_v<decltype(dashboard_controls)> && actions.size() == names.size());
 			if(dashboard_root) {
 				for(size_t i = 0; i < names.size(); ++i)
 					dashboard_controls[i] = {dashboard_layout->find(dashboard_root, names[i]), actions[i]};
@@ -5666,7 +5674,7 @@ void main() {
 	}
 	bool has_authored_clock() const {
 		if(!dashboard_root) return false;
-		return std::ranges::all_of(std::span(dashboard_controls).first(dashboard_controls.size() - 1), [&](auto const& control) {
+		return std::ranges::all_of(std::span(dashboard_controls).first(dashboard_required), [&](auto const& control) {
 			if(!control.widget) return false;
 			const auto& widget = dashboard_layout->widgets[control.widget];
 			return widget.kind == preview_widget_kind::text || authored_images.contains(widget.sprite);
@@ -5838,7 +5846,8 @@ void main() {
 		const int rail = std::max(1, std::min(MulDiv(414, int(dpi), 96), width * 3 / 5));
 		const int available_width = std::max(0, width - rail);
 		const int clock_width = std::min(MulDiv(260, int(dpi), 96), available_width);
-		const int clock_height = std::min(MulDiv(89, int(dpi), 96), height);
+		// date_bg.dds has art down to row 106 and sits at y = -1 (speed_controls.gui), covering button_outliner (64 + 35 x 0.97).
+		const int clock_height = std::min(MulDiv(106, int(dpi), 96), height);
 		const RECT resized_clock{width - clock_width, 0, width, clock_height};
 		const auto nav_scale = std::min({float(dpi) / 96.f, float(available_width) / 348.f, float(height - clock_height) / 247.f});
 		const int nav_w = int(std::lround(348.f * nav_scale)), nav_h = int(std::lround(247.f * nav_scale));

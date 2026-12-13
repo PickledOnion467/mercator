@@ -19276,7 +19276,6 @@ guiTypes = {
 				name = "outliner_options"
 				position = { x = 14 y = 9 }
 				quadTextureSprite = "GFX_button_plus"
-				mercator_enabled_when = "simulation_available"
 				mercator_tooltip = "Outliner sections: configuration is not available yet."
 			}
 			containerWindowType = {

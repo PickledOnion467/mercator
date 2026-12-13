@@ -115,6 +115,10 @@ than EU4's.
 | Whole top bar | topbar window at y = -1 | 1 px low | at y = -1 (topbar.gui); banner, icons, envoys, shield align at 0,0 against 01_map_hud | layout |
 | Shield glow | orange great-power frame | missing | GFX_shield_fancy_great_power_glow with Rights of Man or Emperor for a great power (FUN_141435530, FUN_1407cf050); EU4 pulses it ((sin 1.3t + 1) / 2 scaled by SHIELD_GLOW_RANGE, FUN_141435450), Mercator draws it still at the 0.95 measured on the capture, so a mod's SHIELD_GLOW_RANGE is not followed | layout; animation |
 | Shield buttons | build (hammer), reform disc (crown), great powers (banner) | red X (exit), white disc (the hover-only base_white sprite drawn as art) | EU4's open_build_interface_button, government_reforms_progress (green over red by progress / next cost, whole percent) and great_power_button_base / great_power_button (Rights of Man or Emperor); exit stays in the in-game menu | layout |
+| Clock second row | score "0" (§G) and rank "4th" with GFX_icon_score | "Paused · Speed 2" status text | icon_score, text_score, text_score_rank from speed_controls.gui; score is not simulated so both texts show "-" (FUN_1414321d0: score = age scores + score total in thousandths; rank = 1 + countries with a higher score, observers, rebels, pirates and natives skipped) | simulation |
+| Clock buttons | timeline (eye), next song, achievements (grey), outliner | missing; clock cut at 89 px | button_timeline, button_nextsong, button_achievements (disabled: FUN_141435160 needs Steam), button_outliner; clock surface 106 px (date_bg art extent) | layout |
+| Paused marker | none (speed_indicator shows the paused frame) | gold bar under the date | removed | layout |
+| Outliner "+" | enabled (gold) | disabled (grey) | enabled; its configuration window is a TODO | layout |
 | Mouse cursor | gfx/cursors/normal.cur | Windows arrow | normal.cur through the mod overlay; EU4's other cursors (selected, select_hint, move, build) are not used yet | layout |
 
 The value rows are what EU4 shows after its setup; Mercator's start screen shows the state before its first-day setup

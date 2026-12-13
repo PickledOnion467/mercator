@@ -17,6 +17,7 @@ Kinds:
 | open_build_interface_button (shield, hammer) | EU4's macro build interface (buildings, units, cores across provinces) | UI + Sim |
 | great_power_button (shield, banner) | Great powers view (ranking, scores, great-power actions) | UI |
 | Mouse cursors besides normal.cur | selected, select_hint, friendly_move / attack_move / no_move over provinces with an army selected, build cursors | UI |
+| button_timeline, button_nextsong, button_outliner (clock) | Timeline view, music playback, collapsing the outliner | UI |
 | government_reforms (realm HUD) | Reform view is there; picking reforms needs reform progress spending | Sim |
 | religion province list | EU4's list size, so it can take EU4's scrollbar (scrollbartype) without covering the frame | UI |
 | ledger_bookmark_economy / trade / relations, ledger_index, ledger_prev / next | The other ledger pages (economy, trade, relations tables) and paging | UI |
