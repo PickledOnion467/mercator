@@ -1169,10 +1169,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				const auto& item = document.nodes[node];
 				unsigned original = 0;
 				const auto [last, error] = std::from_chars(item.key.data(), item.key.data() + item.key.size(), original);
-				if(error != std::errc{} || last != item.key.data() + item.key.size() || !original || original > UINT16_MAX ||
-						item.block || item.value.empty()) continue;
-				set[uint16_t(original)] = preview_script_text(item.value);
-				if(is_key(item.value)) keyed_names.push_back({uint32_t(catalog.province_name_sets.size()), uint16_t(original), item.value});
+				if(error != std::errc{} || last != item.key.data() + item.key.size() || !original || original > UINT16_MAX) continue;
+				// An entry is a name, or a block of the province's name and then its capital's
+				// (hungarian.txt: 4240 = { "Székesfehérvár" "Székesfehérvár" }); the map label uses the first.
+				std::string const* value = item.block ? nullptr : &item.value;
+				if(item.block && item.first_child && document.nodes[item.first_child].key.empty() && !document.nodes[item.first_child].block)
+					value = &document.nodes[item.first_child].value;
+				if(!value || value->empty()) continue;
+				set[uint16_t(original)] = preview_script_text(*value);
+				if(is_key(*value)) keyed_names.push_back({uint32_t(catalog.province_name_sets.size()), uint16_t(original), *value});
 			}
 			if(set.empty()) continue;
 			set_of[entry.stem().string()] = uint32_t(catalog.province_name_sets.size());
