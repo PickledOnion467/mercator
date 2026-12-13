@@ -335,7 +335,10 @@ void verify_preview_map_edges(Preview& view, imported_eu4 const& imported, std::
 		if(manifest.is_open()) manifest << simple_fs::native_to_utf8(name) << '\t' << legacy_outside << '\t' << clipped_outside
 			<< '\t' << inside << "\t0\t0\t" << point.x << '\t' << point.y << '\t' << pitch << '\t' << height
 			<< '\t' << legacy_gpu << '\t' << clipped_gpu << '\n';
-		if((mode.zoom < 3.f && !legacy_outside) || clipped_outside || !inside || !exterior)
+		// The unclipped spill comes from the fitted sea contour; where EU4's border0 strips replace it (they follow the
+		// province edges, so they end at the map edge) there is nothing to spill.
+		const bool contour_sea = !view.boundaries.sea_vertices;
+		if((mode.zoom < 3.f && contour_sea && !legacy_outside) || clipped_outside || !inside || !exterior)
 			throw std::runtime_error("Polar border clipping failed at " + simple_fs::native_to_utf8(name) +
 				" (legacy=" + std::to_string(legacy_outside) + ", clipped=" + std::to_string(clipped_outside) +
 				", inside=" + std::to_string(inside) + ", exterior=" + std::to_string(exterior) + ")");

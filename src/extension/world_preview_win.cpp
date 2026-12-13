@@ -327,6 +327,7 @@ struct preview {
 	std::array<GLuint, 2> surface_inputs{};
 	GLuint occupation_palette = 0, occupation_mask = 0, border_owners = 0;
 	std::array<GLuint, 2> border_material{};
+	std::array<GLuint, 2> sea_border_material{}; // border0 and its data: EU4's sea-zone border (FUN_1412dbfc0 kind 0)
 	std::array<GLint, 2> border_last_level{};
 	bool border_mip_filtering = true;
 	GLuint visibility_program = 0, visibility_texture = 0, visibility_scene = 0;
@@ -390,6 +391,7 @@ struct preview {
 			glDeleteTextures(1, &occupation_mask);
 			glDeleteTextures(1, &border_owners);
 			glDeleteTextures(GLsizei(border_material.size()), border_material.data());
+			glDeleteTextures(GLsizei(sea_border_material.size()), sea_border_material.data());
 			glDeleteBuffers(1, &elements);
 			glDeleteTextures(1, &raster.textures[0]);
 			raster.textures[0] = 0;
@@ -2786,18 +2788,25 @@ struct preview {
 	}
 	void load_border_material() {
 		// EU4's country border: border5 (two tinted bands with black edges and a clear centre), as in the live view.
-		constexpr std::array names{L"map/terrain/border5.dds", L"map/terrain/border5data.dds"};
+		border_last_level = load_border_pair(L"map/terrain/border5.dds", L"map/terrain/border5data.dds", border_material);
+		// EU4's sea-zone border: border0, drawn untinted (FUN_1412dbfc0 kind 0; FUN_1412ddf00 tints only passes 4, 5, 7).
+		load_border_pair(L"map/terrain/border0.dds", L"map/terrain/border0data.dds", sea_border_material);
+	}
+	std::array<GLint, 2> load_border_pair(wchar_t const* diffuse, wchar_t const* data_name, std::array<GLuint, 2>& material) {
+		const std::array names{diffuse, data_name};
 		std::array<uint32_t, 2> widths{}, heights{};
+		std::array<GLint, 2> last_levels{};
 		for(size_t i = 0; i < names.size(); ++i)
-			border_material[i] = load_preview_dds(data.catalog.asset(names[i]), widths[i], heights[i]);
-		if(!border_material[0] || !border_material[1] || !widths[0] || !heights[0] ||
-				widths[0] > 256 || heights[0] > 256 || widths[0] != widths[1] || heights[0] != heights[1]) {
-			glDeleteTextures(GLsizei(border_material.size()), border_material.data());
-			border_material = {};
-			return;
+			material[i] = load_preview_dds(data.catalog.asset(names[i]), widths[i], heights[i]);
+		// The data texture is sampled at the same coordinates whatever its size (border0data is a single texel).
+		if(!material[0] || !material[1] || !widths[0] || !heights[0] || !widths[1] || !heights[1] ||
+				widths[0] > 256 || heights[0] > 256 || widths[1] > 256 || heights[1] > 256) {
+			glDeleteTextures(GLsizei(material.size()), material.data());
+			material = {};
+			return last_levels;
 		}
 		for(size_t i = 0; i < names.size(); ++i) {
-			glBindTexture(GL_TEXTURE_2D, border_material[i]);
+			glBindTexture(GL_TEXTURE_2D, material[i]);
 			const auto levels = std::bit_width(std::max(widths[i], heights[i]));
 			GLint last_mip = 0;
 			for(GLint mip = 1; mip < GLint(levels); ++mip) {
@@ -2807,13 +2816,14 @@ struct preview {
 				if(w != GLint(std::max(1u, widths[i] >> mip)) || h != GLint(std::max(1u, heights[i] >> mip))) break;
 				last_mip = mip;
 			}
-			border_last_level[i] = last_mip;
+			last_levels[i] = last_mip;
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, last_mip);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, last_mip ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 		}
+		return last_levels;
 	}
 	void refresh_government() {
 		const auto& sprite = data.catalog.government_sprite;
@@ -3009,6 +3019,7 @@ struct preview {
 			load_seasonal_materials();
 			load_border_material();
 			boundaries.ribbon_available = border_material[0] && border_material[1];
+			boundaries.set_sea_border(sea_border_material, .5f * float(data.catalog.defines.get("NGraphics.BORDER_WIDTH", 1.5)));
 			if((occupation_mask = load_map_dds(L"occupation.dds"))) {
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 				glGenTextures(1, &occupation_palette);
@@ -3255,7 +3266,7 @@ struct preview {
 		const float contour_offset = smooth_contours ? glm::smoothstep(1.f, 2.5f, pixels_per_texel) : 0.f;
 		glUniform1f(glGetUniformLocation(active_program, "contour_offset_strength"), contour_offset);
 		glUniform1i(glGetUniformLocation(active_program, "refine_border_junctions"), refine_border_junctions);
-		const auto stroke = border_style(camera.zoom, terrain_mix, pixels_per_texel, overview_sea_borders && !flat_mode(),
+		auto stroke = border_style(camera.zoom, terrain_mix, pixels_per_texel, overview_sea_borders && !flat_mode(),
 			restore_mode != preview_restore_mode::off && !flat_mode());
 		glUniform1f(glGetUniformLocation(active_program, "texels_per_pixel"), 1.f / pixels_per_texel);
 		glUniform1f(glGetUniformLocation(active_program, "contour_mix"), contour_mix);
@@ -3284,6 +3295,8 @@ struct preview {
 			// The coast outline is the traced vector line; the fragment line stays off.
 			glUniform1f(glGetUniformLocation(active_program, "height_coast_strength"), 0.f);
 		}
+		// EU4's border0 strip (preview_boundaries sea_vertices) is the sea-zone line; the fitted contour would double it.
+		if(boundaries.sea_vertices) stroke.ink[sea_border].a = 0.f;
 		glUniform1fv(glGetUniformLocation(active_program, "border_radius[0]"), GLsizei(stroke.radius.size()), stroke.radius.data());
 		glUniform4fv(glGetUniformLocation(active_program, "border_ink[0]"), GLsizei(stroke.ink.size()), &stroke.ink.front().x);
 		glActiveTexture(GL_TEXTURE0 + preview_border_texture_unit);
