@@ -308,7 +308,7 @@ struct preview {
 	bool lit_mode() const {
 		using mode = preview_map_mode;
 		return !diagnostic_mode() || map_mode == mode::religions || map_mode == mode::trade || map_mode == mode::goods ||
-			map_mode == mode::cultures || map_mode == mode::empire || map_mode == mode::relations;
+			map_mode == mode::cultures || map_mode == mode::empire || map_mode == mode::relations || map_mode == mode::coalition;
 	}
 	bool terrain_available() const { return map_layers[0] && map_layers[1]; }
 	preview_clock clock;
@@ -2285,7 +2285,7 @@ struct preview {
 		if(has(o.guaranteed_by, focus) || has(s.guaranteed_by, owner)) return eu4_float_color(0.5f, 0.1f, 0.9f);
 		return eu4_float_color(0.5f, 0.5f, 0.5f);
 	}
-	// The diplomacy mode's stripes (pass 6 of FUN_1412fdcb0, chosen by FUN_1406ec450): on the focus country's own
+	// The diplomacy mode's stripes (pass 6 of FUN_1412fdcb0, chosen by FUN_1406ec450): on the selected country's own
 	// provinces (25, 168, 25) where it has no core (FUN_140098840; (25, 198, 198) when FUN_140a1b9d0 finds a +0x4d8 entry
 	// of type 6, and the FUN_140a284e0 case, are not modelled); elsewhere DAT_141dc2500 (0.1, 0.66, 0.1) where it has a
 	// core and DAT_141dc2510 (1, 0.78, 0.11) where it has a claim (province +0x4c0).
@@ -2299,24 +2299,58 @@ struct preview {
 		if(std::ranges::find(profile.claim_countries, focus) != profile.claim_countries.end()) return eu4_float_color(1.f, 0.78f, 0.11f);
 		return 0;
 	}
-	// Rebuilt when the focus country or the day changes, or an ownership change marks it dirty.
+	// EU4's coalition map mode (MAPMODE_COALITION, button GFX_mapmode_coalition), drawn for the selected country: case 8 of
+	// FUN_1412f0b40. The selected country's own provinces (0, 0, 1) (FUN_141512de0); a country in a coalition against it
+	// (country +0x18f8) (1, 0, 0); otherwise, from the owner's aggressive expansion opinion of it (FUN_140383db0, the
+	// aggressive_expansion modifier) and its opinion of it (+0x2380, clamped to the engine's -200..200, FUN_1402c6a60 /
+	// FUN_1401d8500), with t = min(-AE, AG_FOR_MAX_COLOR_IN_COALITION_MAPMODE) / that define (0 when AE is positive):
+	// below NDiplomacy.AE_COALITION_THRESHOLD a negative opinion blends amber to red by t and any other opinion green to
+	// amber by 1 - opinion / 200; at or above the threshold (0.5, 0.5, 0.5) blends to green by t. The colours are the
+	// NGraphics AGGRESSIVE_EXPANSION_GREEN / AMBER / RED defines (FUN_141513b10 blends). Unowned and water provinces keep
+	// their built colours. The stripe pass 0x1e (a relation flag at +0x45) is not identified and not drawn.
+	uint32_t coalition_color(size_t id, unsigned focus) const {
+		auto const& catalog = data.catalog;
+		const auto owner = catalog.owners[id];
+		if(owner == focus) return eu4_float_color(0.f, 0.f, 1.f);
+		if(catalog.countries[owner].coalition_target == focus) return eu4_float_color(1.f, 0.f, 0.f);
+		struct rgbf { float r, g, b; };
+		const auto define = [&](char const* name) {
+			const auto channel = [&](char c) { return float(catalog.defines.get(std::string("NGraphics.AGGRESSIVE_EXPANSION_") + name + "_" + c, 0.0)); };
+			return rgbf{channel('R'), channel('G'), channel('B')};
+		};
+		const auto blend = [](rgbf a, rgbf b, float t) { return rgbf{a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t}; };
+		const auto ae = float(preview_ae_opinion(catalog, owner, focus));
+		const auto threshold = float(catalog.defines.get_int("NDiplomacy.AE_COALITION_THRESHOLD", -50));
+		const auto full = float(catalog.defines.get_int("NGraphics.AG_FOR_MAX_COLOR_IN_COALITION_MAPMODE", 150));
+		const float t = -ae < 0.f ? 0.f : std::min(full, -ae) / full;
+		rgbf c;
+		if(threshold > ae) {
+			const auto opinion = std::clamp(float(preview_opinion_points(catalog, owner, focus, nullptr)), -200.f, 200.f);
+			c = opinion < 0.f ? blend(define("AMBER"), define("RED"), t) : blend(define("GREEN"), define("AMBER"), 1.f - opinion / 200.f);
+		} else {
+			c = blend(rgbf{.5f, .5f, .5f}, define("GREEN"), t);
+		}
+		return eu4_float_color(c.r, c.g, c.b);
+	}
+	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
 	bool relations_dirty = true;
 	void refresh_relations_map(bool force = false) {
-		if(data.synthetic || map_mode != preview_map_mode::relations) return;
+		if(data.synthetic || (map_mode != preview_map_mode::relations && map_mode != preview_map_mode::coalition)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
 		relations_key_country = focus;
 		relations_key_day = int(catalog.today);
 		relations_dirty = false;
-		auto& colors = catalog.palettes[unsigned(preview_map_mode::relations) - 2];
+		const bool coalition = map_mode == preview_map_mode::coalition;
+		auto& colors = catalog.palettes[unsigned(map_mode) - 2];
 		std::vector<uint32_t> stripes(catalog.occupation_colors.size(), 0u);
 		for(size_t id = 1; id < catalog.owners.size() && id < colors.size(); ++id) {
 			if(!catalog.owners[id]) continue;
-			colors[id] = focus ? relations_color(id, focus) : eu4_float_color(0.5f, 0.5f, 0.5f);
-			if(focus && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
+			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
+			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
 		}
 		auto& raster = state.map_state.map_data;
 		raster.gen_prov_color_texture(palette, colors);
@@ -7139,7 +7173,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				if(view.width == 3440) {
 					// The map modes at EU4's start camera, to compare with the live captures (D:/eu4_ui_runs/mm_*.png).
 					view.choose_country(france);
-					for(const auto mode : {preview_map_mode::empire, preview_map_mode::relations, preview_map_mode::political}) {
+					for(const auto mode : {preview_map_mode::empire, preview_map_mode::relations, preview_map_mode::coalition, preview_map_mode::political}) {
 						view.select_map_mode(mode);
 						view.draw();
 						if(mode != preview_map_mode::political)
