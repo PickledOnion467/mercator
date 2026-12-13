@@ -102,7 +102,7 @@ inline void read_preview_trade_route_curves(mercator::eu4::DataFiles const& file
 			for(uint32_t type = document.nodes[group].first_child; type; type = document.nodes[type].next_sibling) {
 				if(document.nodes[type].key != "tradeRouteType") continue;
 				std::string name;
-				std::array<std::string, 2> textures;
+				std::array<std::string, 3> textures;
 				for(uint32_t field = document.nodes[type].first_child; field; field = document.nodes[field].next_sibling) {
 					auto const& key = document.nodes[field].key;
 					auto value = unquote(document.nodes[field].value);
@@ -110,6 +110,7 @@ inline void read_preview_trade_route_curves(mercator::eu4::DataFiles const& file
 					if(key == "name") name = value;
 					else if(key == "textureFile") textures[0] = value;
 					else if(key == "textureFile2") textures[1] = value;
+					else if(key == "textureFile3") textures[2] = value;
 				}
 				if(name == "traderoute") catalog.trade_route_textures = textures;
 			}

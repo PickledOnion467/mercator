@@ -2821,7 +2821,7 @@ struct preview {
 	void load_trade_routes(unsigned map_width, unsigned map_height) {
 		auto const& names = data.catalog.trade_route_textures;
 		if(data.synthetic || names[0].empty() || data.catalog.trade_route_curves.empty()) return;
-		std::array<GLuint, 2> textures{};
+		std::array<GLuint, 3> textures{};
 		for(size_t i = 0; i < names.size(); ++i) {
 			if(names[i].empty()) continue;
 			uint32_t w = 0, h = 0;
@@ -2832,7 +2832,7 @@ struct preview {
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 		}
 		trade_routes.initialize(preview_trade_routes::build(data.catalog.trade_route_curves, data.catalog.trade_positions,
-			relief.heights, map_width, map_height), textures[0], textures[1]);
+			relief.heights, map_width, map_height), textures[0], textures[1], textures[2]);
 		if(trade_routes.program) lighting.bind(trade_routes.program); // CalculateLighting: the object light
 	}
 	void load_border_material() {
@@ -3565,8 +3565,9 @@ struct preview {
 				drawn_terrain_palette, second, seasonal_mix, animate_water ? wave_time : 0.f, vector_stroke,
 				1.f - contour_mix, contour_offset, vector_shore_strokes && (!align_shore_strokes || !fragment_owns_shore),
 				selected, country, vertical_clip, wave_time);
-			if(map_mode == preview_map_mode::trade)
-				draw_calls += trade_routes.draw(pose, camera.pos, displacement, relief.subdivisions(), vertical_clip, wave_time);
+			// Every map mode draws the routes: trade mode with the scrolling arrows, the others with the dashed line.
+			draw_calls += trade_routes.draw(pose, camera.pos, displacement, relief.subdivisions(), vertical_clip, wave_time,
+				map_mode == preview_map_mode::trade);
 		}
 		if(clip_with_stencil) {
 			glDisable(GL_STENCIL_TEST);

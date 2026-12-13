@@ -29,7 +29,7 @@ public:
 	static constexpr int samples_per_segment = 20;    // DAT_141dc1844
 	static constexpr float direction_step = .05f;     // DAT_141dc151c
 
-	GLuint program = 0, vao = 0, vbo = 0, diffuse = 0, normal = 0;
+	GLuint program = 0, vao = 0, vbo = 0, diffuse = 0, normal = 0, dashes = 0;
 	GLsizei vertices = 0;
 
 	~preview_trade_routes() {
@@ -38,6 +38,7 @@ public:
 		if(program) glDeleteProgram(program);
 		if(diffuse) glDeleteTextures(1, &diffuse);
 		if(normal) glDeleteTextures(1, &normal);
+		if(dashes) glDeleteTextures(1, &dashes);
 	}
 
 	static glm::vec3 catmull_rom(glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, float t) {
@@ -114,10 +115,13 @@ public:
 		return mesh;
 	}
 
-	void initialize(std::vector<vertex> const& mesh, GLuint diffuse_texture, GLuint normal_texture) {
+	// FUN_1413f9520 binds the type's first and third textures (+0x90, +0xd0: textureFile, textureFile2) with the TradeRouteTrade
+	// effect in trade mode (route +0x58 clear), and its second (+0xb0: textureFile3, the dashed line) with TradeRoute otherwise.
+	void initialize(std::vector<vertex> const& mesh, GLuint diffuse_texture, GLuint normal_texture, GLuint dash_texture) {
 		diffuse = diffuse_texture;
 		normal = normal_texture;
-		if(mesh.empty() || !diffuse) return;
+		dashes = dash_texture;
+		if(mesh.empty() || (!diffuse && !dashes)) return;
 		constexpr char vertex_glsl[] = R"GLSL(
 layout(location=0) in vec4 point_uv;
 layout(location=1) in vec3 side_length;
@@ -145,6 +149,8 @@ uniform sampler2D route_normal;
 uniform float route_scale;
 uniform float route_time;
 uniform float route_opacity;
+uniform float route_width;
+uniform bool route_trade;
 uniform vec2 map_vertical_clip;
 out vec4 frag_color;
 void main() {
@@ -155,9 +161,15 @@ void main() {
 	float fade_start = route_uv.x - 2.0;
 	fade_start = fade_start * clamp(1.0 - fade_start / -2.0, 0.0, 1.0);
 	float alpha = clamp(fade_start, 0.0, 1.0) * clamp(fade_end, 0.0, 1.0);
-	vec2 uv = vec2((route_uv.x - route_time * 4.0) * (0.16 / route_scale), route_uv.y);
-	vec4 color = texture(route_diffuse, uv);
-	color.rgb = clamp(color.rgb * scene_diffuse(geographic_normal(texture(route_normal, uv).rgb), object_light), 0.0, 1.0);
+	vec4 color;
+	if(route_trade) {
+		vec2 uv = vec2((route_uv.x - route_time * 4.0) * (0.16 / route_scale), route_uv.y);
+		color = texture(route_diffuse, uv);
+		color.rgb = clamp(color.rgb * scene_diffuse(geographic_normal(texture(route_normal, uv).rgb), object_light), 0.0, 1.0);
+	} else {
+		// PixelShader: no scroll or lighting, and the repeat uses vInfo.y itself, not vScale.
+		color = texture(route_diffuse, vec2(route_uv.x * (0.16 / route_width), route_uv.y));
+	}
 	frag_color = vec4(color.rgb, color.a * alpha * route_opacity);
 }
 )GLSL";
@@ -180,8 +192,9 @@ void main() {
 	}
 
 	unsigned draw(preview_camera const& pose, glm::vec2 pos, float displacement, unsigned sections, glm::vec2 map_vertical_clip,
-			float time) const {
-		if(!program || !vertices) return 0;
+			float time, bool trade) const {
+		const GLuint first = trade ? diffuse : dashes;
+		if(!program || !vertices || !first) return 0;
 		glUseProgram(program);
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -196,11 +209,13 @@ void main() {
 		glUniform1f(glGetUniformLocation(program, "route_scale"), route_width * 2.5f);
 		glUniform1f(glGetUniformLocation(program, "route_time"), time);
 		glUniform1f(glGetUniformLocation(program, "route_opacity"), 1.f);
+		glUniform1f(glGetUniformLocation(program, "route_width"), route_width);
+		glUniform1i(glGetUniformLocation(program, "route_trade"), trade);
 		GLint active_unit = 0, bound[2]{};
 		glGetIntegerv(GL_ACTIVE_TEXTURE, &active_unit);
 		glActiveTexture(GL_TEXTURE16);
 		glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound[0]);
-		glBindTexture(GL_TEXTURE_2D, diffuse);
+		glBindTexture(GL_TEXTURE_2D, first);
 		glActiveTexture(GL_TEXTURE17);
 		glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound[1]);
 		glBindTexture(GL_TEXTURE_2D, normal);
