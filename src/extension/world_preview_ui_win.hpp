@@ -4173,6 +4173,7 @@ class preview_world_interface {
 				owned_values.emplace_back("economy_incomes_listbox_0_value", e.known ? money(ledger.tax, true) : L"-");
 				owned_values.emplace_back("economy_incomes_listbox_1_value", e.known ? money(ledger.production, true) : L"-");
 				owned_values.emplace_back("economy_incomes_listbox_2_value", e.known ? money(ledger.trade, true) : L"-");
+				owned_values.emplace_back("economy_incomes_listbox_3_value", e.known ? money(ledger.gold, true) : L"-");
 				// The grey column (value2, FUN_140eb7cb0): "(x.x%)" of the modifier behind each income: global_tax_modifier
 				// (modifier 0x1a) for taxation, production efficiency (FUN_1403335f0), trade efficiency (FUN_1403332e0) and
 				// global_tariffs for tariffs.

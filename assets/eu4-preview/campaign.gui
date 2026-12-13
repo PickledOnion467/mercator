@@ -2910,7 +2910,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "economy_incomes"
-					position = { x = 90 y = 129 }
+					position = { x = 94 y = 129 }
 					size = { x = 128 y = 30 } # borderSize 4 around vic_22
 					font = "vic_22"
 					format = "centre"
@@ -2925,7 +2925,7 @@ guiTypes = {
 					clipping = "yes"
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_0_name"
-						position = { x = -2 y = -1 }
+						position = { x = 2 y = -1 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -2933,7 +2933,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_0_share"
-						position = { x = 94 y = -1 }
+						position = { x = 98 y = -1 }
 						size = { x = 100 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18_grey"
 						format = "centre"
@@ -2952,7 +2952,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_1_name"
-						position = { x = -2 y = 16 }
+						position = { x = 2 y = 16 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -2960,7 +2960,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_1_share"
-						position = { x = 94 y = 16 }
+						position = { x = 98 y = 16 }
 						size = { x = 100 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18_grey"
 						format = "centre"
@@ -2979,7 +2979,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_2_name"
-						position = { x = -2 y = 33 }
+						position = { x = 2 y = 33 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -2987,7 +2987,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_2_share"
-						position = { x = 94 y = 33 }
+						position = { x = 98 y = 33 }
 						size = { x = 100 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18_grey"
 						format = "centre"
@@ -3006,7 +3006,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_3_name"
-						position = { x = -2 y = 50 }
+						position = { x = 2 y = 50 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3018,13 +3018,12 @@ guiTypes = {
 						size = { x = 54 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "right"
-						text = "-"
-						mercator_color = "150 140 120"
-						mercator_tooltip = "Gold: not simulated yet."
+						mercator_binding = "economy_incomes_listbox_3_value"
+						mercator_tooltip = "Gold: gold mines' production a month (goods produced x GOLD_MINE_SIZE x (1 - autonomy))."
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_4_name"
-						position = { x = -2 y = 67 }
+						position = { x = 2 y = 67 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3032,7 +3031,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_4_share"
-						position = { x = 94 y = 67 }
+						position = { x = 98 y = 67 }
 						size = { x = 100 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18_grey"
 						format = "centre"
@@ -3052,7 +3051,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_5_name"
-						position = { x = -2 y = 84 }
+						position = { x = 2 y = 84 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3060,7 +3059,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_5_share"
-						position = { x = 94 y = 84 }
+						position = { x = 98 y = 84 }
 						size = { x = 100 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18_grey"
 						format = "centre"
@@ -3080,7 +3079,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_6_name"
-						position = { x = -2 y = 101 }
+						position = { x = 2 y = 101 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3098,7 +3097,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_7_name"
-						position = { x = -2 y = 118 }
+						position = { x = 2 y = 118 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3116,7 +3115,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_8_name"
-						position = { x = -2 y = 135 }
+						position = { x = 2 y = 135 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3134,7 +3133,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_9_name"
-						position = { x = -2 y = 152 }
+						position = { x = 2 y = 152 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3152,7 +3151,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_incomes_listbox_10_name"
-						position = { x = -2 y = 169 }
+						position = { x = 2 y = 169 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3167,6 +3166,25 @@ guiTypes = {
 						text = "-"
 						mercator_color = "150 140 120"
 						mercator_tooltip = "Condottieri: not simulated yet."
+					}
+					# EU4's twelfth income row (KNOWLEDGE_SHARING, income slot 16), 17 px below Condottieri like the rows above.
+					instantTextBoxType = {
+						name = "economy_incomes_listbox_11_name"
+						position = { x = 2 y = 186 }
+						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
+						font = "vic_18"
+						format = "left"
+						text = "Knowledge Sharing"
+					}
+					instantTextBoxType = {
+						name = "economy_incomes_listbox_11_value"
+						position = { x = 170 y = 186 }
+						size = { x = 54 y = 26 } # borderSize 4: text 4 px down
+						font = "vic_18"
+						format = "right"
+						text = "-"
+						mercator_color = "150 140 120"
+						mercator_tooltip = "Knowledge Sharing: not simulated yet."
 					}
 				}
 				iconType = {
@@ -3194,7 +3212,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "economy_expenses"
-					position = { x = 335 y = 129 }
+					position = { x = 339 y = 129 }
 					size = { x = 128 y = 30 } # borderSize 4 around vic_22
 					font = "vic_22"
 					format = "centre"
@@ -3207,7 +3225,7 @@ guiTypes = {
 					clipping = "yes"
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_0_name"
-						position = { x = -2 y = -1 }
+						position = { x = 2 y = -1 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3225,7 +3243,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_1_name"
-						position = { x = -2 y = 16 }
+						position = { x = 2 y = 16 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3242,7 +3260,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_2_name"
-						position = { x = -2 y = 33 }
+						position = { x = 2 y = 33 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3259,7 +3277,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_3_name"
-						position = { x = -2 y = 50 }
+						position = { x = 2 y = 50 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3277,7 +3295,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_4_name"
-						position = { x = -2 y = 67 }
+						position = { x = 2 y = 67 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3294,7 +3312,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_5_name"
-						position = { x = -2 y = 84 }
+						position = { x = 2 y = 84 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3337,7 +3355,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_6_name"
-						position = { x = -2 y = 117 }
+						position = { x = 2 y = 117 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3380,7 +3398,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_7_name"
-						position = { x = -2 y = 150 }
+						position = { x = 2 y = 150 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3422,7 +3440,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_8_name"
-						position = { x = -2 y = 183 }
+						position = { x = 2 y = 183 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3469,7 +3487,7 @@ guiTypes = {
 					}
 					instantTextBoxType = {
 						name = "economy_expenses_listbox_9_name"
-						position = { x = -2 y = 216 }
+						position = { x = 2 y = 216 }
 						size = { x = 200 y = 26 } # borderSize 4: text 4 px down
 						font = "vic_18"
 						format = "left"
@@ -3545,7 +3563,7 @@ guiTypes = {
 				}
 				instantTextBoxType = {
 					name = "economy_balance_title"
-					position = { x = 297 y = 455 }
+					position = { x = 301 y = 457 }
 					size = { x = 92 y = 33 }
 					font = "vic_29"
 					format = "left"
