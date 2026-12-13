@@ -1383,6 +1383,11 @@ guiTypes = {
 				format = "centre"
 				mercator_binding = "inspector_title"
 			}
+			iconType = {
+				name = "country_tab_detail"
+				position = { x = 31 y = 41 } # countryview.gui countryview_tabs: GFX_tab_detail (15, 168), 18 px right of tab_court (-3, 168)
+				spriteType = "GFX_tab_detail"
+			}
 			guiButtonType = {
 				name = "country_tab_court"
 				position = { x = 13 y = 41 }
