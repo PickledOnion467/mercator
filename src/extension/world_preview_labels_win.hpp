@@ -242,8 +242,7 @@ class preview_labels {
 		// Province names keep their localized case; Mapfont's lower case is Trajan's small capitals.
 		province_runs.assign(catalog.names.size(), {});
 		for(size_t id = 1; id < catalog.names.size() && id < catalog.province_texts.size(); ++id)
-			if(catalog.province_texts[id].authored && id < catalog.paintable_land.size() && catalog.paintable_land[id] &&
-					!catalog.names[id].empty())
+			if(catalog.province_texts[id].authored && named_on_map(catalog, id) && !catalog.names[id].empty())
 				build_run(catalog.province_name(id), false, province_runs[id], province_glyph_source);
 		return true;
 	}
@@ -682,12 +681,18 @@ void main() {
 		return 1;
 	}
 	size_t province_glyph_count() const { return province_sprites.size(); }
+	// Provinces whose name is written on the map: painted land and the sea zones (EU4 names Bay of Biscay, Quiberon Bay
+	// and the Celtic Sea with the province names at the start camera, mm_2_political).
+	static bool named_on_map(preview_catalog const& catalog, size_t id) {
+		if(id < catalog.paintable_land.size() && catalog.paintable_land[id]) return true;
+		return id < catalog.water_province.size() && catalog.water_province[id] && !(id < catalog.lakes.size() && catalog.lakes[id]);
+	}
 	// A province changed hands: EU4 renames it after its new owner, so its map name is rebuilt.
 	void rename_province(preview_catalog const& catalog, size_t id) {
 		if(!uses_installed_font() || id >= province_runs.size() || id >= catalog.province_texts.size()) return;
 		auto& run = province_runs[id];
 		run = {};
-		if(catalog.province_texts[id].authored && id < catalog.paintable_land.size() && catalog.paintable_land[id])
+		if(catalog.province_texts[id].authored && named_on_map(catalog, id))
 			build_glyph_run(catalog.province_name(id), false, run, province_glyph_source);
 		province_layout_valid = false;
 		province_cached.reset();
