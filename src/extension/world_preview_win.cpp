@@ -2437,6 +2437,11 @@ struct preview {
 		auto const& owner = catalog.countries[catalog.owners[id]];
 		static const std::wstring none;
 		auto const& name = !owner.ruler.empty() && !owner.regency ? owner.ruler_dynasty : !owner.heir.empty() ? owner.heir_dynasty : none;
+		// FUN_14030fa50 first checks the government (country +0x1420, else the default): without the monarchy attribute
+		// (FUN_1407ac1a0, attribute 0xf0) the country has no dynasty unless attribute 0xc8 (FUN_1407ac600, feature-gated,
+		// not yet identified) is set and has_meritocracy (0xd0, FUN_1407ac710) is not. Florence's signoria in 1444 takes
+		// no colour, which moves de Valois to EU4's slot. The unidentified branch is left out.
+		if(owner.gov_known && !owner.gov_monarchy) return eu4_float_color(0.5f, 0.5f, 0.5f);
 		if(name.empty() || catalog.dynasty_colors.empty()) return eu4_float_color(0.5f, 0.5f, 0.5f);
 		std::string bytes(name.size() * 2 + 1, '\0');
 		const int written = WideCharToMultiByte(1252, 0, name.data(), int(name.size()), bytes.data(), int(bytes.size()), nullptr, nullptr);
