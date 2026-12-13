@@ -16,6 +16,7 @@
 #include <memory>
 #include <numeric>
 #include <optional>
+#include <source_location>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -3755,9 +3756,12 @@ struct preview {
 		return {LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))};
 	}
 	POINT screen(float x, float y) const { return screen(x, y, camera_pose()); }
-	void check(float x, float y, uint16_t expected) {
+	void check(float x, float y, uint16_t expected, std::source_location where = std::source_location::current()) {
 		const auto p = screen(x, y);
-		if(pick(p.x, p.y) != expected) throw std::runtime_error("CPU map selection mismatch");
+		if(const auto picked = pick(p.x, p.y); picked != expected)
+			throw std::runtime_error("CPU map selection mismatch at map (" + std::to_string(x) + ", " + std::to_string(y) +
+				"): expected province " + std::to_string(expected) + ", picked " + std::to_string(picked) + " (check on line " +
+				std::to_string(where.line()) + ")");
 		std::array<unsigned char, 4> rgba{};
 		glReadPixels(p.x, dock() + height - 1 - p.y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
 		if(rgb(rgba[0], rgba[1], rgba[2]) != data.colors.at(expected))
@@ -8211,7 +8215,24 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					if(owner.tag != tag || !nation || state.world.nation_get_color(nation) !=
 							rgb(owner.color[0], owner.color[1], owner.color[2]))
 						throw std::runtime_error("EU4 capital ownership mismatch");
-					sample(id, city.x / sdk.map.width, city.image_y(sdk.map.height) / sdk.map.height);
+					// A city position can lie within a pixel of its province's border, where any sub-pixel difference between
+					// projection and picking flips the result; sample the nearest pixel whose 5 x 5 block is all the province.
+					const auto& ids = camera.map_data;
+					const int cx = int(city.x), cy = int(city.image_y(sdk.map.height));
+					const auto inside = [&](int x, int y) {
+						for(int dy = -2; dy <= 2; ++dy) for(int dx = -2; dx <= 2; ++dx) {
+							const int px = x + dx, py = y + dy;
+							if(px < 0 || py < 0 || px >= int(ids.size_x) || py >= int(ids.size_y) ||
+									ids.province_id_map[size_t(py) * ids.size_x + px] != compact) return false;
+						}
+						return true;
+					};
+					glm::ivec2 interior{-1, -1};
+					for(int radius = 0; radius <= 12 && interior.x < 0; ++radius)
+						for(int dy = -radius; dy <= radius && interior.x < 0; ++dy) for(int dx = -radius; dx <= radius; ++dx)
+							if(std::max(std::abs(dx), std::abs(dy)) == radius && inside(cx + dx, cy + dy)) { interior = {cx + dx, cy + dy}; break; }
+					if(interior.x < 0) throw std::runtime_error("EU4 capital has no interior near its city position");
+					sample(id, (interior.x + .5f) / sdk.map.width, (interior.y + .5f) / sdk.map.height);
 				}
 				const auto& raster = camera.map_data;
 				bool tested_sea = false;
@@ -8638,12 +8659,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				const auto& limits = sdk.map.provinces.at(1871);
 				glm::vec2 ridge{};
 				float maximum = 0.f;
-				for(unsigned y = limits.min_y + 1; y < limits.max_y; ++y) {
-					for(unsigned x = limits.min_x + 1; x < limits.max_x; ++x) {
-						const auto index = size_t(y) * raster.size_x + x;
+				// The highest point with two pixels of Wallis all round, so whole-pixel screen rounding cannot reach a neighbour
+				// (peaks often sit on province borders).
+				for(unsigned y = limits.min_y + 2; y + 2 <= limits.max_y; ++y) {
+					for(unsigned x = limits.min_x + 2; x + 2 <= limits.max_x; ++x) {
 						const auto& ids = raster.province_id_map;
-						if(ids[index] != wallis || ids[index - 1] != wallis || ids[index + 1] != wallis ||
-								ids[index - raster.size_x] != wallis || ids[index + raster.size_x] != wallis) continue;
+						bool interior = true;
+						for(int dy = -2; dy <= 2 && interior; ++dy) for(int dx = -2; dx <= 2; ++dx)
+							if(ids[size_t(int(y) + dy) * raster.size_x + size_t(int(x) + dx)] != wallis) { interior = false; break; }
+						if(!interior) continue;
 						const glm::vec2 position{(x + .5f) / raster.size_x, (y + .5f) / raster.size_y};
 						const float altitude = view.relief.at(position.x, position.y);
 						if(altitude > maximum) { maximum = altitude; ridge = position; }

@@ -2,7 +2,10 @@
 
 namespace extension {
 namespace {
-constexpr float preview_height_code_scale = .28f;
+// EU4's world height per heightmap code: pdxmap.shader's terrain vertex shader scales the heightmap by
+// vBorderLookup_HeightScale.y x 255, and FUN_1412e6890 writes that .y as 0.2 (DAT_141dc1540). So sea level, WATER_HEIGHT
+// 19, is code 95, and the snow heights (SNOW_START_HEIGHT 18 and the rest) compare against code x 0.2.
+constexpr float preview_height_code_scale = .2f;
 
 struct preview_height_bitmap {
 	std::string_view bytes;

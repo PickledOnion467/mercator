@@ -87,7 +87,9 @@ experiments. The inputs are traced in eu4.exe:
   half-Lambert map lighting at intensity 1.5. Mercator evaluates it at the map point the refracted screen sample shows
   (offset -normal.xz x saturate(5 - 5 z/w) x 0.15 of the screen, near 5 and far 4000).
 - **Height scale.** FUN_1412e6890 writes 0.2 (DAT_141dc1540) into `vBorderLookup_HeightScale.y`, so EU4's world height
-  is heightmap code x 0.2 (sea level 19 at code 95). The water port uses it; Mercator's relief still uses its untraced 0.28.
+  is heightmap code x 0.2 (sea level 19 at code 95). The water port uses it, and so now do Mercator's relief and its snow heights (preview_height_code_scale, the
+  untraced 0.28 before: at 0.28 EU4's SNOW_START_HEIGHT 18 was reached at code 64 instead of 90). Still Mercator's own:
+  the relief's zoom fade (zoom 3 to 12) and its per-row step limit.
 - **Composition.** As written: fresnel 0.25 + 0.75 (1 - 0.5 N.V)^10, refraction lerped 0.3 toward the province-tinted
   water colour, distance fog toward FOG_COLOR, specular saturate(pow(H.N, MAP_SIZE_X x 0.9) x 3). `MAP_POW2_X/Y` are 1
   (FUN_14088a710, DAT_142453ec9 clear). The wave scroll equals Mercator's existing rates (vTimeScale = 0.5 / 300).
