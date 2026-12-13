@@ -10827,110 +10827,323 @@ guiTypes = {
 				position = { x = 0 y = 0 }
 				size = { x = 582 y = 600 }
 				mercator_when = "page_decisions"
+				# EU4 interface/countrydecisionsview.gui: policies_window at (0, 115) and decisions_window at (12, 380), shown here at
+				# their positions + (7, 10).
 				instantTextBoxType = {
 					name = "decisions_policies_label"
 					position = { x = 181 y = 127 }
-					size = { x = 220 y = 24 }
+					size = { x = 208 y = 32 } # maxWidth 200 after borderSize 4; tall enough not to re-centre
+					mercator_padding = { x = 4 y = 0 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_22"
-					format = "center"
+					format = "centre"
 					text = "Policies"
-					mercator_shadow = "yes"
 				}
 				iconType = {
 					name = "decisions_adm_capacity_icon"
 					position = { x = 26 y = 147 }
 					spriteType = "GFX_policy_possible_adm"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Policy slots: not simulated yet."
+					scale = 0.6
+					mercator_tooltip = "Policies we can have in this category: {policy_adm_capacity}."
 				}
 				iconType = {
 					name = "decisions_adm_cost_icon"
 					position = { x = 31 y = 171 }
 					spriteType = "GFX_icon_powers_administrative"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Policy cost: not simulated yet."
+					mercator_tooltip = "Monthly administrative power the active policies cost."
 				}
 				instantTextBoxType = {
 					name = "decisions_adm_capacity"
 					position = { x = 53 y = 155 }
-					format = "centre"
-					size = { x = 30 y = 20 }
+					size = { x = 38 y = 24 } # EU4 centres in maxWidth 30 after borderSize 4
+					mercator_padding = { x = 4 y = 0 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_22"
-					text = "-"
-					mercator_color = "150 140 120"
+					format = "centre"
+					mercator_binding = "policy_adm_capacity"
+				}
+				instantTextBoxType = {
+					name = "decisions_adm_cost"
+					position = { x = 53 y = 177 }
+					size = { x = 38 y = 24 } # EU4 centres in maxWidth 30 after borderSize 4
+					mercator_padding = { x = 4 y = 0 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_22"
+					format = "centre"
+					mercator_binding = "policy_adm_cost"
+				}
+				# Policy slots: countrydecisionsview_possiblepolicy's button at (-19, 8) in the boxes at (77, 18/64/110); the
+				# OverlappingElementsBox places the 100-wide entries 150 apart from x 17 (as measured in the live view).
+				iconType = {
+					name = "decisions_adm_slot_1_free"
+					position = { x = 82 y = 151 }
+					spriteType = "GFX_policy_icon_frame_free"
+					mercator_when = "policy_adm_slot_1_free"
+					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_adm_slot_1_empty"
+					position = { x = 82 y = 151 }
+					spriteType = "GFX_policy_icon_frame_empty"
+					mercator_when = "policy_adm_slot_1_empty"
+					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_adm_slot_2_free"
+					position = { x = 232 y = 151 }
+					spriteType = "GFX_policy_icon_frame_free"
+					mercator_when = "policy_adm_slot_2_free"
+					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_adm_slot_2_empty"
+					position = { x = 232 y = 151 }
+					spriteType = "GFX_policy_icon_frame_empty"
+					mercator_when = "policy_adm_slot_2_empty"
+					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_adm_slot_3_free"
+					position = { x = 382 y = 151 }
+					spriteType = "GFX_policy_icon_frame_free"
+					mercator_when = "policy_adm_slot_3_free"
+					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_adm_slot_3_empty"
+					position = { x = 382 y = 151 }
+					spriteType = "GFX_policy_icon_frame_empty"
+					mercator_when = "policy_adm_slot_3_empty"
+					mercator_tooltip = "A policy slot: choosing policies is not available yet."
 				}
 				iconType = {
 					name = "decisions_dip_capacity_icon"
 					position = { x = 26 y = 194 }
 					spriteType = "GFX_policy_possible_dip"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Policy slots: not simulated yet."
+					scale = 0.6
+					mercator_tooltip = "Policies we can have in this category: {policy_dip_capacity}."
 				}
 				iconType = {
 					name = "decisions_dip_cost_icon"
 					position = { x = 31 y = 218 }
 					spriteType = "GFX_icon_powers_diplomatic"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Policy cost: not simulated yet."
+					mercator_tooltip = "Monthly diplomatic power the active policies cost."
 				}
 				instantTextBoxType = {
 					name = "decisions_dip_capacity"
 					position = { x = 53 y = 200 }
-					format = "centre"
-					size = { x = 30 y = 20 }
+					size = { x = 38 y = 24 } # EU4 centres in maxWidth 30 after borderSize 4
+					mercator_padding = { x = 4 y = 0 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_22"
-					text = "-"
-					mercator_color = "150 140 120"
+					format = "centre"
+					mercator_binding = "policy_dip_capacity"
+				}
+				instantTextBoxType = {
+					name = "decisions_dip_cost"
+					position = { x = 53 y = 222 }
+					size = { x = 38 y = 24 } # EU4 centres in maxWidth 30 after borderSize 4
+					mercator_padding = { x = 4 y = 0 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_22"
+					format = "centre"
+					mercator_binding = "policy_dip_cost"
+				}
+				iconType = {
+					name = "decisions_dip_slot_1_free"
+					position = { x = 82 y = 197 }
+					spriteType = "GFX_policy_icon_frame_free"
+					mercator_when = "policy_dip_slot_1_free"
+					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_dip_slot_1_empty"
+					position = { x = 82 y = 197 }
+					spriteType = "GFX_policy_icon_frame_empty"
+					mercator_when = "policy_dip_slot_1_empty"
+					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_dip_slot_2_free"
+					position = { x = 232 y = 197 }
+					spriteType = "GFX_policy_icon_frame_free"
+					mercator_when = "policy_dip_slot_2_free"
+					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_dip_slot_2_empty"
+					position = { x = 232 y = 197 }
+					spriteType = "GFX_policy_icon_frame_empty"
+					mercator_when = "policy_dip_slot_2_empty"
+					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_dip_slot_3_free"
+					position = { x = 382 y = 197 }
+					spriteType = "GFX_policy_icon_frame_free"
+					mercator_when = "policy_dip_slot_3_free"
+					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_dip_slot_3_empty"
+					position = { x = 382 y = 197 }
+					spriteType = "GFX_policy_icon_frame_empty"
+					mercator_when = "policy_dip_slot_3_empty"
+					mercator_tooltip = "A policy slot: choosing policies is not available yet."
 				}
 				iconType = {
 					name = "decisions_mil_capacity_icon"
 					position = { x = 26 y = 239 }
 					spriteType = "GFX_policy_possible_mil"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Policy slots: not simulated yet."
+					scale = 0.6
+					mercator_tooltip = "Policies we can have in this category: {policy_mil_capacity}."
 				}
 				iconType = {
 					name = "decisions_mil_cost_icon"
-					position = { x = 31 y = 263 }
+					position = { x = 30 y = 263 }
 					spriteType = "GFX_icon_powers_military"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Policy cost: not simulated yet."
+					mercator_tooltip = "Monthly military power the active policies cost."
 				}
 				instantTextBoxType = {
 					name = "decisions_mil_capacity"
 					position = { x = 53 y = 247 }
-					format = "centre"
-					size = { x = 30 y = 20 }
+					size = { x = 38 y = 24 } # EU4 centres in maxWidth 30 after borderSize 4
+					mercator_padding = { x = 4 y = 0 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_22"
-					text = "-"
-					mercator_color = "150 140 120"
+					format = "centre"
+					mercator_binding = "policy_mil_capacity"
 				}
 				instantTextBoxType = {
-					name = "decisions_policies_none"
-					position = { x = 110 y = 175 }
-					size = { x = 420 y = 40 }
-					font = "vic_18"
-					mercator_style = "body"
-					text = "Policies come from pairs of idea groups; none are chosen at the start date."
-					mercator_color = "150 140 120"
+					name = "decisions_mil_cost"
+					position = { x = 53 y = 269 }
+					size = { x = 38 y = 24 } # EU4 centres in maxWidth 30 after borderSize 4
+					mercator_padding = { x = 4 y = 0 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_22"
+					format = "centre"
+					mercator_binding = "policy_mil_cost"
+				}
+				iconType = {
+					name = "decisions_mil_slot_1_free"
+					position = { x = 82 y = 243 }
+					spriteType = "GFX_policy_icon_frame_free"
+					mercator_when = "policy_mil_slot_1_free"
+					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_mil_slot_1_empty"
+					position = { x = 82 y = 243 }
+					spriteType = "GFX_policy_icon_frame_empty"
+					mercator_when = "policy_mil_slot_1_empty"
+					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_mil_slot_2_free"
+					position = { x = 232 y = 243 }
+					spriteType = "GFX_policy_icon_frame_free"
+					mercator_when = "policy_mil_slot_2_free"
+					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_mil_slot_2_empty"
+					position = { x = 232 y = 243 }
+					spriteType = "GFX_policy_icon_frame_empty"
+					mercator_when = "policy_mil_slot_2_empty"
+					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_mil_slot_3_free"
+					position = { x = 382 y = 243 }
+					spriteType = "GFX_policy_icon_frame_free"
+					mercator_when = "policy_mil_slot_3_free"
+					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+				}
+				iconType = {
+					name = "decisions_mil_slot_3_empty"
+					position = { x = 382 y = 243 }
+					spriteType = "GFX_policy_icon_frame_empty"
+					mercator_when = "policy_mil_slot_3_empty"
+					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+				}
+				instantTextBoxType = {
+					name = "decisions_modifiers_title"
+					position = { x = 116 y = 297 }
+					size = { x = 308 y = 24 } # maxWidth 300 after borderSize 4
+					mercator_padding = { x = 4 y = 0 } # EU4 borderSize
+					mercator_valign = "top"
+					font = "vic_22"
+					format = "centre"
+					text = "Our Policies give us the following bonuses:"
 				}
 				instantTextBoxType = {
 					name = "decisions_label"
-					position = { x = 171 y = 418 }
-					size = { x = 240 y = 24 }
+					position = { x = 178 y = 418 }
+					size = { x = 208 y = 32 } # maxWidth 200 after borderSize 4; tall enough not to re-centre
+					mercator_padding = { x = 4 y = 0 } # EU4 borderSize
+					mercator_valign = "top"
 					font = "vic_22"
-					format = "center"
+					format = "centre"
 					text = "National Decisions"
-					mercator_shadow = "yes"
 				}
-				instantTextBoxType = {
-					name = "decisions_none"
-					position = { x = 40 y = 456 }
-					size = { x = 500 y = 60 }
-					font = "vic_18"
-					mercator_style = "body"
-					text = "Decisions and their requirements depend on the running game state; enacting them is not simulated yet."
-					mercator_color = "150 140 120"
+				# decisions_listbox (37, 56) of decisions_window, 450 x 434 at this height, borderSize 10; entries 28 high
+				# (countrydecisionsview_decision_entry) whose banner starts at (-15, -17): rows here start 17 higher, children +17.
+				listBoxType = {
+					name = "decisions_list"
+					position = { x = 51 y = 439 }
+					size = { x = 470 y = 451 }
+					mercator_repeat = "decisions"
+					scrollbartype = "standardlistbox_slider"
+					clipping = "yes"
+					containerWindowType = {
+						name = "decisions_row"
+						position = { x = 0 y = 0 }
+						size = { x = 460 y = 28 }
+						iconType = {
+							name = "decisions_row_banner"
+							position = { x = 0 y = 0 }
+							mercator_tint_binding = "row_color" # countrydecisionsview: the banner art is grey, coloured per decision
+							spriteType = "GFX_nation_decisions_banner"
+							mercator_when = "row_minor"
+						}
+						iconType = {
+							name = "decisions_row_major_banner"
+							position = { x = 0 y = 0 }
+							mercator_tint_binding = "row_color" # countrydecisionsview: the banner art is grey, coloured per decision
+							spriteType = "GFX_nation_major_decisions_banner"
+							mercator_when = "row_major"
+						}
+						instantTextBoxType = {
+							name = "decisions_row_title"
+							position = { x = 39 y = 11 }
+							size = { x = 280 y = 20 }
+							mercator_valign = "top"
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_title"
+							mercator_tooltip = "{row_title}: taking decisions is not available yet."
+						}
+						iconType = {
+							name = "decisions_row_checkbox"
+							position = { x = 345 y = 12 }
+							spriteType = "GFX_checkbox_small"
+							mercator_frame_binding = "row_alert_frame"
+							mercator_tooltip = "Alert when this decision can be taken."
+						}
+						iconType = {
+							name = "decisions_row_info"
+							position = { x = 363 y = 6 }
+							spriteType = "GFX_info_decision"
+							mercator_tooltip = "{row_title}: requirements and effects are not shown yet."
+						}
+						guiButtonType = {
+							name = "decisions_row_execute"
+							position = { x = 390 y = 5 }
+							quadTextureSprite = "GFX_execute_decision"
+							mercator_enabled_when = "row_allowed"
+							mercator_tooltip = "{row_title}: taking decisions is not available yet."
+						}
+					}
 				}
 			}
 			containerWindowType = {

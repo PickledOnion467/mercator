@@ -303,6 +303,22 @@ edge, and the country row (the viewed country highlighted, then its subjects in 
 | Subject shields | open that subject's mission tree | tooltip only | UI |
 | Skip-tier through a cell holding a mission | not drawn there | drawn | UI (only when a column has a mission between parent and child) |
 
+
+### Decisions tab (05_country_tab_8)
+
+Matched: title HEADER_DECISIONS, policy capacity (FUN_140959a80: BASE_POSSIBLE_POLICIES + possible_policy +
+possible_<cat>_policy, green while below it) and cost (§Y0§! for zero, FUN_1414be9f0), capacity icons at scale 0.6,
+free slot then empty slots, header labels and the six French decisions in alphabetical order, with banners tinted
+NGui DECISION_COLOR (a decision's own `color` wins; major ones MAJOR_DECISION_COLOR). EU4 centres text in maxWidth after
+borderSize, so centred boxes here are maxWidth + 2 x border wide.
+
+| Item | EU4 | Mercator | Kind |
+| --- | --- | --- | --- |
+| Active policies | none at start; chosen in play | none, cannot be chosen | simulation |
+| Policy bonuses list | empty at start | empty | none |
+| List height at other resolutions | decisions_listbox grows (large +144, huge +314) | fixed at the 1440 height | UI |
+| National/bonus headers | | 1 px left (rounding) | UI |
+
 ## Input
 
 - EU4's province window tabs need the button held (a 60 ms SendInput press did nothing; a press held for one second worked).

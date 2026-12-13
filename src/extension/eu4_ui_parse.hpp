@@ -191,6 +191,7 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		widget.progress_vertical = preview_ui_fold(read("mercator_progress_axis")) == "vertical";
 		widget.valign_top = preview_ui_fold(read("mercator_valign")) == "top";
 		widget.pie_binding = read("mercator_pie");
+		widget.tint_binding = read("mercator_tint_binding");
 		widget.repeat = read("mercator_repeat");
 		widget.scrollbar = read("scrollbartype");
 		widget.smooth_list = type == "smoothlistboxtype";

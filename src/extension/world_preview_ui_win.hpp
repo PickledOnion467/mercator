@@ -77,6 +77,8 @@ class preview_world_interface {
 		// EU4 draws a disabled button's art in greyscale at full opacity (its luma: a locked idea slot's blue
 		// 34 44 58 becomes 43 43 43 in the live view); blits use it while set.
 		mutable bool greyscale = false;
+		// A colour multiplying blitted art while set (EU4's sprite colour, e.g. a decision banner's DECISION_COLOR).
+		mutable std::optional<COLORREF> art_tint;
 
 		canvas(int w, int h, bool alpha = false) : width(w), height(h), transparent(alpha) {
 			BITMAPINFO info{};
@@ -213,6 +215,10 @@ class preview_world_interface {
 						// gfx/FX/buttonstate*.shader PixelShaderDisable: dot(rgb, (0.212671, 0.715160, 0.072169)).
 						const unsigned luma = (212671u * source.rgba[i] + 715160u * source.rgba[i + 1] + 72169u * source.rgba[i + 2] + 500000u) / 1000000u;
 						for(int c = 0; c < 3; ++c) out[c] = static_cast<unsigned char>((luma * a + out[c] * (255 - a) + 127) / 255);
+					} else if(art_tint) {
+						const unsigned factor[3] = {GetBValue(*art_tint), GetGValue(*art_tint), GetRValue(*art_tint)};
+						for(int c = 0; c < 3; ++c)
+							out[c] = static_cast<unsigned char>((source.rgba[i + 2 - c] * factor[c] / 255 * a + out[c] * (255 - a) + 127) / 255);
 					} else
 					for(int c = 0; c < 3; ++c)
 						out[c] = static_cast<unsigned char>((source.rgba[i + 2 - c] * a + out[c] * (255 - a) + 127) / 255);
@@ -289,6 +295,7 @@ class preview_world_interface {
 		std::optional<float> progress; // mercator_progress: the share of the widget drawn
 		std::vector<std::pair<double, COLORREF>> pie; // mercator_pie: slices in percent
 		double pie_start = 0; // where the first slice starts, in turns clockwise from 12 o'clock ("@0.5;" in the binding)
+		std::optional<COLORREF> tint; // mercator_tint_binding: the art's colour multiplied by this
 	};
 	preview_ui_document const* dashboard_layout = nullptr;
 	uint32_t dashboard_root = 0;
@@ -592,7 +599,8 @@ class preview_world_interface {
 			if(rendered && !rendered->rgba.empty()) {
 				const unsigned opacity = !style.enabled ? 255u : down ? 165u : highlighted || style.selected ? 255u : clickable ? 226u : 255u;
 				out.greyscale = !style.enabled;
-				const struct reset_greyscale { canvas const& c; ~reset_greyscale() { c.greyscale = false; } } greyscale_guard{out};
+				out.art_tint = style.tint;
+				const struct reset_greyscale { canvas const& c; ~reset_greyscale() { c.greyscale = false; c.art_tint.reset(); } } greyscale_guard{out};
 				const unsigned hover_frame = clickable && rendered->frames >= 2 && (highlighted || style.selected) ? 1u : 0u;
 				const unsigned frame = style.frame.value_or(rendered->frames >= 2 && node.frame <= 1 ? hover_frame : unsigned(node.frame - 1));
 				auto art = native_rect(placement.bounds);
@@ -1396,6 +1404,22 @@ class preview_world_interface {
 			nation_selected = country ? L"yes" : L"";
 		// Trade page: the trade nodes holding the nation's provinces (most provinces first) and its home node, the
 		// capital's; efficiency and range add technology to the base values and traditions read at import.
+		// Decisions page (countrydecisionsview decisions_listbox): the country decisions whose potential holds for the
+		// viewed country, in file order; the execute button is enabled when allow holds too. Evaluated only while the
+		// page is open.
+		std::vector<std::pair<size_t, bool>> decision_rows;
+		if(management_page == preview_management_page::decisions && nation_country < catalog.countries.size()) {
+			const preview_trigger_scope scope{&catalog, nation_country, event_year, 0, nation_country};
+			for(size_t d = 0; d < catalog.decisions.size(); ++d) {
+				auto const& decision = catalog.decisions[d];
+				auto const& doc = *catalog.event_documents[decision.document];
+				if(decision.potential && preview_eval_trigger(doc, decision.potential, scope) != true) continue;
+				decision_rows.emplace_back(d, !decision.allow || preview_eval_trigger(doc, decision.allow, scope) == true);
+			}
+			// Listed alphabetically by title (the live view: Declare Statute..., Pass Act of Uniformity, Pass Advancement...,
+			// Pass Declaration..., State Firearm Regiments, The Fate of Joan of Arc, from four files in another order).
+			std::ranges::stable_sort(decision_rows, {}, [&](auto const& row) -> std::wstring const& { return catalog.decisions[row.first].title; });
+		}
 		std::vector<std::pair<uint32_t, unsigned>> trade_nodes;
 		std::unordered_map<uint32_t, uint16_t> trade_node_index; // label -> index into catalog.trade_outgoing
 		for(size_t id = 1; id < catalog.owners.size() && id < catalog.province_profiles.size(); ++id) {
@@ -1749,6 +1773,7 @@ class preview_world_interface {
 			if(list == "regiments") return selected_army >= 0 && size_t(selected_army) < catalog.armies.size() ? catalog.armies[size_t(selected_army)].units.size() : 0;
 			if(list == "battle_attacker_ships" || list == "battle_defender_ships") return battle_ships(list == "battle_attacker_ships").size();
 			if(list == "subjects") return nation.subjects.size();
+			if(list == "decisions") return decision_rows.size();
 			if(list == "trade_nodes") return trade_nodes.size();
 			if(list == "accepted_cultures") return nation.accepted_cultures.size();
 			if(list == "estates") return nation.estates.size();
@@ -1779,7 +1804,7 @@ class preview_world_interface {
 				return row < diplomacy_action_rows.size() && !diplomacy_action_rows[row].action ? unsigned(diplomacy_action_rows[row].category + 1) : 0u;
 			return unsigned(row + 1);
 		};
-		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, home_node, battle_ships, this,
+		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, &decision_rows, home_node, battle_ships, this,
 			culture_state_development, state_core_development, accepted_order, other_order](std::string_view list, size_t row, std::string_view field) -> std::wstring {
 			if(list == "advisor_pool") {
 				if(!court_pool_country || court_pool_country >= catalog.countries.size()) return {};
@@ -2028,6 +2053,24 @@ class preview_world_interface {
 				}
 				return {};
 			}
+			if(list == "decisions") {
+				if(row >= decision_rows.size()) return {};
+				auto const& decision = catalog.decisions[decision_rows[row].first];
+				if(field == "row_title") return decision.title;
+				if(field == "row_major") return decision.major ? L"yes" : L"";
+				if(field == "row_minor") return decision.major ? L"" : L"yes";
+				if(field == "row_allowed") return decision_rows[row].second ? L"yes" : L"";
+				if(field == "row_color") {
+					// FUN_141062710: the decision's colour, else NGui DECISION_COLOR / MAJOR_DECISION_COLOR.
+					const std::string prefix = decision.major ? "NGui.MAJOR_DECISION_COLOR_" : "NGui.DECISION_COLOR_";
+					const std::array<int, 3> rgb = decision.color.value_or(std::array<int, 3>{int(catalog.defines.get(prefix + "R", 60)),
+						int(catalog.defines.get(prefix + "G", 117)), int(catalog.defines.get(prefix + "B", 165))});
+					return std::to_wstring(rgb[0]) + L"," + std::to_wstring(rgb[1]) + L"," + std::to_wstring(rgb[2]);
+				}
+				// decision_checkbox: alerts on unless the decision is on the country's ignored list (none at the start).
+				if(field == "row_alert_frame") return L"2";
+				return {};
+			}
 			if(list == "subjects") {
 				if(row >= nation.subjects.size()) return {};
 				auto const& [index, type] = nation.subjects[row];
@@ -2261,6 +2304,10 @@ class preview_world_interface {
 		}
 		if(management) {
 			title_value = management_page_labels[unsigned(management_page)];
+			// countrydecisionsview window_title: HEADER_DECISIONS.
+			if(management_page == preview_management_page::decisions)
+				if(const auto header = catalog.event_texts.find("HEADER_DECISIONS"); header != catalog.event_texts.end() && !header->second.empty())
+					title_value = header->second;
 			// EU4 titles the missions view with the country's adjective ("French Missions").
 			if(management_page == preview_management_page::missions && !catalog.countries[subject].adjective.empty()) {
 				adjective_title = catalog.countries[subject].adjective + L" " + std::wstring(title_value);
@@ -2533,6 +2580,29 @@ class preview_world_interface {
 		values.emplace_back("nation_has_missions", nation.missions.empty() ? L"" : L"yes");
 		values.emplace_back("nation_religion_group", nation.religion_group);
 		values.emplace_back("nation_has_subjects", nation.subjects.empty() ? L"" : L"yes");
+		// Policies (countrydecisionsview.cpp FUN_140fcb190): per category the capacity (FUN_140959a80:
+		// NCountry.BASE_POSSIBLE_POLICIES + possible_policy + possible_<category>_policy), green while fewer policies are
+		// active than that, and the monthly cost of the active ones beyond the free (none are active: policies are not
+		// simulated, so 0). The slots show the free ones first (GFX_policy_icon_frame_free, BASE_FREE_POLICIES +
+		// free_<category>_policy), then empty frames up to the capacity.
+		{
+			auto const& policy_country = catalog.countries[nation_country];
+			static constexpr std::array<char const*, 3> categories{"adm", "dip", "mil"};
+			for(auto const* category : categories) {
+				const std::string c = category;
+				const int capacity = int(catalog.defines.get("NCountry.BASE_POSSIBLE_POLICIES", 3) +
+					preview_country_modifier(policy_country, "possible_policy") + preview_country_modifier(policy_country, "possible_" + c + "_policy"));
+				const int free = int(catalog.defines.get("NCountry.BASE_FREE_POLICIES", 1) + preview_country_modifier(policy_country, "free_" + c + "_policy"));
+				const int active_policies = 0;
+				tech_values.emplace_back("policy_" + c + "_capacity", (active_policies < capacity ? L"\u00a7G" : L"\u00a7Y") + std::to_wstring(capacity) + L"\u00a7!");
+				tech_values.emplace_back("policy_" + c + "_cost", L"\u00a7Y0\u00a7!"); // FUN_1414be9f0 writes zero as §Y0§!
+				for(int k = 1; k <= 5; ++k) {
+					const std::string slot = "policy_" + c + "_slot_" + std::to_string(k);
+					if(k <= std::min(capacity, free)) tech_values.emplace_back(slot + "_free", L"yes");
+					else if(k <= capacity) tech_values.emplace_back(slot + "_empty", L"yes");
+				}
+			}
+		}
 		// countrymissionsview_country_list: the viewed country, then its subjects (each has a mission tree to browse) in
 		// country-tag order (France: Armagnac, Auvergne, Bourbonnais, Foix, Orleans in the live view), the reverse of the
 		// subjects view's order kept in nation.subjects.
@@ -4153,6 +4223,12 @@ class preview_world_interface {
 			if(!node.progress_binding.empty())
 				if(const auto text = bound(node.progress_binding); text && !text->empty())
 					visual.progress = std::clamp(float(std::wcstod(std::wstring(*text).c_str(), nullptr)), 0.f, 1.f);
+			if(!node.tint_binding.empty())
+				if(const auto text = bound(node.tint_binding); text && !text->empty()) {
+					unsigned r = 255, g = 255, b = 255;
+					if(std::swscanf(std::wstring(*text).c_str(), L"%u,%u,%u", &r, &g, &b) == 3)
+						visual.tint = RGB(std::min(r, 255u), std::min(g, 255u), std::min(b, 255u));
+				}
 			if(!node.pie_binding.empty())
 				if(const auto text = bound(node.pie_binding); text && !text->empty()) {
 					// "percent:r,g,b;percent:r,g,b", optionally led by "@turns;" for where the first slice starts

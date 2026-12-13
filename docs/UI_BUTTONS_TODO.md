@@ -76,6 +76,15 @@ Kinds:
   tree; needs the view to take a country other than the player's.
 - Mission completion: arrows and frames change when a mission completes; needs completed-mission state in the simulation.
 
+### Decisions
+
+| Button(s) | Needs | Kind |
+| --- | --- | --- |
+| Policy slots (adm/dip/mil, 3 each) | Choosing a policy (new_policy_window), active policies with their monthly POLICY_COST and modifiers | Sim + UI |
+| decisions_row_execute | Taking a decision: run its effect; enabled now when `allow` holds | Sim |
+| decisions_row_info | The requirements/effects tooltip (EU4 shows potential/allow/effect text) | UI |
+| decisions_row_checkbox | The alert toggle (ignored-decisions list) | UI |
+
 ### Technology, religion, court, subjects
 
 Technology: technology_show_institutions now toggles the institution icons (EU4 opens institutions_window instead: UI).
