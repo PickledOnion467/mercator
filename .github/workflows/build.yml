@@ -1,8 +1,8 @@
 name: Build Matrix
 
+# Inherited from Project Alice; run by hand from the Actions tab (it predates Mercator's EU4 layer).
 on:
-  pull_request:
-  push:
+  workflow_dispatch:
 
 jobs:
   rust-lexer-parity:

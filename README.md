@@ -1,4 +1,6 @@
-# Project Alice
+# Mercator
+
+Mercator rebuilds Europa Universalis IV's map, interface and rules on the open-source Project Alice engine, reading the art and data from your own EU4 installation. It is an unofficial fan project, not affiliated with Paradox Interactive, and ships no game files. Project page: https://pickledonion467.github.io/mercator/
 
 This repository is the independent Project Mercator engine fork. See the [recovery handover](docs/CLAUDE_HANDOVER.md), [build instructions](docs/BUILD_INSTRUCTIONS.md), and [isolation report](docs/ISOLATION_REPORT.md) for its local baseline.
 

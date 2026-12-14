@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mercator</title>
+<meta name="claude:search" content="Project page for Mercator, an open-source rebuild of Europa Universalis IV's map, interface and rules on the Project Alice engine. Dark sea-blue page with large screenshots of the current build, progress figures checked against a real save, a timeline of the first day's work with Codex, and build instructions. A game project homepage or GitHub Pages site.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Mercator rebuilds Europa Universalis IV's map, interface and rules on the open-source Project Alice engine, using the art and data from your own EU4 installation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--sea:#1c3140;--deep:#122230;--ink:#eef0ea;--soft:#b9c6cf;--line:#34505f;--red:#d2463a;--land:#c9b98f}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--sea);color:var(--ink);font:17px/1.6 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+img{max-width:100%;display:block;height:auto}
+a{color:var(--ink);text-decoration-color:var(--red);text-underline-offset:3px}
+a:hover{color:#fff}
+:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;line-height:1.08;margin:0 0 .5em;letter-spacing:.02em}
+h1{font-size:clamp(44px,8vw,96px);margin:0}
+h2{font-size:clamp(28px,4vw,44px)}
+h3{font-size:20px}
+p{margin:0 0 1em;max-width:68ch}
+.band{padding-block:clamp(36px,5vw,80px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.deep{background:var(--deep)}
+nav{position:sticky;top:0;z-index:5;background:rgba(18,34,48,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:22px;align-items:center;padding:12px max(5vw,16px);overflow-x:auto}
+nav b{font-family:Cinzel,Georgia,serif;font-size:20px;margin-right:auto;white-space:nowrap;flex:none}
+nav a{flex:none}
+nav a{text-decoration:none;color:var(--soft);white-space:nowrap;font-size:15px;padding:10px 0}
+nav a:hover{color:var(--ink)}
+.hero{padding-bottom:0}
+.hero .lede{font-size:clamp(19px,2.2vw,24px);color:var(--soft);max-width:44ch;margin:.6em 0 1.2em}
+.status{display:inline-block;border:1px solid var(--red);color:var(--ink);padding:6px 14px;border-radius:2px;font-size:15px}
+.shot{margin:clamp(28px,4vw,48px) 0 0;border:1px solid var(--line);box-shadow:0 30px 60px rgba(0,0,0,.45)}
+figcaption{color:var(--soft);font-size:15px;padding:10px 2px 0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:28px 40px;margin-top:24px}
+.fig b{display:block;font-family:Cinzel,Georgia,serif;font-size:clamp(34px,4.5vw,52px);line-height:1}
+.fig span{color:var(--soft);font-size:15px}
+.bars{display:grid;gap:14px;margin-top:28px}
+.bar{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 7em;gap:14px;align-items:center;font-size:15px}
+.bar i{display:block;height:14px;background:var(--line);position:relative}
+.bar i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--red)}
+.bar em{font-style:normal;color:var(--soft);text-align:right}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:32px;margin-top:20px}
+.cols p{color:var(--soft);font-size:16px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px;margin-top:24px}
+.gallery figure{margin:0}
+.gallery img{border:1px solid var(--line)}
+.day{display:grid;gap:40px;margin-top:28px}
+.step{display:grid;grid-template-columns:7em minmax(0,1fr);gap:24px}
+.step time{font-family:Cinzel,Georgia,serif;font-size:26px;color:var(--land);line-height:1.1}
+.step img{border:1px solid var(--line)}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+.studies{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px 32px;margin-top:20px;padding:0;list-style:none}
+.studies li{border-top:1px solid var(--line);padding-top:12px;color:var(--soft);font-size:16px}
+.studies b{color:var(--ink);display:block}
+.activity{display:flex;align-items:flex-end;gap:4px;height:180px;margin-top:28px;border-bottom:1px solid var(--line)}
+.activity div{flex:1;background:var(--red);min-height:2px;position:relative}
+.activity div[title*="Nov"]{background:var(--land)}
+.axis{display:flex;justify-content:space-between;color:var(--soft);font-size:14px;padding-top:8px}
+pre{overflow-x:auto;background:var(--deep);border:1px solid var(--line);padding:16px;font-size:14px;line-height:1.5}
+code{font-family:Consolas,"Courier New",monospace;overflow-wrap:anywhere}
+.need{padding-left:1.1em}
+.need li{margin-bottom:.4em}
+footer{color:var(--soft);font-size:15px;border-top:1px solid var(--line)}
+footer p{max-width:90ch}
+@media(max-width:640px){.bar{grid-template-columns:minmax(0,1fr) 5.5em}.bar i{grid-column:1/-1;grid-row:2}.step{grid-template-columns:1fr;gap:10px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<nav aria-label="Sections"><div class="wrap">
+<b>Mercator</b>
+<a href="#now">Today's build</a>
+<a href="#progress">Progress</a>
+<a href="#codex">The first day</a>
+<a href="#builds">Builds</a>
+</div></nav>
+
+<header class="band hero"><div class="wrap">
+<h1>Mercator</h1>
+<p class="lede">Europa Universalis IV's map, interface and rules, rebuilt on the open-source Project Alice engine. It reads the art and data from your own copy of EU4.</p>
+<span class="status">Early development: a 1444 campaign opens and runs, and the AI is being ported. Not yet a finished game.</span>
+<figure class="shot" style="margin-bottom:0">
+<img src="img/now-economy.jpg" width="1600" height="669" alt="Mercator showing France on 11 November 1444 with the economy tab open over the political map of western Europe">
+</figure>
+</div></header>
+<div class="band" style="padding-top:0"><div class="wrap"><figcaption>Today's build, 13 December 2026: France on 11 November 1444, economy tab open. Every sprite and texture comes from the local EU4 installation.</figcaption></div></div>
+
+<section id="now" class="band deep"><div class="wrap">
+<h2>Today's build</h2>
+<p>The country tabs, the province window, the ledger, the game menu and the map modes draw from the game's own interface files. These were captured from the build of 13 December 2026.</p>
+<div class="gallery" id="gallery"></div>
+</div></section>
+
+<section id="progress" class="band"><div class="wrap">
+<h2>Checked against a real campaign</h2>
+<p>Mercator starts the 1444 campaign and plays it forward, then compares country by country with a save from the real game about 80 days in. The rules come from tracing the game's own executable, and each one is documented with the function it came from.</p>
+<div class="figs">
+<div class="fig"><b>1,232</b><span>commits since 25 November 2026</span></div>
+<div class="fig"><b>88</b><span>source files in the EU4 layer, about 55,000 lines</span></div>
+<div class="fig"><b>6,700</b><span>lines of traced rules and AI notes</span></div>
+</div>
+<div class="bars" id="bars"></div>
+<figcaption>Share of countries (or merchants) matching the save on the measure named. Monarch power counts a match within 5 points.</figcaption>
+<div class="cols">
+<div><h3>Your game files stay yours</h3><p>Mercator ships no art, music or data from EU4. At start it reads the interface, map and history from the installation you point it at, the same way the original Project Alice reads Victoria II.</p></div>
+<div><h3>Rules from the executable</h3><p>Economy, trade, estates, advisors, merchants and the AI's budget are reconstructed from the decompiled game, function by function, then checked against saves rather than guessed from the wiki.</p></div>
+<div><h3>Built on Project Alice</h3><p>The engine underneath is Project Alice, the open rewrite of Victoria II: a structure-of-arrays world, a C++ simulation and an OpenGL renderer.</p></div>
+</div>
+</div></section>
+
+<section id="codex" class="band deep"><div class="wrap">
+<h2>The first day, with Codex</h2>
+<p>Mercator began on 25 November 2026 as a Codex session. In one day it went from flat colour maps to a working campaign screen, and the studies behind the water, borders and camera came from that same week.</p>
+<div class="day">
+<div class="step"><time>04:25</time><figure style="margin:0"><img src="img/codex-mapmodes.jpg" width="1200" height="880" alt="Seven flat world maps: political, provinces, cultures, religions, terrain, development and impassable land"><figcaption>The first render: EU4's map modes read straight from the installed files, flat and unshaded.</figcaption></figure></div>
+<div class="step"><time>09:00</time><figure style="margin:0"><div class="pair"><img src="img/codex-borders-before.jpg" width="900" height="506" alt="Northern Italy with blocky province borders"><img src="img/codex-borders-after.jpg" width="900" height="506" alt="Northern Italy with smoothed province borders over shaded terrain"></div><figcaption>Province borders, before and after the contour pass, over the first lit heightmap.</figcaption></figure></div>
+<div class="step"><time>09:23</time><figure style="margin:0"><img src="img/codex-terrain.jpg" width="1600" height="669" alt="Terrain view of the British Isles and France with snow on the Alps"><figcaption>The calibrated overhead camera on the terrain map mode.</figcaption></figure></div>
+<div class="step"><time>19:38</time><figure style="margin:0"><img src="img/codex-campaign.jpg" width="1400" height="586" alt="Early Mercator campaign screen with a plain side panel showing London and the political map of Europe"><figcaption>The first campaign screen: London selected, the 1444 date banner and a plain side panel that the real interface has since replaced.</figcaption></figure></div>
+</div>
+<h3 style="margin-top:48px">Studies from that week</h3>
+<ul class="studies" id="studies"></ul>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Commits by day</h2>
+<p>Gold for the November sessions that started it, red for December.</p>
+<div class="activity" id="activity" role="img" aria-label="Commits per day from 25 November to 13 December 2026, peaking at 207 on 1 December"></div>
+<div class="axis"><span>25 Nov</span><span>1 Dec: 207</span><span>13 Dec</span></div>
+</div></section>
+
+<section id="builds" class="band deep"><div class="wrap">
+<h2>Builds</h2>
+<p>Windows builds will be posted on the <a href="https://github.com/PickledOnion467/mercator/releases">releases page</a> as they are made. Each one is the engine and launcher only; you supply the game.</p>
+<h3>You need</h3>
+<ul class="need">
+<li>Windows 10 or 11</li>
+<li>A local installation of Europa Universalis IV (developed against version 1.37)</li>
+</ul>
+<h3>Run it</h3>
+<p>Unpack the build, then start a 1444 campaign by pointing Mercator at the unpacked folder and at your EU4 folder:</p>
+<pre><code>Mercator.exe --eu4-map-ui "&lt;Mercator folder&gt;" "&lt;EU4 folder&gt;"</code></pre>
+<h3>Build from source</h3>
+<p>The source is a CMake project built with Visual Studio on Windows. <code>cmake --build build-engine --config Release --target Alice</code> produces <code>Mercator.exe</code>.</p>
+</div></section>
+
+<footer class="band"><div class="wrap">
+<p>Mercator is an unofficial fan project. It is not affiliated with or endorsed by Paradox Interactive. Europa Universalis is a trademark of Paradox Interactive AB. Screenshots show art read from a licensed local installation of the game.</p>
+<p>Code under GPL-3.0, from the Project Alice codebase (a continuation of Open V2). <a href="https://github.com/PickledOnion467/mercator">Source on GitHub</a>.</p>
+</div></footer>
+
+<script>
+{
+const shots=[
+ ['now-province','The province window: Venice, with its buildings and trade values'],
+ ['now-trade','Trade tab, with France\'s trade nodes and merchants'],
+ ['now-diplomacy','The diplomacy tab'],
+ ['now-ledger','The ledger\'s nations table, by development'],
+ ['now-mapmode','A map mode highlighting France, with fort and army markers'],
+ ['now-menu','The in-game menu, drawn from the game\'s own frame']
+];
+document.getElementById('gallery').innerHTML=shots.map(([f,c])=>`<figure><img src="img/${f}.jpg" width="1600" height="669" loading="lazy" alt="${c}"><figcaption>${c}</figcaption></figure>`).join('');
+
+const bars=[
+ ['Estate privileges, exact',647,665],
+ ['Estate land, within 0.5%',455,520],
+ ['Administrative power',453,664],
+ ['Diplomatic power',512,664],
+ ['Military power',525,664],
+ ['AI merchants, same node and role',867,1062],
+ ['Have advisors or not',643,664]
+];
+document.getElementById('bars').innerHTML=bars.map(([n,a,b])=>`<div class="bar"><span>${n}</span><i style="--w:${(100*a/b).toFixed(1)}%"></i><em>${a.toLocaleString('en')} of ${b.toLocaleString('en')}</em></div>`).join('');
+
+const studies=[
+ ['Water optics','The installed sea shader\'s specular and Fresnel terms, fitted against native frames at 3440×1440.'],
+ ['Sea coverage','The height-driven opacity ramp where sea meets coast, read from the game\'s water shader.'],
+ ['Kerch calibration','A camera fitted to native footage of the Sea of Azov, used to time the water clock.'],
+ ['Wave timing','Mercator\'s water normals checked against the installed functions at 12,288 sample points.'],
+ ['River material','The game\'s moving river surface and bed textures, with a fallback to plain strokes.']
+];
+document.getElementById('studies').innerHTML=studies.map(([t,d])=>`<li><b>${t}</b>${d}</li>`).join('');
+
+const days=[['25 Nov',84],['26 Nov',38],['27 Nov',36],['28 Nov',28],['29 Nov',84],['30 Nov',102],['1 Dec',207],['2 Dec',156],['3 Dec',0],['4 Dec',0],['5 Dec',67],['6 Dec',9],['7 Dec',18],['8 Dec',0],['9 Dec',133],['10 Dec',70],['11 Dec',28],['12 Dec',57],['13 Dec',115]];
+document.getElementById('activity').innerHTML=days.map(([d,n])=>`<div title="${d}: ${n} commits" style="height:${(100*n/207).toFixed(1)}%"></div>`).join('');
+}
+</script>
+</body>
+</html>
