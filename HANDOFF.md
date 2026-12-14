@@ -113,14 +113,16 @@ The speed is 23 s per game year (the target is 17). The heaviest parts are `ai_d
 updates and `ai_annex_month`. The campaign exits with code 1 from the post-run UI check "A panel click reached the
 map"; `aiwar_game3` did the same, so it is older than this work.
 
-Running at the time of writing: `aiwar_game5`, the same campaign on the gp2 build with `MERCATOR_WAR_LOG`
-(`wars.txt`) and `MERCATOR_AI_WAR_DEBUG`, which prints the stage counts every 30 days to `g.err`. It is meant to
-show which stage of the war decision stops declarations after 1465. Use
+`aiwar_game5`, the same campaign on the gp2 build with `MERCATOR_WAR_LOG`
+(`wars.txt`) and `MERCATOR_AI_WAR_DEBUG`, which prints the stage counts every 30 days to `g.err`. It finished:
+the same year table, and the war decision stages show that feasibility, not candidates or the declaration
+gate, falls (98 feasible targets in 1444–1450, about 21 per six years after 1462). See "aiwar_game5" in
+docs/EU4_AI_TRACE.md. Use
 `python tools/eu4_parity/war_stats.py --mercator wars.txt g-years.txt` for the per-decade table in docs/EU4_AI_TRACE.md
 (the EU4 row and d3, the mission-only run).
 
-Next: explain the late drop in declarations; the treasury excess; `spawn_rebels`, which needs a rebel system first; and
-`$param$` substitution in scripted effects (it blocks `value = $amount$`).
+Next: explain the late drop in declarations, the treasury excess, and `spawn_rebels`, which needs a rebel system first.
+Scripted triggers and effects already substitute `$param$`, so `value = $amount$` works when the caller passes it.
 
 ## 4. Running processes
 

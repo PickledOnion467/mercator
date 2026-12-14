@@ -123,7 +123,6 @@ great-project building), opinion, trust, `modifier:`, culture and religion expor
 
 **Missing:**
 - The remaining `export_to_variable` values listed above.
-- `$parameter$` operands inside scripted effects. These depend on parameter substitution.
 - Province-scope PREV and other non-country PREV values.
 - Mercator has no save format yet, so variables are not kept across save and load. They need to join the
   serialization interface in docs/LAUNCHER_HANDOFF_GAPS.md when that is built.

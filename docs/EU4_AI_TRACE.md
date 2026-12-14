@@ -1853,6 +1853,25 @@ went from 151 to 1,535 and feasible ones from 35 to 210.
 | m3 (core fixed, war without CB) | 164 / 218 / 142 / 89 | 219 / 330 / 201 / 161 | 60 / 84 / 33 / 20 | 472 | |
 | m5 (claim fixed, CB required) | 160 / 240 / 148 / 105 | 199 / 340 / 270 / 218 | 45 / 87 / 36 / 13 | 490 | 317 |
 | m6 (+ war exits, treasury factor, deal builder) | 171 / 210 / 149 / 71 | 157 / 189 / 157 / 84 | 51 / 72 / 50 / 6 | 487 | 393 |
+| aiwar_game5 (2026-12-14, 00f955a) | 70 / 70 / 39 / 20 | 71 / 103 / 62 / 61 | 32 / 71 / 25 / 5 | 534 | 443 |
+
+**aiwar_game5 (2026-12-14).** The same campaign on build 00f955a with `MERCATOR_WAR_LOG` and `MERCATOR_AI_WAR_DEBUG`
+(`D:/mercator_runs/aiwar_game5`). Countries follow the EU4 study until about 1465 (EU4 / Mercator: 637 / 629 in 1450,
+566 / 561 in 1460), then stall (494 / 532 in 1477). Wars started per year after 1465 are 1 - 4 (EU4 3 - 6). The
+decision stages, per six years from 1444 to 1474:
+
+| Years | Rolled | Candidates | Feasible | Declared |
+|---|---|---|---|---|
+| 1444-1450 | 3,901 | 4,605 | 98 | 93 |
+| 1450-1456 | 3,665 | 4,581 | 42 | 39 |
+| 1456-1462 | 3,364 | 4,169 | 32 | 28 |
+| 1462-1468 | 3,307 | 4,545 | 21 | 22 |
+| 1468-1474 | 3,420 | 4,695 | 22 | 23 |
+
+Candidates do not fall; feasibility does. After 1466, 81 of 8,234 candidates are possible, and the median land share L
+is 0.26. Every feasible plan is declared, so the declaration gate is not the cause. Next: log the components of r for
+refused candidates (our side, their side with allies, the weak test) to see which term grows. The `morale 0.00` in
+the candidate lines is maximum morale x the maintenance slider, 0 in peace as FUN_1400b5700 sets it: not a fault.
 
 The EU4 study's own year table (study/eu4-years.txt) for 1475: 499 countries, 475 alliances, 9 active wars, treasury
 74k, development 20,184, 3,750 regiments; m6 1475: 487, 393, 47, 220k, 22,948, 4,299. Countries now follow EU4's
