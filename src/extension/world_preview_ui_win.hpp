@@ -6098,6 +6098,15 @@ public:
 						campaign_fonts.emplace(node.font, std::move(selected_font));
 					}
 				}
+				// The unit counters' strength font (mapicons.gui unit_strength: Arial12, interface/core.gfx path gfx/fonts/Arial12),
+				// which no campaign widget may name.
+				if(!campaign_fonts.contains("Arial12")) {
+					const auto alias = font_aliases.find("Arial12");
+					const auto font_file = alias != font_aliases.end() && !alias->second.empty()
+						? std::filesystem::path(simple_fs::utf8_to_native(alias->second + ".fnt")) : std::filesystem::path(L"gfx/fonts/Arial12.fnt");
+					bitmap_font counter_font;
+					if(counter_font.load(catalog, font_file, load_dds)) campaign_fonts.emplace("Arial12", std::move(counter_font));
+				}
 				load_authored_image(catalog, campaign_layout->widgets[campaign_root].backdrop, load_dds);
 				if(lobby_root) load_authored_image(catalog, campaign_layout->widgets[lobby_root].backdrop, load_dds);
 				load_widget_images(catalog, *campaign_layout, campaign_controls, load_dds);
@@ -6238,7 +6247,7 @@ void main() {
 					out.tint({plate_rect.left, plate_rect.top, plate_rect.right, plate_rect.top + u(2)}, RGB(237, 207, 146), 255);
 					out.tint({plate_rect.left, plate_rect.bottom - u(2), plate_rect.right, plate_rect.bottom}, RGB(237, 207, 146), 255);
 				}
-				const RECT text_rect{u(26), u(25), u(74), u(45)};
+				const RECT text_rect{u(24), u(25), u(74), u(47)};
 				// EU4 writes the strength in Arial12 (mapicons.gui unit_strength). GDI clears alpha where it draws, so each
 				// pixel's own alpha is restored: the plate's transparent rows above and below its field stay transparent.
 				{
@@ -6246,15 +6255,20 @@ void main() {
 					std::vector<unsigned char> alpha_before;
 					for(long y = text_rect.top; y < std::min(long(h), text_rect.bottom); ++y)
 						for(long x = text_rect.left; x < std::min(long(w), text_rect.right); ++x) alpha_before.push_back(out.pixels[4 * (size_t(y) * w + x) + 3]);
-					const auto font = CreateFontW(-int(u(13)), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-						CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Arial");
-					const auto before = font ? SelectObject(out.dc, font) : nullptr;
-					SetBkMode(out.dc, TRANSPARENT);
-					SetTextColor(out.dc, RGB(255, 255, 255));
-					RECT r = text_rect;
-					DrawTextW(out.dc, strength.data(), int(strength.size()), &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-					if(before) SelectObject(out.dc, before);
-					if(font) DeleteObject(font);
+					// Arial12 where installed, centred in the text box; GDI Arial otherwise.
+					// unit_strength: (24, 29), 50 wide, centred.
+					const auto* counter_font = installed_font("Arial12");
+					RECT r = counter_font ? RECT{u(24), u(29), u(74), u(29) + scale(counter_font->line_height)} : RECT{u(26), u(25), u(74), u(45)};
+					if(!counter_font || !counter_font->draw(out, strength, r, scale(counter_font->line_height), ui::alignment::centered, RGB(255, 255, 255))) {
+						const auto font = CreateFontW(-int(u(13)), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+							CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Arial");
+						const auto before = font ? SelectObject(out.dc, font) : nullptr;
+						SetBkMode(out.dc, TRANSPARENT);
+						SetTextColor(out.dc, RGB(255, 255, 255));
+						DrawTextW(out.dc, strength.data(), int(strength.size()), &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+						if(before) SelectObject(out.dc, before);
+						if(font) DeleteObject(font);
+					}
 					GdiFlush();
 					size_t restored = 0;
 					for(long y = text_rect.top; y < std::min(long(h), text_rect.bottom); ++y)
