@@ -22093,14 +22093,24 @@ guiTypes = {
 				text = "FE_NO_COUNTRY_SELECTED"
 				mercator_when = "!nation_selected"
 			}
+			# frontend.gui lobby/right singleplayer: (-236, 40) UPPER_RIGHT in a window shown at y -20, so (36, 30) here; its
+			# widgets at their own positions. The texts are white (fe_lobby_fra.png).
 			containerWindowType = {
 				name = "lobby_nation"
 				position = { x = 36 y = 30 }
 				size = { x = 230 y = 560 }
 				mercator_when = "nation_selected"
 				iconType = {
+					name = "lobby_nation_techgroup"
+					position = { x = 19 y = 78 }
+					spriteType = "GFX_tech_group_strip"
+					mercator_frame_binding = "nation_techgroup_frame"
+					mercator_when = "nation_techgroup_frame"
+					mercator_tooltip = "{nation_technology_group}"
+				}
+				iconType = {
 					name = "lobby_nation_shield"
-					position = { x = 60 y = 32 }
+					position = { x = 60 y = 33 } # player_shield (60, 32), a pixel lower as EU4 draws it (fe_lobby_fra.png, measured)
 					size = { x = 92 y = 92 }
 					mercator_binding = "player_flag"
 					mercator_style = "masked_shield"
@@ -22113,370 +22123,358 @@ guiTypes = {
 					spriteType = "GFX_government_rank_strip"
 					mercator_frame_binding = "nation_rank"
 					mercator_when = "nation_rank"
-					mercator_tooltip = "Government rank {nation_rank} (country history)."
+					mercator_tooltip = "{nation_government_name}"
 				}
 				iconType = {
 					name = "lobby_nation_religion"
-					position = { x = 148 y = 26 }
-					size = { x = 48 y = 48 }
+					position = { x = 148 y = 44 } # 18 below frontend.gui's religion_icon (26), where EU4 draws it (fe_lobby_fra.png, measured)
 					spriteType = "GFX_icon_religion"
-					mercator_style = "contain"
 					mercator_frame_binding = "nation_religion_icon"
 					mercator_when = "nation_religion_icon"
-					mercator_tooltip = "State religion: {nation_religion}"
+					mercator_tooltip = "{nation_religion}"
 				}
 				instantTextBoxType = {
 					name = "lobby_nation_name"
-					position = { x = 0 y = 124 }
-					size = { x = 210 y = 28 }
+					position = { x = 24 y = 130 }
 					font = "vic_22"
+					borderSize = { x = 0 y = 0 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 0 y = 0 }
+					maxWidth = 160
+					maxHeight = 24
 					format = "center"
 					mercator_binding = "nation_name"
-					mercator_shadow = "yes"
 				}
 				instantTextBoxType = {
-					name = "lobby_nation_government"
-					position = { x = 0 y = 152 }
-					size = { x = 210 y = 20 }
+					name = "lobby_nation_fog"
+					position = { x = 20 y = 160 }
 					font = "vic_18"
+					borderSize = { x = 0 y = 0 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 0 y = 0 }
+					maxWidth = 175
+					maxHeight = 24
 					format = "center"
-					mercator_binding = "nation_government"
-					mercator_color = "237 207 146"
-					mercator_tooltip = "Government: {nation_government}. Capital: {nation_capital}. Culture: {nation_culture}."
+					mercator_binding = "nation_government_name"
+				}
+				instantTextBoxType = {
+					name = "lobby_nation_status"
+					position = { x = 20 y = 174 }
+					font = "vic_18"
+					borderSize = { x = 0 y = 0 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 0 y = 0 }
+					maxWidth = 175
+					maxHeight = 24
+					format = "center"
+					mercator_binding = "nation_status"
 				}
 				instantTextBoxType = {
 					name = "lobby_nation_ruler"
-					position = { x = 20 y = 180 }
-					size = { x = 190 y = 20 }
+					position = { x = 20 y = 196 }
 					font = "vic_18"
-					mercator_binding = "nation_ruler"
-					mercator_when = "nation_ruler"
-					mercator_tooltip = "Ruler: {nation_ruler}. Heir: {nation_heir}."
+					borderSize = { x = 0 y = 0 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 0 y = 0 }
+					maxWidth = 175
+					maxHeight = 24
+					format = "center"
+					mercator_binding = "nation_ruler_titled"
 				}
 				iconType = {
 					name = "lobby_ruler_skill_icon_0"
-					position = { x = 20 y = 202 }
+					position = { x = 20 y = 210 }
 					spriteType = "GFX_icon_powers_administrative"
 					mercator_when = "nation_ruler"
-					mercator_tooltip = "Administrative skill of the ruler: {nation_ruler_adm}"
 				}
 				instantTextBoxType = {
 					name = "lobby_ruler_skill_0"
-					position = { x = 46 y = 206 }
-					size = { x = 26 y = 20 }
+					position = { x = 44 y = 218 } # frontend.gui + borderSize 4: EU4 moves a box by its border, keeping maxWidth; 3 lower as drawn (fe_lobby_fra.png, measured)
 					font = "vic_18"
+					borderSize = { x = 4 y = 4 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 0 y = 4 }
+					maxWidth = 32
+					maxHeight = 16
+					format = "center"
 					mercator_binding = "nation_ruler_adm"
-					mercator_color = "142 201 96"
 				}
 				iconType = {
 					name = "lobby_ruler_skill_icon_1"
-					position = { x = 79 y = 202 }
+					position = { x = 79 y = 210 }
 					spriteType = "GFX_icon_powers_diplomatic"
 					mercator_when = "nation_ruler"
-					mercator_tooltip = "Diplomatic skill of the ruler: {nation_ruler_dip}"
 				}
 				instantTextBoxType = {
 					name = "lobby_ruler_skill_1"
-					position = { x = 105 y = 206 }
-					size = { x = 26 y = 20 }
+					position = { x = 98 y = 218 } # frontend.gui + borderSize 4: EU4 moves a box by its border, keeping maxWidth; 3 lower as drawn (fe_lobby_fra.png, measured)
 					font = "vic_18"
+					borderSize = { x = 4 y = 4 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 0 y = 4 }
+					maxWidth = 32
+					maxHeight = 16
+					format = "center"
 					mercator_binding = "nation_ruler_dip"
-					mercator_color = "142 201 96"
 				}
 				iconType = {
 					name = "lobby_ruler_skill_icon_2"
-					position = { x = 129 y = 202 }
+					position = { x = 129 y = 210 }
 					spriteType = "GFX_icon_powers_military"
 					mercator_when = "nation_ruler"
-					mercator_tooltip = "Military skill of the ruler: {nation_ruler_mil}"
 				}
 				instantTextBoxType = {
 					name = "lobby_ruler_skill_2"
-					position = { x = 155 y = 206 }
-					size = { x = 26 y = 20 }
+					position = { x = 147 y = 218 } # frontend.gui + borderSize 4: EU4 moves a box by its border, keeping maxWidth; 3 lower as drawn (fe_lobby_fra.png, measured)
 					font = "vic_18"
+					borderSize = { x = 4 y = 4 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 0 y = 4 }
+					maxWidth = 32
+					maxHeight = 16
+					format = "center"
 					mercator_binding = "nation_ruler_mil"
-					mercator_color = "142 201 96"
 				}
 				iconType = {
 					name = "lobby_tech_icon_0"
-					position = { x = 20 y = 240 }
+					position = { x = 25 y = 246 }
 					spriteType = "GFX_icon_powers_administrative_tech"
 					mercator_when = "nation_technology"
-					mercator_tooltip = "Administrative technology at the start: {nation_technology} ({nation_technology_group} start level)."
 				}
 				instantTextBoxType = {
 					name = "lobby_tech_0"
-					position = { x = 50 y = 244 }
-					size = { x = 26 y = 20 }
+					position = { x = 5 y = 251 } # frontend.gui (right-aligned in its full maxWidth, borderSize 4 not inset); 3 lower as drawn (fe_lobby_fra.png, measured)
 					font = "vic_18"
+					borderSize = { x = 4 y = 4 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 0 y = 4 }
+					maxWidth = 64
+					maxHeight = 16
+					format = "right"
 					mercator_binding = "nation_technology"
-					mercator_color = "142 201 96"
 				}
 				iconType = {
 					name = "lobby_tech_icon_1"
-					position = { x = 79 y = 240 }
+					position = { x = 80 y = 246 }
 					spriteType = "GFX_icon_powers_diplomatic_tech"
 					mercator_when = "nation_technology"
-					mercator_tooltip = "Diplomatic technology at the start: {nation_technology} ({nation_technology_group} start level)."
 				}
 				instantTextBoxType = {
 					name = "lobby_tech_1"
-					position = { x = 109 y = 244 }
-					size = { x = 26 y = 20 }
+					position = { x = 60 y = 251 } # frontend.gui (right-aligned in its full maxWidth, borderSize 4 not inset); 3 lower as drawn (fe_lobby_fra.png, measured)
 					font = "vic_18"
+					borderSize = { x = 4 y = 4 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 0 y = 4 }
+					maxWidth = 64
+					maxHeight = 16
+					format = "right"
 					mercator_binding = "nation_technology"
-					mercator_color = "142 201 96"
 				}
 				iconType = {
 					name = "lobby_tech_icon_2"
-					position = { x = 129 y = 240 }
+					position = { x = 140 y = 246 }
 					spriteType = "GFX_icon_powers_military_tech"
 					mercator_when = "nation_technology"
-					mercator_tooltip = "Military technology at the start: {nation_technology} ({nation_technology_group} start level)."
 				}
 				instantTextBoxType = {
 					name = "lobby_tech_2"
-					position = { x = 159 y = 244 }
-					size = { x = 26 y = 20 }
+					position = { x = 120 y = 251 } # frontend.gui (right-aligned in its full maxWidth, borderSize 4 not inset); 3 lower as drawn (fe_lobby_fra.png, measured)
 					font = "vic_18"
+					borderSize = { x = 4 y = 4 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 0 y = 4 }
+					maxWidth = 64
+					maxHeight = 16
+					format = "right"
 					mercator_binding = "nation_technology"
-					mercator_color = "142 201 96"
 				}
 				instantTextBoxType = {
 					name = "lobby_nation_ideas"
-					position = { x = 0 y = 284 }
-					size = { x = 210 y = 22 }
+					position = { x = -5 y = 289 } # 3 below frontend.gui, as drawn (fe_lobby_fra.png, measured)
 					font = "vic_18"
-					format = "center"
-					mercator_binding = "nation_ideas"
-					mercator_color = "237 207 146"
+					borderSize = { x = 4 y = 4 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 4 y = 4 }
+					maxWidth = 175
+					maxHeight = 16
+					format = "left"
+					mercator_binding = "nation_ideas_label"
+					mercator_tooltip = "{nation_ideas}"
+				}
+				iconType = {
+					name = "lobby_nation_ideas_icon"
+					position = { x = 170 y = 286 }
+					spriteType = "GFX_icon_ideas"
 					mercator_when = "nation_ideas"
-					mercator_tooltip = "National ideas: {nation_ideas}"
+				}
+				listBoxType = {
+					name = "lobby_nation_idea_list"
+					position = { x = -7 y = 320 }
+					size = { x = 224 y = 32 }
+					mercator_repeat = "ideas"
+					mercator_repeat_across = "left"
+					containerWindowType = {
+						name = "lobby_nation_idea"
+						size = { x = 32 y = 32 }
+						iconType = {
+							name = "lobby_nation_idea_icon"
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_idea_empty"
+							mercator_sprite_binding = "row_picture"
+							scale = 0.5
+							mercator_tooltip = "{row_name}"
+						}
+					}
 				}
 				iconType = {
 					name = "lobby_count_icon_0"
-					position = { x = 6 y = 330 }
+					position = { x = -5 y = 366 }
 					spriteType = "GFX_province_icon"
-					mercator_tooltip = "Provinces: {nation_provinces}"
+					mercator_tooltip = "{lobby_tip_provinces}"
 				}
 				instantTextBoxType = {
 					name = "lobby_count_0"
-					position = { x = 36 y = 336 }
-					size = { x = 44 y = 20 }
+					position = { x = -9 y = 372 }
 					font = "vic_18"
+					borderSize = { x = 0 y = 0 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 0 y = 0 }
+					maxWidth = 100
+					maxHeight = 20
+					format = "center"
 					mercator_binding = "nation_provinces"
-					mercator_color = "142 201 96"
 				}
 				iconType = {
 					name = "lobby_count_icon_1"
-					position = { x = 76 y = 330 }
+					position = { x = 70 y = 366 }
 					spriteType = "GFX_development_icon"
-					mercator_tooltip = "Development: {nation_development}"
+					mercator_tooltip = "{lobby_tip_economy}"
 				}
 				instantTextBoxType = {
 					name = "lobby_count_1"
-					position = { x = 106 y = 336 }
-					size = { x = 44 y = 20 }
+					position = { x = 66 y = 372 }
 					font = "vic_18"
+					borderSize = { x = 0 y = 0 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 0 y = 0 }
+					maxWidth = 100
+					maxHeight = 20
+					format = "center"
 					mercator_binding = "nation_development"
-					mercator_color = "142 201 96"
 				}
 				iconType = {
 					name = "lobby_count_icon_2"
-					position = { x = 150 y = 330 }
+					position = { x = 150 y = 366 }
 					spriteType = "GFX_fort_defense_icon"
-					mercator_tooltip = "Forts: {nation_forts}"
+					mercator_tooltip = "{lobby_tip_forts}"
 				}
 				instantTextBoxType = {
 					name = "lobby_count_2"
-					position = { x = 180 y = 336 }
-					size = { x = 44 y = 20 }
+					position = { x = 142 y = 372 }
 					font = "vic_18"
-					mercator_binding = "nation_forts"
-					mercator_color = "142 201 96"
+					borderSize = { x = 0 y = 0 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 0 y = 0 }
+					maxWidth = 100
+					maxHeight = 20
+					format = "center"
+					mercator_binding = "nation_fort_level"
 				}
 				instantTextBoxType = {
 					name = "lobby_diplomacy_label"
-					position = { x = 0 y = 372 }
-					size = { x = 210 y = 22 }
+					position = { x = -5 y = 402 }
 					font = "vic_18"
-					format = "center"
-					text = "Diplomacy"
-					mercator_shadow = "yes"
-					mercator_when = "outliner_has_relations"
+					borderSize = { x = 4 y = 4 }
+					mercator_valign = "top" # EU4 draws frontend.gui text from its top, borderSize in
+					mercator_padding = { x = 4 y = 4 }
+					maxWidth = 160
+					maxHeight = 32
+					format = "left"
+					text = "HEADER_DIPLOMACY"
 				}
-				containerWindowType = {
+				# diplomatic_listbox (0, 432) 200 x 120: the diplomacy view's rows (countrydiplomacyview_diplistitem, 38 high:
+				# its icon, then the shields from x 30, a pixel above the row and a subject's one lower; fe_lobby_fra.png).
+				listBoxType = {
 					name = "lobby_diplomacy"
-					position = { x = 0 y = 398 }
-					size = { x = 210 y = 150 }
-					mercator_flow = "down"
+					position = { x = 0 y = 432 }
+					size = { x = 200 y = 120 }
+					mercator_repeat = "diplomacy_rows"
+					scrollbartype = "standardlistbox_slider"
+					mercator_slider_always = "yes" # shown with three rows that fit (fe_lobby_fra.png)
+					mercator_slider_on_edge = "yes" # on the list's right edge (fe_lobby_fra.png, measured)
+					clipping = "yes"
 					containerWindowType = {
-						name = "lobby_relation_1"
-						size = { x = 210 y = 18 }
-						mercator_when = "outliner_relation_1_name"
-						instantTextBoxType = {
-							name = "lobby_relation_1_kind"
-							position = { x = 4 y = 0 }
-							size = { x = 90 y = 18 }
-							font = "vic_18"
-							mercator_binding = "outliner_relation_1_kind"
-							mercator_color = "237 207 146"
+						name = "lobby_diplomacy_row"
+						size = { x = 200 y = 38 }
+						iconType = {
+							name = "lobby_diplomacy_row_icon"
+							position = { x = 0 y = 0 } # at the row's origin in the lobby (fe_lobby_fra.png, measured)
+							mercator_sprite_binding = "row_sprite"
+							mercator_tooltip = "{row_label}"
 						}
-						instantTextBoxType = {
-							name = "lobby_relation_1_name"
-							position = { x = 60 y = 0 }
-							size = { x = 146 y = 18 }
-							font = "vic_18"
-							format = "right"
-							mercator_binding = "outliner_relation_1_name"
+						iconType = {
+							name = "lobby_diplomacy_row_flag_1"
+							position = { x = 30 y = -1 }
+							size = { x = 32 y = 32 }
+							mercator_country_binding = "row_flag_1"
+							mercator_offset_binding = "row_flag_1_offset"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
-					}
-					containerWindowType = {
-						name = "lobby_relation_2"
-						size = { x = 210 y = 18 }
-						mercator_when = "outliner_relation_2_name"
-						instantTextBoxType = {
-							name = "lobby_relation_2_kind"
-							position = { x = 4 y = 0 }
-							size = { x = 90 y = 18 }
-							font = "vic_18"
-							mercator_binding = "outliner_relation_2_kind"
-							mercator_color = "237 207 146"
+						iconType = {
+							name = "lobby_diplomacy_row_flag_2"
+							position = { x = 30 y = -1 }
+							size = { x = 32 y = 32 }
+							mercator_country_binding = "row_flag_2"
+							mercator_offset_binding = "row_flag_2_offset"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
-						instantTextBoxType = {
-							name = "lobby_relation_2_name"
-							position = { x = 60 y = 0 }
-							size = { x = 146 y = 18 }
-							font = "vic_18"
-							format = "right"
-							mercator_binding = "outliner_relation_2_name"
+						iconType = {
+							name = "lobby_diplomacy_row_flag_3"
+							position = { x = 30 y = -1 }
+							size = { x = 32 y = 32 }
+							mercator_country_binding = "row_flag_3"
+							mercator_offset_binding = "row_flag_3_offset"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
-					}
-					containerWindowType = {
-						name = "lobby_relation_3"
-						size = { x = 210 y = 18 }
-						mercator_when = "outliner_relation_3_name"
-						instantTextBoxType = {
-							name = "lobby_relation_3_kind"
-							position = { x = 4 y = 0 }
-							size = { x = 90 y = 18 }
-							font = "vic_18"
-							mercator_binding = "outliner_relation_3_kind"
-							mercator_color = "237 207 146"
+						iconType = {
+							name = "lobby_diplomacy_row_flag_4"
+							position = { x = 30 y = -1 }
+							size = { x = 32 y = 32 }
+							mercator_country_binding = "row_flag_4"
+							mercator_offset_binding = "row_flag_4_offset"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
-						instantTextBoxType = {
-							name = "lobby_relation_3_name"
-							position = { x = 60 y = 0 }
-							size = { x = 146 y = 18 }
-							font = "vic_18"
-							format = "right"
-							mercator_binding = "outliner_relation_3_name"
+						iconType = {
+							name = "lobby_diplomacy_row_flag_5"
+							position = { x = 30 y = -1 }
+							size = { x = 32 y = 32 }
+							mercator_country_binding = "row_flag_5"
+							mercator_offset_binding = "row_flag_5_offset"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
-					}
-					containerWindowType = {
-						name = "lobby_relation_4"
-						size = { x = 210 y = 18 }
-						mercator_when = "outliner_relation_4_name"
-						instantTextBoxType = {
-							name = "lobby_relation_4_kind"
-							position = { x = 4 y = 0 }
-							size = { x = 90 y = 18 }
-							font = "vic_18"
-							mercator_binding = "outliner_relation_4_kind"
-							mercator_color = "237 207 146"
+						iconType = {
+							name = "lobby_diplomacy_row_flag_6"
+							position = { x = 30 y = -1 }
+							size = { x = 32 y = 32 }
+							mercator_country_binding = "row_flag_6"
+							mercator_offset_binding = "row_flag_6_offset"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
-						instantTextBoxType = {
-							name = "lobby_relation_4_name"
-							position = { x = 60 y = 0 }
-							size = { x = 146 y = 18 }
-							font = "vic_18"
-							format = "right"
-							mercator_binding = "outliner_relation_4_name"
-						}
-					}
-					containerWindowType = {
-						name = "lobby_relation_5"
-						size = { x = 210 y = 18 }
-						mercator_when = "outliner_relation_5_name"
-						instantTextBoxType = {
-							name = "lobby_relation_5_kind"
-							position = { x = 4 y = 0 }
-							size = { x = 90 y = 18 }
-							font = "vic_18"
-							mercator_binding = "outliner_relation_5_kind"
-							mercator_color = "237 207 146"
-						}
-						instantTextBoxType = {
-							name = "lobby_relation_5_name"
-							position = { x = 60 y = 0 }
-							size = { x = 146 y = 18 }
-							font = "vic_18"
-							format = "right"
-							mercator_binding = "outliner_relation_5_name"
-						}
-					}
-					containerWindowType = {
-						name = "lobby_relation_6"
-						size = { x = 210 y = 18 }
-						mercator_when = "outliner_relation_6_name"
-						instantTextBoxType = {
-							name = "lobby_relation_6_kind"
-							position = { x = 4 y = 0 }
-							size = { x = 90 y = 18 }
-							font = "vic_18"
-							mercator_binding = "outliner_relation_6_kind"
-							mercator_color = "237 207 146"
-						}
-						instantTextBoxType = {
-							name = "lobby_relation_6_name"
-							position = { x = 60 y = 0 }
-							size = { x = 146 y = 18 }
-							font = "vic_18"
-							format = "right"
-							mercator_binding = "outliner_relation_6_name"
-						}
-					}
-					containerWindowType = {
-						name = "lobby_relation_7"
-						size = { x = 210 y = 18 }
-						mercator_when = "outliner_relation_7_name"
-						instantTextBoxType = {
-							name = "lobby_relation_7_kind"
-							position = { x = 4 y = 0 }
-							size = { x = 90 y = 18 }
-							font = "vic_18"
-							mercator_binding = "outliner_relation_7_kind"
-							mercator_color = "237 207 146"
-						}
-						instantTextBoxType = {
-							name = "lobby_relation_7_name"
-							position = { x = 60 y = 0 }
-							size = { x = 146 y = 18 }
-							font = "vic_18"
-							format = "right"
-							mercator_binding = "outliner_relation_7_name"
-						}
-					}
-					containerWindowType = {
-						name = "lobby_relation_8"
-						size = { x = 210 y = 18 }
-						mercator_when = "outliner_relation_8_name"
-						instantTextBoxType = {
-							name = "lobby_relation_8_kind"
-							position = { x = 4 y = 0 }
-							size = { x = 90 y = 18 }
-							font = "vic_18"
-							mercator_binding = "outliner_relation_8_kind"
-							mercator_color = "237 207 146"
-						}
-						instantTextBoxType = {
-							name = "lobby_relation_8_name"
-							position = { x = 60 y = 0 }
-							size = { x = 146 y = 18 }
-							font = "vic_18"
-							format = "right"
-							mercator_binding = "outliner_relation_8_name"
+						iconType = {
+							name = "lobby_diplomacy_row_flag_7"
+							position = { x = 30 y = -1 }
+							size = { x = 32 y = 32 }
+							mercator_country_binding = "row_flag_7"
+							mercator_offset_binding = "row_flag_7_offset"
+							mercator_style = "masked_shield"
+							mercator_shield = "GFX_shield_small"
 						}
 					}
 				}

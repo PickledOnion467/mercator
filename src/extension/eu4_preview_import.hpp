@@ -691,6 +691,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			if(document.nodes.empty()) continue;
 			for(auto top = document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
 				if(!document.nodes[top].block || !document.nodes[top].first_child) continue;
+				catalog.event_texts.try_emplace(document.nodes[top].key); // the type's name (SUBJECT_OF's $SUBJECTTYPE$)
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling)
 					if(!document.nodes[field].block && document.nodes[field].key == "sprite")
 						subject_type_sprites.insert_or_assign(document.nodes[top].key, document.nodes[field].value);
@@ -1428,7 +1429,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				profile.development[0] + profile.development[1] + profile.development[2], profile.city, profile.buildings, profile.modifiers);
 			profile.building_slots = slots.allowed;
 			profile.next_slot_development = slots.next_development;
-			if(owner && profile.fort_level > 0) ++catalog.countries.at(owner).forts;
+			if(owner && profile.fort_level > 0) {
+				++catalog.countries.at(owner).forts;
+				catalog.countries.at(owner).fort_level_total += profile.fort_level;
+			}
 		}
 		// Selected-nation facts for the country selection screen.
 		const auto technology_path = files.resolve("common/technology.txt");
@@ -2377,7 +2381,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				"CENTRE_OF_TRADE_UPGRADE", "COLONY_CHANGES"}) catalog.event_texts.try_emplace(key);
 		// The main menu's and country selection's labels (interface/frontend.gui mainmenu_panel_bottom and lobby/left).
 		for(auto key : {"FE_SINGLE_PLAYER", "FE_MULTI_PLAYER", "FE_TUTORIAL", "FE_CREDITS", "FE_OPTIONS", "FE_EXIT", "FE_BACK", "FE_SELECT_NATION", "WORLD_YEAR",
-				"FE_NO_COUNTRY_SELECTED", "PLAY", "RANDOM_WORLD_START", "CUSTOM_NATION", "RANDOM_COUNTRY", "FE_STARTING_DATE", "MENU_BAR_GAME_OPTIONS", "FIND", "Options"})
+				"FE_NO_COUNTRY_SELECTED", "PLAY", "RANDOM_WORLD_START", "CUSTOM_NATION", "RANDOM_COUNTRY", "FE_STARTING_DATE", "MENU_BAR_GAME_OPTIONS", "FIND", "Options", "INDEPENDANT", "SUBJECT_OF", "HEADER_DIPLOMACY",
+			"FRONTEND_COUNTRY_PROVINCES", "FRONTEND_COUNTRY_PROVINCES_DESC", "FRONTEND_COUNTRY_ECONOMY", "FRONTEND_COUNTRY_ECONOMY_DESC",
+			"FRONTEND_COUNTRY_FORTS", "FRONTEND_COUNTRY_FORTS_DESC"})
 			catalog.event_texts.try_emplace(key);
 		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);

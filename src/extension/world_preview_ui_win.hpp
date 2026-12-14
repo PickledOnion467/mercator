@@ -919,7 +919,7 @@ private:
 				// Rows side by side at the template's width, the whole row centred in the list; no scrolling.
 				repeat_list_widgets[list_node.repeat] = list;
 				const int row_width = std::max(1, int(std::lround(widgets[list + 1].width * unit)));
-				const int first_left = placement.bounds.left + (placement.bounds.width() - int(count) * row_width) / 2;
+				const int first_left = placement.bounds.left + (list_node.repeat_from_left ? 0 : (placement.bounds.width() - int(count) * row_width) / 2);
 				for(size_t row = 0; row < count; ++row) {
 					painting_repeat = list_node.repeat;
 					painting_row = row;
@@ -2442,6 +2442,12 @@ private:
 					for(const auto c : field.substr(9)) { if(c < '0' || c > '9') break; slot = slot * 10 + unsigned(c - '0'); }
 					if(!slot || slot > entry.countries.size()) return {};
 					const int width = entry.progress ? 32 : 28, count = int(std::min<size_t>(entry.countries.size(), 7));
+					if(!campaign_country) {
+						// The country selection's rows squeeze into 123 px with a fractional pitch (fe_lobby_fra.png: France's five
+						// appanage shields at 0, 23, 46, 68 and 91, measured).
+						const double lobby_pitch = count > 1 ? std::min(double(width + 1), double(123 - width) / double(count - 1)) : 0.0;
+						return std::to_wstring(int(std::lround(double(slot - 1) * lobby_pitch))) + L"," + (entry.progress ? L"1" : L"0");
+					}
 					int pitch = width + 1;
 					if(count > 1 && (count - 1) * pitch + width > 190) pitch = (190 - width) / (count - 1);
 					return std::to_wstring(int(slot - 1) * pitch) + L"," + (entry.progress ? L"1" : L"0");
@@ -3158,7 +3164,10 @@ private:
 		diplomacy_rows_live.clear();
 		// Only the diplomacy page lists these rows; its casus belli scan tests every CB type against every country, too
 		// slow for each repaint of the running game's top bar (about 90 ms a day at the 1444 start).
-		if(management_page == preview_management_page::diplomacy && nation_country && nation_country < catalog.countries.size()) {
+		// The country selection's diplomatic_listbox (frontend.gui singleplayer) lists the same rows without the casus belli
+		// and military access ones (fe_lobby_fra.png: France's alliance, appanages and guarantee, not its CBs or access).
+		const bool lobby_relations = !campaign_country && lobby_root;
+		if((management_page == preview_management_page::diplomacy || lobby_relations) && nation_country && nation_country < catalog.countries.size()) {
 			auto const& k = catalog.countries[nation_country];
 			std::vector<char> holds(catalog.countries.size(), 0);
 			for(const auto holder : catalog.owners) if(holder < holds.size()) holds[holder] = 1;
@@ -3185,7 +3194,7 @@ private:
 			if(k.overlord) add(sprites(k.subject_type).second, L"Overlord", k.overlord);
 			for(const auto spouse : k.royal_marriages) add("GFX_diplomacy_royalmarriage", L"Royal marriages", spouse);
 			const int year = int((catalog.start_days + catalog.today) / 365);
-			for(unsigned c = 1; c < catalog.countries.size(); ++c) {
+			for(unsigned c = 1; c < catalog.countries.size() && !lobby_relations; ++c) {
 				if(c == nation_country || !alive(c)) continue;
 				for(auto const& [type, def] : catalog.cb_types)
 					if(preview_has_casus_belli(catalog, nation_country, c, type, year).value_or(false)) { add("GFX_diplomacy_casusbellis", L"Casus belli on", c); break; }
@@ -3195,6 +3204,7 @@ private:
 				if(std::ranges::find(catalog.countries[c].guaranteed_by, nation_country) != catalog.countries[c].guaranteed_by.end())
 					add("GFX_diplomacy_guaranting", L"Guaranteeing", c);
 			for(const auto access : {"GFX_diplomacy_giveaccess", "GFX_diplomacy_hasaccess"}) {
+				if(lobby_relations) break;
 				const std::wstring access_label = std::string_view(access) == "GFX_diplomacy_giveaccess" ? L"Gives military access to" : L"Has military access in";
 				if(k.overlord) add(access, access_label, k.overlord);
 				for(const auto c : subjects) add(access, access_label, c);
@@ -3317,6 +3327,47 @@ private:
 		values.emplace_back("nation_ruler_dip", nation_skills[1]);
 		values.emplace_back("nation_ruler_mil", nation_skills[2]);
 		values.emplace_back("nation_ideas", nation.national_ideas);
+		// The country selection (frontend.gui singleplayer; eu4.exe gamesetup.cpp, its strings beside the widget names):
+		// selected_nation_status_label is INDEPENDANT, or SUBJECT_OF with the subject type and overlord; selected_ruler the
+		// ruler's title, name and dynasty; fort_value the fort levels summed (FRONTEND_COUNTRY_FORTS_DESC); and
+		// national_ideagroup_name the idea group's name with a colon (fe_lobby_fra.png: "French Ideas:").
+		const auto text_of = [&](std::string const& key) -> std::wstring {
+			const auto found = catalog.event_texts.find(key);
+			return found != catalog.event_texts.end() ? found->second : std::wstring{};
+		};
+		std::wstring lobby_status = text_of("INDEPENDANT");
+		if(nation.overlord && nation.overlord < catalog.countries.size()) {
+			lobby_status = text_of("SUBJECT_OF");
+			auto subject_type = text_of(nation.subject_type);
+			if(subject_type.empty()) subject_type = simple_fs::utf8_to_native(nation.subject_type);
+			for(auto [mark, value] : {std::pair<std::wstring_view, std::wstring>{L"$SUBJECTTYPE$", subject_type}, {L"$LORD$", catalog.countries[nation.overlord].name}})
+				for(size_t at; (at = lobby_status.find(mark)) != std::wstring::npos;) lobby_status.replace(at, mark.size(), value);
+		}
+		values.emplace_back("nation_status", lobby_status);
+		std::wstring lobby_ruler = nation.ruler;
+		if(!nation.ruler_dynasty.empty() && !lobby_ruler.empty()) lobby_ruler += L" " + nation.ruler_dynasty;
+		if(const auto title = preview_court_title(catalog, nation_country, preview_court_member::ruler, nation.ruler_female); !title.empty() && !lobby_ruler.empty())
+			lobby_ruler = title + L" " + lobby_ruler;
+		values.emplace_back("nation_ruler_titled", lobby_ruler);
+		const std::wstring lobby_fort_level = std::to_wstring(int(std::lround(nation.fort_level_total)));
+		values.emplace_back("nation_fort_level", lobby_fort_level);
+		std::wstring lobby_techgroup_frame;
+		if(const auto group = std::ranges::find(catalog.tech_group_order, nation.technology_group_key); group != catalog.tech_group_order.end())
+			lobby_techgroup_frame = std::to_wstring(group - catalog.tech_group_order.begin() + 1);
+		values.emplace_back("nation_techgroup_frame", lobby_techgroup_frame);
+		// The count icons' tooltips: FRONTEND_COUNTRY_<X> over FRONTEND_COUNTRY_<X>_DESC with $COUNTRY$.
+		const auto lobby_tip = [&](std::string const& key) {
+			std::wstring desc = text_of(key + "_DESC");
+			for(size_t at; (at = desc.find(L"$COUNTRY$")) != std::wstring::npos;) desc.replace(at, 9, nation.name);
+			return text_of(key) + L"\n" + desc;
+		};
+		const std::wstring lobby_tip_provinces = lobby_tip("FRONTEND_COUNTRY_PROVINCES"), lobby_tip_economy = lobby_tip("FRONTEND_COUNTRY_ECONOMY"),
+			lobby_tip_forts = lobby_tip("FRONTEND_COUNTRY_FORTS");
+		values.emplace_back("lobby_tip_provinces", lobby_tip_provinces);
+		values.emplace_back("lobby_tip_economy", lobby_tip_economy);
+		values.emplace_back("lobby_tip_forts", lobby_tip_forts);
+		const std::wstring lobby_ideas_label = nation.national_ideas.empty() ? std::wstring{} : nation.national_ideas + L":";
+		values.emplace_back("nation_ideas_label", lobby_ideas_label);
 		values.emplace_back("nation_traditions", nation.traditions);
 		values.emplace_back("ledger_nation_count", ledger_count);
 		values.emplace_back("nation_has_missions", nation.missions.empty() ? L"" : L"yes");
@@ -5724,9 +5775,9 @@ private:
 		}
 		paint_widgets(out, campaign_layout, active_root(), campaign_controls, host, zoom, {}, targets, present, text, ink);
 		for(auto const& region : campaign_scroll_regions) {
-			if(!region.limit) continue;
+			if(!region.limit && !campaign_layout->widgets[region.widget].slider_always) continue;
 			const auto current = campaign_scroll.find(region.widget);
-			const int offset = current == campaign_scroll.end() ? 0 : std::clamp(current->second, 0, region.limit);
+			const int offset = current == campaign_scroll.end() || !region.limit ? 0 : std::clamp(current->second, 0, region.limit);
 			// A list naming EU4's standardlistbox_slider (interface/core.gui; scrollbartype): GFX_scroll_up at the list's top, GFX_scroll_down at its
 			// bottom, GFX_scroll_track between them and the GFX_scroll_drager knob, 16 px wide. Placed as measured on
 			// EU4's day-zero captures (the diplomacy opinion list and the trade node list): 10 px right of a listboxType; a
@@ -5744,7 +5795,7 @@ private:
 				if(rail.bottom - rail.top >= w) {
 					out.blit(*track, rail, 255, &rail, 0, zoom); // corneredTileSpriteType: its 4 px borders keep their size
 					const int travel = rail.bottom - rail.top - w;
-					const int y = rail.top + int((long long)travel * offset / region.limit);
+					const int y = rail.top + (region.limit ? int((long long)travel * offset / region.limit) : 0);
 					const RECT grip{left, y, left + w, y + w};
 					out.blit(*knob, grip, 255, &grip);
 				}
@@ -5752,6 +5803,7 @@ private:
 				out.blit(*down, bottom_arrow, 255, &bottom_arrow);
 				continue;
 			}
+			if(!region.limit) continue;
 			const int span = region.bounds.height(), grip = std::clamp(span * span / (span + region.limit), std::min(span, scale(10)), span);
 			const int x = region.bounds.right - scale(3);
 			const int top = region.bounds.top + (span - grip) * offset / region.limit;
