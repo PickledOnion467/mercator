@@ -317,6 +317,20 @@ int main(int argc, char** argv) {
 				const auto doc = mercator::eu4::script::parse("t = { " + script + " }");
 				return preview_eval_trigger(doc, doc.nodes[0].first_child, preview_trigger_scope{&catalog, 1, 1444, province, 1, from});
 			};
+			// num_of_powerful_estates (FUN_140cc54f0): estates at 70 influence or more, a modifier counting towards it.
+			{
+				auto est = fresh();
+				auto& k = est.countries[1];
+				k.estate_keys = {"estate_a", "estate_b", "estate_c"};
+				k.estate_influence = {75, 60, 20};
+				k.estates_known = true;
+				expect(holds(est, "num_of_powerful_estates = 1") == true && holds(est, "num_of_powerful_estates = 2") == false, "one estate at 70+ is powerful");
+				k.estate_influence_modifiers.push_back({1, "mod", 10.0, 0});
+				expect(holds(est, "num_of_powerful_estates = 2") == true, "an influence modifier makes 60 + 10 powerful");
+				expect(holds(est, "NOT = { num_of_powerful_estates = 3 }") == true, "the third estate is weak");
+				k.estates_known = false;
+				expect(!holds(est, "num_of_powerful_estates = 3"), "a short count with undecided estates stays undecided");
+			}
 			auto catalog = fresh();
 			auto const& vars = catalog.countries[1].variables;
 			const auto at = [&](std::string const& name) { return vars.contains(name) ? vars.at(name) : INT64_MIN; };

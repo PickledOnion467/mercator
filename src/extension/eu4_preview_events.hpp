@@ -2580,6 +2580,22 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 		return holds(e);
 	}
 	if(node.key == "has_estate") return std::ranges::find(c.estate_keys, value) != c.estate_keys.end();
+	// num_of_powerful_estates = N (FUN_140cc4f60 / FUN_140cc54f0): at least N of the country's estates have influence of
+	// 70 or more (the literal 70000 in thousandths; no define). Influence as estate_influence reads it (the base with the
+	// development share, plus the influence modifiers). With estates not all decided at the start, a count short of N
+	// stays undecided.
+	if(node.key == "num_of_powerful_estates" && !node.block && !value.empty()) {
+		const double n = std::atof(value.c_str());
+		int count = 0;
+		for(size_t e = 0; e < c.estate_keys.size(); ++e) {
+			double v = e < c.estate_influence.size() ? c.estate_influence[e] : 0.0;
+			for(auto const& m : c.estate_influence_modifiers) if(m.estate == e) v += m.influence;
+			if(v >= 70.0) ++count;
+		}
+		if(double(count) >= n) return true;
+		if(!c.estates_known) return std::nullopt;
+		return false;
+	}
 	// Estate agendas and crown land interactions: has_any_estates, has_any_active_estate_agenda (an agenda started by
 	// start_estate_agenda and not yet completed), can_use_crown_land_interaction = key (its cooldown has passed and its
 	// trigger holds; summon_the_diet's ai_will_do asks it of seize_land).
