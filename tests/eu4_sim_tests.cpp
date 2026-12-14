@@ -376,6 +376,103 @@ int main(int argc, char** argv) {
 			expect(catalog.countries[1].variables == again.countries[1].variables && catalog.countries[1].variables.at("x") == 2879,
 				"variable effects must be deterministic");
 		}
+		// change_culture (province scope): a culture key, ROOT's and the owner's primary culture, an unknown key and a
+		// country scope counted as unhandled.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.countries[1].culture_key = "cosmopolitan_french"; catalog.countries[2].culture_key = "english";
+			catalog.countries[1].tag = "AAA"; catalog.countries[2].tag = "BBB";
+			catalog.tag_index = {{"AAA", 1u}, {"BBB", 2u}};
+			catalog.culture_groups = {{"cosmopolitan_french", "french"}, {"english", "british"}, {"breton", "french"}};
+			catalog.culture_labels = {{"breton", L"Breton"}};
+			catalog.owners = {0, 2};
+			catalog.province_profiles.resize(2);
+			catalog.province_profiles[1].culture_key = "english";
+			const auto run = [&](std::string const& script, uint16_t province) {
+				const auto doc = mercator::eu4::script::parse("e = { " + script + " }");
+				preview_effect_context ctx;
+				ctx.catalog = &catalog; ctx.country = 1; ctx.province = province;
+				preview_run_effects(doc, doc.nodes[0].first_child, ctx);
+				return ctx.unhandled;
+			};
+			auto const& p = catalog.province_profiles[1];
+			expect(run("change_culture = breton", 1) == 0 && p.culture_key == "breton" && catalog.province_labels[p.culture] == L"Breton",
+				"change_culture to a culture key");
+			expect(run("change_culture = ROOT", 1) == 0 && p.culture_key == "cosmopolitan_french", "change_culture = ROOT");
+			expect(run("change_culture = owner", 1) == 0 && p.culture_key == "english", "change_culture = owner");
+			expect(run("change_culture = martian", 1) == 1 && p.culture_key == "english", "an unknown culture must be unhandled");
+			const auto doc = mercator::eu4::script::parse("t = { culture = english }");
+			expect(preview_eval_trigger(doc, doc.nodes[0].first_child, preview_trigger_scope{&catalog, 2, 1444, 1}) == true, "the culture trigger after change_culture");
+		}
+		// num_of_provinces_owned_or_owned_by_non_sovereign_subjects_with: own and vassal provinces count, a tributary's not.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(4);
+			catalog.countries[2].overlord = 1; catalog.countries[2].subject_type = "vassal";
+			catalog.countries[3].overlord = 1; catalog.countries[3].subject_type = "tributary_state";
+			catalog.owners = {0, 1, 2, 3, 3};
+			catalog.province_profiles.resize(5);
+			for(auto& p : catalog.province_profiles) p.culture_key = "breton";
+			const auto holds = [&](std::string const& n) {
+				const auto doc = mercator::eu4::script::parse("t = { num_of_provinces_owned_or_owned_by_non_sovereign_subjects_with = { value = " + n + " culture = breton } }");
+				return preview_eval_trigger(doc, doc.nodes[0].first_child, preview_trigger_scope{&catalog, 1, 1444});
+			};
+			expect(holds("2") == true && holds("3") == false, "non-sovereign subjects' provinces count, a tributary's do not");
+			const auto own = mercator::eu4::script::parse("t = { num_of_owned_provinces_with = { value = 2 culture = breton } }");
+			expect(preview_eval_trigger(own, own.nodes[0].first_child, preview_trigger_scope{&catalog, 1, 1444}) == false, "num_of_owned_provinces_with counts only own provinces");
+		}
+		// change_trade_goods: key, label, price and force limits move with the good; an unknown good is unhandled.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.owners = {0, 1};
+			catalog.province_profiles.resize(2);
+			catalog.province_land_forcelimit = {0, 0.5};
+			catalog.province_naval_forcelimit = {0, 0};
+			auto& p = catalog.province_profiles[1];
+			p.goods_key = "grain"; p.goods_base_price = 2.5; p.goods_land_forcelimit = 0.5;
+			catalog.goods_defs = {{"grain", {"grain", 0, 1, 2.5, 0.5, 0}}, {"naval_supplies", {"naval_supplies", 0, 1, 2, 0, 0.5}}};
+			catalog.goods_labels = {{"naval_supplies", L"Naval Supplies"}};
+			const auto run = [&](std::string const& script) {
+				const auto doc = mercator::eu4::script::parse("e = { " + script + " }");
+				preview_effect_context ctx;
+				ctx.catalog = &catalog; ctx.country = 1; ctx.province = 1;
+				preview_run_effects(doc, doc.nodes[0].first_child, ctx);
+				return ctx.unhandled;
+			};
+			expect(run("change_trade_goods = naval_supplies") == 0 && p.goods_key == "naval_supplies" && p.goods_base_price == 2 &&
+				catalog.province_land_forcelimit[1] == 0 && catalog.province_naval_forcelimit[1] == 0.5 && catalog.province_labels[p.goods] == L"Naval Supplies",
+				"change_trade_goods moves key, price, force limits and label");
+			expect(run("change_trade_goods = unobtainium") == 1 && p.goods_key == "naval_supplies", "an unknown good must be unhandled");
+		}
+		// export_to_variable: game values into variables, from this scope or `who`; unknown values are unhandled.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.countries[1].tag = "AAA"; catalog.countries[2].tag = "BBB";
+			catalog.tag_index = {{"AAA", 1u}, {"BBB", 2u}};
+			catalog.countries[1].military.treasury = 123.4567;
+			catalog.countries[2].ruler_skills = {4, 2, 6};
+			catalog.countries[1].total_development = 50;
+			catalog.owners = {0, 1};
+			catalog.province_profiles.resize(2);
+			catalog.province_profiles[1].development = {3, 4, 2};
+			const auto run = [&](std::string const& script, uint16_t province = 0) {
+				const auto doc = mercator::eu4::script::parse("e = { " + script + " }");
+				preview_effect_context ctx;
+				ctx.catalog = &catalog; ctx.country = 1; ctx.province = province; ctx.year = 1450;
+				preview_run_effects(doc, doc.nodes[0].first_child, ctx);
+				return ctx.unhandled;
+			};
+			auto const& v = catalog.countries[1].variables;
+			expect(run("export_to_variable = { which = t value = treasury }") == 0 && v.at("t") == 123457, "export treasury");
+			expect(run("export_to_variable = { variable_name = m value = MIL who = BBB }") == 0 && v.at("m") == 6000, "export another ruler's skill");
+			expect(run("export_to_variable = { which = y value = trigger_value:is_year }") == 0 && v.at("y") == 1450000, "export the year");
+			expect(run("export_to_variable = { which = d value = trigger_value:development }", 1) == 0 && catalog.province_profiles[1].variables.at("d") == 9000,
+				"export a province's development");
+			expect(run("export_to_variable = { which = o value = opinion who = BBB }") == 1 && !v.contains("o"), "an unhandled value must not set the variable");
+		}
 		// has_great_project: type and minimum tier in a province scope, `any`, no project, and undecided outside a province.
 		{
 			preview_catalog catalog;

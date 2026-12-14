@@ -85,8 +85,41 @@ Milestone being committed (the commit after e5d5e1f): script variables and great
 - **Analyzer:** the static run moved 1,069 feature groups from unsupported to partly supported, with 0 regressions.
   Outputs are in `..\Mercator-Compatibility\out\claude-before|claude-after|claude-delta`, which are gitignored.
 
-Next on the analyzer list: `change_culture`, `spawn_rebels`, then
-`num_of_provinces_owned_or_owned_by_non_sovereign_subjects_with`, `change_trade_goods`, `export_to_variable`, and
+Since then (same day, next commit):
+- `change_culture` (province scope: a culture key, a scope word or tag, `owner`) and `change_trade_goods` (any good;
+  the key, price, force limits and label move together, via `preview_set_rolled_goods`).
+- `num_of_provinces_owned_or_owned_by_non_sovereign_subjects_with`.
+- `export_to_variable` for a core set of values; the others count as unhandled.
+- All have tests. The exactness dumps are byte-identical to `Mercator_var1.exe`'s, the full build is clean, and the
+  12 tests pass. Builds: `Mercator_gp1.exe` (great projects), `Mercator_gp2.exe` (this set).
+
+**33-year campaign** (`D:/mercator_runs/aiwar_game4`, gp1 build, 12,053 days; `run_game.ps1` is in
+`tools/eu4_parity`). Compared with the EU4 study (`D:/mercator_runs/study/eu4-years.txt`), EU4 / Mercator:
+
+| | 1446 | 1450 | 1460 | 1470 | 1477 |
+|---|---|---|---|---|---|
+| Countries | 665 / 661 | 637 / 629 | 566 / 561 | 510 / 535 | 494 / 532 |
+| Active wars | 11 / 14 | 10 / 37 | 12 / 13 | 16 / 10 | 12 / 7 |
+| Wars started | 11 / 17 | 5 / 13 | 5 / 6 | 5 / 4 | 4 / 1 |
+| Treasury (k) | 40 / 46 | 64 / 67 | 52 / 62 | 63 / 92 | 78 / 111 |
+| Regiments | 4,169 / 4,077 | 4,123 / 4,244 | 3,870 / 3,995 | 3,624 / 3,973 | 3,774 / 4,119 |
+
+`aiwar_game3`, an older build, stayed at 665 countries throughout. So the province-scored targets now produce
+conquest and annexation that follow EU4's curve until 1465. After that, declarations fall to about one a year (EU4
+3–6), and the number of countries stalls. Treasury runs 1.4 times EU4's by 1477. Regiments are about 9% above EU4, so
+recruitment is not too low.
+
+The speed is 23 s per game year (the target is 17). The heaviest parts are `ai_decisions`, `ai_alliance_scoring`, ownership
+updates and `ai_annex_month`. The campaign exits with code 1 from the post-run UI check "A panel click reached the
+map"; `aiwar_game3` did the same, so it is older than this work.
+
+Running at the time of writing: `aiwar_game5`, the same campaign on the gp2 build with `MERCATOR_WAR_LOG`
+(`wars.txt`) and `MERCATOR_AI_WAR_DEBUG`, which prints the stage counts every 30 days to `g.err`. It is meant to
+show which stage of the war decision stops declarations after 1465. Use
+`python tools/eu4_parity/war_stats.py --mercator wars.txt g-years.txt` for the per-decade table in docs/EU4_AI_TRACE.md
+(the EU4 row and d3, the mission-only run).
+
+Next: explain the late drop in declarations; the treasury excess; `spawn_rebels`, which needs a rebel system first; and
 `$param$` substitution in scripted effects (it blocks `value = $amount$`).
 
 ## 4. Running processes

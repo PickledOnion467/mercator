@@ -998,6 +998,7 @@ struct preview_catalog {
 	std::unordered_map<std::string, reform_conditions> reform_condition_nodes;
 	// Religions for change_religion: the localised names of religions and groups, and each religion's `country` modifiers.
 	std::unordered_map<std::string, std::wstring> religion_names;
+	std::unordered_map<std::string, std::wstring> culture_labels; // culture key -> localised name (change_culture)
 	std::unordered_map<std::string, bool> religion_enabled; // false for a dated religion no one has held yet
 	struct religion_entry { std::string key, group; unsigned icon = 0; bool schools = false; };
 	std::vector<religion_entry> religion_order; // the religion database in order (the religion view walks it)
@@ -1161,6 +1162,8 @@ struct preview_catalog {
 	// force limits, for provinces whose history gives `trade_goods = unknown` (rolled at the start).
 	struct goods_chance { std::string key; uint32_t document = 0, chance = 0; double price = 0, land_forcelimit = 0, naval_forcelimit = 0; };
 	std::vector<goods_chance> goods_chances;
+	std::unordered_map<std::string, goods_chance> goods_defs; // every good of common/tradegoods (chance 0 when it has none)
+	std::unordered_map<std::string, std::wstring> goods_labels; // good key -> localised name
 	std::vector<double> province_base_unrest; // per province: add_unrest's base unrest (+0x408), -UNREST_DECAY/12 a month
 	// Countries that have been in a war that ended (war exhaustion, not modelled, may have grown) and countries that took
 	// provinces in a peace (aggressive expansion, not modelled, may count against them).

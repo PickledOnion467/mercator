@@ -2114,13 +2114,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						auto& bonus = catalog.goods_trading_bonus[std::string(document.nodes[top].key)];
 						for(auto const& [k, v] : preview_modifiers_of(document, part)) bonus.emplace_back(k, v);
 					}
-				if(!chance) continue;
 				preview_catalog::goods_chance g{document.nodes[top].key, document_index, chance};
 				if(const auto price = province_rules.base_prices.find(g.key); price != province_rules.base_prices.end()) g.price = price->second;
 				if(const auto goods = province_rules.goods_province.find(g.key); goods != province_rules.goods_province.end()) {
 					g.land_forcelimit = goods->second.value("land_forcelimit");
 					g.naval_forcelimit = goods->second.value("naval_forcelimit");
 				}
+				catalog.goods_defs.insert_or_assign(g.key, g); // every good, for change_trade_goods
+				catalog.goods_labels.insert_or_assign(g.key, term(g.key));
+				if(!chance) continue;
 				catalog.goods_chances.push_back(std::move(g));
 			}
 		}
@@ -3270,6 +3272,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			if(const auto match = by_tag.find(tag); match != by_tag.end() && catalog.countries[match->second].owned)
 				catalog.bookmark_countries.push_back({match->second, std::ranges::find(bookmark_easy, tag) != bookmark_easy.end()});
 		catalog.culture_groups = culture_groups;
+		for(auto const& [culture, group] : culture_groups) catalog.culture_labels.insert_or_assign(culture, term(culture));
 		catalog.culture_names = std::move(culture_names);
 		catalog.culture_group_names = std::move(culture_group_names);
 		catalog.religion_order.resize(religions.size());

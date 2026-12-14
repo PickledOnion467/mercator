@@ -113,13 +113,37 @@ Scripts keep numbers in variables, by far the commonest script feature: the mod 
 **Not traced in eu4.exe** (chosen, and marked as such in the code): how literals with more than three decimals
 round, the integer width and overflow, and division by zero (the variable is left unchanged).
 
+**`export_to_variable`** (2,480 uses) works for these values:
+- `trigger_value:always` (1) and `trigger_value:is_year`;
+- a province's `development`, `base_tax`, `base_production` and `base_manpower`, with or without `trigger_value:`;
+- a country's `total_development`, `treasury`, and the ruler's `ADM`, `DIP` and `MIL`, from this scope or from `who`.
+
+Other values count as unhandled and leave the variable unchanged: `construction_progress` (405 uses, which needs
+great-project building), opinion, trust, `modifier:`, culture and religion exports, and the `with` key.
+
 **Missing:**
-- `export_to_variable` (2,480 uses) and the newer `trigger_value:` operands.
+- The remaining `export_to_variable` values listed above.
 - `$parameter$` operands inside scripted effects. These depend on parameter substitution.
 - Province-scope PREV and other non-country PREV values.
 - Mercator has no save format yet, so variables are not kept across save and load. They need to join the
   serialization interface in docs/LAUNCHER_HANDOFF_GAPS.md when that is built.
 - Custom GUI scripts (`common/custom_gui`) that set variables do not run, because mod GUI actions are not wired.
+
+## Province culture and trade goods
+
+- **`change_culture`** (8,728 uses) works in province scope. It takes a culture key, ROOT, FROM, PREV, a tag or an
+  event target (that country's primary culture), or `owner`. The province's culture key and map label change; the
+  culture triggers read the key at once, while `any_province`'s culture index is rebuilt daily and sees the change
+  from the next day. An unknown culture counts as unhandled.
+- **`change_trade_goods`** (4,920 uses) works in province scope. It takes any good of `common/tradegoods`, including
+  goods with no `chance` such as gold. The good's key, base price, land and naval force limits and label change
+  together, through the same helper that rolls the unknown goods at the start. Production, trade value and goods
+  produced use the new key at their next monthly pass.
+- **`num_of_provinces_owned_or_owned_by_non_sovereign_subjects_with`** (9,392 uses) counts the country's provinces
+  plus those of its subjects other than tributaries. This uses the same inferred meaning of "non-sovereign" as
+  `country_or_non_sovereign_subject_holds`; it is not traced in eu4.exe.
+
+All three have behaviour tests in `tests/eu4_sim_tests.cpp`.
 
 ## Great projects
 
