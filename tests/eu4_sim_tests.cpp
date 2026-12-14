@@ -317,6 +317,36 @@ int main(int argc, char** argv) {
 				const auto doc = mercator::eu4::script::parse("t = { " + script + " }");
 				return preview_eval_trigger(doc, doc.nodes[0].first_child, preview_trigger_scope{&catalog, 1, 1444, province, 1, from});
 			};
+			// The player's diplomatic actions (preview_player_diplomatic_action): diplomats, cooldowns, refusals and breaking.
+			{
+				auto d = fresh();
+				d.countries.resize(4);
+				for(unsigned i = 1; i < 4; ++i) { d.countries[i].owned = true; d.countries[i].name = L"C" + std::to_wstring(i); }
+				d.countries[3].overlord = 2;
+				d.owners = {0, 1};
+				const glm::vec2 size{100, 100};
+				const auto send = [&](unsigned to, std::string_view key) { return preview_player_diplomatic_action(d, 1, to, key, size); };
+				expect(send(2, "ALLIANCETITLE") == L"No diplomat is free.", "an alliance needs a free diplomat");
+				d.countries[1].diplomats = 2;
+				expect(send(3, "ALLIANCETITLE").find(L"subject") != std::wstring::npos, "a subject cannot ally");
+				send(2, "ALLIANCETITLE");
+				expect(send(2, "ALLIANCETITLE").find(L"too recently") != std::wstring::npos || !d.countries[1].allies.empty(),
+					"a second offer within the diplomat cooldown is held back");
+				d.countries[1].allies = {2}; d.countries[2].allies = {1};
+				expect(send(2, "ALLIANCETITLE").find(L"already allied") != std::wstring::npos, "no offer to an ally");
+				send(2, "BREAKALLIANCETITLE");
+				expect(d.countries[1].allies.empty() && d.countries[2].allies.empty(), "breaking an alliance removes it on both sides");
+				d.countries[1].royal_marriages = {2}; d.countries[2].royal_marriages = {1};
+				send(2, "BREAKRMTITLE");
+				expect(d.countries[1].royal_marriages.empty() && d.countries[2].royal_marriages.empty(), "breaking a royal marriage removes it on both sides");
+				send(2, "BUILDSPYNETWORKTITLE");
+				expect(d.countries[1].spying.size() == 1 && d.countries[1].spying[0] == 2, "a spy network takes a diplomat");
+				d.countries[1].improving = {3}; // a diplomat still improving relations (no improved_relation modifier here to step)
+				expect(send(3, "HINT_IMPROVERELATIONS_TITLE").find(L"already improving") != std::wstring::npos, "one diplomat per country improved");
+				expect(send(2, "HINT_IMPROVERELATIONS_TITLE") == L"No diplomat is free.", "both diplomats are busy");
+				expect(send(2, "SENDGIFTTITLE") == L"This diplomatic action is not simulated yet.", "an unsimulated action says so");
+				expect(send(1, "ALLIANCETITLE") == L"No country to address.", "no action on oneself");
+			}
 			// num_of_powerful_estates (FUN_140cc54f0): estates at 70 influence or more, a modifier counting towards it.
 			{
 				auto est = fresh();

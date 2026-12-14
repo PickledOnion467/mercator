@@ -590,6 +590,7 @@ struct preview_diplomatic_action {
 	unsigned category = 0;
 	std::wstring name;
 	std::vector<uint8_t> hidden;
+	std::string key; // the localisation key of a built-in action (ALLIANCETITLE ...) or a scripted action's name
 };
 // One row of the diplomacy view: EU4's row sprite, its label, and the other countries in it.
 struct preview_diplomacy_row {

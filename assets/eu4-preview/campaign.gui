@@ -3325,6 +3325,16 @@ guiTypes = {
 				# 900 px) or _huge_ (304 from 1080 px). Rows are EU4's diploactionentry_category (220 x 26: GFX_list_button at 11, -4,
 				# category_icon at 180, 1, expand at 21, 6) and diploactionentry (GFX_diploaction_sub_buttons at 15, -2, green while the
 				# action is possible and red when not; action_icon at 180, 1; cb_list_icon at 20, 1). Declare War is an action entry.
+				# Mercator's answer to the last diplomatic action (EU4 answers in a pop-up); drawn only after one was sent.
+				instantTextBoxType = {
+					name = "diplomacy_action_answer"
+					position = { x = 307 y = 330 }
+					size = { x = 213 y = 22 }
+					font = "vic_18"
+					format = "left"
+					mercator_binding = "diplomacy_message"
+					mercator_when = "diplomacy_message&diplomacy_tab_actions"
+				}
 				listBoxType = {
 					name = "diplomacy_actions"
 					position = { x = 307 y = 354 }
@@ -3408,7 +3418,9 @@ guiTypes = {
 							mercator_binding = "row_label"
 							mercator_when = "row_entry"
 							mercator_enabled_when = "simulation_available"
-							mercator_tooltip = "{row_label}: diplomacy is not simulated yet."
+							mercator_action = "diplomatic_action"
+							mercator_argument = "row"
+							mercator_tooltip = "{row_label}: send it to this country. Alliances, royal marriages, improving relations and spy networks are answered by the country's AI; other actions are not simulated yet."
 						}
 						iconType = {
 							name = "diplomacy_action_icon"

@@ -980,6 +980,16 @@ struct preview {
 			break;
 		case preview_ui_action::inspect: frontend.toggle_inspector(); break;
 		case preview_ui_action::diplomacy_category: if(target.argument) frontend.toggle_diplomacy_category(target.argument - 1); break;
+		// A diplomatic action row (catalog.diplomatic_actions, one-based) sent to the viewed country; the answer shows as the
+		// view's message (preview_player_diplomatic_action).
+		case preview_ui_action::diplomatic_action:
+			if(const auto player = frontend.playing_country(), to = frontend.diplomacy_country();
+					player && to && target.argument && target.argument <= data.catalog.diplomatic_actions.size()) {
+				auto const& action = data.catalog.diplomatic_actions[target.argument - 1];
+				frontend.diplomacy_message = preview_player_diplomatic_action(data.catalog, unsigned(player), unsigned(to), action.key, map_size_texels());
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::assault:
 			if(selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size()) {
 				auto const& army = data.catalog.armies[size_t(selected_army)];
@@ -6242,6 +6252,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					for(int day = 0; day < 60; ++day) preview_advance_military_day(data.catalog, view.military_dice, view.map_size_texels());
 					study_report << "recruited=" << (catalog.armies[size_t(own_army)].units.size() - units_before) << " queue=" << catalog.recruitments.size() << std::endl;
 					view.frontend.selected_army = own_army;
+				}
+				// Diplomatic actions from the diplomacy view (MERCATOR_DIPLO_STUDY=1): the player's offers to Castile through the
+				// action rows (preview_ui_action::diplomatic_action), each answer written to the report.
+				if(GetEnvironmentVariableW(L"MERCATOR_DIPLO_STUDY", nullptr, 0) > 1 && view.frontend.playing_country()) {
+					const auto castile = unsigned(std::ranges::find(catalog.countries, std::string("CAS"), &preview_country::tag) - catalog.countries.begin());
+					view.frontend.open_diplomacy(castile);
+					for(const std::string_view key : {"HINT_IMPROVERELATIONS_TITLE", "ROYALMARRIAGETITLE", "ALLIANCETITLE", "ALLIANCETITLE", "BUILDSPYNETWORKTITLE", "SENDGIFTTITLE"}) {
+						const auto found = std::ranges::find(catalog.diplomatic_actions, key, &preview_diplomatic_action::key);
+						const auto index = unsigned(found - catalog.diplomatic_actions.begin()) + 1;
+						view.activate_ui({preview_ui_action::diplomatic_action, index});
+						study_report << "diplo " << key << "=" << simple_fs::native_to_utf8(view.frontend.diplomacy_message) << "\n";
+					}
+					auto const& me = catalog.countries[view.frontend.playing_country()];
+					study_report << "diplo allies=" << me.allies.size() << " marriages=" << me.royal_marriages.size() << " improving=" << me.improving.size()
+						<< " spying=" << me.spying.size() << "\n";
 				}
 				// Declare War from the diplomacy view (MERCATOR_DECLARE_STUDY=1): refused on the first day, accepted after 31.
 				if(GetEnvironmentVariableW(L"MERCATOR_DECLARE_STUDY", nullptr, 0) > 1 && view.frontend.playing_country()) {

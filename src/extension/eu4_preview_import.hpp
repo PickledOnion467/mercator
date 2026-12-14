@@ -2422,11 +2422,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					technologies[tree][level].enables, technologies[tree][level].unlocks});
 		for(size_t c = 0; c < action_categories.size(); ++c)
 			catalog.diplomatic_categories[c] = term("DIPLOMACYACTION_CATEGORY_" + std::string(action_categories[c]));
-		for(auto const& action : builtin_actions) catalog.diplomatic_actions.push_back({action.category, term(std::string(action.key)), {}});
+		for(auto const& action : builtin_actions) catalog.diplomatic_actions.push_back({action.category, term(std::string(action.key)), {}, std::string(action.key)});
 		for(auto const& action : scripted_actions) {
 			const auto titled = ui_terms.find(action.key + "_title");
 			catalog.diplomatic_actions.push_back({action.category,
-				titled != ui_terms.end() && !titled->second.empty() ? titled->second : term(action.key), {}});
+				titled != ui_terms.end() && !titled->second.empty() ? titled->second : term(action.key), {}, action.key});
 		}
 		bool modifier_order_read = false;
 		std::unordered_map<std::string, size_t> modifier_order;

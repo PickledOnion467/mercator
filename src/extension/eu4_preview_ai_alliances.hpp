@@ -403,6 +403,12 @@ inline void preview_improve_relations_month(preview_catalog& catalog) {
 		catalog.countries[a].improving = std::move(targets);
 	}
 }
+// The strategy's threat and befriend lists, rebuilt every 30 days by the AI's pass (eu4.exe keeps them in the AI
+// strategy, +0x3d8). Player actions read them but never rebuild them, so a click cannot move the AI's dice.
+struct preview_alliance_cache { preview_catalog const* catalog = nullptr; int day = INT_MIN; preview_threat_map inputs;
+	std::vector<std::vector<uint16_t>> borders; std::vector<std::vector<std::pair<unsigned, int>>> befriend;
+	std::vector<std::vector<preview_threat_entry>> threats; };
+inline preview_alliance_cache& preview_alliance_lists() { static preview_alliance_cache cache; return cache; }
 // The day's alliance offers; returns the number of alliances formed.
 inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, glm::vec2 map_size, std::mt19937& dice, std::mt19937& rival_dice) {
 	const size_t n = catalog.countries.size();
@@ -410,11 +416,7 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 	for(unsigned a = 1; a < n; ++a)
 		if(a != player && a != catalog.rolled_player && catalog.countries[a].owned && catalog.countries[a].ai_diplomacy_due) due.push_back(a);
 	if(due.empty()) return 0;
-	// The strategy's threat and befriend lists, rebuilt every 30 days (eu4.exe keeps them in the AI strategy, +0x3d8).
-	struct cache_t { preview_catalog const* catalog = nullptr; int day = INT_MIN; preview_threat_map inputs;
-		std::vector<std::vector<uint16_t>> borders; std::vector<std::vector<std::pair<unsigned, int>>> befriend;
-		std::vector<std::vector<preview_threat_entry>> threats; };
-	static cache_t cache;
+	auto& cache = preview_alliance_lists();
 	if(cache.catalog != &catalog || int(catalog.today) - cache.day >= 30 || cache.befriend.size() != n) {
 		const preview_clock_profile _p("ai_alliance_lists");
 		cache.catalog = &catalog;
@@ -792,6 +794,107 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		std::erase_if(ca.diplomat_cooldowns, [&](auto const& c) { return c.second < int(catalog.today); });
 	}
 	return formed;
+}
+// A diplomatic action the player sends from the diplomacy view, answered by the target's own AI rules. Returns the
+// message the view shows. Envoy actions need a free diplomat and respect the relation's diplomat cooldown
+// (DIPLOMAT_COOLDOWN_TIME months), as the AI's do (eu4_preview_ai_alliances.hpp's executor); the envoy's travel is not
+// modelled, so the answer comes at once. Simulated: alliance (acceptance FUN_14039d260, preview_ai_alliance_acceptance),
+// breaking an alliance, improve relations, royal marriage (preview_ai_marriage_acceptance), breaking one, and a spy
+// network. Anything else answers that it is not simulated yet.
+inline std::wstring preview_player_diplomatic_action(preview_catalog& catalog, unsigned player, unsigned target, std::string_view key, glm::vec2 map_size) {
+	const size_t n = catalog.countries.size();
+	if(!player || !target || player == target || player >= n || target >= n || !catalog.countries[target].owned) return L"No country to address.";
+	auto& a = catalog.countries[player];
+	auto& b = catalog.countries[target];
+	const auto& name = b.name;
+	const bool allied = std::ranges::find(a.allies, target) != a.allies.end();
+	const bool married = std::ranges::find(a.royal_marriages, target) != a.royal_marriages.end();
+	const int until = preview_add_months(catalog, int(catalog.today), std::max(0, int(catalog.defines.get("NDiplomacy.DIPLOMAT_COOLDOWN_TIME", 1.0))));
+	const auto cooling = [&] {
+		const auto cool = std::ranges::find_if(a.diplomat_cooldowns, [&](auto const& c) { return c.first == target; });
+		return cool != a.diplomat_cooldowns.end() && cool->second >= int(catalog.today);
+	};
+	const auto cool_down = [&] {
+		if(auto cool = std::ranges::find_if(a.diplomat_cooldowns, [&](auto const& c) { return c.first == target; }); cool != a.diplomat_cooldowns.end()) cool->second = until;
+		else a.diplomat_cooldowns.emplace_back(target, until);
+	};
+	// The acceptance context: the AI's cached lists (never rebuilt here), the day's ownership, navies and relations.
+	auto const& cache = preview_alliance_lists();
+	const bool cached = cache.catalog == &catalog && cache.befriend.size() == n && cache.borders.size() == n;
+	preview_threat_map fallback_inputs;
+	std::vector<std::vector<uint16_t>> fallback_borders;
+	std::vector<std::vector<std::pair<unsigned, int>>> fallback_befriend;
+	std::vector<std::vector<uint16_t>> owned_today(n);
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		if(catalog.owners[p] < n) owned_today[catalog.owners[p]].push_back(uint16_t(p));
+	if(!cached) {
+		fallback_inputs = preview_threat_inputs(catalog);
+		std::vector<std::vector<uint16_t>> owned(n);
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+			if(catalog.owners[p] && catalog.owners[p] < n && catalog.province_profiles[p].kind == preview_province_kind::land) owned[catalog.owners[p]].push_back(uint16_t(p));
+		fallback_borders.assign(n, {});
+		for(const unsigned c : {player, target}) { fallback_borders[c] = preview_border_provinces(catalog, owned, c); std::ranges::sort(fallback_borders[c]); }
+		fallback_befriend.assign(n, {});
+	}
+	const std::vector<int64_t> navy = preview_navy_strengths(catalog);
+	std::vector<int> used(n, 0);
+	for(unsigned c = 1; c < n; ++c) {
+		auto const& k = catalog.countries[c];
+		used[c] += int(k.allies.size() + k.royal_marriages.size());
+		for(const auto g : k.guaranteed_by) if(g < n) ++used[g];
+	}
+	const preview_alliance_context x{cached ? &cache.inputs : &fallback_inputs, cached ? &cache.borders : &fallback_borders, map_size,
+		cached ? &cache.befriend : &fallback_befriend, &owned_today, &navy, &used};
+	const bool envoy = preview_free_diplomats(catalog, player, player) >= 1;
+	const bool b_subject = b.overlord != 0;
+	if(key == "ALLIANCETITLE") {
+		if(allied) return L"You are already allied with " + name + L".";
+		if(b_subject) return name + L" is a subject and cannot ally.";
+		if(preview_at_war(catalog, player, target)) return L"You are at war with " + name + L".";
+		if(!envoy) return L"No diplomat is free.";
+		if(cooling()) return L"A diplomat was sent to " + name + L" too recently.";
+		cool_down();
+		if(const int accept = preview_ai_alliance_acceptance(catalog, x, target, player); accept <= 0)
+			return name + L" refuses the alliance (" + std::to_wstring(accept) + L").";
+		a.allies.push_back(target);
+		b.allies.push_back(player);
+		return name + L" accepts the alliance.";
+	}
+	if(key == "BREAKALLIANCETITLE") {
+		if(!allied) return L"You are not allied with " + name + L".";
+		std::erase(a.allies, target);
+		std::erase(b.allies, player);
+		return L"The alliance with " + name + L" is broken.";
+	}
+	if(key == "HINT_IMPROVERELATIONS_TITLE") {
+		if(std::ranges::find(a.improving, target) != a.improving.end()) return L"A diplomat is already improving relations with " + name + L".";
+		if(!envoy) return L"No diplomat is free.";
+		preview_improve_relation_start(catalog, player, target);
+		return L"A diplomat goes to improve relations with " + name + L".";
+	}
+	if(key == "ROYALMARRIAGETITLE") {
+		if(married) return L"You already have a royal marriage with " + name + L".";
+		if(!envoy) return L"No diplomat is free.";
+		if(cooling()) return L"A diplomat was sent to " + name + L" too recently.";
+		cool_down();
+		if(const int accept = preview_ai_marriage_acceptance(catalog, x, target, player); accept <= 0)
+			return name + L" refuses the royal marriage (" + std::to_wstring(accept) + L").";
+		preview_form_royal_marriage(catalog, player, target);
+		return name + L" accepts the royal marriage.";
+	}
+	if(key == "BREAKRMTITLE") {
+		if(!married) return L"You have no royal marriage with " + name + L".";
+		std::erase(a.royal_marriages, target);
+		std::erase(b.royal_marriages, player);
+		return L"The royal marriage with " + name + L" is broken.";
+	}
+	if(key == "BUILDSPYNETWORKTITLE") {
+		if(preview_spy_building(a, target)) return L"A spy network is already being built in " + name + L".";
+		if(!envoy) return L"No diplomat is free.";
+		preview_spy_start(catalog, player, target);
+		return L"A diplomat starts building a spy network in " + name + L".";
+	}
+	return L"This diplomatic action is not simulated yet.";
 }
 }
 }
