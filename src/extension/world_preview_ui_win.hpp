@@ -6485,6 +6485,66 @@ void main() {
 		glViewport(0, 0, viewport_width, viewport_height);
 		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
 	}
+	// EU4's fort map icons (FUN_14132ab20, mapicons.gui "fort_mapicon"): a 32 x 32 window whose top-left FUN_14132e300 puts
+	// half its size above and left of the anchor (the window's own -16, -16 is replaced), holding GFX_fort_mapicon's
+	// 28 px frame at (0, 0), unscaled. FUN_141226f20 picks the frame.
+	std::unordered_map<unsigned, army_counter_texture> fort_icon_textures;
+	void draw_fort_icons(int viewport_width, int viewport_height, std::span<const std::pair<POINT, unsigned>> placed) {
+		if(!active || !program || placed.empty()) return;
+		const auto* strip = named_artwork("GFX_fort_mapicon");
+		if(!strip || !strip->frames) return;
+		const float z = float(layout_dpi) / 96.f;
+		const int side = std::max(1, int(std::lround(float(strip->frame_width()) * z)));
+		const long half = long(std::lround(16.f * z));
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		for(auto const& [at, frame] : placed) {
+			if(frame >= strip->frames) continue;
+			const long left = at.x - half, top = at.y - half;
+			if(left + side < 0 || top + side < 0 || left >= viewport_width || top >= viewport_height) continue;
+			auto& entry = fort_icon_textures[frame];
+			if(!entry.texture) {
+				glGenTextures(1, &entry.texture);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			if(entry.width != side) {
+				canvas out(side, side, true);
+				if(!out.pixels) continue;
+				const RECT cell{0, 0, side, side};
+				out.blit(*strip, cell, 255, &cell, frame);
+				GdiFlush();
+				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+				glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+				glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+				glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, side, side, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+				entry.width = side;
+				entry.height = side;
+			}
+			glViewport(left, viewport_height - (top + side), side, side);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		}
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
 	void draw_trade_modifier_icons(int viewport_width, int viewport_height,
 			std::span<const std::tuple<unsigned, POINT, std::vector<std::string>>> placed) {
 		if(!active || !program || placed.empty()) return;
@@ -6563,6 +6623,8 @@ void main() {
 		trade_icon_textures.clear();
 		for(auto& [index, entry] : goods_icon_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
 		goods_icon_textures.clear();
+		for(auto& [index, entry] : fort_icon_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
+		fort_icon_textures.clear();
 	}
 	bool has_authored_clock() const {
 		if(!dashboard_root) return false;

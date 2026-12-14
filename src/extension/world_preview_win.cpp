@@ -3851,6 +3851,39 @@ struct preview {
 			}
 			frontend.draw_goods_icons(width, height, icons);
 		}
+		// EU4's fort map icons (FUN_14132ab20), only in the political map mode (mm_2_political shows Poitou's and Lyonnais'
+		// towers; no other mode does): a province of the player's with a fort (+0x2dd8, or a level +0x2ddc/+0x2de0 above 0)
+		// shows GFX_fort_mapicon while its anchor's depth is within [0.85, 0.995] (FUN_14132e300 with DAT_141dc15dc,
+		// DAT_141dc15f4), unscaled. FUN_141226f20's frame: 1 (grey tower) for a fort building, 3 for a level without one,
+		// 2 or 3 when mothballed (+0x8f4 == 2). The anchor is the graphics object's +0x510 point; taken as the province's
+		// unit position (positions.txt), measured against mm_2_political, not traced. Not yet: the subject, ally and
+		// selected-army branches (country +0x1bc0, +0x1b88 lists; the selected army's prev_no_zoc_icon).
+		if(frontend.active && map_mode == preview_map_mode::political && pose.perspective) {
+			auto const& catalog = data.catalog;
+			const unsigned player = frontend.playing_country();
+			const auto texels = map_size_texels();
+			const float near_plane = pose.near_plane, far_plane = pose.far_plane;
+			std::vector<std::pair<POINT, unsigned>> forts;
+			for(unsigned id = 1; player && id < catalog.province_profiles.size() && id < catalog.owners.size(); ++id) {
+				if(catalog.owners[id] != player) continue;
+				auto const& profile = catalog.province_profiles[id];
+				if(profile.fort_level <= 0.0) continue;
+				if(id >= catalog.army_positions.size() || catalog.army_positions[id].x < 0.f) continue;
+				if(visibility.active() && visibility.target_unexplored(uint16_t(id))) continue;
+				const glm::vec2 uv = catalog.army_positions[id];
+				const float rise = terrain_amount() * map_icon_height(uv.x * texels.x);
+				const glm::vec3 at(map_displacement(uv, pose), rise);
+				const float view = pose.view_depth(at);
+				if(view <= 0.f) continue;
+				const float depth = far_plane / (far_plane - near_plane) * (1.f - near_plane / view);
+				if(depth < 0.85f || depth > 0.995f) continue;
+				const bool mothballed = id < catalog.fort_mothballed.size() && catalog.fort_mothballed[id];
+				const unsigned frame = mothballed ? 2u : profile.fort_buildings > 0.0 ? 0u : 2u;
+				const auto point = pose.screen(at);
+				forts.emplace_back(POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))}, frame);
+			}
+			frontend.draw_fort_icons(width, height, forts);
+		}
 		draw_selection_box();
 		if(frontend.active) {
 			frontend.draw(width, height, data.catalog, country, selected, ui_date, terrain, terrain_available(), clock.running, clock.speed, map_mode,
