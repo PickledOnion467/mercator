@@ -2642,6 +2642,17 @@ building it chose. Ported as `ai_saving` (both the default cycle and `MERCATOR_F
 **Loans, not subjects.** `FUN_14018e5f0`'s and the share halving's +0xde8 test is the loans list (`FUN_14033d690`
 counts it, `FUN_14011dc00` repays from it); the port had read it as subjects. Fixed in both cycles.
 
+**Loan repayment (ported 2026-12-14).** (`FUN_14011ba80`, one of the pool fund's requesters in `FUN_14011dc00`, every pass): one
+request per loan (country +0xde8, n = +0xdf8 loans), cost = the amount (+0x2c) plus the interest still due
+(`FUN_14086b4b0`: the months left to the due date, then `FUN_14086b690` = amount x months / 100 x interest / 12 in
+Q15 fixed point, at least 0), desire = REPAY_LOAN_BASE_AI_DESIRE (5) x n / cost. The
+queue `FUN_14011ee10` sorts every request of the pass by desire and pays from the highest while the cost fits a copy
+of the pool fund (+0x404), stopping at the first that does not. A building's desire is its value per ducat (+0xa60)
+x 100 (`141dc18c8`), so a chosen building normally comes first. Not ported: the gate (+0x710 == -1, or +0x289b clear
+and `FUN_140359e20(country, 1) == 0`; not identified, taken as passing) and the single request (command 0x28b3)
+made with 1000 loans or more. `preview_ai_loan_requests` / `preview_ai_pay_requests` in
+`src/extension/eu4_preview_ai_buildings.hpp`, tests in eu4_sim_tests.cpp.
+
 **Forts in the same choice.** The EU4 saves (1446 - 1455) show 1 - 5 new forts a year; every builder had at least half
 its allowance (round(development / 75) + 1) built already, as `FUN_1401174d0`'s count term requires (negative below
 half). No capital was fortified in 1447 - 1449 although 549 capitals have only `capital_city`'s level 1: the capital

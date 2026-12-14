@@ -514,6 +514,56 @@ int main(int argc, char** argv) {
 			{ preview_catalog catalog; setup(catalog, 1.0, 100, "factor = 12 modifier = { factor = 3 always = yes }"); preview_ai_embrace_month(catalog, 1, nullptr);
 				expect(embraced(catalog), "a holding modifier multiplies the weight (12 x 3 x 1.0 >= 25)"); }
 		}
+		// The pool fund's request queue (FUN_14011ba80 loan repayments, FUN_14011ee10 payment).
+		{
+			const auto setup = [](preview_catalog& catalog, double pool, double treasury) {
+				catalog.countries.resize(2);
+				catalog.countries[1].owned = true;
+				auto& m = catalog.countries[1].military;
+				m.funds[0] = pool; m.treasury = treasury;
+				m.loans = {{100, 4, 60}, {50, 4, 12}}; // costs 120 and 52
+			};
+			{
+				preview_catalog catalog; setup(catalog, 0, 0);
+				auto r = preview_ai_loan_requests(catalog, 1);
+				expect(r.size() == 2 && std::abs(r[0].cost - 120) < 1e-9 && std::abs(r[1].cost - 52) < 1e-9, "a repayment costs the amount plus the interest still due");
+				expect(std::abs(r[0].desire - 5.0 * 2 / 120) < 1e-12 && std::abs(r[1].desire - 5.0 * 2 / 52) < 1e-12, "desire = REPAY_LOAN_BASE_AI_DESIRE x loans / cost");
+			}
+			{ // The cheaper loan has the higher desire and is paid first; the dearer one does not fit and ends the pass.
+				preview_catalog catalog; setup(catalog, 100, 500);
+				auto r = preview_ai_loan_requests(catalog, 1);
+				preview_ai_pay_requests(catalog, 1, r);
+				auto const& m = catalog.countries[1].military;
+				expect(m.loans.size() == 1 && m.loans[0].amount == 100 && std::abs(m.treasury - 450) < 1e-9 && std::abs(m.expense_book[16] - 50) < 1e-9,
+					"the pool pays the most desired repayment that fits");
+			}
+			{ // Both fit: both repaid, indices stay valid while erasing.
+				preview_catalog catalog; setup(catalog, 200, 500);
+				auto r = preview_ai_loan_requests(catalog, 1);
+				preview_ai_pay_requests(catalog, 1, r);
+				expect(catalog.countries[1].military.loans.empty() && std::abs(catalog.countries[1].military.treasury - 350) < 1e-9, "every fitting repayment is paid");
+			}
+			{ // The pool allows it but the treasury cannot pay the amount.
+				preview_catalog catalog; setup(catalog, 200, 40);
+				auto r = preview_ai_loan_requests(catalog, 1);
+				preview_ai_pay_requests(catalog, 1, r);
+				expect(catalog.countries[1].military.loans.size() == 2, "no repayment without the treasury to pay it");
+			}
+			{ // A building of higher desire is paid first and the repayment no longer fits.
+				preview_catalog catalog; setup(catalog, 100, 500);
+				auto r = preview_ai_loan_requests(catalog, 1);
+				r.push_back({1.0, 80, -1});
+				expect(preview_ai_pay_requests(catalog, 1, r, 80) && catalog.countries[1].military.loans.size() == 2, "the building comes before the repayments");
+			}
+			{ // A mod's define: desire 0 for repayments puts a building of any value first.
+				preview_catalog catalog; setup(catalog, 100, 500);
+				catalog.defines.values["NAI.REPAY_LOAN_BASE_AI_DESIRE"] = 0;
+				auto r = preview_ai_loan_requests(catalog, 1);
+				r.push_back({0.001, 60, -1});
+				expect(preview_ai_pay_requests(catalog, 1, r, 60) && catalog.countries[1].military.loans.size() == 2, "a modded repayment desire of 0 ranks below a building");
+			}
+			{ preview_catalog catalog; catalog.countries.resize(2); expect(preview_ai_loan_requests(catalog, 1).empty(), "no loans, no requests"); }
+		}
 		// has_great_project: type and minimum tier in a province scope, `any`, no project, and undecided outside a province.
 		{
 			preview_catalog catalog;

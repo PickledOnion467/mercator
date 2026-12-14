@@ -137,8 +137,18 @@ docs/EU4_AI_TRACE.md. Use
 - *Embracing* is now ported (FUN_14009d370, `eu4_preview_ai_institutions.hpp`). It fires rarely because vanilla's
   ai_will_do doubles four times on `neighbors_tech_discount`, which is not evaluated. FUN_140936f40 builds that bonus:
   per entry of the list FUN_14009b240, max(count x NEIGHBOURBONUS -0.05, NEIGHBOURBONUS_CAP -0.75) into that entry's
-  modifier (+0x58). Next: identify the list, where the counts come from (param_2 +8, one byte per entry) and the
-  trigger's reading.
+  modifier (+0x58). The list is the three technology categories (DAT_14242be50; +0x50 indexes the levels at
+  +0x2440 -> +0x128). The trigger reads the greatest category discount (NEIGHBOR_TECH_DISCOUNT_IS_AT_LEAST: "Greatest
+  neighbor technology discount is at least X%"). The counts (one byte per category at country +0x96d8, read by
+  FUN_1409373e0) have no writer found yet. Ruled out: FUN_140937430 (LAGGINGTECH corruption), FUN_1409309b0 (technology
+  modifiers), FUN_14093da40 (subject modifiers), FUN_1402e8490 and FUN_1409d5a20. The offset +0x96d8 is used only by the
+  reader's ADD, so the counts are probably written through the sub-object at country +0x28c0 (+0x6e18). Mercator's technology cost also leaves this
+  bonus out.
+
+- *Early loan repayment* is ported (FUN_14011ba80 requests, paid by the queue FUN_14011ee10 with the building request;
+  `preview_ai_loan_requests` / `preview_ai_pay_requests`). Campaign rep1 (1444-1467), repaid loans, EU4 / Mercator /
+  before: 1455 406 / 771 / 572 ducats (14 / 14 / 8 countries); 1465 1,221 / 524 / 588 (17 / 15 / 7). The number of
+  repaying countries now matches; the totals do not, and the 1465 treasury total is unchanged (78.2k, EU4 60.0k).
 
 Next: neighbours' tech discount, then the other missing spending, then `spawn_rebels`, which needs a rebel system first.
 Scripted triggers and effects already substitute `$param$`, so `value = $amount$` works when the caller passes it.

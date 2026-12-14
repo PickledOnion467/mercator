@@ -414,6 +414,7 @@ struct preview_country {
 		// or the country has loans (FUN_14011dc00), cleared on a building turn without a choice. The fund split
 		// (FUN_14018e7f0) then treats the country as a saver.
 		bool ai_saving = false;
+		double ai_build_ratio = 0; // the building spender's value per ducat (+0xa60), the request's desire / 100
 		// The ledger since the start, in eu4.exe's slots (income FUN_140af28a0: 0 tax, 1 production, 2 trade, 3 gold, 9 loans
 		// (debasing books here too), 11 events, 12 spoils of war; expenses FUN_140af29f0: 0 advisor salaries, 1 interest, 2 state,
 		// 6 army, 7 fleet, 8 forts, 10 missionaries, 11 raising armies, 12 building fleets, 14 buildings, 16 repaid loans, 18
