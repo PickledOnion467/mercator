@@ -10,6 +10,7 @@ struct preview_mesh_scene {
 	float season_column, season_mix, winter_snow;
 	int flag_pass = 0;                        // 0: everything; 1: all but flags and crowns; 2: only flags and crowns
 	float time = 0.f;                         // seconds, for animated map items
+	bool shadows = true;                      // model shadows: EU4's camera below NGraphics.DRAW_SHADOWS_CUTOFF
 	std::vector<int> selected_armies;         // the armies whose selection rings are drawn
 	std::function<bool(uint16_t)> army_hidden; // provinces whose armies are not drawn (EU4's fog of war)
 	// The trade boats to draw (preview_trade_boats): map position (0..1), facing, model and the country whose flag they fly;
@@ -595,7 +596,7 @@ void main() {
 				// Only the flag cloth (one layer, measured against EU4) casts this shadow: on layered models (soldiers, sails)
 				// the blended samples stack into solid black.
 				for(const bool shadow : {true, false}) {
-					if(shadow && i != catalog.flag_model) continue;
+					if(shadow && (i != catalog.flag_model || !scene.shadows)) continue;
 					glUniform1i(shadow_loc, shadow);
 					glUniform1i(glGetUniformLocation(program, "shadow_cloth_only"), i == catalog.flag_model);
 					if(shadow) {

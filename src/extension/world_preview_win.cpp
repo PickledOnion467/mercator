@@ -3772,6 +3772,11 @@ struct preview {
 		const auto boats_in_view = visible_trade_boats(state.map_state.map_data.size_x, state.map_state.map_data.size_y);
 		trade_boat_probe = {unsigned(boats_in_view.size()), buildings, route_view};
 		if(trade_node_markers.empty() && map_mode == preview_map_mode::trade) trade_node_markers = build_trade_node_markers();
+		// EU4 draws model shadows only with the camera below NGraphics.DRAW_SHADOWS_CUTOFF (FUN_1410a55c0: the shadow pass
+		// runs while the camera's height, +0x1b4, is under the define and the shadows setting, +0x143, is on), in the same
+		// map-height units as DRAW_DETAILED_CUTOFF. Synthetic maps have no EU4 camera scale and keep their shadows.
+		const bool model_shadows = data.synthetic || (pose.perspective ? pose.distance * pose.cosine + pose.focus_height + pose.eu4_ground
+			: pose.overhead_eye_height(camera.zoom)) * 2048.f / pose.size.y < float(data.catalog.defines.get_int("NGraphics.DRAW_SHADOWS_CUTOFF", 500));
 		const auto draw_models = [&](int flag_pass) {
 			const auto object_bounds = pose.visible_bounds(displacement * relief.peak(), ground_objects ? 120.f : 80.f);
 			preview_mesh_scene scene{object_bounds, camera.pos, buildings, ground_objects, foliage, all_foliage, finest_foliage,
@@ -3779,6 +3784,7 @@ struct preview {
 				data.catalog.foliage_calendar.column(date), seasonal_mix, winter_amount};
 			scene.flag_pass = flag_pass;
 			scene.time = wave_time;
+			scene.shadows = model_shadows;
 			scene.army_hidden = [this](uint16_t p) { return units_hidden_by_map_mode() || (visibility.active() && visibility.unseen(p)); };
 			if(flag_pass != 2 && buildings && route_view) scene.trade_boats = boats_in_view;
 			if(flag_pass != 2 && close_models && map_mode == preview_map_mode::trade)
