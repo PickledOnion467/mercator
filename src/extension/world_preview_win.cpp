@@ -67,6 +67,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_visibility.hpp"
 #include "world_preview_controls_win.hpp"
 #include "eu4_preview_military_sim.hpp"
+#include "eu4_preview_graphics_settings.hpp"
 #include "world_preview_ui_win.hpp"
 #include "world_preview_labels_win.hpp"
 #include "world_preview_font_tests.hpp"
@@ -330,6 +331,8 @@ struct preview {
 	std::vector<unsigned char> development_pixels, government_pixels;
 	uint32_t development_width = 0, development_height = 0, government_width = 0, government_height = 0;
 	std::filesystem::path preview_save;
+	preview_graphics_settings graphics;
+	std::filesystem::path graphics_settings_path;
 	wchar_t const* calendar_status = L"";
 	RECT windowed{};
 	int dock() const { return frontend.active ? 0 : controls.dock_height(!data.synthetic); }
@@ -1549,6 +1552,13 @@ struct preview {
 			break;
 		case preview_ui_action::toggle: frontend.toggle_widget(target.argument); break;
 		case preview_ui_action::quit: PostMessageW(hwnd, WM_CLOSE, 0, 0); break;
+		// The settings window's Shadows checkbox: flips the setting and saves it (an environment override is not saved).
+		case preview_ui_action::toggle_shadows:
+			graphics.shadows = !graphics.shadows;
+			frontend.shadows_on = graphics.shadows;
+			if(!graphics.overridden) preview_write_graphics_settings(graphics_settings_path, graphics);
+			frontend.invalidate();
+			break;
 		case preview_ui_action::zoom_in: zoom(1.18f); break;
 		case preview_ui_action::zoom_out: zoom(1.f / 1.18f); break;
 		default: break;
@@ -3895,10 +3905,8 @@ struct preview {
 		// EU4 draws model shadows only with the camera below NGraphics.DRAW_SHADOWS_CUTOFF (FUN_1410a55c0: the shadow pass
 		// runs while the camera's height, +0x1b4, is under the define and the shadows setting, +0x143, is on), in the same
 		// map-height units as DRAW_DETAILED_CUTOFF. Synthetic maps have no EU4 camera scale and keep their shadows.
-		// EU4's shadows setting (settings.txt `shadows`) has no Mercator option yet: on, as EU4 installs it, unless
-		// MERCATOR_MODEL_SHADOWS=0 (for comparing with captures taken with it off).
-		static const bool shadows_setting = [] { const char* v = std::getenv("MERCATOR_MODEL_SHADOWS"); return !v || std::string_view(v) != "0"; }();
-		const bool model_shadows = shadows_setting && (data.synthetic || (pose.perspective ? pose.distance * pose.cosine + pose.focus_height + pose.eu4_ground
+		// The shadows setting: EU4's settings.txt `shadows`, kept in Mercator's own settings file (preview_graphics_settings).
+		const bool model_shadows = graphics.shadows && (data.synthetic || (pose.perspective ? pose.distance * pose.cosine + pose.focus_height + pose.eu4_ground
 			: pose.overhead_eye_height(camera.zoom)) * 2048.f / pose.size.y < float(data.catalog.defines.get_int("NGraphics.DRAW_SHADOWS_CUTOFF", 500)));
 		const auto draw_models = [&](int flag_pass) {
 			const auto object_bounds = pose.visible_bounds(displacement * relief.peak(), ground_objects ? 120.f : 80.f);
@@ -4992,9 +5000,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			std::unique_ptr<wchar_t, decltype(&std::free)> configured(configured_data, std::free);
 			const std::filesystem::path folder(configured.get());
 			std::error_code error;
-			if(folder.is_absolute() && std::filesystem::is_directory(folder, error))
+			if(folder.is_absolute() && std::filesystem::is_directory(folder, error)) {
 				view.preview_save = folder / L"world-preview.state";
+				view.graphics_settings_path = folder / L"mercator_settings.txt";
+			}
 		}
+		// Graphics settings: MERCATOR_DATA_DIR's mercator_settings.txt when set, else the user's settings folder.
+		if(view.graphics_settings_path.empty())
+			view.graphics_settings_path = std::filesystem::path(simple_fs::get_full_name(simple_fs::get_or_create_settings_directory())) / L"mercator_settings.txt";
+		view.graphics = preview_read_graphics_settings(view.graphics_settings_path);
+		preview_apply_graphics_override(view.graphics, std::getenv("MERCATOR_MODEL_SHADOWS"));
+		view.frontend.shadows_on = view.graphics.shadows;
 		state.win_ptr = std::make_unique<window::window_data_impl>();
 		WNDCLASSW cls{};
 		cls.style = CS_OWNDC;
@@ -8402,6 +8418,25 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						view.frontend.point({preview_ui_action::back}).has_value(), "The in-game menu lacks its exit controls");
 					if(view.width == 3440 || view.width == 1100)
 						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-Menu.bmp"));
+					// Options opens the settings window; its Shadows checkbox flips the graphics setting and back.
+					if(const auto settings = catalog.interface_layouts.at("mercator_campaign").find(0, "ingame_settings")) {
+						const auto open_settings = view.frontend.point({preview_ui_action::toggle, settings});
+						require(open_settings.has_value(), "The in-game menu has no Options button");
+						click(*open_settings);
+						view.draw();
+						const auto before = view.graphics.shadows;
+						const auto checkbox = view.frontend.point({preview_ui_action::toggle_shadows});
+						require(!view.frontend.widget_collapsed(settings) && checkbox.has_value(), "The settings window lacks its Shadows checkbox");
+						if(view.width == 3440 || view.width == 1100)
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-Settings.bmp"));
+						click(*checkbox);
+						view.draw();
+						require(view.graphics.shadows != before && view.frontend.shadows_on == view.graphics.shadows, "The Shadows checkbox did not change the setting");
+						click(*view.frontend.point({preview_ui_action::toggle_shadows}));
+						click(*view.frontend.point({preview_ui_action::toggle, settings}));
+						view.draw();
+						require(view.graphics.shadows == before && view.frontend.widget_collapsed(settings), "The settings window did not restore and close");
+					}
 					click(*view.frontend.point({preview_ui_action::toggle, menu}));
 					view.draw();
 					require(view.frontend.widget_collapsed(menu) && view.frontend.playing_country() == france, "The in-game menu did not close");

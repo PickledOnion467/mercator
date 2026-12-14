@@ -1043,11 +1043,12 @@ guiTypes = {
 				name = "ingame_menu_options"
 				position = { x = 132 y = 174 }
 				quadTextureSprite = "button_type_8"
-				buttonText = "Game Options"
+				buttonText = "FE_OPTIONS"
 				buttonFont = "vic_18"
 				format = "center"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Game options are not available yet."
+				mercator_action = "toggle"
+				mercator_argument = "ingame_settings"
+				mercator_tooltip = "Graphics settings. EU4's gameplay options are not available yet."
 			}
 			guiButtonType = {
 				name = "ingame_menu_messages"
@@ -1108,6 +1109,56 @@ guiTypes = {
 				format = "center"
 				mercator_action = "toggle"
 				mercator_argument = "ingame_menu"
+			}
+		}
+		# Mercator's settings window: EU4's Shadows option (settings.txt `shadows`, whose checkbox EU4's settings.gui leaves
+		# commented out), on GFX_checkbox with EU4's SM_SHADOWS text. Saved to mercator_settings.txt.
+		containerWindowType = {
+			name = "ingame_settings"
+			position = { x = -224 y = -262 }
+			size = { x = 473 y = 524 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_collapsed = "yes"
+			mercator_fit = "yes"
+			iconType = {
+				name = "ingame_settings_bg"
+				position = { x = -10 y = -6 }
+				spriteType = "GFX_menu"
+			}
+			instantTextBoxType = {
+				name = "ingame_settings_title"
+				position = { x = 0 y = 104 }
+				size = { x = 473 y = 24 }
+				font = "vic_22"
+				format = "center"
+				text = "FE_OPTIONS"
+			}
+			guiButtonType = {
+				name = "ingame_settings_shadows"
+				position = { x = 150 y = 150 }
+				quadTextureSprite = "GFX_checkbox"
+				mercator_frame_binding = "shadows_frame"
+				mercator_action = "toggle_shadows"
+				mercator_tooltip = "Shadows: the flags' shadows on the map, drawn close in (NGraphics.DRAW_SHADOWS_CUTOFF)."
+			}
+			instantTextBoxType = {
+				name = "ingame_settings_shadows_label"
+				position = { x = 190 y = 156 }
+				size = { x = 160 y = 22 }
+				font = "vic_18"
+				format = "left"
+				text = "SM_SHADOWS"
+			}
+			guiButtonType = {
+				name = "ingame_settings_close"
+				position = { x = 188 y = 419 }
+				quadTextureSprite = "button_type_6"
+				buttonText = "Close"
+				buttonFont = "vic_18"
+				format = "center"
+				mercator_action = "toggle"
+				mercator_argument = "ingame_settings"
 			}
 		}
 		# Country window for the management pages, on the installed country views' geometry: EU4's country views sit at

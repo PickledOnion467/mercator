@@ -60,7 +60,10 @@ Order of work as the owner set it before that:
 Questions the owner hasn't answered yet:
 1. When every merchant is busy, should clicking a trade node move one there?
 2. Move the simulation to a worker thread to end the monthly freeze?
-3. Turn flag and model shadows off to match EU4's `shadows=no`? `MERCATOR_MODEL_SHADOWS=0` exists; the default is on.
+3. Answered 2026-12-14: shadows stay on by default, are a graphics setting (in-game menu, Options, Shadows; saved
+   as `shadows=yes/no` in mercator_settings.txt, in MERCATOR_DATA_DIR or the user's settings folder), and
+   `MERCATOR_MODEL_SHADOWS=0` turns them off for a run without saving, for comparisons with EU4 captures taken with
+   `shadows=no`. Only the flag cloth casts a shadow (world_preview_mesh_win.hpp), so one switch covers flags and models.
 
 ## 3. State now
 

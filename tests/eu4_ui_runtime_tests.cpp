@@ -1,6 +1,7 @@
 #include "eu4_ui_parse.hpp"
 #include "eu4_preview_history.hpp"
 #include "eu4_preview_definitions.hpp"
+#include "eu4_preview_graphics_settings.hpp"
 #include "gui_bitmap_font.hpp"
 #include "gui_text_bindings.hpp"
 #include <iostream>
@@ -58,6 +59,24 @@ int main(int argc, char** argv) {
 		const auto hidden = original.find(toolbar, "hidden_card");
 		const auto hidden_child = original.find(hidden, "label");
 		expect(!positions[hidden_child - toolbar].visible, "Child visibility ignored the parent");
+		{
+			// Graphics settings: EU4's `shadows=yes/no`, default on, a run's MERCATOR_MODEL_SHADOWS override, a round trip.
+			std::istringstream none(""), off("# comment\nfoo = bar\nshadows = no\r\n"), bad("shadows=maybe\n");
+			expect(preview_read_graphics_settings(none).shadows && preview_read_graphics_settings(bad).shadows &&
+				!preview_read_graphics_settings(off).shadows, "Shadows setting not read");
+			preview_graphics_settings run; run.shadows = false;
+			preview_apply_graphics_override(run, "1");
+			expect(run.shadows && run.overridden, "MERCATOR_MODEL_SHADOWS=1 did not override");
+			preview_graphics_settings kept; kept.shadows = false;
+			preview_apply_graphics_override(kept, nullptr);
+			preview_apply_graphics_override(kept, "x");
+			expect(!kept.shadows && !kept.overridden, "An absent or unknown override changed the setting");
+			const auto file = std::filesystem::temp_directory_path() / "mercator_settings_test.txt";
+			preview_graphics_settings saved; saved.shadows = false;
+			expect(preview_write_graphics_settings(file, saved) && !preview_read_graphics_settings(file).shadows, "Settings did not round-trip");
+			std::filesystem::remove(file);
+			expect(preview_read_graphics_settings(file).shadows, "A missing settings file did not keep the default");
+		}
 		{
 			// Button sounds: sound/*.asset names (a mod's file replacing the game's file of that name), no paths outside
 			// sound/, and a widget's clicksound, no_clicksound and mercator_default_clicksound.
