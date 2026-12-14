@@ -558,7 +558,7 @@ struct preview {
 		if(focus_capital && entry.capital) {
 			selected = entry.capital;
 			state.map_state.set_selected_province(province::from_map_id(selected));
-			state.map_state.pos = entry.position;
+			state.map_state.pos = capital_camera_target(id);
 			// EU4 starts on the capital: FUN_14081af10 sends the camera (FUN_14109d140) to the capital's map position at
 			// height DAT_141dc1904 = 310, its eye 30 units south (camera_tilt 100 x 0.3). camera_pose turns that height into
 			// EU4's perspective camera.
@@ -566,6 +566,18 @@ struct preview {
 			state.map_state.zoom = std::max(fit_zoom(), eu4_zoom_for_height(eu4_start_height));
 		}
 		update_label();
+	}
+	// The capital's camera target: its province template position, not its city. FUN_14081af10 reads country +0x14b0
+	// (capital) +0x28 (template) +0xa0, two shorts that FUN_140a40d10 sets to the integer pixel centroid
+	// (catalog.province_centroids). Checked on mm_2_political: the city put the map 17 px low and 8 px left; this
+	// leaves it about 7 px high and 2 px left, one map unit north. The row numbering of the template's pixel runs
+	// (bottom row 0 or 1) was not traced, so the unit stays open rather than being fitted.
+	glm::vec2 capital_camera_target(unsigned id) const {
+		const auto& entry = data.catalog.countries[id];
+		const auto& centroids = data.catalog.province_centroids;
+		if(entry.capital >= centroids.size() || centroids[entry.capital].x < 0.f) return entry.position;
+		const auto& raster = state.map_state.map_data;
+		return centroids[entry.capital] / glm::vec2{float(raster.size_x), float(raster.size_y)};
 	}
 	float fit_zoom() const {
 		const auto& raster = state.map_state.map_data;
@@ -3847,8 +3859,11 @@ struct preview {
 		// EU4 draws model shadows only with the camera below NGraphics.DRAW_SHADOWS_CUTOFF (FUN_1410a55c0: the shadow pass
 		// runs while the camera's height, +0x1b4, is under the define and the shadows setting, +0x143, is on), in the same
 		// map-height units as DRAW_DETAILED_CUTOFF. Synthetic maps have no EU4 camera scale and keep their shadows.
-		const bool model_shadows = data.synthetic || (pose.perspective ? pose.distance * pose.cosine + pose.focus_height + pose.eu4_ground
-			: pose.overhead_eye_height(camera.zoom)) * 2048.f / pose.size.y < float(data.catalog.defines.get_int("NGraphics.DRAW_SHADOWS_CUTOFF", 500));
+		// EU4's shadows setting (settings.txt `shadows`) has no Mercator option yet: on, as EU4 installs it, unless
+		// MERCATOR_MODEL_SHADOWS=0 (for comparing with captures taken with it off).
+		static const bool shadows_setting = [] { const char* v = std::getenv("MERCATOR_MODEL_SHADOWS"); return !v || std::string_view(v) != "0"; }();
+		const bool model_shadows = shadows_setting && (data.synthetic || (pose.perspective ? pose.distance * pose.cosine + pose.focus_height + pose.eu4_ground
+			: pose.overhead_eye_height(camera.zoom)) * 2048.f / pose.size.y < float(data.catalog.defines.get_int("NGraphics.DRAW_SHADOWS_CUTOFF", 500)));
 		const auto draw_models = [&](int flag_pass) {
 			const auto object_bounds = pose.visible_bounds(displacement * relief.peak(), ground_objects ? 120.f : 80.f);
 			preview_mesh_scene scene{object_bounds, camera.pos, buildings, ground_objects, foliage, all_foliage, finest_foliage,
@@ -7815,7 +7830,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					std::to_string(view.frontend.scroll_origin()) + ")");
 				state.map_state.pos = catalog.countries[england].position;
 				click(*row);
-				require(view.country == france && state.map_state.pos == historical.position,
+				require(view.country == france && state.map_state.pos == view.capital_camera_target(france),
 					"Country list did not focus the map on the selected capital");
 				if(find) {
 					toggle_find();
