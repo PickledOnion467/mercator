@@ -43,7 +43,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, single_player, main_menu, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus, diplomacy_tab,
+enum class preview_ui_action { none, single_player, main_menu, random_country, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus, diplomacy_tab,
 	map_mode_slot, map_mode_category, map_mode_pick, map_mode_remove, map_mode_add, map_mode_list_close };
 
 struct preview_ui_target {
@@ -2960,6 +2960,11 @@ private:
 				L" development\r\n" + entry.profile;
 		}
 		std::vector<std::pair<std::string, std::wstring>> reform_owned; // values that must outlive `values` (it holds views)
+		// The country selection's banner (frontend.gui lobby/top year_label): WORLD_YEAR with the start date's year.
+		std::wstring world_year = localised_text("WORLD_YEAR");
+		if(const auto space = current_date_text.rfind(L' '); space != std::wstring::npos)
+			if(const auto at = world_year.find(L"$YEAR$"); at != std::wstring::npos)
+				world_year.replace(at, 6, current_date_text.substr(space + 1));
 		std::vector<std::pair<std::string_view, std::wstring_view>> values{
 			std::pair<std::string_view, std::wstring_view>{"province_capital_name", province_land ? label(profile.capital_name) : std::wstring_view{}},
 			std::pair<std::string_view, std::wstring_view>{"province_trade_node", province_land ? label(profile.trade_node) : std::wstring_view{}},
@@ -2974,6 +2979,7 @@ private:
 			std::pair<std::string_view, std::wstring_view>{"current_age_index", current_age_index},
 			std::pair<std::string_view, std::wstring_view>{"current_date", current_date_text},
 			std::pair<std::string_view, std::wstring_view>{"bookmark_name", catalog.bookmark_name},
+			std::pair<std::string_view, std::wstring_view>{"world_year", world_year},
 			std::pair<std::string_view, std::wstring_view>{"bookmark_description", catalog.bookmark_description},
 			std::pair<std::string_view, std::wstring_view>{"province_id", province_id},
 			std::pair<std::string_view, std::wstring_view>{"numbered_province", numbered_province},
@@ -6201,7 +6207,7 @@ public:
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},
 					std::pair{"close", preview_ui_action::close}, std::pair{"campaign", preview_ui_action::campaign},
 					std::pair{"country", preview_ui_action::country}, std::pair{"quit", preview_ui_action::quit},
-					std::pair{"single_player", preview_ui_action::single_player}, std::pair{"main_menu", preview_ui_action::main_menu}};
+					std::pair{"map_mode", preview_ui_action::map_mode}, std::pair{"random_country", preview_ui_action::random_country}, std::pair{"single_player", preview_ui_action::single_player}, std::pair{"main_menu", preview_ui_action::main_menu}};
 				campaign_labels.resize(campaign_layout->widgets.size());
 				campaign_tooltips.resize(campaign_labels.size());
 				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions", "court", "subjects", "trade", "stability", "decisions", "estates"};

@@ -21837,17 +21837,82 @@ guiTypes = {
 			}
 			instantTextBoxType = {
 				name = "lobby_year_label"
-				position = { x = 35 y = 12 }
-				size = { x = 400 y = 30 }
+				# + borderSize 4: EU4 starts the centred line 4 px in (fe_lobby.png, measured)
+				position = { x = 89 y = 12 }
+				size = { x = 300 y = 30 }
 				font = "vic_22"
 				format = "center"
-				mercator_binding = "current_date"
+				mercator_binding = "world_year"
 				mercator_shadow = "yes"
+			}
+			# frontend.gui lobby/top map mode buttons at y = 51 (x from the window's centre); mapmode_players is multiplayer's.
+			guiButtonType = {
+				name = "lobby_mapmode_terrain"
+				position = { x = 41 y = 45 }
+				quadTextureSprite = "GFX_mapmode_terrain"
+				mercator_action = "map_mode"
+				mercator_argument = "1"
+			}
+			guiButtonType = {
+				name = "lobby_mapmode_political"
+				position = { x = 79 y = 45 }
+				quadTextureSprite = "GFX_mapmode_political"
+				mercator_action = "map_mode"
+				mercator_argument = "0"
+			}
+			guiButtonType = {
+				name = "lobby_mapmode_trade"
+				position = { x = 117 y = 45 }
+				quadTextureSprite = "GFX_mapmode_trade"
+				mercator_action = "map_mode"
+				mercator_argument = "12"
+			}
+			guiButtonType = {
+				name = "lobby_mapmode_religion"
+				position = { x = 155 y = 45 }
+				quadTextureSprite = "GFX_mapmode_religion"
+				mercator_action = "map_mode"
+				mercator_argument = "5"
+			}
+			guiButtonType = {
+				name = "lobby_mapmode_empire"
+				position = { x = 193 y = 45 }
+				quadTextureSprite = "GFX_mapmode_empire"
+				mercator_action = "map_mode"
+				mercator_argument = "21"
+			}
+			guiButtonType = {
+				name = "lobby_mapmode_diplomacy"
+				position = { x = 231 y = 45 }
+				quadTextureSprite = "GFX_mapmode_diplomatic"
+				mercator_action = "map_mode"
+				mercator_argument = "22"
+			}
+			guiButtonType = {
+				name = "lobby_mapmode_economy"
+				position = { x = 269 y = 45 }
+				quadTextureSprite = "GFX_mapmode_economical"
+				mercator_action = "map_mode"
+				mercator_argument = "6"
+			}
+			guiButtonType = {
+				name = "lobby_mapmode_region"
+				position = { x = 307 y = 45 }
+				quadTextureSprite = "GFX_mapmode_region"
+				mercator_action = "map_mode"
+				mercator_argument = "9"
+			}
+			guiButtonType = {
+				name = "lobby_mapmode_culture"
+				position = { x = 345 y = 45 }
+				quadTextureSprite = "GFX_mapmode_culture"
+				mercator_action = "map_mode"
+				mercator_argument = "4"
 			}
 			instantTextBoxType = {
 				name = "lobby_select_label"
-				position = { x = 35 y = 92 }
-				size = { x = 400 y = 22 }
+				position = { x = 74 y = 84 }
+				size = { x = 300 y = 22 }
 				font = "vic_18"
 				format = "center"
 				text = "FE_SELECT_NATION"
@@ -21875,7 +21940,7 @@ guiTypes = {
 				size = { x = 180 y = 26 }
 				font = "vic_22"
 				format = "center"
-				text = "No nation selected"
+				text = "FE_NO_COUNTRY_SELECTED"
 				mercator_when = "!nation_selected"
 			}
 			containerWindowType = {
@@ -22291,15 +22356,44 @@ guiTypes = {
 		}
 		containerWindowType = {
 			name = "lobby_play"
-			position = { x = -246 y = -92 }
-			size = { x = 232 y = 52 }
+			# frontend.gui lobby/right (shown 20 px up), LOWER_RIGHT: random_new_world_button (-241, -139),
+			# nation_designer_button (-241, -107), random_country_button (-241, -75) and play_button (-246, -40). Random New
+			# World and Custom Nation look as EU4 draws them but do nothing: Mercator has neither.
+			position = { x = -275 y = -159 }
+			size = { x = 275 y = 151 }
 			orientation = "LOWER_RIGHT"
 			mercator_style = "floating"
 			guiButtonType = {
+				name = "lobby_random_new_world"
+				position = { x = 34 y = 0 }
+				quadTextureSprite = "GFX_frontend_random_world"
+				buttonText = "RANDOM_WORLD_START"
+				font = "vic_18"
+				format = "center"
+			}
+			guiButtonType = {
+				name = "lobby_custom_nation"
+				position = { x = 34 y = 32 }
+				quadTextureSprite = "GFX_frontend_custom_nation"
+				buttonText = "CUSTOM_NATION"
+				font = "vic_18"
+				format = "center"
+			}
+			guiButtonType = {
+				name = "lobby_random_country"
+				position = { x = 34 y = 64 }
+				quadTextureSprite = "GFX_frontend_random_nation"
+				mercator_action = "random_country"
+				buttonText = "RANDOM_COUNTRY"
+				font = "vic_18"
+				format = "center"
+			}
+			guiButtonType = {
 				name = "lobby_play_button"
+				position = { x = 29 y = 99 }
 				quadTextureSprite = "GFX_big_button_232"
 				mercator_action = "campaign"
-				buttonText = "Play"
+				buttonText = "PLAY"
 				font = "vic_22"
 				format = "center"
 				mercator_enabled_when = "nation_selected"
@@ -22310,7 +22404,8 @@ guiTypes = {
 	# EU4's main menu (interface/frontend.gui country_selection_panel/mainmenu and mainmenu_panel_bottom): the game logo
 	# at the upper left, the developer logo at the upper right, and the bottom panel centred on the screen's bottom edge.
 	# Each panel is a fullscreen window, so its position is measured from that screen anchor. Not drawn: the continue
-	# box (no save to continue), the Paradox account and social buttons, and the developer's nudge button.
+	# box (no save to continue), the Paradox account and social buttons, and the developer's nudge button. Multiplayer,
+	# Tutorial, Credits and Options look as EU4 draws them but do nothing yet.
 	windowType = {
 		name = "mercator_main_menu"
 		size = { x = 0 y = 0 }
@@ -22370,7 +22465,6 @@ guiTypes = {
 				name = "multi_player_button"
 				position = { x = 585 y = 21 }
 				quadTextureSprite = "GFX_frontend_mp_button"
-				mercator_enabled_when = "never"
 				mercator_tooltip = "Multiplayer is not available in Mercator yet."
 			}
 			instantTextBoxType = {
@@ -22398,7 +22492,6 @@ guiTypes = {
 				name = "tutorial_button"
 				position = { x = 299 y = 83 }
 				quadTextureSprite = "GFX_frontend_panel_button_left"
-				mercator_enabled_when = "never"
 				mercator_tooltip = "The tutorial is not available in Mercator yet."
 			}
 			instantTextBoxType = {
@@ -22416,7 +22509,6 @@ guiTypes = {
 				buttonText = "FE_CREDITS"
 				font = "vic_22"
 				format = "center"
-				mercator_enabled_when = "never"
 				mercator_tooltip = "Credits are not available in Mercator yet."
 			}
 			guiButtonType = {
@@ -22426,7 +22518,6 @@ guiTypes = {
 				buttonText = "FE_OPTIONS"
 				font = "vic_22"
 				format = "center"
-				mercator_enabled_when = "never"
 				mercator_tooltip = "Options are not available in Mercator yet."
 			}
 			guiButtonType = {

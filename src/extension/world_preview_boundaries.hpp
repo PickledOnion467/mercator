@@ -1169,6 +1169,8 @@ void main() {
 public:
 	std::vector<uint16_t> province_areas; // EU4 area per compact province (0 for none), for state borders; set before initialize
 	bool ribbon_available = false; // EU4's border textures loaded (the map pass binds them)
+	// EU4's main menu: province lines, shores, rivers and straits only; no country ribbon, state, occupation or sea lines.
+	bool province_lines_only = false;
 	// EU4's untinted border kinds, each a strip set with its own texture pair. FUN_1412dd0c0 gives every border a kind
 	// once (FUN_1412dbfc0) and FUN_1412ddf00 draws pass i with border{i}; passes 4, 5 and 7 are tinted, these are not:
 	//   sea_strips   kind 0, border0: both sides sea;
@@ -1357,7 +1359,7 @@ public:
 			// Where EU4's ribbon is drawn it is the country border at every zoom; the plain stroke would double it.
 			if(i == nation_line && ribbon_vertices && ribbon_available) ink.a = 0.f;
 			// EU4's border0 and border1 strips draw these lines; the fitted strokes would double them.
-			if(i == sea && eu4_strips_drawn(sea_strips)) ink.a = 0.f;
+			if(i == sea && (eu4_strips_drawn(sea_strips) || province_lines_only)) ink.a = 0.f;
 			if((i == province_line || i == coast || i == lake) && eu4_strips_drawn(plain_strips)) ink.a = 0.f;
 			if(ink.a < .01f && (river || (!selected && !country))) continue;
 			glUniform1i(shade_river_loc, river && river_lighting);
@@ -1483,7 +1485,7 @@ public:
 		};
 		// FUN_1412ddda0 draws passes 1 up to the last, then pass 0.
 		draw_eu4_strips(plain_strips);
-		if(state_vertices && borders && !eu4_strips_drawn(state_strips)) {
+		if(state_vertices && borders && !eu4_strips_drawn(state_strips) && !province_lines_only) {
 			// State borders fade in from 1 to 2 px per texel, where the band is still about a pixel wide.
 			const float strength = glm::smoothstep(1.f, 2.f, pose.pixels_per_texel);
 			if(strength > .01f) {
@@ -1507,7 +1509,7 @@ public:
 				glUseProgram(program);
 			}
 		}
-		if(ribbon_vertices && borders && ribbon_available) {
+		if(ribbon_vertices && borders && ribbon_available && !province_lines_only) {
 			// Country borders are EU4's ribbon at every zoom, as in EU4: it keeps its map-space width, so from a distance it
 			// narrows with the map and its mipmaps blend the bands, edges and centre into a thin owner-tinted line.
 			const float strength = 1.f;
@@ -1537,9 +1539,11 @@ public:
 				glUseProgram(program);
 			}
 		}
-		draw_eu4_strips(state_strips);
-		draw_eu4_strips(occupied_strips);
-		draw_eu4_strips(sea_strips);
+		if(!province_lines_only) {
+			draw_eu4_strips(state_strips);
+			draw_eu4_strips(occupied_strips);
+			draw_eu4_strips(sea_strips);
+		}
 		if(strait_count && borders) {
 			// Measured on EU4's Fyn-Sjaelland crossing at about 20.5 px per texel: 18 px dashes every 25.5 px, 14 px
 			// wide, a deep red at 0.8 opacity (the texture's alpha).

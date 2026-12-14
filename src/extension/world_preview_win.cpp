@@ -1,6 +1,7 @@
 #include <sstream>
 #include <algorithm>
 #include <array>
+#include <random>
 #include <atomic>
 #include <bit>
 #include <cassert>
@@ -578,6 +579,46 @@ struct preview {
 	// EU4's eye stands camera_tilt x 0.3 map units south of its target (FUN_14109d140); camera_tilt defaults to 100
 	// (FUN_140ad2380), as in the captures' settings.
 	static constexpr float eu4_camera_back = 100.f * .3f;
+	// EU4's main menu camera (common/defines.lua NFrontend): the eye at FRONTEND_POS (x, height, z) looking at
+	// FRONTEND_LOOK on the ground, z counting map rows from the bottom; so it stands LOOK_Z - POS_Z south of its target.
+	// The menu shows the terrain map without names, buildings or units (D:/eu4_ui_runs/fe_mainmenu.png, measured). Not
+	// modelled: the slow rotation about CAMERA_LOOKAT once the menu has been open TIME_UNTIL_ROTATE seconds.
+	float menu_camera_back = 19.f;
+	struct map_before_menu { preview_map_mode mode; glm::vec2 pos; float zoom; };
+	std::optional<map_before_menu> before_menu;
+	void open_main_menu() {
+		frontend.open_main_menu();
+		if(!frontend.in_main_menu()) return;
+		auto& camera = state.map_state;
+		if(!before_menu) before_menu = map_before_menu{map_mode, camera.pos, camera.zoom};
+		if(!data.synthetic) {
+			auto const& defines = data.catalog.defines;
+			const auto& raster = camera.map_data;
+			const float look_x = float(defines.get("NFrontend.FRONTEND_LOOK_X", 2958.0));
+			const float look_z = float(defines.get("NFrontend.FRONTEND_LOOK_Z", 1519.0));
+			const float eye_y = float(defines.get("NFrontend.FRONTEND_POS_Y", 900.0));
+			const float eye_z = float(defines.get("NFrontend.FRONTEND_POS_Z", 1500.0));
+			menu_camera_back = look_z - eye_z;
+			zoom_target = 0.f;
+			camera.pos = {look_x / float(raster.size_x), 1.f - look_z / float(raster.size_y)};
+			if(eye_y > 0.f) camera.zoom = eu4_zoom_for_height(eye_y);
+			if(terrain_available()) { select_map_mode(preview_map_mode::terrain); terrain_mix = 1.f; } // no fade: the menu opens on it
+		}
+		update_label();
+	}
+	void leave_main_menu() {
+		frontend.leave_main_menu();
+		if(before_menu) {
+			auto& camera = state.map_state;
+			zoom_target = 0.f;
+			camera.pos = before_menu->pos;
+			camera.zoom = before_menu->zoom;
+			if(map_mode != before_menu->mode) select_map_mode(before_menu->mode);
+			terrain_mix = terrain ? 1.f : 0.f;
+			before_menu.reset();
+		}
+		update_label();
+	}
 	float eu4_zoom_for_height(float eye_height) const {
 		return float(state.map_state.map_data.size_y) / (2.f * preview_camera::eu4_tan_half_fov * eye_height);
 	}
@@ -603,7 +644,8 @@ struct preview {
 		// In EU4's interface the perspective view is EU4's camera (preview_camera::eu4); the zoom sets its height.
 		if(frontend.active && perspective_view && !data.synthetic)
 			return preview_camera::eu4({float(raster.size_x), float(raster.size_y)}, {float(width), float(height)},
-				float(raster.size_y) / (2.f * preview_camera::eu4_tan_half_fov * camera.zoom), eu4_camera_back);
+				float(raster.size_y) / (2.f * preview_camera::eu4_tan_half_fov * camera.zoom),
+				frontend.in_main_menu() ? menu_camera_back : eu4_camera_back);
 		return {camera_settings, {float(raster.size_x), float(raster.size_y)}, {float(width), float(height)},
 			camera.zoom, terrain_amount() * relief.peak(), perspective_view};
 	}
@@ -879,8 +921,18 @@ struct preview {
 		if(preview_ui_trace()) std::fprintf(stderr, "ui command action=%u argument=%u\n", unsigned(target.action), unsigned(target.argument));
 		switch(target.action) {
 		case preview_ui_action::country: choose_country(target.argument); break;
-		case preview_ui_action::single_player: frontend.leave_main_menu(); update_label(); break;
-		case preview_ui_action::main_menu: frontend.open_main_menu(); update_label(); break;
+		case preview_ui_action::single_player: leave_main_menu(); break;
+		case preview_ui_action::random_country: {
+			// EU4's Random Nation: any country that holds land at the start.
+			std::vector<unsigned> landed;
+			for(unsigned i = 1; i < data.catalog.countries.size(); ++i) if(data.catalog.countries[i].owned) landed.push_back(i);
+			if(!landed.empty()) {
+				static std::mt19937 pick{std::random_device{}()};
+				choose_country(landed[std::uniform_int_distribution<size_t>(0, landed.size() - 1)(pick)]);
+			}
+			break;
+		}
+		case preview_ui_action::main_menu: open_main_menu(); break;
 		case preview_ui_action::fit: fit(); break;
 		case preview_ui_action::terrain: switch_map_mode(); break;
 		case preview_ui_action::calendar: use_calendar(); break;
@@ -2948,7 +3000,7 @@ struct preview {
 	// day-zero map-mode captures (D:/eu4_ui_runs/mm_*.png) the stacks are gone in exactly those two modes and stay in the
 	// political, diplomatic, dynasty, religion, coalition, empire, culture and institution modes.
 	bool units_hidden_by_map_mode() const {
-		return map_mode == preview_map_mode::trade || map_mode == preview_map_mode::goods;
+		return map_mode == preview_map_mode::trade || map_mode == preview_map_mode::goods || frontend.in_main_menu();
 	}
 	// The trade node markers (FUN_14132b650): in the province that is its node's location (node +0xdc), at that
 	// province's trade position (+0x414, map/positions.txt's fifth pair), unrotated; the buoy over water ("tradenode") and
@@ -3514,6 +3566,12 @@ struct preview {
 		glUniform1i(glGetUniformLocation(active_program, "refine_border_junctions"), refine_border_junctions);
 		auto stroke = border_style(camera.zoom, terrain_mix, pixels_per_texel, overview_sea_borders && !flat_mode(),
 			restore_mode != preview_restore_mode::off && !flat_mode());
+		if(frontend.in_main_menu()) {
+			// EU4's main menu shows no sea-zone or country lines, only the faint province lines (fe_mainmenu.png, measured).
+			stroke.ink[sea_border].a = 0.f;
+			stroke.ink[country_border] = stroke.ink[province_border];
+			stroke.radius[country_border] = stroke.radius[province_border];
+		}
 		glUniform1f(glGetUniformLocation(active_program, "texels_per_pixel"), 1.f / pixels_per_texel);
 		glUniform1f(glGetUniformLocation(active_program, "contour_mix"), contour_mix);
 		glUniform1i(glGetUniformLocation(active_program, "contour_strokes"), outlines);
@@ -3742,6 +3800,7 @@ struct preview {
 				vertical_clip = center_y + (camera.pos.y - glm::vec2(1.f, 0.f)) * map_height_pixels;
 			}
 			const auto& vector_stroke = stroke;
+			boundaries.province_lines_only = frontend.in_main_menu();
 			draw_calls += boundaries.draw(pose, limits, camera.pos, camera.zoom, terrain_mix,
 				displacement, relief.subdivisions(), outlines, !flat_mode() && show_rivers, light_terrain && ground_textures[0],
 				drawn_terrain_palette, second, seasonal_mix, animate_water ? wave_time : 0.f, vector_stroke,
@@ -3761,7 +3820,7 @@ struct preview {
 		}
 		models.clear_draw_stats();
 		const bool close_models = show_models && detailed_view();
-		const bool buildings = sites && close_models;
+		const bool buildings = sites && close_models && !frontend.in_main_menu();
 		const bool ground_objects = close_models && show_ground_objects && !flat_mode() && !data.catalog.ground_objects.empty();
 		const bool all_foliage = terrain_mix >= .5f;
 		const bool foliage = show_models && show_vegetation && !flat_mode() &&
@@ -3826,7 +3885,7 @@ struct preview {
 		const float detailed_cutoff = float(data.catalog.defines.get_int("NGraphics.DRAW_DETAILED_CUTOFF", 400));
 		// Synthetic maps have no EU4 camera scale (the height conversion assumes a 2048-row map), so their fog stays on.
 		fog_target = !data.synthetic && eye_height >= detailed_cutoff ? 0.f : 1.f;
-		if(captions && (!flat_mode() || map_mode == preview_map_mode::countries)) {
+		if(captions && !frontend.in_main_menu() && (!flat_mode() || map_mode == preview_map_mode::countries)) {
 			refresh_territory_labels();
 			const auto& owners_raster = state.map_state.map_data;
 			country_name_target = 1.f - fog_target;
@@ -4635,7 +4694,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		if(!view->frontend.covers(x, y) && view->order_selected_army(x, y)) return 0;
 		break;
 	case WM_MBUTTONDOWN:
-		if(view->frontend.covers(x, y)) return 0;
+		if(view->frontend.covers(x, y) || view->frontend.in_main_menu()) return 0;
 		view->dragging = true;
 		view->last = {x, y};
 		if(view->perspective_view) view->drag_anchor = view->map_under_cursor(x, y);
@@ -4684,6 +4743,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 			view->frontend.scroll(GET_WHEEL_DELTA_WPARAM(key), cursor.x, cursor.y);
 			return 0;
 		}
+		if(view->frontend.in_main_menu()) return 0; // EU4's menu camera is fixed
 		view->zoom_smoothly(std::pow(1.18f, float(GET_WHEEL_DELTA_WPARAM(key)) / WHEEL_DELTA), cursor.x, cursor.y);
 		return 0;
 	}
@@ -4691,23 +4751,28 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		POINT cursor{x, y};
 		ScreenToClient(hwnd, &cursor);
 		if(x != -1 && y != -1 && view->frontend.covers(cursor.x, cursor.y)) return 0;
+		if(view->frontend.in_main_menu()) return 0;
 		// In a campaign, right-clicking a country's land opens its diplomacy view, as in EU4.
 		if(x != -1 && y != -1 && view->open_diplomacy_at(cursor.x, cursor.y)) return 0;
 		view->choose_map_mode();
 		return 0;
 	}
 	case WM_KEYDOWN:
+		// EU4's main menu answers only its own buttons: no panning, zooming, map modes or debug keys.
+		if(view->frontend.in_main_menu() && key != VK_ESCAPE && key != VK_TAB && key != VK_RETURN && key != VK_F11) return 0;
 		switch(key) {
 		case VK_ESCAPE:
 			if(view->frontend.visible_management() != preview_management_page::inspector)
 				view->frontend.open_management(preview_management_page::inspector);
 			else if(view->frontend.province_open()) view->activate_ui({preview_ui_action::close});
 			else if(view->frontend.playing_country()) view->activate_ui({preview_ui_action::back});
+			else if(view->frontend.active && !view->frontend.in_main_menu() && view->frontend.point({preview_ui_action::main_menu}))
+				view->activate_ui({preview_ui_action::main_menu}); // EU4's lobby: Escape is Back
 			else view->exit = true;
 			break;
 		case VK_TAB: if(view->frontend.active) view->frontend.cycle_focus(GetKeyState(VK_SHIFT) < 0); break;
 		case VK_RETURN: if(view->frontend.active) view->activate_ui(view->frontend.focused_action()); break;
-		case VK_HOME: view->fit(); break;
+		case VK_HOME: if(!view->frontend.in_main_menu()) view->fit(); break;
 		case VK_F11: view->toggle_fullscreen(); break;
 		case VK_F2: view->choose_map_mode(); break;
 		case VK_LEFT: view->pan(-.05f, 0); break;
@@ -4815,7 +4880,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		preview view{state, data};
 		view.frontend.active = frontend_ui;
 		// A launch with no capture opens on EU4's main menu; captures and tests start in the country selection.
-		if(frontend_ui && !verify) view.frontend.open_main_menu();
+		if(frontend_ui && !verify) view.open_main_menu();
 		wchar_t refraction_setting[2]{};
 		if(eu4 && GetEnvironmentVariableW(L"MERCATOR_WATER_REFRACTION", refraction_setting, 2) == 1) {
 			view.refraction.source_shading = refraction_setting[0] == L'2';
@@ -7680,7 +7745,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				target.resize(view, layout.dimensions);
 				view.frontend.resize(view.width, view.height, layout.dpi);
 				// EU4's main menu comes first: captured, then Single Player opens the country selection.
-				view.frontend.open_main_menu();
+				view.open_main_menu();
 				view.draw();
 				if(view.frontend.in_main_menu()) {
 					view.capture(output.parent_path() / (output.stem().wstring() + L"-" + std::to_wstring(view.width) + L"x" +
