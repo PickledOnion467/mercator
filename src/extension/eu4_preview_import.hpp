@@ -1936,6 +1936,32 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.province_triggered_modifiers.insert_or_assign(document.nodes[top].key, def);
 			}
 		}
+		// Great projects (common/great_projects): each stands from the start in its `start` province at `starting_tier` when
+		// its `date` is on or before the start date (the files' own comment: "anything built during game time will be there
+		// if you start a game after that date"). A key defined again in a later file replaces the earlier one (a choice: EU4's
+		// handling of duplicate keys here is not traced).
+		for(auto const& entry : files.list("common/great_projects", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				unsigned start = 0;
+				uint32_t date = 0;
+				int tier = 0;
+				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
+					auto const& n = document.nodes[f];
+					if(n.block) continue;
+					if(n.key == "start") start = unsigned(std::atoi(n.value.c_str()));
+					else if(n.key == "date") date = preview_history_date(n.value);
+					else if(n.key == "starting_tier") tier = std::atoi(n.value.c_str());
+				}
+				for(auto& profile : catalog.province_profiles)
+					std::erase_if(profile.great_projects, [&](auto const& g) { return g.first == document.nodes[top].key; }); // a later file redefines it
+				if(!start || start >= old_to_new.size() || !old_to_new[start] || !date || date > uint32_t(sdk.date)) continue;
+				const auto p = old_to_new[start];
+				if(p < catalog.province_profiles.size()) catalog.province_profiles[p].great_projects.emplace_back(document.nodes[top].key, tier);
+			}
+		}
 		// Government mechanics' powers (common/government_mechanics).
 		for(auto const& entry : files.list("common/government_mechanics", ".txt")) {
 			const auto path = files.resolve(entry);

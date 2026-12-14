@@ -90,6 +90,52 @@ What the tests check:
 To confirm the tests catch a change, the mod's `INCREASE_TRUST_COST` was temporarily set back to 10, and the test
 failed.
 
+## Script variables
+
+Scripts keep numbers in variables, by far the commonest script feature: the mod compatibility analyzer
+(`Mercator-Compatibility`, commit a373993) counts 26,371 uses of `check_variable` and over 13,000 each of
+`set_variable` and `change_variable` across vanilla and installed mods, 9,150 of the first in Anbennar alone.
+
+**Working, with behavioural tests (`tests/eu4_sim_tests.cpp`):**
+- Effects `set_variable`, `change_variable`, `subtract_variable`, `multiply_variable` and `divide_variable`, run in
+  the scope they appear in. A province scope keeps the province's own variables; otherwise the country's are used.
+- Triggers `check_variable` (at least) and `is_variable_equal`.
+- The operand forms the game files use: `which = A value = N`, `which = A which = B`, and the short `A = N` / `A = B`.
+  B is another variable of the same scope, or a scope word or tag naming a country whose own A is read: ROOT, FROM,
+  THIS, a tag, `event_target:`, and PREV. PREV is known for province scopes entered from a country scope
+  (`every_owned_province`, `capital_scope`, numbered and area scopes). Elsewhere it is unknown, and the effect is
+  counted as unhandled.
+- Values are whole thousandths: eu4.exe's fixed point, where 1000 means 1.0. Ten additions of 0.1 make exactly 1,
+  multiplication and division truncate as integer arithmetic, and an unset variable reads 0. The values are stored
+  in ordered maps (`preview_country::variables`, `preview_province_profile::variables`), so the results and the
+  order they are walked in are the same on every machine.
+
+**Not traced in eu4.exe** (chosen, and marked as such in the code): how literals with more than three decimals
+round, the integer width and overflow, and division by zero (the variable is left unchanged).
+
+**Missing:**
+- `export_to_variable` (2,480 uses) and the newer `trigger_value:` operands.
+- `$parameter$` operands inside scripted effects. These depend on parameter substitution.
+- Province-scope PREV and other non-country PREV values.
+- Mercator has no save format yet, so variables are not kept across save and load. They need to join the
+  serialization interface in docs/LAUNCHER_HANDOFF_GAPS.md when that is built.
+- Custom GUI scripts (`common/custom_gui`) that set variables do not run, because mod GUI actions are not wired.
+
+## Great projects
+
+`common/great_projects` is read through the mod overlay. A project stands from the start in its `start` province at
+its `starting_tier` when its `date` is on or before the start date. A key defined again in a later file replaces the
+earlier one; EU4's handling of duplicate keys here is not traced.
+
+The trigger `has_great_project = { type = X tier = N }` (9,309 uses across the corpus) holds in a province scope
+when a project of that key stands there at tier N or above. `type = any` matches any project, and leaving out the tier
+means any tier. In a country scope it is undecided, and so is a `$param$` value.
+
+Tested: the tier rules in the sim tests, and in the interface run vanilla's Hagia Sophia in Constantinople at tier 2.
+
+Missing: `add_great_project_tier` and other tier changes, building, moving and upgrading projects, monument modifiers
+and their conditions, canals, and the great projects map mode.
+
 ## Remaining base-game assumptions
 
 - **161 define names appear in code but are never read from the table** (2026-12-11; 301 before the conversion

@@ -1,0 +1,264 @@
+# Mercator handoff
+
+A coding agent (Codex or Claude) should be able to pick up from here without repeating investigations or undoing work.
+Claude keeps this file updated at each milestone; the date and commit below say how fresh it is.
+
+Last updated: 2026-12-14, script variables and great projects (the commit after e5d5e1f).
+
+## 1. Repository, branch, build
+
+- Repo: `C:\Users\user\GrandStrategyProjects\Project-Alice-Engine`, branch `integration/eu4-interface` (main is `main`).
+  Commit locally only. Never push, force, rebase or switch branches. The public copy is a separate, history-scrubbed
+  repo (`..\Mercator-public`, github.com/PickledOnion467/mercator); never push this repo there. Publishing goes through the
+  scrub and needs the owner's OK for each push.
+- Never touch these untracked files: `GOAL_PROMPT.md`, `GOAL_SHORT.md`, `button_standard_200.png`, `main_bg.png`,
+  `military_bg.png`, `military_unit_entry_bg.png`, `nt44.txt`, `nt45.txt`, `tiles_dialog.png`, `ui-review/`, `site/`.
+- Build directory `build-engine`, generator Visual Studio 18 2026. The SDK is
+  `C:/Users/user/Documents/Codex/2026-11-25/co/work/mercator-sdk-pinned`, pinned at tag `pinned-cfcdf6b`; it is
+  read-only, so don't change it.
+- Build (empty output means clean; warnings count as errors). Never run two builds at once, or object files get locked:
+
+```
+cmake --build build-engine --config Release --target Alice mercator_ui_runtime_tests mercator_sim_tests --parallel 4 2>&1 | grep -E " error|warning C|LNK|MSB6"
+```
+
+- Output: `build-engine/Release/Mercator.exe`. Before a long run or render, copy it to `Release/Mercator_uiNN.exe`.
+  `Mercator_ui170.exe` is built from e5d5e1f, and `Mercator_var1.exe` adds the variables. A running copy then doesn't block the next build.
+- Source files are mostly LF; `assets/eu4-preview/campaign.gui` and some headers are CRLF or mixed. Scripted edits must
+  keep each file's line endings. `world_preview_win.cpp` contains a literal `"\r\n"` in its source, so detect endings
+  per anchor. Assert the match count of every replacement.
+
+## 2. Goal and priorities
+
+Long-term goal (owner's words, condensed): a high-performance Mercator engine that runs vanilla EU4 and the big total
+conversions, Anbennar and Extended Timeline in particular, with eu4.exe's exact rules, and eventually deterministic
+multiplayer.
+
+Order of work as the owner last set it:
+1. **UI parity with EU4, pixel by pixel.** The menus are done: main menu, lobby, country selection, country and province
+   windows. Map-mode exactness against EU4 is in progress (section 7).
+2. **Mod compatibility from the analyzer's findings** (`..\Mercator-Compatibility`, commit a373993; read
+   `out/verified/claude.md`). Its priorities, in order: `check_variable`, `set_variable`, `change_variable` (now done,
+   section 3); `has_great_project`; `change_culture`; `spawn_rebels`;
+   `num_of_provinces_owned_or_owned_by_non_sovereign_subjects_with`; `change_trade_goods`; `subtract_variable` (done);
+   `swap_non_generic_missions`; `change_tag`; and so on down the list.
+   Wider scope from the owner: scripted triggers and effects with `$param$` substitution; ROOT, FROM, PREV, THIS and event
+   targets; government mechanics, missions, events, decisions, great projects, modifiers (stacking and expiry), mod
+   GUI, serialization, determinism.
+3. **Simulation parity** (a Stop hook keeps asking for it). The 33-year campaign from checkpoint 1882743 and items 1–8
+   (peace AI, treasury and recruitment, army planning, a hardcoded-settings audit, scripted triggers, vanilla
+   assumptions, day-zero verification, multi-campaign statistics) wait until the owner points the work back there.
+   The full unattended plan is in `GOAL_PROMPT.md`; read it, but don't edit it.
+
+Questions the owner hasn't answered yet:
+1. When every merchant is busy, should clicking a trade node move one there?
+2. Move the simulation to a worker thread to end the monthly freeze?
+3. Turn flag and model shadows off to match EU4's `shadows=no`? `MERCATOR_MODEL_SHADOWS=0` exists; the default is on.
+
+## 3. State now
+
+Milestone being committed (the commit after e5d5e1f): script variables and great projects.
+- **Variables:**
+  - Storage: `world_preview_catalog.hpp` has `variables`, an ordered map from name to thousandths, on
+    `preview_country` and `preview_province_profile`.
+  - Code in `eu4_preview_events.hpp`:
+    - `preview_variable_operands_of` reads the forms `which = A value = N`, `which = A which = B`, `A = N` and
+      `A = B`.
+    - `preview_variable_operand` resolves B: another variable, THIS, ROOT, FROM, PREV, a tag or `event_target:`.
+    - Triggers: `check_variable` (>=) and `is_variable_equal`.
+    - Effects: `set_variable`, `change_variable`, `subtract_variable`, `multiply_variable` and `divide_variable`.
+    - PREV is tracked in `preview_effect_context` (`prev`, `prev_country`, `prev_province`, `prev_here()`). The
+      owned-province scopes and the numbered or area province scopes set it.
+  - What works and what's missing is in `docs/GAMEPLAY_MOD_COMPATIBILITY.md`, section "Script variables".
+- **Great projects:**
+  - `eu4_preview_import.hpp` reads `common/great_projects` through the overlay. A project stands at its
+    `starting_tier` in its `start` province when its `date` is on or before the start date. Storage is
+    `preview_province_profile::great_projects`.
+  - The trigger `has_great_project = { type = X|any tier = N }` works in province scope (tier N or above) and is
+    undecided in country scope.
+  - The interface run checks that Hagia Sophia is in Constantinople (151) at tier 2.
+  - Not done: `add_great_project_tier`, building, moving and upgrading, monument modifiers, canals.
+- **Tests:** behaviour tests in `tests/eu4_sim_tests.cpp` for both features: arithmetic, repeats, operand forms,
+  scopes, invalid input counted as unhandled, nested limits, NOT, unset reads 0, determinism, and the tier rules.
+- **Exactness:** the 1444 (s44) and 1445 (s45) dumps are byte-identical between `Mercator_ui170.exe` (e5d5e1f) and the
+  variables build. The only text difference is the order of two tied 0/5 entries in the trust summary line.
+- **Analyzer:** the static run moved 1,069 feature groups from unsupported to partly supported, with 0 regressions.
+  Outputs are in `..\Mercator-Compatibility\out\claude-before|claude-after|claude-delta`, which are gitignored.
+
+Next on the analyzer list: `change_culture`, `spawn_rebels`, then
+`num_of_provinces_owned_or_owned_by_non_sovereign_subjects_with`, `change_trade_goods`, `export_to_variable`, and
+`$param$` substitution in scripted effects (it blocks `value = $amount$`).
+
+## 4. Running processes
+
+- Nothing long-running at the time of writing. If an EU4 observer study and its `tools/eu4_study/resume_archive.ps1`
+  watcher are running, leave them alone.
+- Start long jobs from Bash as `powershell -NoProfile -ExecutionPolicy Bypass -File ...` in the background, never as a
+  PowerShell-tool background task: stopping one of those once killed the study watcher. Never stop a task you didn't
+  start.
+- Ask the owner before closing any Mercator window they have open. Don't dismiss the MediaInfoService.exe error
+  dialog; it is in all the EU4 map-mode captures and sits over the screen centre.
+
+## 5. Regression commands and expected results
+
+- The 12 tests; all must pass:
+
+```
+MERCATOR_HIDDEN_WINDOW=1 env -u MERCATOR_DLCS ctest --test-dir build-engine -C Release -R '^mercator_(ui_runtime|gpu_|sim_)' -E mod
+```
+
+  ctest inherits `MERCATOR_*` variables from the shell. Unset `MERCATOR_DLCS` and `MERCATOR_CLOCK_PROFILE`, or the GPU
+  tests fail. The keyboard-focus check has been flaky once ("landed on action 74") and passed on a rerun.
+- Sim tests alone: `build-engine/Release/mercator_sim_tests.exe tests/fixtures/eu4_sim`. The last line is the long
+  "Modded gameplay defines ... passed" summary.
+- Exactness against saves (`tools/eu4_parity/exact_check.sh`; set `EXE=` to compare builds and add `MERCATOR_HIDDEN_WINDOW=1`):
+  - `OUT=<dir> bash tools/eu4_parity/exact_check.sh s44 2 England1444_11_13.eu4 rolls_opt1444.txt`
+  - `OUT=<dir> bash tools/eu4_parity/exact_check.sh s45 83 France1445_02_02.eu4 rolls_France1445_02_02_norec.txt`
+  - No value type may lose matches against the previous build. A UI change must leave both results identical.
+- Analyzer comparison (writes only into its own gitignored `out/`; don't modify that repo otherwise):
+
+```
+cd ..\Mercator-Compatibility
+python scan.py analyze --index corpus --out <before> --engine <old tree> --sdk ..\mercator-eu4-sdk --label before
+python scan.py analyze --index corpus --out <after> --engine ..\Project-Alice-Engine --sdk ..\mercator-eu4-sdk --label after
+python scan.py compare <before> <after> --out <delta>
+```
+
+  Expect "0 possible regressions. 0 lost native checks". `--probe` compiles native checks (needs the harness's MSVC paths).
+
+## 6. UI verification
+
+- No mouse or desktop use (owner, 2026-12-12). Render with a hidden window:
+
+```
+cd build-engine; D=$(pwd)/preview-test-hidden2
+MERCATOR_MODEL_SHADOWS=0 ALICE_NO_DIALOGS=1 MERCATOR_UI_TEST_DPI=96 MERCATOR_HIDDEN_WINDOW=1 MERCATOR_DATA_DIR="$D" TEMP="$D" TMP="$D" \
+  timeout 600 Release/Mercator_uiNN.exe --eu4-map-ui "<repo>" "D:/SteamLibrary/steamapps/common/Europa Universalis IV" "$(cygpath -w $D)\\interface.bmp"
+```
+
+  This writes `interface-<W>x<H>[-tab].bmp` for each layout, including `-main-menu`, `-lobby` and `-mapmode-<n>`. The
+  pass list is in `interface.bmp.txt`, and exit code 0 means every built-in UI check passed.
+  `MERCATOR_UI_RECTS=<file>` dumps widget rectangles as `name sprite x y w h`; for the 3440 layout, take each widget's
+  last entry with x > 3000.
+- EU4 reference captures, all 3440x1440, are in `D:/eu4_ui_runs/`: `fe_mainmenu.png`, `fe_lobby.png`, `fe_lobby_fra.png`,
+  `ref3440/*` (country tabs) and `mm_*.png` (map modes at the start camera, France selected, shadows off). New captures
+  go through `tools/eu4_ui/ui_session.ps1`, which launches eu4.exe directly (not via Steam), accepts its warning box, and
+  uses an isolated config. It moves the mouse, so only use it with the owner's OK.
+- Method: template or coastline-mask fitting with numpy/PIL per widget (find dx, dy and error), side-by-side crops
+  scaled with NEAREST, and edge measurement for text. Measured offsets are allowed only when documented as measured
+  (with the capture named); everything else comes from EU4's `.gui` files or eu4.exe.
+- Mercator's GUI extensions (`mercator_*` keys in `assets/eu4-preview/campaign.gui`): action, argument, binding, when,
+  enabled_when, style, shield, country_binding, sprite_binding, frame_binding, offset_binding, tooltip "{binding}",
+  valign "top", padding, repeat, repeat_across ("yes" centred, "left"), slider_on_edge and slider_always. Bindings are
+  string_view pairs in `world_preview_ui_win.hpp` (around lines 3022 and 3330). They must point at named locals: a
+  temporary dangles. Localisation keys must be registered in `eu4_preview_import.hpp`'s `event_texts.try_emplace` list.
+- The map-mode comparison script is described in section 7.
+
+## 7. Map-mode exactness (in progress)
+
+- Compare `interface-3440x1440-mapmode-<n>.bmp` (n: 0 political, 4 culture, 5 religion, 7 goods, 12 trade, 21 empire,
+  22 relations, 23 coalition, 24 institutions, 25 dynasty) with `D:/eu4_ui_runs/mm_*.png`. Exclude the dialog box near
+  the screen centre (about x 1530–2000, y 690–780 at full size).
+- Done: model shadows explained (EU4's captures have them off, so use `MERCATOR_MODEL_SHADOWS=0`). The start camera now
+  targets the capital's province centroid (commit e5d5e1f), and the map offset went from (-8, +17) px to about
+  (-2, -7) px.
+- Open:
+  - One map unit north remains. The likely cause is how FUN_140a40d10 numbers its pixel runs' rows (bottom row 0 or
+    1); it wasn't traced, so it wasn't fitted.
+  - After that, per-mode colours. Culture group colours are generated at load and the generator isn't found
+    (docs/UI_DAYZERO_FINDINGS.md). Dynasty colour is off by one slot for de Valois.
+  - Terrain forest colours.
+
+## 8. Verified eu4.exe traces (most recent)
+
+Everything older is in `docs/EU4_DECOMPILED_RULES.md`, `docs/EU4_AI_TRACE.md`, `docs/UI_DAYZERO_FINDINGS.md` and the
+commit messages (each names its functions). The Ghidra project is `C:\Users\user\Tools\ghidra_full` (EU4full), always
+opened headless and read-only:
+
+```
+C:\Users\user\Tools\ghidra_12.2_PUBLIC\support\analyzeHeadless.bat C:\Users\user\Tools\ghidra_full EU4full -process eu4.exe -noanalysis -readOnly -scriptPath C:\Users\user\Tools\ghidra_scripts -postScript <Script>.java <args>
+```
+
+Scripts in `C:\Users\user\Tools\ghidra_scripts`: Decompile, StringRefs, Callers, TraceDefines, DefineTable and others.
+Earlier decompiles are in `C:\Users\user\Tools\ghidra_work`, and modifier index to name is in `modifier_index.txt`.
+
+- All script and game numbers are fixed point, with 1000 meaning 1.0.
+- **Start camera:** FUN_14081af10 calls FUN_14109d140 with the target at country +0x14b0 (capital) +0x28 (province
+  template) +0xa0 (two shorts), at height DAT_141dc1904 = 310, with the eye 30 south (camera_tilt 100 x 0.3).
+  FUN_140a40d10 (provincetemplate.cpp) sets +0xa0 to the integer pixel centroid: sum / count, truncated.
+- **Go to province:** FUN_1410dc2c0 aims at the same +0xa0 point, 20 units south. This probably explains the lobby
+  camera's measured "21 south of the city".
+- **Model shadows:** drawn only below NGraphics.DRAW_SHADOWS_CUTOFF and with the shadows setting on (FUN_1410a55c0).
+- **Variable keywords:** they have no direct string references (they go through a token table like the modifiers),
+  so the variable code isn't traced. That is why rounding, width and division by zero are marked as chosen.
+
+## 9. Known bugs, dead ends, gotchas
+
+- Two concurrent builds lock `world_preview_win.obj`.
+- A string_view binding to a temporary shows garbage (for example "GFX_pa_rank_4" in a text field).
+- Subject-type terms pushed to `extra_terms` don't reach `event_texts`; use `event_texts.try_emplace`.
+- A local named `start` shadows a global (C4459); `first_left` is used instead.
+- The EU4 "home" captures (`eu4_fra_3440_home/hud`) show terra incognita and are useless for map fitting.
+- The analyzer's corpus (`out/corpus/sources/*.jsonl.gz`) holds usage records, not script text. Read the scripts from
+  the installs (read-only): vanilla is `D:/SteamLibrary/steamapps/common/Europa Universalis IV`, Anbennar is workshop
+  1385440355 and Extended Timeline is 217416366.
+- A `preview_script_number(string_view, double)` already exists (eu4_preview_definitions.hpp); the variable code's check
+  is `preview_is_script_number`.
+- `exact_check.sh` opens a visible window unless `MERCATOR_HIDDEN_WINDOW=1` is set.
+
+## 10. Mod compatibility requirements
+
+See `docs/GAMEPLAY_MOD_COMPATIBILITY.md`:
+- Separate engine semantics (eu4.exe formulas and literals, each naming its function) from configurable parameters
+  (defines, modifiers, scripts, reforms ...). Configurable parameters are read through the SDK's `DataFiles` with the
+  mod overlay (load order, overrides, `replace_path`).
+- No vanilla tags, province ids or fixed counts in code; a vanilla value appears only as a named fallback for a define.
+- Add synthetic override fixtures (`tests/fixtures/eu4_sim`) showing that a modded value changes behaviour.
+- Never claim support because a script parses. Distinguish parsing, definition loading, partial behaviour and fully
+  working behaviour, and add behaviour tests (edge cases, invalid targets, nested scopes, determinism).
+- No Anbennar-specific code; build general EU4 systems.
+- Don't modify Codex's repos (launcher, analyzer, Mercator.Eu4Save), the production Alice/Vic2 infrastructure, the EU4
+  install, the 1444 reference save or the pinned SDK. Don't read the owner's personal EU4 saves beyond the reference saves.
+
+## 11. Native EU4 save architecture (owner's direction, via Codex, 2026-12-14)
+
+- The primary persistence for manual saves, autosaves and dedicated campaigns is native `.eu4` (text or ZIP).
+  Optimized network snapshots are separate, so a public MCV1 campaign save conflicts with this.
+- Codex's `Mercator.Eu4Save` repo will document `mercator.eu4.frame/1` in `docs/INTEGRATION.md` and provide
+  `adapter/CatalogCapture.hpp`.
+- The proposed boundary is a frozen end-of-tick `preview_catalog`, using original province IDs, country tags and
+  stable entity IDs. An optional hash-bound Mercator sidecar would hold all eight RNG streams and private scheduler
+  state.
+- Engine constraints, sent to Codex in chat:
+  1. `.eu4` text has three decimals, while the sim holds full precision, so an exact resume needs the sidecar to
+     carry exact values too.
+  2. There is no mid-game loader; the importer only builds 1444.11.11 from the scenario. Loading `.eu4` is a new
+     importer.
+  3. The dice, the date and the local player live outside the catalog, in the window and Alice's world. The clean
+     freeze point is between days in the calendar step.
+  4. Provinces are renumbered internally, but the original ids are kept. Armies and wars have no stable ids yet.
+- New state, such as script variables, must stay in the catalog in ordered containers so a writer can serialize it
+  deterministically.
+
+## 12. Launcher and multiplayer integration
+
+- The contract is `C:\Users\user\OneDrive\Documents\ChatGPT\Mercator\docs\ENGINE-HANDOFF.md`: control-channel sessions,
+  newGame/resume/host/join, command codecs, checksums and headless runs.
+- The gap list and suggested order are in `docs/LAUNCHER_HANDOFF_GAPS.md`. The gaps:
+  - no command layer;
+  - state in `preview_catalog` rather than dcon;
+  - no save, snapshot or hash;
+  - no headless or Linux build;
+  - seed and date come from the environment or are hardcoded (14441111);
+  - `unordered_map` iteration and parallel loops need an audit.
+  Keep that file current when the engine structure changes.
+- Don't integrate multiplayer yet. In new code, route player actions through plain-value functions, use only the
+  seeded RNG streams, and keep Win32 and GL calls out of import and the daily tick.
+
+## 13. Owner preferences
+
+- Questions go in plain text at the end of a message; the owner often reads remotely.
+- Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` (or the agent's own equivalent line).
+- Never share the owner's name, e-mail or paths outside this machine.
+- EU4 may be launched for UI captures only through the isolated `ui_session.ps1` flow, never when a personal EU4
+  session is running, and never through Steam.

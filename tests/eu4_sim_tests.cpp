@@ -291,6 +291,110 @@ int main(int argc, char** argv) {
 			catalog.province_profiles[2].core_countries = {1};
 			expect(preview_eval_trigger(doc, doc.nodes[doc.nodes[0].first_child].next_sibling, scope) == true, "core_claim = FROM with a core");
 		}
+		// Script variables: the effects' arithmetic in thousandths, repeats, other variables and scopes, province scope,
+		// nested limits, invalid and unknown operands, and the triggers at, above and below the threshold.
+		{
+			const auto fresh = [] {
+				preview_catalog catalog;
+				catalog.countries.resize(3);
+				catalog.countries[1].tag = "AAA"; catalog.countries[2].tag = "BBB";
+				catalog.tag_index = {{"AAA", 1u}, {"BBB", 2u}};
+				catalog.owners = {0, 1};
+				catalog.province_profiles.resize(2);
+				catalog.province_profiles[1].original_id = 1;
+				catalog.countries[1].capital = 1;
+				return catalog;
+			};
+			const auto run = [](preview_catalog& catalog, std::string const& script, unsigned country = 1, uint16_t province = 0, unsigned from = 0) {
+				const auto doc = mercator::eu4::script::parse("e = { " + script + " }");
+				preview_effect_context ctx;
+				ctx.catalog = &catalog; ctx.country = country; ctx.province = province; ctx.from = from;
+				preview_run_effects(doc, doc.nodes[0].first_child, ctx);
+				return ctx.unhandled;
+			};
+			const auto holds = [](preview_catalog const& catalog, std::string const& script, uint16_t province = 0, unsigned from = 0) {
+				const auto doc = mercator::eu4::script::parse("t = { " + script + " }");
+				return preview_eval_trigger(doc, doc.nodes[0].first_child, preview_trigger_scope{&catalog, 1, 1444, province, 1, from});
+			};
+			auto catalog = fresh();
+			auto const& vars = catalog.countries[1].variables;
+			const auto at = [&](std::string const& name) { return vars.contains(name) ? vars.at(name) : INT64_MIN; };
+			expect(run(catalog, "set_variable = { which = a value = 1.5 }") == 0 && at("a") == 1500, "set_variable did not set 1.5");
+			expect(run(catalog, "change_variable = { which = a value = 2 }") == 0 && at("a") == 3500, "change_variable did not add");
+			expect(run(catalog, "subtract_variable = { a = 0.5 }") == 0 && at("a") == 3000, "the short subtract_variable did not take away");
+			expect(run(catalog, "multiply_variable = { which = a value = 1.5 }") == 0 && at("a") == 4500, "multiply_variable is not fixed point");
+			expect(run(catalog, "divide_variable = { which = a value = 2 }") == 0 && at("a") == 2250, "divide_variable is not fixed point");
+			expect(run(catalog, "divide_variable = { which = a value = 0 }") == 0 && at("a") == 2250, "division by zero must leave the variable");
+			run(catalog, "set_variable = { which = tenth value = 0 }");
+			for(int i = 0; i < 10; ++i) run(catalog, "change_variable = { which = tenth value = 0.1 }");
+			expect(at("tenth") == 1000, "ten changes of 0.1 must make exactly 1");
+			expect(run(catalog, "set_variable = { which = b which = a }") == 0 && at("b") == 2250, "set_variable from another variable");
+			expect(run(catalog, "change_variable = { b = a }") == 0 && at("b") == 4500, "the short form with a variable");
+			catalog.countries[2].variables["a"] = 7000;
+			expect(run(catalog, "set_variable = { which = a which = FROM }", 1, 0, 2) == 0 && at("a") == 7000, "set_variable from FROM's variable");
+			expect(run(catalog, "set_variable = { which = c which = BBB }") == 0 && at("c") == 0, "set_variable from a tag's unset variable");
+			// Invalid: no operand, a word for a value, PREV with no country before it, a tag that is not a country.
+			const auto before = vars;
+			expect(run(catalog, "set_variable = { which = a }") == 1 && run(catalog, "set_variable = { which = a value = lots }") == 1 &&
+				run(catalog, "set_variable = { which = a which = PREV }") == 1 && run(catalog, "change_variable = { which = a which = event_target:none }") == 1,
+				"an invalid variable effect must count as unhandled");
+			expect(vars == before, "an invalid variable effect changed a variable");
+			// Province scope: the province's own variables.
+			expect(run(catalog, "set_variable = { which = a value = 3 }", 1, 1) == 0 && catalog.province_profiles[1].variables.at("a") == 3000 && at("a") == 7000,
+				"a province scope must keep its own variables");
+			// PREV: the country an owned-province scope was entered from; unknown in a scope entered from a province.
+			expect(run(catalog, "every_owned_province = { set_variable = { which = a which = PREV } }") == 0 && catalog.province_profiles[1].variables.at("a") == 7000,
+				"set_variable from PREV in an owned province");
+			expect(run(catalog, "capital_scope = { 1 = { set_variable = { which = a which = PREV } } }") == 1 && catalog.province_profiles[1].variables.at("a") == 7000,
+				"PREV after a province-to-province scope must stay unknown");
+			run(catalog, "set_variable = { which = a value = 3 }", 1, 1);
+			// Nested in a limit.
+			run(catalog, "if = { limit = { check_variable = { which = a value = 7 } } change_variable = { which = a value = 1 } }");
+			run(catalog, "if = { limit = { check_variable = { which = a value = 9 } } change_variable = { which = a value = 100 } }");
+			expect(at("a") == 8000, "check_variable in an if limit");
+			// Triggers.
+			expect(holds(catalog, "check_variable = { which = a value = 8 }") == true, "check_variable at the threshold");
+			expect(holds(catalog, "check_variable = { which = a value = 8.001 }") == false, "check_variable above the value");
+			expect(holds(catalog, "check_variable = { a = 7.999 }") == true, "the short check_variable");
+			expect(holds(catalog, "is_variable_equal = { which = a value = 8 }") == true && holds(catalog, "is_variable_equal = { which = a value = 7 }") == false,
+				"is_variable_equal");
+			expect(holds(catalog, "check_variable = { which = unset value = 0 }") == true && holds(catalog, "check_variable = { which = unset value = 0.001 }") == false,
+				"an unset variable must read 0");
+			expect(holds(catalog, "check_variable = { which = a which = b }") == true && holds(catalog, "check_variable = { which = b which = a }") == false,
+				"check_variable against another variable");
+			expect(holds(catalog, "check_variable = { which = a which = FROM }", 0, 2) == true && holds(catalog, "check_variable = { which = a which = BBB }") == true,
+				"check_variable against another country's variable");
+			expect(!holds(catalog, "check_variable = { which = a which = PREV }").has_value(), "check_variable against an unknown scope must be undecided");
+			expect(holds(catalog, "check_variable = { which = a value = 3 }", 1) == true && holds(catalog, "check_variable = { which = a value = 3.001 }", 1) == false,
+				"check_variable in a province scope");
+			expect(holds(catalog, "NOT = { check_variable = { which = a value = 9 } }") == true, "check_variable under NOT");
+			// The same scripts give the same variables in a second catalog.
+			auto again = fresh();
+			for(auto* c : {&catalog, &again}) { c->countries[1].variables.clear(); c->countries[2].variables["x"] = 7000; }
+			for(auto* c : {&catalog, &again})
+				run(*c, "set_variable = { which = x value = 1.234 } multiply_variable = { which = x which = FROM } divide_variable = { x = 3 }", 1, 0, 2);
+			expect(catalog.countries[1].variables == again.countries[1].variables && catalog.countries[1].variables.at("x") == 2879,
+				"variable effects must be deterministic");
+		}
+		// has_great_project: type and minimum tier in a province scope, `any`, no project, and undecided outside a province.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.owners = {0, 1, 1};
+			catalog.province_profiles.resize(3);
+			catalog.province_profiles[1].great_projects = {{"hagia_sophia", 2}};
+			const auto holds = [&](std::string const& script, uint16_t province) {
+				const auto doc = mercator::eu4::script::parse("t = { " + script + " }");
+				return preview_eval_trigger(doc, doc.nodes[0].first_child, preview_trigger_scope{&catalog, 1, 1444, province});
+			};
+			expect(holds("has_great_project = { type = hagia_sophia tier = 2 }", 1) == true, "has_great_project at its tier");
+			expect(holds("has_great_project = { type = hagia_sophia tier = 3 }", 1) == false, "has_great_project above its tier");
+			expect(holds("has_great_project = { type = hagia_sophia }", 1) == true && holds("has_great_project = { type = any tier = 1 }", 1) == true,
+				"has_great_project with no tier and with any");
+			expect(holds("has_great_project = { type = any tier = 0 }", 2) == false && holds("has_great_project = { type = suez_canal }", 1) == false,
+				"has_great_project with no or another project");
+			expect(!holds("has_great_project = { type = hagia_sophia }", 0).has_value(), "has_great_project in a country scope must be undecided");
+		}
 		// The AI's peace demands follow the PEACE_TERMS defines: AAA occupies BBB's provinces 1 - 4; 1 borders AAA's 5,
 		// 2 is claimed, 3 is a core, 4 is none of these. NO_INTEREST_MULT 0 (base game) leaves 1 and 4 out; the mod's 1
 		// takes them too.

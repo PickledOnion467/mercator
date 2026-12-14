@@ -7832,6 +7832,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				click(*row);
 				require(view.country == france && state.map_state.pos == view.capital_camera_target(france),
 					"Country list did not focus the map on the selected capital");
+				// Great projects stand at the start: vanilla's Hagia Sophia (start 151, date 537, starting_tier 2).
+				if(!data.synthetic) {
+					const auto constantinople = std::ranges::find_if(catalog.province_profiles, [](auto const& p) { return p.original_id == 151; });
+					require(constantinople != catalog.province_profiles.end() &&
+						std::ranges::find(constantinople->great_projects, std::pair<std::string, int>{"hagia_sophia", 2}) != constantinople->great_projects.end(),
+						"Hagia Sophia is not in Constantinople at tier 2 at the start");
+				}
 				if(find) {
 					toggle_find();
 					require(!view.frontend.widget_point("lobby_countries").has_value(), "Find did not close the nation list");

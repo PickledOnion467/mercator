@@ -252,6 +252,9 @@ struct preview_country {
 	// Event state: country flags (set_country_flag) and timed country modifiers (add_country_modifier with a duration;
 	// until 0 = permanent), whose effects are in start_modifiers while they last (eu4_preview_events.hpp).
 	std::vector<std::string> flags;
+	// Script variables (set_variable, change_variable ...) in thousandths: EU4's fixed point (eu4_preview_events.hpp).
+	// Ordered, so walking them is the same on every machine.
+	std::map<std::string, int64_t, std::less<>> variables;
 	// Script keys for triggers evaluated during play (eu4_preview_events.hpp).
 	std::string religion_key, religion_group_key, culture_key, culture_group_key, government_key, technology_group_key;
 	std::vector<std::string> reform_keys;
@@ -652,6 +655,9 @@ struct preview_province_profile {
 	// local_development_cost_modifier, local_core_creation).
 	double local_build_cost = 0, local_build_time = 0, local_development_cost_modifier = 0, local_core_creation = 0;
 	std::vector<std::string> triggered_modifiers; // province triggered modifiers added (history, add_province_triggered_modifier)
+	std::map<std::string, int64_t, std::less<>> variables; // province script variables, as the country's
+	// Great projects here (common/great_projects) and their tier, placed at the start (eu4_preview_import.hpp).
+	std::vector<std::pair<std::string, int>> great_projects;
 	std::vector<std::string> triggered_active; // those whose modifiers are applied now (preview_triggered_modifiers_month)
 	std::string culture_key; // the province's culture at the start (common/cultures key)
 	std::string goods_key; // the province's trade good (common/tradegoods key)

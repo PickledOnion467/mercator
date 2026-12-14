@@ -17,6 +17,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <tuple>
 
 namespace extension {
 namespace {
@@ -25,6 +26,49 @@ inline bool preview_has_country_flag(preview_country const& c, std::string_view 
 }
 inline void preview_set_country_flag(preview_country& c, std::string_view flag) {
 	if(!preview_has_country_flag(c, flag)) c.flags.emplace_back(flag);
+}
+// Script variables: set_variable, change_variable, subtract_variable, multiply_variable, divide_variable (effects) and
+// check_variable (at least), is_variable_equal (triggers), in a country or a province scope. EU4 keeps script numbers in
+// fixed point, 1000 = 1.0 (docs/EU4_DECOMPILED_RULES.md), so a variable is a whole number of thousandths: exact, and the
+// same on every machine. An unset variable reads 0. The forms: { which = A value = N }, { which = A which = B } (B another
+// variable of this scope, or a scope word or tag: A in that country) and the short { A = N } / { A = B }.
+// Not traced in eu4.exe: the rounding of a literal with more than three decimals (here to the nearest thousandth),
+// the width (here 64 bits), overflow, and division by zero (here: the variable is left as it is).
+inline int64_t preview_script_fixed(double v) { return std::llround(v * 1000.0); }
+struct preview_variable_operands {
+	std::string name, other; // other: the second `which` (or the short form's value when it is not a number)
+	std::optional<int64_t> literal;
+	bool valid() const { return !name.empty() && (literal || !other.empty()); }
+};
+inline bool preview_is_script_number(std::string_view v) {
+	if(v.empty()) return false;
+	size_t i = v[0] == '-' || v[0] == '+' ? 1 : 0;
+	bool digit = false;
+	for(; i < v.size(); ++i) {
+		if(std::isdigit(static_cast<unsigned char>(v[i]))) digit = true;
+		else if(v[i] != '.') return false;
+	}
+	return digit;
+}
+inline preview_variable_operands preview_variable_operands_of(mercator::eu4::script::Document const& doc, uint32_t block) {
+	preview_variable_operands out;
+	unsigned children = 0;
+	for(auto part = doc.nodes[block].first_child; part; part = doc.nodes[part].next_sibling) {
+		auto const& n = doc.nodes[part];
+		++children;
+		if(n.block) return {};
+		std::string v = n.value;
+		std::erase(v, '"');
+		if(n.key == "which") (out.name.empty() ? out.name : out.other) = v;
+		else if(n.key == "value") { if(!preview_is_script_number(v)) return {}; out.literal = preview_script_fixed(std::atof(v.c_str())); }
+		else if(children == 1 && !n.next_sibling) {
+			out.name = n.key;
+			if(preview_is_script_number(v)) out.literal = preview_script_fixed(std::atof(v.c_str()));
+			else out.other = v;
+		} else return {};
+	}
+	if(out.literal && !out.other.empty()) return {};
+	return out;
 }
 inline void preview_clear_country_flag(preview_country& c, std::string_view flag) {
 	std::erase(c.flags, std::string(flag));
@@ -97,6 +141,34 @@ inline std::optional<unsigned> preview_scope_country(preview_trigger_scope const
 	if(word == "PREV") return scope.prev ? std::optional<unsigned>(scope.prev) : std::nullopt;
 	const auto found = catalog.tag_index.find(std::string(word));
 	return found == catalog.tag_index.end() ? 0u : found->second;
+}
+// A scope's script variables: the province's in a province scope, else the country's (nullptr: no such scope).
+inline std::map<std::string, int64_t, std::less<>> const* preview_variables_in(preview_catalog const& catalog, unsigned country, uint16_t province) {
+	if(province) return province < catalog.province_profiles.size() ? &catalog.province_profiles[province].variables : nullptr;
+	return country && country < catalog.countries.size() ? &catalog.countries[country].variables : nullptr;
+}
+inline int64_t preview_variable_value(std::map<std::string, int64_t, std::less<>> const& variables, std::string_view name) {
+	const auto found = variables.find(name);
+	return found == variables.end() ? 0 : found->second;
+}
+// The second operand of a variable trigger or effect: the number, another variable of this scope, or the first
+// variable in the country a scope word or tag names (THIS: this scope). Nothing when that scope is not known here (PREV
+// outside a nested country scope, an unsaved event target, a tag that is not a country now).
+inline std::optional<int64_t> preview_variable_operand(preview_trigger_scope const& scope, preview_variable_operands const& ops) {
+	if(ops.literal) return *ops.literal;
+	auto const& catalog = *scope.catalog;
+	const auto* here = preview_variables_in(catalog, scope.country, scope.province);
+	if(!here) return std::nullopt;
+	const std::string_view word = ops.other;
+	if(word == "THIS" || word == "this" || word == "This") return preview_variable_value(*here, ops.name);
+	const bool scope_word = word == "ROOT" || word == "root" || word == "Root" || word == "FROM" || word == "from" || word == "From" ||
+		word == "PREV" || word == "prev" || word == "Prev" || word.starts_with("event_target:");
+	if(scope_word || catalog.tag_index.contains(ops.other)) {
+		const auto country = preview_scope_country(scope, word);
+		if(!country || !*country || *country >= catalog.countries.size()) return std::nullopt;
+		return preview_variable_value(catalog.countries[*country].variables, ops.name);
+	}
+	return preview_variable_value(*here, word);
 }
 // Patriarch authority (religions with has_patriarchs): 0-1. The static modifier patriarch_authority_global scales with it
 // on the country; patriarch_authority_local (local_unrest) in its provinces of its religion (preview_province_unrest; its
@@ -556,6 +628,36 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 			if(k == "culture_group") return c.culture_group_key == value;
 			if(k == "religion_group") return c.religion_group_key == value;
 		}
+	}
+	// has_great_project = { type = X tier = N } (province scope): a great project of that key (`any`: any) stands here at
+	// tier N or above (no tier: any tier). In a country scope it is undecided.
+	if(node.block && node.key == "has_great_project") {
+		if(!scope.province || scope.province >= catalog.province_profiles.size()) return std::nullopt;
+		std::string type;
+		int tier = 0;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			auto const& n = doc.nodes[part];
+			std::string v = n.value;
+			std::erase(v, '"');
+			if(n.block || v.find('$') != std::string::npos) return std::nullopt;
+			if(n.key == "type") type = v;
+			else if(n.key == "tier") tier = std::atoi(v.c_str());
+			else return std::nullopt;
+		}
+		if(type.empty()) return std::nullopt;
+		for(auto const& [key, at] : catalog.province_profiles[scope.province].great_projects)
+			if((type == "any" || key == type) && at >= tier) return true;
+		return false;
+	}
+	// check_variable: the variable is at least the operand; is_variable_equal: equal to it (see preview_script_fixed).
+	if(node.block && (node.key == "check_variable" || node.key == "is_variable_equal")) {
+		const auto ops = preview_variable_operands_of(doc, index);
+		const auto* here = preview_variables_in(catalog, scope.country, scope.province);
+		if(!ops.valid() || !here) return std::nullopt;
+		const auto other = preview_variable_operand(scope, ops);
+		if(!other) return std::nullopt;
+		const auto v = preview_variable_value(*here, ops.name);
+		return node.key == "check_variable" ? v >= *other : v == *other;
 	}
 	// Hot leaves whose only branch is far down the chain below (has_estate, government, is_at_war ...: many of the crown
 	// land interactions' and decisions' checks), answered here with the answers those branches give. Ahead of the chain's
@@ -2650,6 +2752,11 @@ struct preview_effect_context {
 	unsigned depth = 0; // scripted effects calling scripted effects
 	unsigned root = 0; // ROOT (0: the event's country)
 	unsigned from = 0; // FROM (the country of the event that fired this one)
+	// PREV when it is a country: set by the province scopes entered from a country scope, and good only while the scope is
+	// still (prev_country, prev_province); a scope that does not set it (owner, neighbours ...) leaves it unknown.
+	unsigned prev = 0, prev_country = 0;
+	uint16_t prev_province = 0;
+	unsigned prev_here() const { return prev && prev_country == country && prev_province == province ? prev : 0u; }
 };
 // Adds (sign 1) or takes away (sign -1) a province's local modifiers in its economy terms: local tax, production
 // efficiency, goods, trade_goods_size, force limits and local_manpower_modifier (manpower scales with 1 + the total).
@@ -4083,6 +4190,23 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		return;
 	}
 	previous_branch_taken = false;
+	// Script variables (see preview_script_fixed), in this scope: a province's in a province scope, else the country's.
+	if(node.block && (key == "set_variable" || key == "change_variable" || key == "subtract_variable" || key == "multiply_variable" ||
+			key == "divide_variable")) {
+		const auto ops = preview_variable_operands_of(doc, index);
+		const preview_trigger_scope here{&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from, ctx.prev_here()};
+		const auto amount = ops.valid() ? preview_variable_operand(here, ops) : std::nullopt;
+		auto* variables = ctx.province ? (ctx.province < catalog.province_profiles.size() ? &catalog.province_profiles[ctx.province].variables : nullptr)
+			: (ctx.country && ctx.country < catalog.countries.size() ? &c.variables : nullptr);
+		if(!amount || !variables) { ++ctx.unhandled; return; }
+		auto& v = (*variables)[ops.name];
+		if(key == "set_variable") v = *amount;
+		else if(key == "change_variable") v += *amount;
+		else if(key == "subtract_variable") v -= *amount;
+		else if(key == "multiply_variable") v = v * *amount / 1000;
+		else if(*amount) v = v * 1000 / *amount;
+		return;
+	}
 	// while = { limit = { ... } effects } / while = { count = N effects }: the effects again while the limit holds (or N
 	// times). An undecided limit ends the loop; at most 1000 rounds (a guard: the game's own cap is not traced).
 	if(key == "while" && node.block) {
@@ -4353,13 +4477,16 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			chosen = {chosen[pick]};
 		}
 		const auto outer = ctx.province;
+		const auto outer_prev = std::tuple{ctx.prev, ctx.prev_country, ctx.prev_province};
 		for(const auto p : chosen) {
 			ctx.province = p;
+			ctx.prev = outer ? 0u : ctx.country; ctx.prev_country = ctx.country; ctx.prev_province = p;
 			bool inner = false;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
 				if(!(doc.nodes[part].block && doc.nodes[part].key == "limit")) preview_run_effect(doc, part, ctx, inner);
 		}
 		ctx.province = outer;
+		std::tie(ctx.prev, ctx.prev_country, ctx.prev_province) = outer_prev;
 		return;
 	}
 	// Event targets: the current scope under a name, for event_target:name later in the chain.
@@ -4408,10 +4535,12 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		if(chosen.empty() && std::isdigit(static_cast<unsigned char>(key[0]))) { ++ctx.unhandled; return; }
 		const auto outer_country = ctx.country, outer_root = ctx.root;
 		const auto outer_province = ctx.province;
+		const auto outer_prev = std::tuple{ctx.prev, ctx.prev_country, ctx.prev_province};
 		ctx.root = root;
 		for(const auto q : chosen) {
 			ctx.province = q;
 			if(q < catalog.owners.size() && catalog.owners[q]) ctx.country = catalog.owners[q];
+			ctx.prev = outer_province ? 0u : outer_country; ctx.prev_country = ctx.country; ctx.prev_province = q;
 			bool inner = false;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
 				if(!(doc.nodes[part].block && doc.nodes[part].key == "limit")) preview_run_effect(doc, part, ctx, inner);
@@ -4419,6 +4548,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		}
 		ctx.root = outer_root;
 		ctx.province = outer_province;
+		std::tie(ctx.prev, ctx.prev_country, ctx.prev_province) = outer_prev;
 		return;
 	}
 	// random_neighbor_province / every_neighbor_province (province scope): land provinces next to this one, with a limit.
