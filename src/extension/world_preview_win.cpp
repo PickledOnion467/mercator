@@ -1373,6 +1373,64 @@ struct preview {
 		case preview_ui_action::map_mode:
 			if(target.argument < unsigned(preview_map_mode::count)) select_map_mode(preview_map_mode(target.argument));
 			break;
+		// EU4's primary map mode slots: a click shows the slot's mode, or the next of its modes when that one is showing
+		// already (ADD_MAPMODE_TT); an empty slot opens the list to add one. Modes Mercator does not draw only change the slot.
+		case preview_ui_action::map_mode_slot: {
+			auto& f = frontend;
+			const auto slot = target.argument;
+			if(slot >= f.slot_modes.size()) break;
+			if(f.slot_modes[slot].empty()) { f.open_mapmode_list(0x40, slot); f.invalidate(); break; }
+			const auto* shown = f.eu4_map_mode_of(f.slot_shows(slot));
+			if(shown && shown->mode == map_mode && f.slot_modes[slot].size() > 1) {
+				f.slot_shown[slot] = (f.slot_shown[slot] + 1) % f.slot_modes[slot].size();
+				shown = f.eu4_map_mode_of(f.slot_shows(slot));
+			}
+			if(shown && shown->mode != preview_map_mode::count) select_map_mode(shown->mode);
+			f.invalidate();
+			break;
+		}
+		case preview_ui_action::map_mode_category:
+			frontend.open_mapmode_list(target.argument);
+			frontend.invalidate();
+			break;
+		case preview_ui_action::map_mode_pick: {
+			auto& f = frontend;
+			const auto* picked = f.eu4_map_mode_of(target.argument);
+			if(!picked) break;
+			if(f.mapmode_list & 0x40) { // added to the slot, which then shows it; back to the slot's list
+				auto& modes = f.slot_modes[f.mapmode_list_slot];
+				auto at = std::ranges::find(modes, picked->id);
+				if(at == modes.end()) { modes.push_back(picked->id); at = modes.end() - 1; }
+				f.slot_shown[f.mapmode_list_slot] = size_t(at - modes.begin());
+				f.open_mapmode_list(0x20, f.mapmode_list_slot);
+			} else if(f.mapmode_list & 0x20) {
+				auto const& modes = f.slot_modes[f.mapmode_list_slot];
+				if(const auto at = std::ranges::find(modes, picked->id); at != modes.end()) f.slot_shown[f.mapmode_list_slot] = size_t(at - modes.begin());
+			}
+			if(picked->mode != preview_map_mode::count) select_map_mode(picked->mode);
+			f.invalidate();
+			break;
+		}
+		case preview_ui_action::map_mode_remove: {
+			auto& f = frontend;
+			auto& modes = f.slot_modes[f.mapmode_list_slot];
+			if(target.argument < modes.size()) {
+				modes.erase(modes.begin() + target.argument);
+				auto& shown = f.slot_shown[f.mapmode_list_slot];
+				if(shown > target.argument || shown >= modes.size()) shown = shown ? shown - 1 : 0;
+			}
+			f.open_mapmode_list(0x20, f.mapmode_list_slot, false); // stays open, rebuilt
+			f.invalidate();
+			break;
+		}
+		case preview_ui_action::map_mode_add:
+			frontend.open_mapmode_list(0x40, target.argument);
+			frontend.invalidate();
+			break;
+		case preview_ui_action::map_mode_list_close:
+			frontend.close_mapmode_list();
+			frontend.invalidate();
+			break;
 		case preview_ui_action::close:
 			frontend.close_province();
 			selected = 0;
@@ -4408,6 +4466,12 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		SetFocus(hwnd);
 		return 0;
 	case WM_RBUTTONUP:
+		// A right-click on a primary map mode slot opens its list (MAPMODE_RIGHTCLICK).
+		if(const auto hit = view->frontend.hit(x, y); hit.action == preview_ui_action::map_mode_slot) {
+			view->frontend.open_mapmode_list(0x20, hit.argument);
+			view->frontend.invalidate();
+			return 0;
+		}
 		if(!view->frontend.covers(x, y) && view->order_selected_army(x, y)) return 0;
 		break;
 	case WM_MBUTTONDOWN:
@@ -7622,11 +7686,41 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				require(std::abs(state.map_state.zoom - zoom_before_pan) < .001f, "Minimap zoom-out did not restore zoom");
 				for(const auto expected_mode : {preview_map_mode::religions, preview_map_mode::trade, preview_map_mode::political}) {
 					view.draw();
-					const auto mapmode = view.frontend.point({preview_ui_action::map_mode, unsigned(expected_mode)});
+					unsigned slot = 0;
+					while(slot < view.frontend.slot_modes.size() && (!view.frontend.eu4_map_mode_of(view.frontend.slot_shows(slot)) ||
+							view.frontend.eu4_map_mode_of(view.frontend.slot_shows(slot))->mode != expected_mode)) ++slot;
+					const auto mapmode = view.frontend.point({preview_ui_action::map_mode_slot, slot});
 					require(mapmode.has_value(), "Authored map-mode button is missing");
 					click(*mapmode);
 					require(view.map_mode == expected_mode && view.selected == selected_before_pan,
 						"Authored map-mode button changed the wrong mode or interfered with picking");
+				}
+				{
+					// The political category's list (mapmode_list_window) shows a mode; a mode added to a slot makes the slot
+					// cycle between its modes.
+					auto& f = view.frontend;
+					view.draw();
+					const auto category = f.point({preview_ui_action::map_mode_category, 1u | 0x10u});
+					require(category.has_value(), "The political map mode category button is missing");
+					click(*category);
+					view.draw();
+					const auto culture = f.point({preview_ui_action::map_mode_pick, 11u});
+					require(f.mapmode_list == (1u | 0x10u) && culture.has_value(), "The political category list does not offer culture");
+					click(*culture);
+					require(view.map_mode == preview_map_mode::cultures, "Picking culture from the category list did not show it");
+					f.open_mapmode_list(0x40, 1, false);
+					view.draw();
+					const auto add_culture = f.point({preview_ui_action::map_mode_pick, 11u});
+					require(add_culture.has_value(), "The add list does not offer culture");
+					click(*add_culture);
+					require(f.slot_modes[1] == std::vector<unsigned>{1, 11} && f.mapmode_list == 0x20, "Culture was not added to the political slot");
+					view.draw();
+					click(*f.point({preview_ui_action::map_mode_slot, 1u}));
+					require(view.map_mode == preview_map_mode::political, "A slot holding two modes did not cycle to the next");
+					f.slot_modes[1] = {1};
+					f.slot_shown[1] = 0;
+					f.close_mapmode_list();
+					view.draw();
 				}
 				if(view.width == 3440) {
 					// The map modes at EU4's start camera, to compare with the live captures (D:/eu4_ui_runs/mm_*.png), with the start

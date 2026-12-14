@@ -43,7 +43,8 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus, diplomacy_tab };
+enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus, diplomacy_tab,
+	map_mode_slot, map_mode_category, map_mode_pick, map_mode_remove, map_mode_add, map_mode_list_close };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -358,10 +359,113 @@ class preview_world_interface {
 		std::pair{"ledger_button", "ledger"}, std::pair{"menu_button", "ingame_menu"}};
 	std::array<authored_control, 10> map_mode_controls{};
 	// minimappanel.gui buttons Mercator has no screen for yet: drawn as EU4 draws them, without an action.
-	static constexpr std::array<char const*, 9> inert_navigation_names{"history_button", "menubar_modifiers_button", "button_goto",
-		"button_pick_shortcut", "OPENbutton", "category_button_political", "category_button_map", "category_button_geographical",
-		"category_button_economical"};
-	std::array<authored_control, 9> inert_navigation_controls{};
+	static constexpr std::array<char const*, 5> inert_navigation_names{"history_button", "menubar_modifiers_button", "button_goto",
+		"button_pick_shortcut", "OPENbutton"};
+	std::array<authored_control, 5> inert_navigation_controls{};
+public:
+	// EU4's map modes (eu4.exe): the id, its button sprite (FUN_1412459c0 maps id -> GFX_mapmode_*), its name key
+	// (FUN_140822580) and the Mercator mode that draws it (count: Mercator has no such map, so it shows art without action).
+	struct eu4_map_mode { unsigned id; char const* sprite; char const* key; preview_map_mode mode; };
+	static constexpr std::array<eu4_map_mode, 54> eu4_map_modes{{
+		{0, "GFX_mapmode_terrain", "MAPMODE_TERRAIN", preview_map_mode::terrain},
+		{1, "GFX_mapmode_political", "MAPMODE_POLITICAL", preview_map_mode::political},
+		{2, "GFX_mapmode_religion", "MAPMODE_RELIGION", preview_map_mode::religions},
+		{3, "GFX_mapmode_empire", "MAPMODE_EMPIRE", preview_map_mode::empire},
+		{4, "GFX_mapmode_trade", "MAPMODE_TRADE", preview_map_mode::trade},
+		{5, "GFX_mapmode_diplomatic", "MAPMODE_DIPLOMACY", preview_map_mode::relations},
+		{6, "GFX_mapmode_military_access", "MAPMODE_MILITARY_ACCESS", preview_map_mode::count},
+		{7, "GFX_mapmode_opinion", "MAPMODE_OPINION", preview_map_mode::count},
+		{8, "GFX_mapmode_coalition", "MAPMODE_COALITION", preview_map_mode::coalition},
+		{9, "GFX_mapmode_truce", "MAPMODE_TRUCE", preview_map_mode::count},
+		{10, "GFX_mapmode_region", "MAPMODE_REGION", preview_map_mode::regions},
+		{11, "GFX_mapmode_culture", "MAPMODE_CULTURE", preview_map_mode::cultures},
+		{12, "GFX_mapmode_rebel", "MAPMODE_UNREST", preview_map_mode::count},
+		{14, "GFX_mapmode_colonial", "MAPMODE_COLONIAL", preview_map_mode::count},
+		{15, "GFX_mapmode_tech", "MAPMODE_TECH_COST", preview_map_mode::count},
+		{16, "GFX_mapmode_supplylimit", "MAPMODE_SUPPLY_LIMIT", preview_map_mode::count},
+		{17, "GFX_mapmode_buildings", "MAPMODE_BUILDINGS", preview_map_mode::count},
+		{18, "GFX_mapmode_players_small", "MAPMODE_PLAYERS", preview_map_mode::count},
+		{19, "GFX_mapmode_acceptedculture", "MAPMODE_ACCEPTEDCULTURES", preview_map_mode::count},
+		{20, "GFX_mapmode_weather", "MAPMODE_WEATHER", preview_map_mode::count},
+		{21, "GFX_mapmode_climate", "MAPMODE_CLIMATE", preview_map_mode::climate},
+		{22, "GFX_mapmode_colonial_regions", "MAPMODE_COLONIALANDTRADECOMPANYREGIONS", preview_map_mode::count},
+		{23, "GFX_mapmode_trade_goods", "MAPMODE_TRADE_GOODS", preview_map_mode::goods},
+		{24, "GFX_mapmode_local_autonomy", "MAPMODE_LOCAL_AUTONOMY", preview_map_mode::count},
+		{25, "GFX_mapmode_fortlevel", "MAPMODE_FORTLEVEL", preview_map_mode::count},
+		{26, "GFX_mapmode_simple_terrain", "MAPMODE_SIMPLE_TERRAIN", preview_map_mode::terrain_types},
+		{27, "GFX_mapmode_areas", "MAPMODE_AREAS", preview_map_mode::areas},
+		{28, "GFX_mapmode_victorycards", "MAPMODE_VICTORYCARDS", preview_map_mode::count},
+		{29, "GFX_mapmode_institutions", "MAPMODE_INSTITUTIONS", preview_map_mode::institutions},
+		{30, "GFX_mapmode_overseas", "MAPMODE_OVERSEAS", preview_map_mode::count},
+		{31, "GFX_mapmode_government", "MAPMODE_GOVERNMENT", preview_map_mode::count},
+		{32, "GFX_mapmode_rebeltypes", "MAPMODE_REBELTYPES", preview_map_mode::count},
+		{33, "GFX_mapmode_dynasty", "MAPMODE_DYNASTY", preview_map_mode::dynasty},
+		{34, "GFX_mapmode_loot", "MAPMODE_LOOT", preview_map_mode::count},
+		{35, "GFX_mapmode_states_territories", "MAPMODE_STATES_TERRITORIES", preview_map_mode::count},
+		{36, "GFX_mapmode_states_edicts", "MAPMODE_STATES_EDICTS", preview_map_mode::count},
+		{52, "GFX_mapmode_federations", "MAPMODE_FEDERATIONS", preview_map_mode::count},
+		{53, "GFX_mapmode_rival", "MAPMODE_RIVALS", preview_map_mode::count},
+		{54, "GFX_mapmode_economical", "MAPMODE_ECONOMY", preview_map_mode::development},
+		{55, "GFX_mapmode_manpower", "MAPMODE_MANPOWER", preview_map_mode::count},
+		{56, "GFX_mapmode_tradevalue", "MAPMODE_TRADE_VALUE", preview_map_mode::count},
+		{61, "GFX_mapmode_trade_leagues", "MAPMODE_TRADE_LEAGUES", preview_map_mode::count},
+		{62, "GFX_mapmode_great_powers", "MAPMODE_GREAT_POWERS", preview_map_mode::count},
+		{63, "GFX_mapmode_devastation", "MAPMODE_DEVASTATION", preview_map_mode::count},
+		{64, "GFX_mapmode_patriarchs", "MAPMODE_PATRIARCHS", preview_map_mode::count},
+		{67, "GFX_mapmode_super_region", "MAPMODE_SUPER_REGION", preview_map_mode::superregions},
+		{69, "GFX_mapmode_revolution", "MAPMODE_REVOLUTION", preview_map_mode::count},
+		{70, "GFX_mapmode_great_projects", "MAPMODE_GREAT_PROJECTS", preview_map_mode::count},
+		{74, "GFX_mapmode_religious_leagues", "MAPMODE_RELIGIOUS_LEAGUES", preview_map_mode::count},
+		{75, "GFX_mapmode_piracy", "MAPMODE_PIRACY", preview_map_mode::count},
+		{76, "GFX_mapmode_razing", "MAPMODE_RAZING", preview_map_mode::count},
+		{77, "GFX_mapmode_scorched_earth", "MAPMODE_SCORCHED_EARTH", preview_map_mode::count},
+		{78, "GFX_mapmode_improved_infrastructure", "MAPMODE_IMPROVED_INFRASTRUCTURE", preview_map_mode::count},
+		{79, "GFX_mapmode_parliament_seats", "MAPMODE_PARLIAMENT_SEATS", preview_map_mode::count}}};
+	static eu4_map_mode const* eu4_map_mode_of(unsigned id) {
+		const auto found = std::ranges::find(eu4_map_modes, id, &eu4_map_mode::id);
+		return found == eu4_map_modes.end() ? nullptr : &*found;
+	}
+	// The category lists in their order (FUN_14124a5b0 by list bit: DAT_141fd4e88 = 1, DAT_141fd50c8 = 2, DAT_141fd7a50 = 4,
+	// DAT_141fd79d8 = 8); the buttons category_button_political, _geographical, _economical and _map open them.
+	static constexpr std::array<unsigned, 14> political_category{1, 3, 74, 11, 19, 2, 64, 12, 31, 32, 36, 33, 69, 79};
+	static constexpr std::array<unsigned, 13> geographical_category{0, 26, 27, 10, 67, 35, 30, 22, 16, 25, 70, 20, 21};
+	static constexpr std::array<unsigned, 16> economical_category{4, 54, 17, 55, 24, 14, 23, 15, 29, 56, 34, 63, 75, 76, 77, 78};
+	static constexpr std::array<unsigned, 11> diplomatic_category{5, 6, 7, 8, 9, 52, 61, 53, 18, 62, 28};
+	static std::vector<unsigned> map_mode_category_list(unsigned bits) {
+		std::vector<unsigned> out;
+		if(bits & 1) out.insert(out.end(), political_category.begin(), political_category.end());
+		if(bits & 8) out.insert(out.end(), diplomatic_category.begin(), diplomatic_category.end());
+		if(bits & 4) out.insert(out.end(), economical_category.begin(), economical_category.end());
+		if(bits & 2) out.insert(out.end(), geographical_category.begin(), geographical_category.end());
+		return out;
+	}
+	// The ten primary slots: each holds one or more map modes, shown in turn (ADD_MAPMODE_TT: "cycle between them by left
+	// clicking"). The defaults are what a fresh EU4 configuration shows (the 01_map_hud capture).
+	std::array<std::vector<unsigned>, 10> slot_modes{{{5}, {1}, {4}, {33}, {2}, {8}, {3}, {11}, {29}, {23}}};
+	std::array<size_t, 10> slot_shown{};
+	// mapmode_list_window: 0 closed; a category's bit (1, 2, 4, 8) | 0x10 browses it ("Change Map Mode"); 0x20 lists a
+	// slot's modes ("Primary Map Modes"); 0x40 adds to a slot from every category ("Add Primary Map Mode").
+	unsigned mapmode_list = 0, mapmode_list_slot = 0;
+	int mapmode_list_scroll = 0;
+	unsigned slot_shows(size_t slot) const {
+		auto const& modes = slot_modes[slot];
+		return modes.empty() ? UINT_MAX : modes[slot_shown[slot] % modes.size()];
+	}
+	void open_mapmode_list(unsigned kind, unsigned slot = 0, bool toggle = true) {
+		mapmode_list = (toggle && mapmode_list == kind && mapmode_list_slot == slot) ? 0 : kind;
+		mapmode_list_slot = slot;
+		mapmode_list_scroll = 0;
+		mapmode_list_dirty = true;
+		navigation_dirty = true;
+	}
+	void close_mapmode_list() { mapmode_list = 0; mapmode_list_dirty = true; navigation_dirty = true; }
+private:
+	std::array<authored_control, 4> category_controls{};
+	RECT mapmode_list_bounds{};
+	hit_regions mapmode_list_hits;
+	GLuint mapmode_list_texture = 0;
+	bool mapmode_list_dirty = true;
+	std::unordered_map<std::string, std::wstring> const* localisation = nullptr;
 	RECT navigation_bounds{}, minimap_bounds{}, clock_bounds{};
 	POINT minimap_frame_extent{};
 	std::vector<RECT> campaign_surfaces, campaign_opaque;
@@ -393,7 +497,6 @@ class preview_world_interface {
 	float navigation_scale = 1.f;
 	int navigation_width = 0, navigation_height = 0;
 	preview_map_mode rendered_navigation_mode = preview_map_mode::count;
-	std::array<image const*, 10> map_mode_art{};
 	preview_ui_document const* campaign_layout = nullptr;
 	uint32_t campaign_root = 0, lobby_root = 0;
 	// Authored mode: the campaign, or the country selection when the layout provides mercator_lobby.
@@ -1040,24 +1143,21 @@ class preview_world_interface {
 		for(size_t i = 0; i < inert_navigation_names.size(); ++i)
 			inert_navigation_controls[i] = {navigation_layout->find(navigation_root, inert_navigation_names[i]), preview_ui_action::none};
 		load_widget_images(catalog, *navigation_layout, inert_navigation_controls, load_dds);
-		// The ten custom map mode slots as a fresh EU4 configuration fills them (the 01_map_hud capture, matched icon by
-		// icon): diplomatic, political, trade, dynasty, religion / coalition, empire, culture, institutions, trade goods.
-		// Each slot shows GFX_mapmode_<mode> (two frames, the second for the active mode); modes Mercator does not draw
-		// keep their art without an action.
-		constexpr std::array sources{std::pair{"GFX_mapmode_diplomatic", preview_map_mode::relations},
-			std::pair{"GFX_mapmode_political", preview_map_mode::political}, std::pair{"GFX_mapmode_trade", preview_map_mode::trade},
-			std::pair{"GFX_mapmode_dynasty", preview_map_mode::dynasty}, std::pair{"GFX_mapmode_religion", preview_map_mode::religions},
-			std::pair{"GFX_mapmode_coalition", preview_map_mode::coalition}, std::pair{"GFX_mapmode_empire", preview_map_mode::empire},
-			std::pair{"GFX_mapmode_culture", preview_map_mode::cultures}, std::pair{"GFX_mapmode_institutions", preview_map_mode::institutions},
-			std::pair{"GFX_mapmode_trade_goods", preview_map_mode::goods}};
-		static_assert(sources.size() == std::tuple_size_v<decltype(map_mode_controls)>);
-		for(size_t i = 0; i < sources.size(); ++i) {
-			const bool drawn = sources[i].second != preview_map_mode::count;
+		// The ten custom map mode slots (custom_mapmode_1..10) show their current mode's GFX_mapmode_<mode> (two frames, the
+		// second for the active mode); the four category buttons open their list in mapmode_list_window.
+		localisation = &catalog.event_texts;
+		for(size_t i = 0; i < map_mode_controls.size(); ++i)
 			map_mode_controls[i] = {navigation_layout->find(navigation_root, "custom_mapmode_" + std::to_string(i + 1)),
-				drawn ? preview_ui_action::map_mode : preview_ui_action::none, unsigned(sources[i].second)};
-			load_authored_image(catalog, sources[i].first, load_dds);
-			if(const auto found = authored_images.find(sources[i].first); found != authored_images.end()) map_mode_art[i] = &found->second;
-		}
+				preview_ui_action::map_mode_slot, unsigned(i)};
+		for(auto const& m : eu4_map_modes) load_authored_image(catalog, m.sprite, load_dds);
+		constexpr std::array<std::pair<char const*, unsigned>, 4> categories{std::pair{"category_button_political", 1u},
+			std::pair{"category_button_geographical", 2u}, std::pair{"category_button_economical", 4u}, std::pair{"category_button_map", 8u}};
+		for(size_t i = 0; i < categories.size(); ++i)
+			category_controls[i] = {navigation_layout->find(navigation_root, categories[i].first), preview_ui_action::map_mode_category,
+				categories[i].second | 0x10u};
+		load_widget_images(catalog, *navigation_layout, category_controls, load_dds);
+		for(auto const* name : {"GFX_subject_actions_bg", "GFX_mapmode_notselected", "GFX_building_destroy", "GFX_closebutton2"})
+			load_authored_image(catalog, name, load_dds);
 		load_widget_images(catalog, *navigation_layout, map_mode_controls, load_dds);
 	}
 
@@ -1090,11 +1190,17 @@ class preview_world_interface {
 					bar.emplace_back(menu_bar_controls[i].widget, preview_ui_action::toggle, window);
 			if(!bar.empty()) use(navigation_layout, navigation_root, std::span<const authored_control>(bar), standard);
 			use(navigation_layout, navigation_root, inert_navigation_controls, standard);
+			use(navigation_layout, navigation_root, category_controls, [&](authored_control const& control) {
+				return authored_presentation{{}, nullptr, true, mapmode_list == control.target.argument};
+			});
 			use(navigation_layout, navigation_root, map_mode_controls, [&](authored_control const& control) {
-				const auto desired = preview_map_mode(control.target.argument);
-				const auto index = size_t(&control - map_mode_controls.data());
-				return authored_presentation{{}, map_mode_art[index],
-					map_mode_art[index] && (desired != preview_map_mode::terrain || terrain_available), mode == desired};
+				const auto slot = size_t(&control - map_mode_controls.data());
+				const auto* shown = eu4_map_mode_of(slot_shows(slot));
+				const auto* art = shown ? artwork(shown->sprite) : nullptr;
+				const auto desired = shown ? shown->mode : preview_map_mode::count;
+				const bool drawn = desired != preview_map_mode::count && (desired != preview_map_mode::terrain || terrain_available);
+				// An empty slot shows GFX_mapmode_notselected ("Free slot for a primary mapmode"), still clickable.
+				return authored_presentation{{}, art ? art : artwork("GFX_mapmode_notselected"), art ? drawn : true, drawn && mode == desired};
 			});
 		}
 		for(auto const& hit : navigation_hits)
@@ -1104,6 +1210,103 @@ class preview_world_interface {
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
 		rendered_navigation_mode = mode;
 		navigation_dirty = false;
+	}
+
+	// mapmode_list_window (minimappanel.gui): 282 x 242 at (-290, -515) from the screen's lower right, GFX_subject_actions_bg,
+	// a vic_22 title at (26, 10), the list at (8, 36) with rows of 38 spaced 2.5 (mapmode_item: the mode's button at
+	// (10, 4), the remove button GFX_building_destroy at (4, 0) in a slot's list, the name at (55, 7); add_mapmode_item:
+	// GFX_mapmode_notselected at (10, 3) and ADD_MAPMODE at (55, 6)), and GFX_closebutton2 at (-10, -10).
+	std::vector<unsigned> mapmode_list_rows() const {
+		if(mapmode_list & 0x20) return mapmode_list_slot < slot_modes.size() ? slot_modes[mapmode_list_slot] : std::vector<unsigned>{};
+		if(mapmode_list & 0x40) return map_mode_category_list(1 | 2 | 4 | 8);
+		return map_mode_category_list(mapmode_list & 0xf);
+	}
+	std::wstring localised_text(std::string const& key) const {
+		if(localisation)
+			if(const auto found = localisation->find(key); found != localisation->end() && !found->second.empty()) return found->second;
+		return simple_fs::utf8_to_native(key);
+	}
+	void paint_mapmode_list(preview_map_mode mode) {
+		mapmode_list_hits.clear();
+		mapmode_list_bounds = {};
+		mapmode_list_dirty = false;
+		if(!mapmode_list || !campaign_country || navigation_scale < .5f) return;
+		const float sc = navigation_scale;
+		const auto u = [sc](float v) { return int(std::lround(v * sc)); };
+		const int pad = u(10), w = u(282), h = u(242);
+		const RECT window{pad, pad, pad + w, pad + h};
+		mapmode_list_bounds = {navigation_bounds.right + u(-290) - pad, std::max(0L, long(navigation_bounds.bottom + u(-515) - pad)), 0, 0};
+		mapmode_list_bounds.right = mapmode_list_bounds.left + w + pad;
+		mapmode_list_bounds.bottom = mapmode_list_bounds.top + h + pad;
+		canvas out(w + pad, h + pad, true);
+		if(!out.pixels) return;
+		const auto add_hit = [&](RECT local, preview_ui_target target) {
+			OffsetRect(&local, mapmode_list_bounds.left, mapmode_list_bounds.top);
+			mapmode_list_hits.push_back({logical_rect(local), target, true});
+		};
+		if(const auto* bg = artwork("GFX_subject_actions_bg")) out.blit(*bg, window, 255, nullptr, 0, sc);
+		else out.fill(window, RGB(32, 26, 20));
+		const auto* font = installed_font("vic_22");
+		const auto write = [&](std::wstring const& text, RECT rect) {
+			if(font && font->draw(out, text, rect, scale(font->line_height), ui::alignment::left, RGB(255, 255, 255))) return;
+			SetBkMode(out.dc, TRANSPARENT);
+			SetTextColor(out.dc, RGB(255, 255, 255));
+			DrawTextW(out.dc, text.data(), int(text.size()), &rect, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+		};
+		// FUN_14124a5b0's titles: a category browsed, a slot's own list, or a mode to add (SELECT_ when the slot is empty).
+		const char* title = mapmode_list & 0x20 ? "PRIMARY_MAPMODES" : mapmode_list & 0x40
+			? (mapmode_list_slot < slot_modes.size() && slot_modes[mapmode_list_slot].empty() ? "SELECT_PRIMARY_MAPMODE" : "ADD_PRIMARY_MAPMODE")
+			: "CHANGE_MAPMODE";
+		write(localised_text(title), {pad + u(26), pad + u(10), pad + u(226), pad + u(42)});
+		const auto modes = mapmode_list_rows();
+		const bool slot_list = mapmode_list & 0x20;
+		const size_t total = modes.size() + (slot_list ? 1 : 0);
+		const RECT list_clip{pad + u(8), pad + u(36), pad + u(268), pad + h - u(6)};
+		const float pitch = 38.f + 2.5f;
+		const int visible = std::max(1, int(float(list_clip.bottom - list_clip.top) / (pitch * sc)));
+		mapmode_list_scroll = std::clamp(mapmode_list_scroll, 0, std::max(0, int(total) - visible));
+		for(size_t row = size_t(mapmode_list_scroll); row < total && int(row) < mapmode_list_scroll + visible; ++row) {
+			const int top = list_clip.top + u(pitch * float(row - size_t(mapmode_list_scroll)));
+			const int left = list_clip.left;
+			if(row == modes.size()) { // add_mapmode_item
+				const RECT button{left + u(10), top + u(3), left + u(44), top + u(37)};
+				if(const auto* art = artwork("GFX_mapmode_notselected")) out.contain(*art, button, 255);
+				write(localised_text("ADD_MAPMODE"), {left + u(55), top + u(6), left + u(255), top + u(38)});
+				add_hit({left, top, list_clip.right, top + u(38)}, {preview_ui_action::map_mode_add, mapmode_list_slot});
+				continue;
+			}
+			const auto* m = eu4_map_mode_of(modes[row]);
+			if(!m) continue;
+			const bool drawn = m->mode != preview_map_mode::count;
+			const RECT button{left + u(10), top + u(4), left + u(44), top + u(38)};
+			if(const auto* art = artwork(m->sprite)) out.contain(*art, button, drawn ? 255 : 150, drawn && m->mode == mode ? 1 : 0);
+			write(localised_text(m->key), {left + u(55), top + u(7), left + u(255), top + u(39)});
+			add_hit({left + u(10), top, list_clip.right, top + u(38)}, {preview_ui_action::map_mode_pick, m->id});
+			if(slot_list) {
+				const RECT remove{left + u(4), top, left + u(4) + u(20), top + u(20)};
+				if(const auto* art = artwork("GFX_building_destroy")) out.contain(*art, remove, 255);
+				add_hit(remove, {preview_ui_action::map_mode_remove, unsigned(row)});
+			}
+		}
+		// The close button's own hit area comes last so it wins where it overlaps the window.
+		const RECT close{0, 0, u(28), u(28)};
+		if(const auto* art = artwork("GFX_closebutton2")) out.contain(*art, close, 255);
+		std::ranges::reverse(mapmode_list_hits);
+		add_hit(close, {preview_ui_action::map_mode_list_close});
+		std::ranges::reverse(mapmode_list_hits);
+		GdiFlush();
+		if(!mapmode_list_texture) {
+			glGenTextures(1, &mapmode_list_texture);
+			glBindTexture(GL_TEXTURE_2D, mapmode_list_texture);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		}
+		glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		glBindTexture(GL_TEXTURE_2D, mapmode_list_texture);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, out.width, out.height, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
 	}
 
 	void draw_navigation(int viewport_height, glm::vec2 camera) {
@@ -1118,6 +1321,7 @@ class preview_world_interface {
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 		quad(navigation_bounds, navigation_texture);
+		if(mapmode_list && mapmode_list_texture && !IsRectEmpty(&mapmode_list_bounds)) quad(mapmode_list_bounds, mapmode_list_texture);
 		glDisable(GL_BLEND);
 		glUniform1i(panel_alpha, 0);
 		if(IsRectEmpty(&minimap_bounds)) return;
@@ -6107,12 +6311,14 @@ public:
 				}
 				// The unit counters' strength font (mapicons.gui unit_strength: Arial12, interface/core.gfx path gfx/fonts/Arial12),
 				// which no campaign widget may name.
-				if(!campaign_fonts.contains("Arial12")) {
-					const auto alias = font_aliases.find("Arial12");
+				// mapmode_list_window's titles and rows (minimappanel.gui: vic_22) likewise.
+				for(std::string const name : {"Arial12", "vic_22"}) {
+					if(campaign_fonts.contains(name)) continue;
+					const auto alias = font_aliases.find(name);
 					const auto font_file = alias != font_aliases.end() && !alias->second.empty()
-						? std::filesystem::path(simple_fs::utf8_to_native(alias->second + ".fnt")) : std::filesystem::path(L"gfx/fonts/Arial12.fnt");
-					bitmap_font counter_font;
-					if(counter_font.load(catalog, font_file, load_dds)) campaign_fonts.emplace("Arial12", std::move(counter_font));
+						? std::filesystem::path(simple_fs::utf8_to_native(alias->second + ".fnt")) : std::filesystem::path(L"gfx/fonts/" + simple_fs::utf8_to_native(name) + L".fnt");
+					bitmap_font extra_font;
+					if(extra_font.load(catalog, font_file, load_dds)) campaign_fonts.emplace(name, std::move(extra_font));
 				}
 				load_authored_image(catalog, campaign_layout->widgets[campaign_root].backdrop, load_dds);
 				if(lobby_root) load_authored_image(catalog, campaign_layout->widgets[lobby_root].backdrop, load_dds);
@@ -6909,7 +7115,8 @@ void main() {
 			const bool art = std::ranges::any_of(campaign_floating, inside) && campaign_alpha_width > 0 &&
 				size_t(y) * campaign_alpha_width + x < campaign_alpha.size() &&
 				campaign_alpha[size_t(y) * campaign_alpha_width + x] >= floating_hit_alpha;
-			return solid || art || (campaign_country && navigation_scale >= .5f && PtInRect(&navigation_bounds, cursor));
+			return solid || art || (campaign_country && navigation_scale >= .5f && (PtInRect(&navigation_bounds, cursor) ||
+				(mapmode_list && PtInRect(&mapmode_list_bounds, cursor))));
 		}
 		return x >= 0 && y >= 0 && x < panel_width && y < panel_height;
 	}
@@ -6917,6 +7124,9 @@ void main() {
 		const auto clock_control = ui::hit_test<preview_ui_target>(clock_hits, x, y, true);
 		if(clock_control.action != preview_ui_action::none) return clock_control;
 		if(campaign_country) {
+			if(mapmode_list && PtInRect(&mapmode_list_bounds, {x, y})) {
+				return ui::hit_test<preview_ui_target>(mapmode_list_hits, x, y, true); // covers() keeps the map from the rest
+			}
 			const auto nav = ui::hit_test<preview_ui_target>(navigation_hits, x, y, true);
 			if(nav.action != preview_ui_action::none) return nav;
 		}
@@ -6930,6 +7140,8 @@ void main() {
 			return std::nullopt;
 		};
 		if(const auto point = locate(clock_hits)) return point;
+		if(campaign_country && mapmode_list)
+			if(const auto point = locate(mapmode_list_hits)) return point;
 		if(campaign_country)
 			if(const auto point = locate(navigation_hits)) return point;
 		return locate(targets);
@@ -6954,6 +7166,11 @@ void main() {
 	}
 	void scroll(int delta, int x, int y) {
 		if(PtInRect(&clock_bounds, {x, y})) return;
+		if(mapmode_list && PtInRect(&mapmode_list_bounds, {x, y})) {
+			mapmode_list_scroll += delta > 0 ? -1 : 1;
+			mapmode_list_dirty = true;
+			return;
+		}
 		wheel_remainder += delta;
 		const int steps = wheel_remainder / WHEEL_DELTA;
 		wheel_remainder %= WHEEL_DELTA;
@@ -7040,7 +7257,11 @@ void main() {
 			glViewport(0, 0, width, height);
 		}
 		if(campaign_country && navigation_scale >= .5f) {
-			if(navigation_dirty || rendered_navigation_mode != mode) { const preview_clock_profile _p("ui: navigation"); paint_navigation(mode, terrain_available); }
+			if(navigation_dirty || rendered_navigation_mode != mode) {
+				const preview_clock_profile _p("ui: navigation");
+				paint_navigation(mode, terrain_available);
+				paint_mapmode_list(mode);
+			} else if(mapmode_list_dirty) paint_mapmode_list(mode);
 			draw_navigation(height, camera);
 			glViewport(0, 0, width, height);
 		}
