@@ -843,6 +843,7 @@ struct preview {
 		return true;
 	}
 	void select(int x, int y) {
+		if(frontend.in_main_menu()) return; // EU4's main menu takes no map clicks
 		if(x >= 0 && x < width && y >= 0 && y < height) country_panel = false;
 		// While playing, an army under the cursor takes the click; otherwise the province does and the army selection
 		// clears. In the country selection a click always chooses the country.
@@ -878,6 +879,8 @@ struct preview {
 		if(preview_ui_trace()) std::fprintf(stderr, "ui command action=%u argument=%u\n", unsigned(target.action), unsigned(target.argument));
 		switch(target.action) {
 		case preview_ui_action::country: choose_country(target.argument); break;
+		case preview_ui_action::single_player: frontend.leave_main_menu(); update_label(); break;
+		case preview_ui_action::main_menu: frontend.open_main_menu(); update_label(); break;
 		case preview_ui_action::fit: fit(); break;
 		case preview_ui_action::terrain: switch_map_mode(); break;
 		case preview_ui_action::calendar: use_calendar(); break;
@@ -4810,6 +4813,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 
 		preview view{state, data};
 		view.frontend.active = frontend_ui;
+		// A launch with no capture opens on EU4's main menu; captures and tests start in the country selection.
+		if(frontend_ui && !verify) view.frontend.open_main_menu();
 		wchar_t refraction_setting[2]{};
 		if(eu4 && GetEnvironmentVariableW(L"MERCATOR_WATER_REFRACTION", refraction_setting, 2) == 1) {
 			view.refraction.source_shading = refraction_setting[0] == L'2';
@@ -7673,6 +7678,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				parity_framebuffer target;
 				target.resize(view, layout.dimensions);
 				view.frontend.resize(view.width, view.height, layout.dpi);
+				// EU4's main menu comes first: captured, then Single Player opens the country selection.
+				view.frontend.open_main_menu();
+				view.draw();
+				if(view.frontend.in_main_menu()) {
+					view.capture(output.parent_path() / (output.stem().wstring() + L"-" + std::to_wstring(view.width) + L"x" +
+						std::to_wstring(view.height) + L"-main-menu.bmp"));
+					const auto single = view.frontend.point({preview_ui_action::single_player});
+					require(single.has_value(), "The main menu has no Single Player button");
+					require(!view.frontend.point({preview_ui_action::campaign}).has_value(), "The main menu shows the lobby's Play");
+					click(*single);
+					require(!view.frontend.in_main_menu(), "Single Player did not open the country selection");
+					view.draw();
+					require(view.frontend.point({preview_ui_action::main_menu}).has_value(), "The country selection has no Back to the main menu");
+				}
 				view.choose_country(england);
 				view.draw();
 				require(view.frontend.has_flag(), "The installed English flag did not load");

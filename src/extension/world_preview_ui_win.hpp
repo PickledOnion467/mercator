@@ -43,7 +43,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus, diplomacy_tab,
+enum class preview_ui_action { none, single_player, main_menu, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus, diplomacy_tab,
 	map_mode_slot, map_mode_category, map_mode_pick, map_mode_remove, map_mode_add, map_mode_list_close };
 
 struct preview_ui_target {
@@ -499,9 +499,12 @@ private:
 	preview_map_mode rendered_navigation_mode = preview_map_mode::count;
 	preview_ui_document const* campaign_layout = nullptr;
 	uint32_t campaign_root = 0, lobby_root = 0;
+	// EU4's main menu (interface/frontend.gui "mainmenu"), shown before the country selection when Mercator starts.
+	uint32_t main_menu_root = 0;
+	bool main_menu = false;
 	// Authored mode: the campaign, or the country selection when the layout provides mercator_lobby.
 	bool authored() const { return campaign_country || lobby_root; }
-	uint32_t active_root() const { return campaign_country ? campaign_root : lobby_root; }
+	uint32_t active_root() const { return campaign_country ? campaign_root : in_main_menu() ? main_menu_root : lobby_root; }
 	std::vector<authored_control> campaign_controls;
 	std::vector<std::wstring> campaign_labels, campaign_tooltips;
 	struct bitmap_font;
@@ -5881,7 +5884,7 @@ private:
 		campaign_surfaces.clear();
 		campaign_opaque.clear();
 		campaign_floating.clear();
-		if(!campaign_country) {
+		if(!campaign_country && !in_main_menu()) {
 			out.fill({0, 0, panel_width, panel_height}, panel);
 			out.fill({panel_width - 1, 0, panel_width, panel_height}, line);
 		}
@@ -6187,6 +6190,7 @@ public:
 			campaign_layout = &found->second;
 			campaign_root = campaign_layout->find(0, "mercator_campaign");
 			lobby_root = campaign_layout->find(0, "mercator_lobby");
+			main_menu_root = campaign_layout->find(0, "mercator_main_menu");
 			if(campaign_root) {
 				constexpr std::array actions{
 										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech}, std::pair{"embrace_institution", preview_ui_action::embrace_institution}, std::pair{"make_core", preview_ui_action::make_core}, std::pair{"buy_development", preview_ui_action::buy_development}, std::pair{"idea_slot", preview_ui_action::idea_slot}, std::pair{"idea_choose", preview_ui_action::idea_choose}, std::pair{"idea_select_close", preview_ui_action::idea_select_close}, std::pair{"build_open", preview_ui_action::build_open}, std::pair{"build_choose", preview_ui_action::build_choose}, std::pair{"build_close", preview_ui_action::build_close}, std::pair{"advisor_hire", preview_ui_action::advisor_hire}, std::pair{"advisor_fire", preview_ui_action::advisor_fire}, std::pair{"reform_open", preview_ui_action::reform_open}, std::pair{"reform_choose", preview_ui_action::reform_choose}, std::pair{"reform_close", preview_ui_action::reform_close}, std::pair{"add_trade_company", preview_ui_action::add_trade_company}, std::pair{"area_view", preview_ui_action::area_view}, std::pair{"invest", preview_ui_action::invest}, std::pair{"make_state", preview_ui_action::make_state}, std::pair{"abandon_state", preview_ui_action::abandon_state}, std::pair{"send_missionary", preview_ui_action::send_missionary}, std::pair{"change_autonomy", preview_ui_action::change_autonomy}, std::pair{"state_sort", preview_ui_action::state_sort}, std::pair{"idea_abandon", preview_ui_action::idea_abandon}, std::pair{"building_demolish", preview_ui_action::building_demolish}, std::pair{"advisor_promote", preview_ui_action::advisor_promote}, std::pair{"root_out", preview_ui_action::root_out}, std::pair{"maintenance", preview_ui_action::maintenance}, std::pair{"diplomacy_sort", preview_ui_action::diplomacy_sort}, std::pair{"set_focus", preview_ui_action::set_focus}, std::pair{"diplomacy_tab", preview_ui_action::diplomacy_tab},
@@ -6194,12 +6198,13 @@ public:
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},
 					std::pair{"close", preview_ui_action::close}, std::pair{"campaign", preview_ui_action::campaign},
-					std::pair{"country", preview_ui_action::country}, std::pair{"quit", preview_ui_action::quit}};
+					std::pair{"country", preview_ui_action::country}, std::pair{"quit", preview_ui_action::quit},
+					std::pair{"single_player", preview_ui_action::single_player}, std::pair{"main_menu", preview_ui_action::main_menu}};
 				campaign_labels.resize(campaign_layout->widgets.size());
 				campaign_tooltips.resize(campaign_labels.size());
 				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions", "court", "subjects", "trade", "stability", "decisions", "estates"};
 				static_assert(page_names.size() == management_page_labels.size());
-				for(const auto authored_root : {campaign_root, lobby_root}) for(uint32_t i = authored_root + 1;
+				for(const auto authored_root : {campaign_root, lobby_root, main_menu_root}) for(uint32_t i = authored_root + 1;
 						authored_root && i < campaign_layout->widgets[authored_root].subtree_end; ++i) {
 					const auto& node = campaign_layout->widgets[i];
 					if(node.start_collapsed) { start_collapsed_widgets.insert(i); collapsed_widgets.insert(i); }
@@ -7027,6 +7032,9 @@ void main() {
 	}
 	unsigned playing_country() const { return campaign_country; }
 	void enter_campaign(unsigned country) { collapsed_widgets = start_collapsed_widgets; campaign_country = country; inspected_country = 0; inspect_province = false; management_page = preview_management_page::inspector; focused = {}; campaign_scroll.clear(); hover({}); invalidate(); }
+	bool in_main_menu() const { return main_menu && main_menu_root && !campaign_country; }
+	void open_main_menu() { main_menu = true; focused = {}; hover({}); invalidate(); }
+	void leave_main_menu() { main_menu = false; focused = {}; hover({}); invalidate(); }
 	void exit_campaign() { collapsed_widgets = start_collapsed_widgets; campaign_country = 0; inspected_country = 0; inspect_province = false; management_page = preview_management_page::inspector; focused = {}; navigation_hits.clear(); clock_hits.clear(); minimap_bounds = {}; hover({}); invalidate(); }
 	unsigned inspection_subject() const { return inspected_country ? inspected_country : campaign_country; }
 	void inspect_owner(unsigned country) {
@@ -7239,7 +7247,8 @@ void main() {
 		return x >= 0 && y >= 0 && x < panel_width && y < panel_height;
 	}
 	preview_ui_target hit(int x, int y) const {
-		const auto clock_control = ui::hit_test<preview_ui_target>(clock_hits, x, y, true);
+		// EU4's main menu has no clock.
+		const auto clock_control = in_main_menu() ? preview_ui_target{} : ui::hit_test<preview_ui_target>(clock_hits, x, y, true);
 		if(clock_control.action != preview_ui_action::none) return clock_control;
 		if(campaign_country) {
 			if(mapmode_list && PtInRect(&mapmode_list_bounds, {x, y})) {
@@ -7257,7 +7266,8 @@ void main() {
 					(region.area.top + region.area.bottom) / 2};
 			return std::nullopt;
 		};
-		if(const auto point = locate(clock_hits)) return point;
+		if(!in_main_menu())
+			if(const auto point = locate(clock_hits)) return point;
 		if(campaign_country && mapmode_list)
 			if(const auto point = locate(mapmode_list_hits)) return point;
 		if(campaign_country)
@@ -7356,7 +7366,7 @@ void main() {
 		} else glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 		glDisable(GL_BLEND);
 		glUniform1i(panel_alpha, 0);
-		if(!IsRectEmpty(&clock_bounds)) {
+		if(!IsRectEmpty(&clock_bounds) && !in_main_menu()) {
 			if(clock_dirty) { const preview_clock_profile _p("ui: clock"); paint_clock(date, running, speed); }
 			glViewport(clock_bounds.left, height - clock_bounds.bottom,
 				clock_bounds.right - clock_bounds.left, clock_bounds.bottom - clock_bounds.top);

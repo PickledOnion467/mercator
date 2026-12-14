@@ -21784,7 +21784,7 @@ guiTypes = {
 			mercator_style = "floating"
 			guiButtonType = {
 				name = "lobby_map_modes"
-				position = { x = 18 y = 46 }
+				position = { x = 18 y = 18 }
 				quadTextureSprite = "button_type_4"
 				mercator_action = "map_modes"
 				buttonText = "Map modes"
@@ -21794,7 +21794,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "lobby_fit"
-				position = { x = 18 y = 78 }
+				position = { x = 18 y = 48 }
 				quadTextureSprite = "button_type_4"
 				mercator_action = "fit"
 				buttonText = "Fit world"
@@ -21804,7 +21804,7 @@ guiTypes = {
 			}
 			guiButtonType = {
 				name = "lobby_terrain"
-				position = { x = 18 y = 110 }
+				position = { x = 18 y = 78 }
 				quadTextureSprite = "button_type_4"
 				mercator_action = "terrain"
 				mercator_binding = "terrain_toggle"
@@ -21812,6 +21812,16 @@ guiTypes = {
 				format = "center"
 				mercator_when = "terrain_available"
 				mercator_tooltip = "Switch between terrain and political map modes."
+			}
+			# frontend.gui lobby/left back_button: LOWER_LEFT (18, -12) in a window shown 28 px up.
+			guiButtonType = {
+				name = "lobby_back"
+				position = { x = 18 y = 110 }
+				quadTextureSprite = "button_type_4"
+				mercator_action = "main_menu"
+				buttonText = "FE_BACK"
+				font = "vic_18"
+				format = "center"
 			}
 		}
 		containerWindowType = {
@@ -22269,6 +22279,144 @@ guiTypes = {
 				format = "center"
 				mercator_enabled_when = "nation_selected"
 				mercator_tooltip = "Enter the historical campaign as {nation_name}, with the calendar paused."
+			}
+		}
+	}
+	# EU4's main menu (interface/frontend.gui country_selection_panel/mainmenu and mainmenu_panel_bottom): the game logo
+	# at the upper left, the developer logo at the upper right, and the bottom panel centred on the screen's bottom edge.
+	# Each panel is a fullscreen window, so its position is measured from that screen anchor. Not drawn: the continue
+	# box (no save to continue), the Paradox account and social buttons, and the developer's nudge button.
+	windowType = {
+		name = "mercator_main_menu"
+		size = { x = 0 y = 0 }
+		mercator_style = "dock"
+		containerWindowType = {
+			name = "mainmenu_panel_upperleft"
+			position = { x = 0 y = 19 }
+			size = { x = 640 y = 180 }
+			orientation = "UPPER_LEFT"
+			mercator_style = "floating"
+			iconType = {
+				name = "frontend_game_logo"
+				spriteType = "GFX_frontend_game_logo"
+				position = { x = 0 y = 0 }
+			}
+		}
+		containerWindowType = {
+			name = "mainmenu_panel_upperright"
+			position = { x = -210 y = 14 }
+			size = { x = 192 y = 192 }
+			orientation = "UPPER_RIGHT"
+			mercator_style = "floating"
+			iconType = {
+				name = "frontend_dev_logo"
+				spriteType = "GFX_frontend_tinto_logo"
+				position = { x = 0 y = 0 }
+			}
+		}
+		containerWindowType = {
+			name = "mainmenu_panel_bottom"
+			# frontend.gui's (-552, -84) with every child moved by (32, 56): the version box starts at x = -32 and the
+			# panel art at y = -56, and a window clips its children.
+			position = { x = -584 y = -140 }
+			size = { x = 1088 y = 141 }
+			orientation = "CENTER_DOWN"
+			mercator_style = "floating"
+			iconType = {
+				name = "frontend_bottom_bg"
+				spriteType = "GFX_frontend_bottom_small_bg"
+				position = { x = 245 y = 0 }
+			}
+			guiButtonType = {
+				name = "single_player_button"
+				position = { x = 381 y = 21 }
+				quadTextureSprite = "GFX_frontend_sp_button"
+				mercator_action = "single_player"
+			}
+			instantTextBoxType = {
+				name = "single_player_button_text"
+				position = { x = 412 y = 40 }
+				size = { x = 160 y = 24 }
+				font = "vic_22"
+				text = "FE_SINGLE_PLAYER"
+				format = "center"
+			}
+			guiButtonType = {
+				name = "multi_player_button"
+				position = { x = 585 y = 21 }
+				quadTextureSprite = "GFX_frontend_mp_button"
+				mercator_enabled_when = "never"
+				mercator_tooltip = "Multiplayer is not available in Mercator yet."
+			}
+			instantTextBoxType = {
+				name = "multi_player_button_text"
+				position = { x = 595 y = 40 }
+				size = { x = 160 y = 24 }
+				font = "vic_22"
+				text = "FE_MULTI_PLAYER"
+				format = "center"
+			}
+			iconType = {
+				name = "version_background"
+				spriteType = "GFX_frontend_version_bg"
+				position = { x = 0 y = 76 }
+			}
+			instantTextBoxType = {
+				name = "version_label"
+				position = { x = 55 y = 94 }
+				size = { x = 147 y = 20 }
+				font = "vic_18"
+				text = "Mercator 0.1.0"
+				format = "center"
+			}
+			guiButtonType = {
+				name = "tutorial_button"
+				position = { x = 299 y = 83 }
+				quadTextureSprite = "GFX_frontend_panel_button_left"
+				mercator_enabled_when = "never"
+				mercator_tooltip = "The tutorial is not available in Mercator yet."
+			}
+			instantTextBoxType = {
+				name = "tutorial_button_text"
+				position = { x = 322 y = 98 }
+				size = { x = 125 y = 20 }
+				font = "vic_22"
+				text = "FE_TUTORIAL"
+				format = "center"
+			}
+			guiButtonType = {
+				name = "credits_button"
+				position = { x = 445 y = 83 }
+				quadTextureSprite = "GFX_frontend_panel_button_center"
+				buttonText = "FE_CREDITS"
+				font = "vic_22"
+				format = "center"
+				mercator_enabled_when = "never"
+				mercator_tooltip = "Credits are not available in Mercator yet."
+			}
+			guiButtonType = {
+				name = "settings_button"
+				position = { x = 585 y = 83 }
+				quadTextureSprite = "GFX_frontend_panel_button_center"
+				buttonText = "FE_OPTIONS"
+				font = "vic_22"
+				format = "center"
+				mercator_enabled_when = "never"
+				mercator_tooltip = "Options are not available in Mercator yet."
+			}
+			guiButtonType = {
+				name = "exit_button"
+				position = { x = 724 y = 83 }
+				quadTextureSprite = "GFX_frontend_panel_button_right"
+				mercator_action = "quit"
+			}
+			instantTextBoxType = {
+				name = "exit_button_text"
+				position = { x = 724 y = 98 }
+				size = { x = 125 y = 20 }
+				font = "vic_22"
+				text = "FE_EXIT"
+				format = "center"
 			}
 		}
 	}
