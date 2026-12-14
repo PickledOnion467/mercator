@@ -121,7 +121,26 @@ docs/EU4_AI_TRACE.md. Use
 `python tools/eu4_parity/war_stats.py --mercator wars.txt g-years.txt` for the per-decade table in docs/EU4_AI_TRACE.md
 (the EU4 row and d3, the mission-only run).
 
-Next: explain the late drop in declarations, the treasury excess, and `spawn_rebels`, which needs a rebel system first.
+**Findings after that (dcc4f9d):**
+- *Late war decline.* Attackers fight alone: 73% of Mercator's wars against 51% in EU4 (the EU4 count also leaves out
+  subjects). 157 of 158 refusals by the attacker's allies were for having fewer than CALL_TO_ARMS_COST (10) favours.
+  Favours grow at EU4's rate (allied-pair medians 0.2 / 2.0 / 4.0 / 6.0 / 7.9 in 1445–1449, EU4 0.3 / 2.2 / 4.2 /
+  6.1 / 7.9). But Mercator buys trust the month a pair reaches 10, while in EU4 243 of 956 pairs still hold at least 10
+  in 1450. EU4's drops are trust purchases (1,106 of 1,167 come with trust +5 and no call). The AI tick's own threshold
+  is MIN_FAVOURS_FOR_ADDING_TRUST x 1000 (100 favours; relcallers.txt line 12303), which contradicts the saves. The
+  rule that delays EU4's purchase is still open. Neither opinion, war nor tick timing explains it. Tools:
+  `MERCATOR_AI_FAVOR_DEBUG`, `MERCATOR_AI_CALL_DEBUG`; scripts favjoin.py and favdrop.py (session scratchpad: rewrite
+  them if it was cleared).
+- *Treasury.* `ledger_by_year.py` (EU4 study save against `MERCATOR_LEDGER_LOG`), 1465: Mercator's income is 0.91 of
+  EU4's and its spending 0.80. Missing spending: embracing institutions (EU4 760), raising armies (420 against 1,402),
+  building forts (0 against 921) and fleets (0 against 429), gifts (0 against 331), repaying loans (409 against 1,221).
+- *Embracing* is now ported (FUN_14009d370, `eu4_preview_ai_institutions.hpp`). It fires rarely because vanilla's
+  ai_will_do doubles four times on `neighbors_tech_discount`, which is not evaluated. FUN_140936f40 builds that bonus:
+  per entry of the list FUN_14009b240, max(count x NEIGHBOURBONUS -0.05, NEIGHBOURBONUS_CAP -0.75) into that entry's
+  modifier (+0x58). Next: identify the list, where the counts come from (param_2 +8, one byte per entry) and the
+  trigger's reading.
+
+Next: neighbours' tech discount, then the other missing spending, then `spawn_rebels`, which needs a rebel system first.
 Scripted triggers and effects already substitute `$param$`, so `value = $amount$` works when the caller passes it.
 
 ## 4. Running processes
