@@ -2941,6 +2941,12 @@ struct preview {
 			return id < catalog.owners.size() && catalog.owners[id] < catalog.countries.size() ? catalog.owners[id] : 0u;
 		});
 	}
+	// EU4 draws no armies, fleets or unit counters in the trade and trade goods map modes. Measured, not traced: in the
+	// day-zero map-mode captures (D:/eu4_ui_runs/mm_*.png) the stacks are gone in exactly those two modes and stay in the
+	// political, diplomatic, dynasty, religion, coalition, empire, culture and institution modes.
+	bool units_hidden_by_map_mode() const {
+		return map_mode == preview_map_mode::trade || map_mode == preview_map_mode::goods;
+	}
 	// The trade node markers (FUN_14132b650): in the province that is its node's location (node +0xdc), at that
 	// province's trade position (+0x414, map/positions.txt's fifth pair), unrotated; the buoy over water ("tradenode") and
 	// "tradenode_terrain" over land (the terrain's land bit, +0x228 & 8). They show in the trade map mode (the function's
@@ -3773,7 +3779,7 @@ struct preview {
 				data.catalog.foliage_calendar.column(date), seasonal_mix, winter_amount};
 			scene.flag_pass = flag_pass;
 			scene.time = wave_time;
-			scene.army_hidden = [this](uint16_t p) { return visibility.active() && visibility.unseen(p); };
+			scene.army_hidden = [this](uint16_t p) { return units_hidden_by_map_mode() || (visibility.active() && visibility.unseen(p)); };
 			if(flag_pass != 2 && buildings && route_view) scene.trade_boats = boats_in_view;
 			if(flag_pass != 2 && close_models && map_mode == preview_map_mode::trade)
 				scene.trade_boats.insert(scene.trade_boats.end(), trade_node_markers.begin(), trade_node_markers.end());
@@ -3891,7 +3897,7 @@ struct preview {
 		}
 		begin_section("draw: counters and map icons");
 		// EU4's unit counters under each army: wherever the unit models are drawn, and in the campaign.
-		if(frontend.active && sites && show_models && detailed_view()) {
+		if(frontend.active && sites && show_models && detailed_view() && !units_hidden_by_map_mode()) {
 			std::vector<std::pair<unsigned, POINT>> placed;
 			// Counters of stacks sharing a province step down so each stays readable.
 			const auto slots = preview_army_slots(data.catalog);
