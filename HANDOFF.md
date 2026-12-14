@@ -68,6 +68,16 @@ Questions the owner hasn't answered yet:
 ## 3. State now
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
+- **Merchants as EU4 sends them** (owner: match EU4, never silently move a merchant): the trade page's Send opens
+  `send_merchant_window` (countrytradeview.gui geometry): Collect from Trade (office), Transfer Trade Power toward each
+  outgoing link (transit), Cancel, Recall. `preview_merchant_command_refusal` (eu4_preview_trade.hpp) mirrors
+  FUN_14101ccf0 over FUN_1403532c0: home node cannot transfer (TRADE_TRANSIT_NODE_CAPITAL), the button of the task
+  the merchant already does is refused, a new merchant needs a free one (TRADER_FREE_ENVOY: an unassigned envoy;
+  verified that eu4.exe never takes a busy one), the node discovered and in range (now one shared
+  `preview_trade_node_reachable`, also used by the AI). The home node may have a merchant collecting (EU4 allows it;
+  Mercator used to refuse). Not modelled: LACK_TECHNOLOGY_FOR_MERCHANT, steer-locked nodes
+  (MERCHANTS_TRADE_STEER_LOCKED), the window's large/huge variants. The AI still moves merchants by its own rule
+  (FUN_1401bd350), which is EU4's AI behaviour, not a player action.
 - **Click sounds** (e607e1f): `read_preview_sounds` in `eu4_ui_parse.hpp` reads `sound/*.asset` through the overlay
   (a mod's file replaces the game's file of the same name; 232 sounds on vanilla). A button plays its `clicksound`, else
   its sprite's (`preview_sprite::clicksound`, from interface/*.gfx), else the nearest `mercator_default_clicksound`

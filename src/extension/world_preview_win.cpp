@@ -1029,28 +1029,37 @@ struct preview {
 				}
 			}
 			break;
+		// The trade page's Send (countrytradeview.gui send_merchant) opens send_merchant_window for that node; its office and
+		// transit buttons send or re-task the merchant (preview_merchant_command), Recall frees it. Nothing moves a merchant
+		// from another node.
 		case preview_ui_action::merchant:
-			// Cycle a merchant in the clicked node: none -> collect -> steer along each outgoing link -> recalled.
-			if(const auto player = frontend.playing_country(); player && target.argument && target.argument < data.catalog.trade_outgoing.size()) {
-				auto& nation = data.catalog.countries[player];
-				const auto node = uint16_t(target.argument);
-				const bool home = nation.capital && nation.capital < data.catalog.province_profiles.size() &&
-					data.catalog.province_profiles[nation.capital].trade_node_index == node;
-				auto& placed = nation.merchants_placed;
-				const auto found = std::ranges::find(placed, node, &preview_country::merchant::node);
-				const auto& out = data.catalog.trade_outgoing[node];
-				if(home) frontend.recruit_message = L"Your home node collects without a merchant.";
-				else if(found == placed.end()) {
-					if(double(placed.size()) + 1 > nation.merchants) frontend.recruit_message = L"No merchant is free.";
-					else placed.push_back({node, false, 0, preview_merchant_days(data.catalog, player, node)});
-				} else if(!found->steer) {
-					if(out.empty()) placed.erase(found);
-					else { found->steer = true; found->direction = 0; }
-				} else if(size_t(found->direction) + 1 < out.size()) ++found->direction;
-				else placed.erase(found);
-				preview_refresh_trade(data.catalog);
+			if(frontend.playing_country() && target.argument && target.argument < data.catalog.trade_outgoing.size()) {
+				frontend.merchant_node = uint16_t(target.argument);
+				frontend.merchant_message.clear();
 				frontend.invalidate();
 			}
+			break;
+		case preview_ui_action::merchant_collect:
+		case preview_ui_action::merchant_transfer:
+			if(const auto player = frontend.playing_country(); player && frontend.merchant_node) {
+				const bool transfer = target.action == preview_ui_action::merchant_transfer;
+				if(transfer && !target.argument) break;
+				const auto refusal = preview_merchant_command(data.catalog, unsigned(player), frontend.merchant_node, transfer, transfer ? target.argument - 1 : 0);
+				frontend.merchant_message.assign(preview_merchant_refusal_text(refusal));
+				if(refusal == preview_merchant_refusal::none) frontend.merchant_node = 0;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::merchant_recall:
+			if(const auto player = frontend.playing_country(); player && frontend.merchant_node) {
+				preview_merchant_recall(data.catalog, unsigned(player), frontend.merchant_node);
+				frontend.merchant_node = 0;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::merchant_cancel:
+			frontend.merchant_node = 0;
+			frontend.invalidate();
 			break;
 		case preview_ui_action::peace_send:
 			if(frontend.peace_target) {
@@ -6998,6 +7007,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					const auto channel = unsigned(std::ranges::find(catalog.trade_node_names, std::wstring(L"bordeaux")) - catalog.trade_node_names.begin());
 					study_report << "trade_before=" << catalog.country_trade_income[player_id];
 					view.activate_ui({preview_ui_action::merchant, channel});
+					view.activate_ui({preview_ui_action::merchant_collect, 0});
 					if(!player_nation.merchants_placed.empty()) {
 						study_report << " travel_days=" << player_nation.merchants_placed.back().days_left << " on_the_way=" << catalog.country_trade_income[player_id];
 						player_nation.merchants_placed.back().days_left = 0; // arrived
@@ -7005,6 +7015,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					study_report << " collecting=" << catalog.country_trade_income[player_id];
 					view.activate_ui({preview_ui_action::merchant, channel});
+					view.activate_ui({preview_ui_action::merchant_transfer, 1});
 					study_report << " steering=" << catalog.country_trade_income[player_id] << " merchants=" << player_nation.merchants_placed.size() << "\n";
 					// A fleet with light ships protecting trade where it lies.
 					for(size_t f = 0; f < catalog.armies.size(); ++f) {
@@ -8361,6 +8372,37 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						const auto detail_capture = capture.parent_path() / (capture.stem().wstring() + L"-" +
 							management_page_labels[unsigned(page)] + L".bmp");
 						view.capture(detail_capture);
+					}
+					// A node row's Send opens send_merchant_window; Collect sends a free merchant, Recall frees it, Cancel closes.
+					if(page == preview_management_page::trade && !std::getenv("MERCATOR_UI_LAYOUT")) {
+						auto const& nation = data.catalog.countries[france];
+						const auto home = data.catalog.province_profiles[nation.capital].trade_node_index;
+						uint16_t node = 0;
+						for(uint16_t n = 1; n < data.catalog.trade_outgoing.size() && !node; ++n)
+							if(n != home && view.frontend.point({preview_ui_action::merchant, n}) &&
+									std::ranges::none_of(nation.merchants_placed, [&](auto const& m) { return m.node == n; }) &&
+									preview_merchant_command_refusal(data.catalog, france, n, false) == preview_merchant_refusal::none) node = n;
+						require(node != 0, "No trade row offers a node France can send a merchant to");
+						click(*view.frontend.point({preview_ui_action::merchant, node}));
+						view.draw();
+						require(view.frontend.merchant_node == node && view.frontend.point({preview_ui_action::merchant_cancel}).has_value(),
+							"Send did not open the merchant window");
+						if(view.width == 3440 || view.width == 1100)
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-Trade-merchant.bmp"));
+						const auto placed_before = nation.merchants_placed.size();
+						const auto collect = view.frontend.point({preview_ui_action::merchant_collect});
+						require(collect.has_value(), "The merchant window's Collect from Trade is missing or disabled");
+						click(*collect);
+						view.draw();
+						require(nation.merchants_placed.size() == placed_before + 1 && nation.merchants_placed.back().node == node &&
+							!view.frontend.merchant_node, "Collect did not send the merchant and close the window");
+						click(*view.frontend.point({preview_ui_action::merchant, node}));
+						view.draw();
+						const auto recall = view.frontend.point({preview_ui_action::merchant_recall});
+						require(recall.has_value(), "Recall is missing for a node with our merchant");
+						click(*recall);
+						view.draw();
+						require(nation.merchants_placed.size() == placed_before && !view.frontend.merchant_node, "Recall did not free the merchant");
 					}
 					if(page == preview_management_page::diplomacy) {
 						// The sub-tabs: feedback, then back to opinions (actions is inactive for the player's own country).

@@ -317,6 +317,44 @@ int main(int argc, char** argv) {
 				const auto doc = mercator::eu4::script::parse("t = { " + script + " }");
 				return preview_eval_trigger(doc, doc.nodes[0].first_child, preview_trigger_scope{&catalog, 1, 1444, province, 1, from});
 			};
+			// The player's merchants (preview_merchant_command, send_merchant_window): collect, transfer toward a downstream link,
+			// switch task, recall; refusals as FUN_1403532c0 gives them. A busy merchant is never moved by a send.
+			{
+				preview_catalog d;
+				d.countries.resize(2);
+				d.countries[1].owned = true; d.countries[1].tag = "AAA"; d.countries[1].capital = 1; d.countries[1].merchants = 1;
+				// Provinces: 1 home (node 1, owned), 2 node 2's location (near, discovered), 3 node 3's (far), 4 node 4's (near, unknown).
+				d.province_profiles.resize(5);
+				d.owners = {0, 1, 0, 0, 0};
+				for(uint16_t p = 1; p < 5; ++p) { d.province_profiles[p].original_id = p; d.province_profiles[p].trade_node_index = p; }
+				d.province_profiles[2].discovered_by = {"AAA"};
+				d.province_profiles[3].discovered_by = {"AAA"};
+				d.army_positions = {glm::vec2(-1.f), glm::vec2(.10f, .5f), glm::vec2(.11f, .5f), glm::vec2(.60f, .5f), glm::vec2(.11f, .51f)};
+				d.trade_node_location = {0, 1, 2, 3, 4};
+				d.trade_outgoing = {{}, {}, {1, 3}, {}, {}};
+				d.technologies[1].push_back({});
+				d.technologies[1][0].modifiers = {{"trade_range", 150.0}};
+				using R = preview_merchant_refusal;
+				expect(preview_merchant_command_refusal(d, 1, 1, true) == R::home_transfer, "the home node cannot transfer");
+				expect(preview_merchant_command_refusal(d, 1, 3, false) == R::unreachable, "a node out of range is refused");
+				expect(preview_merchant_command_refusal(d, 1, 4, false) == R::unreachable, "an undiscovered node is refused");
+				expect(preview_merchant_command_refusal(d, 1, 2, true, 2) == R::no_link, "a missing link is refused");
+				expect(preview_merchant_command(d, 1, 2, false) == R::none && d.countries[1].merchants_placed.size() == 1 &&
+					!d.countries[1].merchants_placed[0].steer, "a merchant goes to collect");
+				expect(preview_merchant_command_refusal(d, 1, 2, false) == R::already_collecting, "collecting twice is refused");
+				expect(preview_merchant_command(d, 1, 2, true, 1) == R::none && d.countries[1].merchants_placed[0].steer &&
+					d.countries[1].merchants_placed[0].direction == 1, "the merchant switches to transfer toward link 1");
+				expect(preview_merchant_command_refusal(d, 1, 2, true, 1) == R::already_transferring, "the same transfer twice is refused");
+				expect(preview_merchant_command(d, 1, 1, false) == R::no_free && d.countries[1].merchants_placed.size() == 1 &&
+					d.countries[1].merchants_placed[0].node == 2, "with none free nothing is sent and the busy merchant stays");
+				expect(preview_merchant_recall(d, 1, 2) && d.countries[1].merchants_placed.empty(), "recall frees the merchant");
+				expect(preview_merchant_command(d, 1, 1, false) == R::none && d.countries[1].merchants_placed[0].node == 1,
+					"the freed merchant can collect in the home node");
+				// A mod's trade_range reaches the far node.
+				d.technologies[1][0].modifiers = {{"trade_range", 3000.0}};
+				d.countries[1].merchants = 2;
+				expect(preview_merchant_command_refusal(d, 1, 3, false) == R::none, "a larger trade_range reaches the far node");
+			}
 			// The player's diplomatic actions (preview_player_diplomatic_action): diplomats, cooldowns, refusals and breaking.
 			{
 				auto d = fresh();

@@ -12336,6 +12336,7 @@ guiTypes = {
 					}
 					scrollbartype = "standardlistbox_slider"
 					mercator_repeat = "trade_nodes"
+					mercator_when = "!merchant_open" # send_merchant_window covers it
 					clipping = "yes"
 					containerWindowType = {
 						name = "trade_node_row"
@@ -12435,8 +12436,121 @@ guiTypes = {
 							mercator_binding = "row_send_text"
 							mercator_action = "merchant"
 							mercator_argument = "row"
-							mercator_tooltip = "{row_merchant}. Click to send a merchant here, switch it between collecting and steering to each downstream node, or recall it. Collecting outside the home node halves your power there but adds 10% income; steering pulls trade downstream and adds 5% to the steered value."
+							mercator_tooltip = "{row_merchant}. Send: choose to Collect from Trade here or Transfer Trade Power toward a downstream node, or Recall the merchant. Collecting outside the home node halves your power there but adds 10% income; steering pulls trade downstream and adds 5% to the steered value."
 						}
+					}
+				}
+				# EU4's send_merchant_window (countrytradeview.gui "normal" variant at (0, 383), with this window's (+7, +10)): the node
+				# row's Send opens it. office_list collects here, transit_list transfers toward each outgoing link, Cancel closes,
+				# Recall frees the merchant. Its entries' layout is drawn by eu4.exe; here each is a GFX_button_straight_213_29.
+				# Refused options are disabled with EU4's reason (FUN_14101ccf0 / FUN_1403532c0). The large and huge variants are not
+				# used yet.
+				containerWindowType = {
+					name = "send_merchant_window"
+					position = { x = 7 y = 393 }
+					size = { x = 535 y = 190 }
+					mercator_when = "merchant_open"
+					iconType = {
+						name = "send_merchant_bg"
+						position = { x = 10 y = -36 }
+						spriteType = "GFX_tradeview_send_merchant_bg"
+					}
+					instantTextBoxType = {
+						name = "send_merchant_node"
+						position = { x = 175 y = -32 }
+						size = { x = 200 y = 24 }
+						font = "vic_22"
+						format = "center"
+						mercator_binding = "merchant_title"
+					}
+					iconType = {
+						name = "icon_trade_office"
+						position = { x = 32 y = -5 }
+						spriteType = "GFX_icon_trade_office"
+					}
+					instantTextBoxType = {
+						name = "office_label"
+						position = { x = 34 y = 7 }
+						size = { x = 220 y = 24 }
+						font = "vic_22"
+						format = "center"
+						text = "TRADE_MISSION_OFFICE"
+					}
+					iconType = {
+						name = "icon_transit_hub"
+						position = { x = 290 y = -5 }
+						spriteType = "GFX_icon_transit_hub"
+					}
+					instantTextBoxType = {
+						name = "transit_label"
+						position = { x = 288 y = 7 }
+						size = { x = 220 y = 24 }
+						font = "vic_22"
+						format = "center"
+						text = "TRADE_MISSION_TRANSIT"
+					}
+					guiButtonType = {
+						name = "office_entry"
+						position = { x = 36 y = 31 }
+						quadTextureSprite = "GFX_button_straight_213_29"
+						buttonFont = "vic_18"
+						mercator_binding = "merchant_title"
+						mercator_action = "merchant_collect"
+						mercator_enabled_when = "merchant_collect_allowed"
+						mercator_tooltip = "{merchant_collect_reason}"
+					}
+					listBoxType = {
+						name = "transit_list"
+						position = { x = 287 y = 29 }
+						size = { x = 219 y = 112 }
+						scrollbartype = "standardlistbox_slider"
+						mercator_repeat = "merchant_transit"
+						clipping = "yes"
+						containerWindowType = {
+							name = "transit_entry"
+							position = { x = 0 y = 0 }
+							size = { x = 219 y = 31 }
+							guiButtonType = {
+								name = "transit_entry_button"
+								position = { x = 2 y = 2 }
+								quadTextureSprite = "GFX_button_straight_213_29"
+								buttonFont = "vic_18"
+								mercator_binding = "row_label"
+								mercator_action = "merchant_transfer"
+								mercator_argument = "row"
+								mercator_enabled_when = "row_allowed"
+								mercator_tooltip = "{row_reason}"
+							}
+						}
+					}
+					instantTextBoxType = {
+						name = "send_merchant_message"
+						position = { x = 34 y = 122 }
+						size = { x = 472 y = 20 }
+						font = "vic_18"
+						format = "center"
+						mercator_binding = "merchant_message"
+						mercator_when = "merchant_message"
+					}
+					guiButtonType = {
+						name = "cancel_button"
+						position = { x = 180 y = 147 }
+						quadTextureSprite = "GFX_standard_button_88"
+						buttonFont = "vic_18"
+						buttonText = "CANCEL"
+						clicksound = close_window
+						mercator_action = "merchant_cancel"
+					}
+					guiButtonType = {
+						name = "recall_button"
+						position = { x = 290 y = 147 }
+						quadTextureSprite = "GFX_standard_button_88"
+						buttonFont = "vic_18"
+						buttonText = "RECALL"
+						clicksound = close_window
+						mercator_action = "merchant_recall"
+						mercator_enabled_when = "merchant_recall_allowed"
+						mercator_tooltip = "Recall the merchant from this node."
 					}
 				}
 			}
