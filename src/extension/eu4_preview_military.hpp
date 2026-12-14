@@ -253,13 +253,20 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 			for(unsigned s = 0; s < heavy_count; ++s) main.units.push_back({uint16_t(heavy), 1.f, float(country.military.naval_morale)});
 			for(unsigned s = 0; s < galley_count; ++s) main.units.push_back({uint16_t(galley), 1.f, float(country.military.naval_morale)});
 			for(unsigned s = 0; s < transports; ++s) main.units.push_back({uint16_t(transport), 1.f, float(country.military.naval_morale)});
-			if(!main.units.empty()) catalog.armies.push_back(std::move(main));
+			// Without heavy ships or galleys the transports sail with the light ships, in the second fleet's name. In the
+			// 1444 save, all 93 countries with only transports and light ships hold those setup ships in one fleet:
+			// 79 named "2nd Fleet" (Brittany's 6 cogs and 8 barques at 172). The other 14 also hold a later one-to-four
+			// barque fleet with an id in the 4713 range, inferred to be an AI split. Where heavy ships or galleys exist,
+			// the light ships are a fleet of their own (France, England, Castile).
+			const bool merged = light_count && !heavy_count && !galley_count;
+			if(!main.units.empty() && !merged) catalog.armies.push_back(std::move(main));
 			if(light_count) {
 				preview_army scouts;
 				scouts.owner = unsigned(id);
 				scouts.location = *port;
 				scouts.navy = true;
 				scouts.name = next_name(country.fleet_names, L"Fleet");
+				if(merged) scouts.units = std::move(main.units);
 				for(unsigned s = 0; s < light_count; ++s) scouts.units.push_back({uint16_t(light), 1.f, float(country.military.naval_morale)});
 				catalog.armies.push_back(std::move(scouts));
 			}
