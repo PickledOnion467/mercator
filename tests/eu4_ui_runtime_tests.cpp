@@ -381,6 +381,22 @@ int main(int argc, char** argv) {
 				preview_evaluate_start_condition(estate_list[1].trigger, frank) == std::optional<bool>(false) &&
 				preview_evaluate_start_condition(estate_list[2].trigger, frank) == std::optional<bool>(false),
 				"Estate triggers evaluated incorrectly");
+			// History flags and modifiers (a mod's estate unlocked by add_country_modifier in the country history).
+			{
+				std::vector<preview_estate> modded;
+				read_preview_estates(mercator::eu4::script::parse(
+					"estate_tribes = { icon = 5 trigger = { OR = { has_country_modifier = enable_tribes has_country_flag = tribes_flag } } }", "estates"), modded);
+				auto ctx = frank;
+				ctx.country_flags = nullptr; ctx.country_modifiers = nullptr;
+				expect(!preview_evaluate_start_condition(modded[0].trigger, ctx), "without the history a country modifier stays undecided");
+				const std::vector<std::string> none, modifier{"enable_tribes"}, flag{"tribes_flag"};
+				ctx.country_flags = &none; ctx.country_modifiers = &none;
+				expect(preview_evaluate_start_condition(modded[0].trigger, ctx) == std::optional<bool>(false), "no history flag or modifier: the estate is absent");
+				ctx.country_modifiers = &modifier;
+				expect(preview_evaluate_start_condition(modded[0].trigger, ctx) == std::optional<bool>(true), "a history country modifier enables the estate");
+				ctx.country_modifiers = &none; ctx.country_flags = &flag;
+				expect(preview_evaluate_start_condition(modded[0].trigger, ctx) == std::optional<bool>(true), "a history country flag enables the estate");
+			}
 			const auto without = preview_select_missions(series, "FRA", {});
 			expect(without[0].size() == 1 && without[0][0]->key == "old_fra", "Mission series selection ignored a missing DLC");
 			// Generic series: the last loaded first, and only outside the span of rows already filled; a scripted trigger

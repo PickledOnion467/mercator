@@ -549,7 +549,7 @@ inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::
 // `unknown`, so callers can refuse to guess.
 struct preview_start_condition {
 	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, reform, attribute, nomad, estate, conditional, capital_id,
-		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, owns, owned_terrain, owned_any, accepted_culture, num_of_cities, owner, year, scripted,
+		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, country_flag, country_modifier, owns, owned_terrain, owned_any, accepted_culture, num_of_cities, owner, year, scripted,
 		unknown } type = kind::all;
 	std::string value, key; // fact: key = value; capital: children tested against the capital's location
 	bool constant = false;
@@ -573,6 +573,11 @@ struct preview_start_context {
 	std::optional<std::array<int, 3>> ruler_skills; // adm, dip, mil of the ruler at the start date
 	std::vector<std::pair<int, int>> const* owned_provinces = nullptr;
 	std::vector<std::string> const* ruler_modifiers = nullptr; // add_ruler_modifier names of the start-date ruler
+	// The country history's set_country_flag / add_country_modifier up to the start date (less clr_country_flag /
+	// remove_country_modifier). Without them a flag counts as absent (a historical start sets none elsewhere) and a
+	// modifier stays undecided.
+	std::vector<std::string> const* country_flags = nullptr;
+	std::vector<std::string> const* country_modifiers = nullptr;
 	std::vector<unsigned> const* owned_ids = nullptr;          // original ids of the owned provinces
 	std::vector<std::string> const* owned_terrains = nullptr;  // map/terrain.txt terrain of each owned province
 	// religion, religion_group, culture and culture_group of each owned province (any_owned_province)
@@ -678,7 +683,9 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 		// A historical start: no random map or New World, no country flags, no revolution and no tag changes yet.
 		else if(node.key == "map_setup") condition.children.push_back({kind::constant, {}, {}, node.value != "map_setup_random"});
 		else if(node.key == "is_random_new_world" && (yes || node.value == "no")) condition.children.push_back({kind::constant, {}, {}, !yes});
-		else if(node.key == "has_country_flag" || node.key == "was_tag") condition.children.push_back({kind::constant, {}, {}, false});
+		else if(node.key == "has_country_flag") condition.children.push_back({kind::country_flag, node.value});
+		else if(node.key == "has_country_modifier") condition.children.push_back({kind::country_modifier, node.value});
+		else if(node.key == "was_tag") condition.children.push_back({kind::constant, {}, {}, false});
 		// At the start date: no estate disaster runs, no global flag is set, trade has brought no income yet (so
 		// trade_income_percentage = X is false for any X > 0), stability is 0 and the year is 1444.
 		else if(node.key == "has_any_estate_disaster_active" && (yes || node.value == "no")) condition.children.push_back({kind::constant, {}, {}, !yes});
@@ -784,6 +791,12 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 		if(limit) return rest;
 		return rest && *rest ? std::optional<bool>(true) : std::nullopt;
 	}
+	case kind::country_flag:
+		if(!context.country_flags) return false;
+		return std::ranges::find(*context.country_flags, condition.value) != context.country_flags->end();
+	case kind::country_modifier:
+		if(!context.country_modifiers) return std::nullopt;
+		return std::ranges::find(*context.country_modifiers, condition.value) != context.country_modifiers->end();
 	case kind::ruler_modifier:
 		if(!context.ruler_modifiers) return std::nullopt;
 		return std::ranges::find(*context.ruler_modifiers, condition.value) != context.ruler_modifiers->end();

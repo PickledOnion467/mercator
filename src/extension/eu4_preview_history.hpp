@@ -47,6 +47,9 @@ struct preview_country_record {
 	std::string secondary_religion; // secondary_religion (Tengri syncretism)
 	std::string national_focus; // national_focus = ADM / DIP / MIL (ten 1444 histories: France DIP, Castile MIL, ...)
 	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names since the last `monarch`
+	// set_country_flag / add_country_modifier up to the date, less clr_country_flag / remove_country_modifier (also run
+	// as effects at load, through `effects`).
+	std::vector<std::string> country_flags, country_modifiers;
 	bool ruler_female = false; // the last `monarch` has female = yes
 	// The last `monarch`'s adm / dip / mil read without regard to case (-1 when not given): 900 histories write ADM = / MIL =,
 	// which the SDK's record misses (Orissa's MIL = 6 gave army tradition 5 instead of the save's 17).
@@ -82,7 +85,16 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 			if(const auto when = mercator::eu4::script::date_key(document.nodes[child].key); when && document.nodes[child].block)
 				for(auto inner = document.nodes[child].first_child; inner; inner = document.nodes[inner].next_sibling) entry_dates[inner] = when;
 	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node, uint32_t index) {
+		if(node.key == "set_country_flag" && !node.value.empty()) { if(std::ranges::find(record.country_flags, node.value) == record.country_flags.end()) record.country_flags.push_back(node.value); }
+		else if(node.key == "clr_country_flag") std::erase(record.country_flags, node.value);
+		else if(node.key == "remove_country_modifier") std::erase(record.country_modifiers, node.value);
+		else if(node.key == "add_country_modifier" && node.block)
+			for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)
+				if(!document.nodes[child].block && document.nodes[child].key == "name" &&
+						std::ranges::find(record.country_modifiers, document.nodes[child].value) == record.country_modifiers.end())
+					record.country_modifiers.push_back(document.nodes[child].value);
 		if(node.key == "add_prestige" || node.key == "add_army_tradition" || node.key == "change_estate_land_share" || node.key == "add_truce_with" ||
+				node.key == "set_country_flag" || node.key == "clr_country_flag" || node.key == "add_country_modifier" || node.key == "remove_country_modifier" ||
 				(node.key == "if" && node.block) || (node.block && node.key.ends_with("_land_share_effect")) ||
 				// Area and region scopes (Aragon's 1443 catalonia_area = { add_local_autonomy = 90 }: the 1444 save has 91-92
 				// in Girona, Barcelona, Urgell, Rosello and Tarragona).

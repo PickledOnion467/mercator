@@ -2679,7 +2679,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			std::unordered_map<std::string_view, std::pair<unsigned, unsigned>> mission_places; // key -> (row, slot)
 			std::vector<std::pair<preview_mission const*, unsigned>> placed_missions;
 			// Starting reforms and accepted cultures from the dated country history.
-			std::vector<std::string> start_reforms, start_attributes, start_privileges, start_ruler_modifiers, start_accepted_cultures, start_dlc_dropped;
+			std::vector<std::string> start_reforms, start_attributes, start_privileges, start_ruler_modifiers, start_accepted_cultures, start_dlc_dropped,
+				start_country_flags, start_country_modifiers;
 			bool history_read = false;
 			bool reforms_known = false, nomad = false;
 			if(const auto history = country_history_paths.find(definition.tag); history != country_history_paths.end()) {
@@ -2741,6 +2742,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 				entry.privilege_keys = start_privileges;
 				start_ruler_modifiers = record.ruler_modifiers;
+				start_country_flags = record.country_flags;
+				start_country_modifiers = record.country_modifiers;
 				entry.ruler_female = record.ruler_female;
 				entry.ruler_culture_key = record.ruler_culture;
 				entry.ruler_personalities = record.ruler_personalities;
@@ -2900,7 +2903,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(original < geography.terrain.size() && geography.terrain[original] < geography.terrains.size())
 					owned_terrains.push_back(geography.terrains[geography.terrain[original]]);
 			start.owned_terrains = &owned_terrains;
-			if(history_read) start.ruler_modifiers = &start_ruler_modifiers;
+			if(history_read) {
+				start.ruler_modifiers = &start_ruler_modifiers;
+				start.country_flags = &start_country_flags;
+				start.country_modifiers = &start_country_modifiers;
+			}
 			start.capital_id = definition.capital;
 			if(!entry.ruler.empty()) start.ruler_skills = entry.ruler_skills;
 			if(reforms_known) {
