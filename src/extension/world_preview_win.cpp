@@ -3313,9 +3313,20 @@ struct preview {
 	}
 
 	void draw(std::ostream* sampler_report = nullptr, preview_surface_probe probe = preview_surface_probe::none) {
+		// Sections of the frame for MERCATOR_FRAME_PROFILE: each ends with glFinish while profiling, so GPU work counts
+		// where it was issued.
+		std::optional<preview_clock_profile> section;
+		const auto begin_section = [&](char const* name) {
+			if(!preview_clock_profile::on) return;
+			glFinish();
+			section.reset();
+			section.emplace(name);
+		};
+		begin_section("draw: refresh maps");
 		refresh_peace_map(); // the peace map mode follows the peace window's target and selection
 		refresh_relations_map(); // the diplomacy map mode follows the selected country and the day
 		refresh_player_fog(); // EU4's fog of war follows the player and the day
+		begin_section("draw: terrain and map");
 		const bool probing = probe != preview_surface_probe::none;
 		const auto active_program = probing ? surface_program : program;
 		draw_calls = 0;
@@ -3648,7 +3659,9 @@ struct preview {
 				return load_preview_dds(path, texture_width, texture_height);
 			}, pose, scene);
 		};
+		begin_section("draw: models");
 		if(buildings || ground_objects || foliage) draw_models(1);
+		begin_section("draw: markers, labels, overlays");
 		glDisable(GL_DEPTH_TEST);
 		if((markers || sites) && marker_program) draw_markers(pose);
 		// Country names give way to province names below NGraphics.DRAW_DETAILED_CUTOFF (FUN_1410a59a0: with the eye
@@ -3738,6 +3751,7 @@ struct preview {
 			scene_restore.draw(pose, dock(), camera.pos.y, equator, seasons, season, restore_profiles && scene_profiles);
 			++draw_calls;
 		}
+		begin_section("draw: counters and map icons");
 		// EU4's unit counters under each army: wherever the unit models are drawn, and in the campaign.
 		if(frontend.active && sites && show_models && detailed_view()) {
 			std::vector<std::pair<unsigned, POINT>> placed;
@@ -3890,6 +3904,7 @@ struct preview {
 			frontend.draw_fort_icons(width, height, forts);
 		}
 		draw_selection_box();
+		begin_section("draw: interface");
 		if(frontend.active) {
 			frontend.draw(width, height, data.catalog, country, selected, ui_date, terrain, terrain_available(), clock.running, clock.speed, map_mode,
 				state.map_state.pos);
@@ -9599,6 +9614,27 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		ShowWindow(view.hwnd, show);
 		const auto visual_epoch = std::chrono::steady_clock::now();
 		auto previous_frame = visual_epoch;
+		// MERCATOR_FRAME_PROFILE=<file>: play as MERCATOR_FRAME_PROFILE_TAG (default FRA) at MERCATOR_FRAME_PROFILE_SPEED
+		// (default 3) for MERCATOR_FRAME_PROFILE_FRAMES frames (default 600), writing each frame's calendar, visuals, draw
+		// and present times (ms) and the date, then exit. For finding where an unpaused game's frame time goes.
+		std::ofstream frame_profile;
+		int profile_frames = 0;
+		const auto env_text = [](wchar_t const* name) { wchar_t text[512] = {}; const auto n = GetEnvironmentVariableW(name, text, 512); return n > 0 && n < 512 ? std::wstring(text) : std::wstring(); };
+		if(const auto file = env_text(L"MERCATOR_FRAME_PROFILE"); eu4 && !file.empty()) {
+			frame_profile.open(std::filesystem::path(file));
+			const auto tag_text = env_text(L"MERCATOR_FRAME_PROFILE_TAG");
+			const std::string tag = tag_text.empty() ? std::string("FRA") : simple_fs::native_to_utf8(tag_text);
+			const auto speed_text = env_text(L"MERCATOR_FRAME_PROFILE_SPEED"), frames_text = env_text(L"MERCATOR_FRAME_PROFILE_FRAMES");
+			profile_frames = frames_text.empty() ? 600 : std::max(1, _wtoi(frames_text.c_str()));
+			if(const auto found = view.data.catalog.tag_index.find(tag); found != view.data.catalog.tag_index.end()) {
+				view.choose_country(found->second);
+				view.activate_ui({preview_ui_action::campaign});
+			}
+			view.clock.set_speed(unsigned(std::clamp(speed_text.empty() ? 3 : _wtoi(speed_text.c_str()), 1, int(preview_clock::max_speed))));
+			view.clock.pause(false);
+			preview_clock_profile::on = true;
+			frame_profile << "frame\tcalendar_ms\tvisuals_ms\tdraw_ms\tpresent_ms\tday\n";
+		}
 		while(!view.exit) {
 			MSG message{};
 			while(PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
@@ -9606,14 +9642,35 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				DispatchMessageW(&message);
 			}
 			const auto now = std::chrono::steady_clock::now();
+			const auto ms_since = [](auto from) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count(); };
+			double calendar_ms = 0, visuals_ms = 0;
 			if(eu4) {
 				const auto delta = std::min(std::chrono::duration_cast<preview_clock::duration>(now - previous_frame),
 					preview_clock::duration(std::chrono::milliseconds(250)));
 				view.update_calendar(delta);
+				calendar_ms = ms_since(now);
+				const auto visuals_began = std::chrono::steady_clock::now();
 				view.advance_visuals(delta);
 				view.set_visual_time(now - visual_epoch);
+				visuals_ms = ms_since(visuals_began);
 			}
 			previous_frame = now;
+			if(frame_profile.is_open()) {
+				const auto draw_began = std::chrono::steady_clock::now();
+				view.draw();
+				glFinish();
+				const double draw_ms = ms_since(draw_began);
+				const auto present_began = std::chrono::steady_clock::now();
+				SwapBuffers(state.win_ptr->opengl_window_dc);
+				frame_profile << profile_frames << '\t' << calendar_ms << '\t' << visuals_ms << '\t' << draw_ms << '\t' << ms_since(present_began)
+					<< '\t' << state.current_date.value << '\n';
+				if(--profile_frames > 0) continue;
+				std::vector<std::pair<double, std::string>> parts;
+				for(auto const& [name, ms] : preview_clock_profile::ms) parts.emplace_back(ms, name);
+				std::ranges::sort(parts, std::greater{});
+				for(auto const& [ms, name] : parts) frame_profile << "# " << name << ' ' << ms << '\n';
+				return 0;
+			}
 			if(!IsIconic(view.hwnd)) {
 				view.draw();
 #ifdef MERCATOR_EU4_PREVIEW

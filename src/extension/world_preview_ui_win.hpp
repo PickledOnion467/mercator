@@ -2891,7 +2891,9 @@ class preview_world_interface {
 		// subject give each other access, as France's appanages fill both access rows on day zero (05_country_tab_2). War,
 		// truce, relation-improvement, trade, coalition and the later rows are not modelled.
 		diplomacy_rows_live.clear();
-		if(nation_country && nation_country < catalog.countries.size()) {
+		// Only the diplomacy page lists these rows; its casus belli scan tests every CB type against every country, too
+		// slow for each repaint of the running game's top bar (about 90 ms a day at the 1444 start).
+		if(management_page == preview_management_page::diplomacy && nation_country && nation_country < catalog.countries.size()) {
 			auto const& k = catalog.countries[nation_country];
 			std::vector<char> holds(catalog.countries.size(), 0);
 			for(const auto holder : catalog.owners) if(holder < holds.size()) holds[holder] = 1;
@@ -5665,6 +5667,7 @@ class preview_world_interface {
 	}
 
 	void rasterize(preview_catalog const& catalog, unsigned country, uint16_t province, bool terrain, bool terrain_available, bool running) {
+		std::optional<preview_clock_profile> step(std::in_place, "ui: canvas");
 		canvas out(surface_width(), panel_height, authored());
 		if(!out.dc || !out.bitmap || !out.previous || !out.pixels) throw std::runtime_error("Cannot allocate Mercator UI surface");
 		const COLORREF ink = RGB(235, 231, 217), accent = RGB(221, 189, 121), mute = RGB(163, 180, 187);
@@ -5706,6 +5709,8 @@ class preview_world_interface {
 			flag = path.empty() ? image{} : load_tga(catalog.asset(path));
 			flag_country = country;
 		}
+		step.reset();
+		step.emplace("ui: paint panel");
 		if(authored()) {
 			paint_campaign_panel(out, catalog, country, campaign_country ? province : 0, terrain, terrain_available, running, text,
 				RGB(245, 228, 194));
@@ -5766,6 +5771,8 @@ class preview_world_interface {
 		if(body) DeleteObject(body);
 		if(title) DeleteObject(title);
 		GdiFlush();
+		step.reset();
+		step.emplace("ui: alpha and upload");
 		if(authored()) {
 			campaign_alpha.assign(size_t(out.width) * out.height, 0);
 			campaign_alpha_width = out.width;
@@ -7015,7 +7022,7 @@ void main() {
 		glDisable(GL_BLEND);
 		glUniform1i(panel_alpha, 0);
 		if(!IsRectEmpty(&clock_bounds)) {
-			if(clock_dirty) paint_clock(date, running, speed);
+			if(clock_dirty) { const preview_clock_profile _p("ui: clock"); paint_clock(date, running, speed); }
 			glViewport(clock_bounds.left, height - clock_bounds.bottom,
 				clock_bounds.right - clock_bounds.left, clock_bounds.bottom - clock_bounds.top);
 			glUniform2f(panel_extent, 1.f, 1.f);
@@ -7033,7 +7040,7 @@ void main() {
 			glViewport(0, 0, width, height);
 		}
 		if(campaign_country && navigation_scale >= .5f) {
-			if(navigation_dirty || rendered_navigation_mode != mode) paint_navigation(mode, terrain_available);
+			if(navigation_dirty || rendered_navigation_mode != mode) { const preview_clock_profile _p("ui: navigation"); paint_navigation(mode, terrain_available); }
 			draw_navigation(height, camera);
 			glViewport(0, 0, width, height);
 		}
