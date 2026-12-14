@@ -6414,23 +6414,36 @@ void main() {
 					out.blit(*frame_art, frame_rect, 255, &frame_rect);
 				}
 				GdiFlush();
-				const auto font = CreateFontW(-int(u(13)), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-					CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Arial");
-				const auto before = font ? SelectObject(out.dc, font) : nullptr;
-				SetBkMode(out.dc, TRANSPARENT);
-				SetTextColor(out.dc, RGB(255, 255, 255));
-				const std::array<RECT, 2> text_rects{at_icon(18.f, 13.f, 50.f, 16.f), at_icon(74.f, 13.f, 50.f, 16.f)};
-				for(size_t i = 0; i < 2; ++i) {
-					RECT r = text_rects[i];
-					DrawTextW(out.dc, sides[i].text.data(), int(sides[i].text.size()), &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-				}
-				if(before) SelectObject(out.dc, before);
-				if(font) DeleteObject(font);
-				GdiFlush();
-				// GDI clears alpha where it draws; the plates under the text are opaque.
+				// attacker_unit_strength / defender_unit_strength: Arial12 at (18, 16) and (74, 16), 50 wide, centred (mapicons.gui
+				// combat_mapicon); GDI Arial when the font is not installed. GDI and the glyph blit may clear alpha, so each
+				// pixel's own alpha is restored afterwards.
+				const auto* counter_font = installed_font("Arial12");
+				const long line = counter_font ? scale(counter_font->line_height) : u(16);
+				const std::array<RECT, 2> text_rects{at_icon(18.f, counter_font ? 16.f : 13.f, 50.f, 18.f), at_icon(74.f, counter_font ? 16.f : 13.f, 50.f, 18.f)};
+				std::vector<unsigned char> alpha_before;
 				for(auto const& r : text_rects)
 					for(long y = std::max(0L, r.top); y < std::min(long(h), r.bottom); ++y)
-						for(long x = std::max(0L, r.left); x < std::min(long(w), r.right); ++x) out.pixels[4 * (size_t(y) * w + x) + 3] = 255;
+						for(long x = std::max(0L, r.left); x < std::min(long(w), r.right); ++x) alpha_before.push_back(out.pixels[4 * (size_t(y) * w + x) + 3]);
+				for(size_t i = 0; i < 2; ++i) {
+					RECT r = text_rects[i];
+					if(counter_font) {
+						r.bottom = r.top + line;
+						if(counter_font->draw(out, sides[i].text, r, int(line), ui::alignment::centered, RGB(255, 255, 255))) continue;
+					}
+					const auto font = CreateFontW(-int(u(13)), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+						CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Arial");
+					const auto before = font ? SelectObject(out.dc, font) : nullptr;
+					SetBkMode(out.dc, TRANSPARENT);
+					SetTextColor(out.dc, RGB(255, 255, 255));
+					DrawTextW(out.dc, sides[i].text.data(), int(sides[i].text.size()), &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+					if(before) SelectObject(out.dc, before);
+					if(font) DeleteObject(font);
+				}
+				GdiFlush();
+				size_t restored = 0;
+				for(auto const& r : text_rects)
+					for(long y = std::max(0L, r.top); y < std::min(long(h), r.bottom); ++y)
+						for(long x = std::max(0L, r.left); x < std::min(long(w), r.right); ++x) out.pixels[4 * (size_t(y) * w + x) + 3] = alpha_before[restored++];
 				for(size_t i = 0; i < 2; ++i)
 					if(const auto* flag_art = country_flag(catalog, sides[i].owner))
 						paint_masked_shield(out, *flag_art, at_icon(i ? 113.f : -3.f, 9.f, 32.f, 32.f), logical_rect(whole), "GFX_shield_small");
