@@ -3765,7 +3765,12 @@ struct preview {
 			}
 			const unsigned player = frontend.playing_country();
 			const auto at_war = [&](unsigned owner) { return player && preview_at_war(data.catalog, player, owner); };
-			frontend.draw_army_counters(width, height, data.catalog, placed, at_war);
+			// The blue counters: the player's call_to_arms_friends, its allies and subjects (France's 1444 list).
+			const auto friendly = [&](unsigned owner) {
+				return player && owner < data.catalog.countries.size() && (data.catalog.countries[owner].overlord == player ||
+					preview_allied(data.catalog, player, owner));
+			};
+			frontend.draw_army_counters(width, height, data.catalog, placed, at_war, friendly);
 			frontend.draw_battle_counters(width, height, data.catalog, battles_placed, at_war);
 		}
 		// EU4's trade map mode modifier icons (FUN_141336f90): each province modifier with a positive trade_efficiency,

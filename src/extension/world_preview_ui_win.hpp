@@ -6144,18 +6144,23 @@ void main() {
 
 	// EU4's unit map icon (interface/mapicons.gui unit_mapicon): the owner's small shield at (0, 22), the Unit_Panel_bg
 	// plate at (23, 21) with the strength in thousands (ships for a fleet) and the vertical morale bar at (75, 19-33).
-	// The plate's tint (green for the player's own, red for enemies at war) follows the live game; the installed
-	// relation frames are not mapped yet. Each counter is rasterized when its contents change and drawn as a quad
+	// Over the plate FUN_1413320a0 sets GFX_unit_panel_relation (19, 27) to a frame by the viewer's relation to the
+	// owner: 1 (green) own; 2 (blue) a country in the viewer's +0x1b50 set (FUN_140368560 -> FUN_140141740), which a save
+	// writes as call_to_arms_friends: France's 1444 list is its subjects AMG AUV BOU FOI ORL and its ally PRO, the blue
+	// counters of mm_2_political; 4 (red) at war (country +0x14f8) or rebels; 5 (orange) a fleet case not modelled; 3
+	// (grey) otherwise. Each counter is rasterized when its contents change and drawn as a quad
 	// centred under its army, below the interface panels.
 	struct army_counter_texture { std::wstring key; GLuint texture = 0; int width = 0, height = 0; };
 	std::unordered_map<unsigned, army_counter_texture> army_counter_textures;
 	void draw_army_counters(int viewport_width, int viewport_height, preview_catalog const& catalog,
-			std::span<const std::pair<unsigned, POINT>> placed, std::function<bool(unsigned)> const& enemy) {
+			std::span<const std::pair<unsigned, POINT>> placed, std::function<bool(unsigned)> const& enemy,
+			std::function<bool(unsigned)> const& friendly) {
 		if(!active || !program || placed.empty()) return;
 		const float z = float(layout_dpi) / 96.f;
 		const auto u = [z](float v) { return long(std::lround(v * z)); };
 		const int w = int(u(86)), h = int(u(50));
 		const auto* plate = named_artwork("GFX_unit_panel_bg");
+		const auto* relation_art = named_artwork("GFX_unit_panel_relation");
 		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
 		glDisable(GL_FRAMEBUFFER_SRGB);
 		glDisable(GL_DEPTH_TEST);
@@ -6192,7 +6197,8 @@ void main() {
 				else o << std::fixed << std::setprecision(1) << thousands;
 				strength = o.str() + L"k";
 			}
-			const int relation = army.owner == player ? 1 : enemy(army.owner) ? 2 : 0;
+			// GFX_unit_panel_relation frame, 0-based: own, friend, neutral, enemy.
+			const unsigned relation = army.owner == player ? 0u : enemy(army.owner) ? 3u : friendly(army.owner) ? 1u : 2u;
 			const bool chosen = int(index) == selected_army;
 			std::wstring key = strength + L'|' + std::to_wstring(relation) + L'|' + std::to_wstring(int(share * 28)) + L'|' +
 				std::to_wstring(army.owner) + (chosen ? L"|s" : L"");
@@ -6212,21 +6218,22 @@ void main() {
 				const RECT plate_rect{u(23), u(21), u(79), u(49)};
 				if(plate) out.blit(*plate, plate_rect); // blit walks its clip: the plate itself
 				else out.fill(plate_rect, RGB(52, 52, 60));
-				// Unit_Panel_bg's field is a magenta mask the game recolours by relation; the gold frame keeps its colour.
-				// Colours: green for the player's own, red for enemies at war, grey otherwise (from play).
-				const std::array<int, 3> field = relation == 1 ? std::array{60, 160, 56} : relation == 2 ? std::array{190, 40, 36} :
-					std::array{128, 128, 132};
-				GdiFlush();
-				for(long y = std::max(0L, plate_rect.top); y < std::min(long(h), plate_rect.bottom); ++y)
-					for(long x = std::max(0L, plate_rect.left); x < std::min(long(w), plate_rect.right); ++x) {
-						auto* p = out.pixels + 4 * (size_t(y) * w + x);
-						const int b = p[0], g = p[1], r = p[2];
-						if(r < g + 24 || b < g + 24) continue;
-						const int level = (r + b) / 2;
-						p[0] = static_cast<unsigned char>(std::min(255, field[2] * level / 160));
-						p[1] = static_cast<unsigned char>(std::min(255, field[1] * level / 160));
-						p[2] = static_cast<unsigned char>(std::min(255, field[0] * level / 160));
-					}
+				// The relation frame covers Unit_Panel_bg's magenta field; without the sprite the field is tinted the same way.
+				const RECT relation_rect{u(19), u(27), u(83), u(43)};
+				if(relation_art && relation < relation_art->frames) out.blit(*relation_art, relation_rect, 255, &relation_rect, relation);
+				else {
+					const std::array<std::array<int, 3>, 4> fields{{{31, 73, 36}, {18, 58, 100}, {51, 51, 51}, {80, 13, 13}}};
+					const auto field = fields[relation];
+					GdiFlush();
+					for(long y = std::max(0L, plate_rect.top); y < std::min(long(h), plate_rect.bottom); ++y)
+						for(long x = std::max(0L, plate_rect.left); x < std::min(long(w), plate_rect.right); ++x) {
+							auto* p = out.pixels + 4 * (size_t(y) * w + x);
+							if(p[2] < p[1] + 24 || p[0] < p[1] + 24) continue;
+							p[0] = static_cast<unsigned char>(field[2]);
+							p[1] = static_cast<unsigned char>(field[1]);
+							p[2] = static_cast<unsigned char>(field[0]);
+						}
+				}
 				if(chosen) {
 					out.tint({plate_rect.left, plate_rect.top, plate_rect.right, plate_rect.top + u(2)}, RGB(237, 207, 146), 255);
 					out.tint({plate_rect.left, plate_rect.bottom - u(2), plate_rect.right, plate_rect.bottom}, RGB(237, 207, 146), 255);
