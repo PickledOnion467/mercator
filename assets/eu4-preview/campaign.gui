@@ -2,6 +2,10 @@
 guiTypes = {
 	windowType = {
 		name = "mercator_campaign"
+		# A button that names no clicksound, and whose sprite names none, plays this sound (sound/all_sounds.asset). eu4.exe
+		# has a default_clicksound too (string at 141ff5fac), but where its value comes from was not traced; "click" is
+		# Mercator's choice. A mod can change it here, and no_clicksound = yes silences a button.
+		mercator_default_clicksound = "click"
 		mercator_style = "dock"
 		# Top bar on the installed topbar.gui geometry at native scale. Indicators the scenario does not
 		# record (treasury, manpower, stability, monarch power, envoys...) show "-" and explain themselves;

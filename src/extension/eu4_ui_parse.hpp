@@ -6,6 +6,7 @@
 #include <charconv>
 #include <fstream>
 #include <iterator>
+#include <unordered_map>
 
 namespace extension {
 
@@ -101,6 +102,9 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		widget.font = read("font");
 		if(widget.font.empty()) widget.font = read("buttonfont");
 		widget.binding = read("mercator_binding");
+		widget.clicksound = read("clicksound");
+		widget.no_clicksound = read("no_clicksound") == "yes";
+		widget.default_clicksound = read("mercator_default_clicksound");
 		widget.action = read("mercator_action");
 		widget.argument = read("mercator_argument");
 		widget.condition = read("mercator_when");
@@ -237,6 +241,30 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		parent.subtree_end = std::max(parent.subtree_end, node.subtree_end);
 	}
 	return layout;
+}
+
+inline void read_preview_sounds(mercator::eu4::DataFiles const& files, std::unordered_map<std::string, preview_sound>& sounds,
+		std::vector<std::string>& diagnostics) {
+	// Sound effects (sound/*.asset: sound = { name file volume }); a button's clicksound names one. The file is looked up
+	// in sound/ through the same overlay, so a mod can replace either the asset or the wave. Subfolders (amb/, battle/)
+	// hold the map's ambient and battle sounds, not the interface's.
+	sounds.clear();
+	for(auto const& path : files.list("sound", ".asset")) {
+		try {
+			const auto asset = read_ui_script(files.resolve(path));
+			for(uint32_t i = 1; i < asset.nodes.size(); ++i) {
+				if(preview_ui_fold(asset.nodes[i].key) != "sound" || !asset.nodes[i].block) continue;
+				const auto name = asset.scalar(i, "name");
+				const auto file = asset.scalar(i, "file");
+				if(name.empty() || file.empty()) continue;
+				const auto relative = std::filesystem::path(std::u8string(file.begin(), file.end())).lexically_normal();
+				if(relative.has_root_path() || std::find(relative.begin(), relative.end(), std::filesystem::path(L"..")) != relative.end()) continue;
+				preview_sound sound{files.resolve(std::filesystem::path(L"sound") / relative), 1.0};
+				if(const auto volume = asset.scalar(i, "volume"); !volume.empty()) sound.volume = std::clamp(std::atof(std::string(volume).c_str()), 0.0, 1.0);
+				sounds.insert_or_assign(std::string(name), std::move(sound));
+			}
+		} catch(std::runtime_error const& error) { diagnostics.emplace_back(error.what()); }
+	}
 }
 
 } // namespace extension

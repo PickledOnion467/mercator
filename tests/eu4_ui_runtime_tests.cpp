@@ -58,6 +58,24 @@ int main(int argc, char** argv) {
 		const auto hidden = original.find(toolbar, "hidden_card");
 		const auto hidden_child = original.find(hidden, "label");
 		expect(!positions[hidden_child - toolbar].visible, "Child visibility ignored the parent");
+		{
+			// Button sounds: sound/*.asset names (a mod's file replacing the game's file of that name), no paths outside
+			// sound/, and a widget's clicksound, no_clicksound and mercator_default_clicksound.
+			std::unordered_map<std::string, preview_sound> base_sounds, mod_sounds; std::vector<std::string> sound_notes;
+			read_preview_sounds(vanilla, base_sounds, sound_notes);
+			read_preview_sounds(layered, mod_sounds, sound_notes);
+			expect(base_sounds.size() == 2 && base_sounds.at("click").path.filename() == "general_button_click.wav" &&
+				base_sounds.at("click").volume == 1.0 && base_sounds.at("ok_click").volume == 0.5 &&
+				!base_sounds.contains("escape"), "Sound assets not read");
+			expect(mod_sounds.at("click").path.filename() == "modded_click.wav" && mod_sounds.at("click").volume == 0.25 &&
+				!mod_sounds.contains("ok_click"), "A mod's sound file did not replace the game's file of the same name");
+			const auto gui = parse_preview_ui(script::parse("guiTypes = { windowType = { name = \"w\" mercator_default_clicksound = \"click\" "
+				"guiButtonType = { name = \"a\" clicksound = ok_click } guiButtonType = { name = \"b\" no_clicksound = yes } } }", "sounds.gui"));
+			const auto w = gui.find(0, "w");
+			const auto a = gui.find(w, "a"), b = gui.find(w, "b");
+			expect(w && a && b && gui.widgets[w].default_clicksound == "click" && gui.widgets[a].clicksound == "ok_click" &&
+				!gui.widgets[a].no_clicksound && gui.widgets[b].no_clicksound, "Button sound fields not parsed");
+		}
 		const auto base_art = read_ui_script(vanilla.resolve("interface/synthetic.gfx"));
 		const auto overlay_art = read_ui_script(layered.resolve("interface/synthetic.gfx"));
 		expect(base_art.source != overlay_art.source && overlay_art.scalar(2, "texturefile") == "gfx/interface/replacement.tga" &&

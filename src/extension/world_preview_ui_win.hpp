@@ -346,6 +346,10 @@ class preview_world_interface {
 	std::array<authored_control, 13> dashboard_controls{};
 	static constexpr size_t dashboard_required = 5;
 	std::unordered_map<std::string, image> authored_images;
+	// Button sounds: each painted button's sound by its target (clicksound, else its sprite's, else the nearest
+	// mercator_default_clicksound above it; none for no_clicksound), played when a click lands (play_click).
+	preview_catalog const* sound_catalog = nullptr;
+	std::map<std::pair<unsigned, unsigned>, std::string> click_sounds;
 	unsigned campaign_country = 0;
 	bool inspect_province = false;
 	preview_management_page management_page = preview_management_page::inspector;
@@ -905,6 +909,20 @@ private:
 				RECT hit = clipped;
 				OffsetRect(&hit, offset.x, offset.y);
 				hits.push_back({logical_rect(hit), target});
+				if(node.kind == preview_widget_kind::button && sound_catalog) {
+					std::string sound;
+					if(!node.no_clicksound) {
+						sound = node.clicksound;
+						if(sound.empty())
+							if(const auto art = sound_catalog->interface_sprites.find(sprite_of(node)); art != sound_catalog->interface_sprites.end()) sound = art->second.clicksound;
+						// The nearest default up to the document's top (a list row or panel paints only a subtree of it).
+						for(uint32_t up = uint32_t(i), depth = 0; sound.empty() && up < widgets.size() && depth < 64; up = widgets[up].parent, ++depth) {
+							sound = widgets[up].default_clicksound;
+							if(!up) break;
+						}
+					}
+					click_sounds.insert_or_assign(std::pair{unsigned(target.action), target.argument}, std::move(sound));
+				}
 			}
 		}
 		for(const auto list : repeat_lists) {
@@ -6198,6 +6216,7 @@ public:
 
 	template<class Dds>
 	void initialize(preview_catalog const& catalog, Dds load_dds) {
+		sound_catalog = &catalog;
 		for(unsigned id = 1; id < catalog.countries.size(); ++id)
 			if(catalog.countries[id].owned) rows.push_back(id);
 		std::ranges::sort(rows, [&](unsigned lhs, unsigned rhs) {
@@ -7255,6 +7274,13 @@ void main() {
 		return category < diplomacy_open_categories.size() && diplomacy_open_categories[category];
 	}
 	unsigned diplomacy_country() const { return diplomacy_target ? diplomacy_target : campaign_country; }
+	size_t sounded_buttons() const { return click_sounds.size(); }
+	// The sound name the button with this target plays ("" for none), as recorded when it was last painted.
+	std::string const& click_sound_of(preview_ui_target target) const {
+		static const std::string none;
+		const auto found = click_sounds.find({unsigned(target.action), target.argument});
+		return found == click_sounds.end() ? none : found->second;
+	}
 	void open_management(preview_management_page page) {
 		if(!campaign_country || page >= preview_management_page::count) return;
 		diplomacy_target = 0;

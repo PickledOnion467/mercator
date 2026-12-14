@@ -1,0 +1,13 @@
+sound = {
+	name = click
+	file = "general_button_click.wav"
+}
+sound = {
+	name = ok_click
+	file = "ok.wav"
+	volume = 0.5
+}
+sound = {
+	name = escape
+	file = "../outside.wav"
+}

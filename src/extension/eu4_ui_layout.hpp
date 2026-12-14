@@ -1,5 +1,6 @@
 #pragma once
 #include "../gui/gui_layout_runtime.hpp"
+#include <filesystem>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -21,10 +22,18 @@ struct preview_resolution_variant {
 	std::optional<std::pair<int, int>> position, size;
 	std::string sprite;
 };
+// A sound effect from sound/*.asset (sound = { name file volume }); the file sits beside the asset.
+struct preview_sound {
+	std::filesystem::path path;
+	double volume = 1.0;
+};
 struct preview_widget {
 	std::string name, type, sprite, font, text, tooltip;
 	std::vector<preview_resolution_variant> resolutions;
 	std::string binding, action, argument, condition, style, backdrop;
+	std::string clicksound;               // clicksound: the sound name the button plays (sound/*.asset)
+	bool no_clicksound = false;           // no_clicksound = yes: a silent button
+	std::string default_clicksound;       // mercator_default_clicksound: the sound of buttons below that name neither their own nor their sprite's
 	uint32_t parent = 0, subtree_end = 0, line = 0;
 	int x = 0, y = 0, width = 0, height = 0, frame = 1;
 	float scale = 1.f;

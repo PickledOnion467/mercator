@@ -70,7 +70,7 @@ inline preview_sprite read_preview_sprite(mercator::eu4::DataFiles const& files,
 			const auto result = std::from_chars(value.data(), value.data() + value.size(), extent);
 			return result.ec == std::errc{} && result.ptr == value.data() + value.size() ? std::clamp(extent, 0, 4096) : 0;
 		};
-		return {resolved, frames, border ? dimension("x") : 0, border ? dimension("y") : 0};
+		return {resolved, frames, border ? dimension("x") : 0, border ? dimension("y") : 0, std::string(scalar(i, "clicksound"))};
 }
 
 inline preview_sprite resolve_preview_sprite(mercator::eu4::DataFiles const& files,
@@ -115,6 +115,7 @@ inline void read_preview_frontend_sprites(mercator::eu4::DataFiles const& files,
 			}
 		} catch(std::runtime_error const& error) { diagnostics.emplace_back(error.what()); }
 	}
+	read_preview_sounds(files, catalog.sounds, catalog.interface_diagnostics);
 	for(auto name : {"frontend", "speed_controls", "topbar", "provinceview", "countryview", "menubar", "minimappanel"}) {
 		const auto path = std::filesystem::path("interface") / (std::string(name) + ".gui");
 		try {

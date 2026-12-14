@@ -940,6 +940,24 @@ struct preview {
 			choose_country(data.catalog.owners[selected], false);
 		} else update_label();
 	}
+	// The button's sound (sound/*.asset through the file overlay), played by Alice's DirectShow player at the asset's
+	// volume times the user's master and interface volumes; one interface sound at a time, a new click cutting the last
+	// short. A test run with a hidden window stays silent.
+	std::unordered_map<std::string, sound::audio_instance> click_players;
+	sound::audio_instance* playing_click = nullptr;
+	void play_click(preview_ui_target target) {
+		static const bool silent = GetEnvironmentVariableW(L"MERCATOR_HIDDEN_WINDOW", nullptr, 0) > 1;
+		if(silent) return;
+		auto const& name = frontend.click_sound_of(target);
+		if(name.empty()) return;
+		const auto found = data.catalog.sounds.find(name);
+		if(found == data.catalog.sounds.end()) return;
+		auto [player, made] = click_players.try_emplace(name, found->second.path.wstring());
+		if(made) player->second.volume_multiplier = float(found->second.volume);
+		if(playing_click && playing_click != &player->second) playing_click->stop();
+		playing_click = &player->second;
+		player->second.play(state.user_settings.master_volume * state.user_settings.interface_volume, false, hwnd);
+	}
 	void activate_ui(preview_ui_target target) {
 		if(preview_ui_trace()) std::fprintf(stderr, "ui command action=%u argument=%u\n", unsigned(target.action), unsigned(target.argument));
 		switch(target.action) {
@@ -4714,7 +4732,10 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 			view->frontend.tracking_press = false;
 			view->frontend.invalidate();
 			const auto hit = view->frontend.hit(x, y);
-			if(hit == view->frontend.pressed && view->frontend.point(hit)) view->activate_ui(hit);
+			if(hit == view->frontend.pressed && view->frontend.point(hit)) {
+				view->play_click(hit);
+				view->activate_ui(hit);
+			}
 			ReleaseCapture();
 		} else if(view->box_start) {
 			const auto pressed_at = *view->box_start;
@@ -6265,6 +6286,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						study_report << "diplo " << key << "=" << simple_fs::native_to_utf8(view.frontend.diplomacy_message) << "\n";
 					}
 					auto const& me = catalog.countries[view.frontend.playing_country()];
+					{
+						view.frontend.invalidate();
+						view.draw();
+						const auto click = catalog.sounds.find("click");
+						std::error_code missing;
+						study_report << "sounds loaded=" << catalog.sounds.size() << " click_file=" << (click != catalog.sounds.end() && std::filesystem::is_regular_file(click->second.path, missing))
+							<< " buttons=" << view.frontend.sounded_buttons() << " declare_war_sound=" << view.frontend.click_sound_of({preview_ui_action::declare_war, 0})
+							<< " diplomatic_action_sound=" << view.frontend.click_sound_of({preview_ui_action::diplomatic_action, 1}) << "\n";
+					}
 					study_report << "diplo allies=" << me.allies.size() << " marriages=" << me.royal_marriages.size() << " improving=" << me.improving.size()
 						<< " spying=" << me.spying.size() << "\n";
 				}

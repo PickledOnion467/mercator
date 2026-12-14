@@ -1,0 +1,5 @@
+sound = {
+	name = click
+	file = "modded_click.wav"
+	volume = 0.25
+}

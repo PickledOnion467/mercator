@@ -568,6 +568,7 @@ struct preview_sprite {
 	std::filesystem::path path;
 	unsigned frames = 1;
 	int border_x = 0, border_y = 0;
+	std::string clicksound; // a button sprite's sound (interface/*.gfx clicksound), used when the button names none
 };
 enum class preview_map_mode : unsigned {
 	political, terrain, province_ids, countries, cultures, religions, development, goods, areas, regions,
@@ -1077,6 +1078,7 @@ struct preview_catalog {
 	std::vector<pulse> pulses;
 	std::unordered_map<std::string, preview_ui_document> interface_layouts;
 	std::unordered_map<std::string, preview_sprite> interface_sprites;
+	std::unordered_map<std::string, preview_sound> sounds; // by name, later declarations winning (sound/*.asset)
 	std::unordered_map<std::string, preview_masked_shield> interface_shields;
 	std::vector<std::string> interface_diagnostics;
 	std::vector<preview_country> countries{1};
