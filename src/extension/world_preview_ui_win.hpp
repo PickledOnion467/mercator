@@ -2225,6 +2225,7 @@ private:
 		};
 		repeat_count = [&](std::string_view list) -> size_t {
 			if(list == "countries") return rows.size();
+			if(list == "bookmarks") return catalog.bookmarks.size();
 			if(list == "provinces") return owned_cache.size();
 			if(list == "ideas") return nation.ideas.size();
 			if(list == "missions") return nation.mission_rows;
@@ -2766,6 +2767,16 @@ private:
 				if(field == "row_number") return std::to_wstring(row + 1);
 				return {};
 			}
+			// The country selection's bookmark list (frontend.gui bookmark_entry: title and date). Only the bookmarks on the
+			// imported scenario's date can start a game.
+			if(list == "bookmarks") {
+				if(row >= catalog.bookmarks.size()) return {};
+				auto const& mark = catalog.bookmarks[row];
+				if(field == "row_name") return mark.name;
+				if(field == "row_date") return mark.date;
+				if(field == "row_available") return mark.at_start ? L"yes" : L"";
+				return {};
+			}
 			if(list == "countries") {
 				if(row >= rows.size()) return {};
 				auto const& candidate = catalog.countries[rows[row]];
@@ -2961,10 +2972,12 @@ private:
 		}
 		std::vector<std::pair<std::string, std::wstring>> reform_owned; // values that must outlive `values` (it holds views)
 		// The country selection's banner (frontend.gui lobby/top year_label): WORLD_YEAR with the start date's year.
-		std::wstring world_year = localised_text("WORLD_YEAR");
-		if(const auto space = current_date_text.rfind(L' '); space != std::wstring::npos)
-			if(const auto at = world_year.find(L"$YEAR$"); at != std::wstring::npos)
-				world_year.replace(at, 6, current_date_text.substr(space + 1));
+		std::wstring world_year = localised_text("WORLD_YEAR"), start_year, start_day_month;
+		if(const auto space = current_date_text.rfind(L' '); space != std::wstring::npos) {
+			start_year = current_date_text.substr(space + 1);
+			start_day_month = current_date_text.substr(0, space); // the date widget's year box and daymonth line
+			if(const auto at = world_year.find(L"$YEAR$"); at != std::wstring::npos) world_year.replace(at, 6, start_year);
+		}
 		std::vector<std::pair<std::string_view, std::wstring_view>> values{
 			std::pair<std::string_view, std::wstring_view>{"province_capital_name", province_land ? label(profile.capital_name) : std::wstring_view{}},
 			std::pair<std::string_view, std::wstring_view>{"province_trade_node", province_land ? label(profile.trade_node) : std::wstring_view{}},
@@ -2980,6 +2993,8 @@ private:
 			std::pair<std::string_view, std::wstring_view>{"current_date", current_date_text},
 			std::pair<std::string_view, std::wstring_view>{"bookmark_name", catalog.bookmark_name},
 			std::pair<std::string_view, std::wstring_view>{"world_year", world_year},
+			std::pair<std::string_view, std::wstring_view>{"start_year", start_year},
+			std::pair<std::string_view, std::wstring_view>{"start_day_month", start_day_month},
 			std::pair<std::string_view, std::wstring_view>{"bookmark_description", catalog.bookmark_description},
 			std::pair<std::string_view, std::wstring_view>{"province_id", province_id},
 			std::pair<std::string_view, std::wstring_view>{"numbered_province", numbered_province},
@@ -5686,12 +5701,13 @@ private:
 			const auto* track = named_artwork("GFX_scroll_track");
 			const auto* knob = named_artwork("GFX_scroll_drager");
 			if(up && down && track && knob && campaign_layout->widgets[region.widget].scrollbar == "standardlistbox_slider") {
-				const int w = scale(16), left = region.bounds.right + (campaign_layout->widgets[region.widget].smooth_list ? 0 : scale(10));
+				auto const& list_widget = campaign_layout->widgets[region.widget];
+				const int w = scale(16), left = region.bounds.right + (list_widget.smooth_list || list_widget.slider_on_edge ? 0 : scale(10));
 				const RECT top_arrow{left, region.bounds.top, left + w, region.bounds.top + w};
 				const RECT bottom_arrow{left, region.bounds.bottom - w, left + w, region.bounds.bottom};
 				const RECT rail{left + scale(2), top_arrow.bottom, left + scale(14), bottom_arrow.top};
 				if(rail.bottom - rail.top >= w) {
-					out.blit(*track, rail, 255, &rail);
+					out.blit(*track, rail, 255, &rail, 0, zoom); // corneredTileSpriteType: its 4 px borders keep their size
 					const int travel = rail.bottom - rail.top - w;
 					const int y = rail.top + int((long long)travel * offset / region.limit);
 					const RECT grip{left, y, left + w, y + w};

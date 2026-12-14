@@ -7761,6 +7761,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.choose_country(england);
 				view.draw();
 				require(view.frontend.has_flag(), "The installed English flag did not load");
+				// EU4's lobby lists bookmarks; Mercator's nation list is behind Find. A replacement layout (MERCATOR_UI_LAYOUT)
+				// without a Find button shows its list directly.
+				const auto find = view.frontend.widget_point("lobby_find_button");
+				const auto toggle_find = [&] { if(find) { click(*find); view.draw(); } };
+				if(find) {
+					require(catalog.bookmarks.empty() || view.frontend.widget_point("lobby_bookmark_title").has_value(),
+						"The country selection lists no bookmarks");
+					require(!view.frontend.widget_point("lobby_countries").has_value(), "The nation list shows before Find");
+					toggle_find();
+					require(view.frontend.widget_point("lobby_countries").has_value(), "Find did not open the nation list");
+				}
 				const auto retain = view.selected;
 				// The country selection is either the authored lobby (mercator_lobby) or the drawn rail.
 				const auto panel_point = view.frontend.widget_point("lobby_date_background").value_or(POINT{12, 12});
@@ -7775,10 +7786,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				const auto& historical = catalog.countries[france];
 				state.map_state.pos = historical.position;
 				const auto capital = view.screen(historical.position.x, historical.position.y);
+				toggle_find(); // the nation list may cover the capital in a small window
 				require(!view.frontend.covers(capital.x, capital.y), "UI covers the map test coordinate");
 				click(capital);
 				require(view.country == france && view.selected == historical.capital && state.map_state.zoom == zoom,
 					"Map selection did not update the UI at the original zoom");
+				toggle_find();
 				view.draw();
 				const auto row = view.frontend.point({preview_ui_action::country, france});
 				if(!row) throw std::runtime_error("The selected country is missing from the list (country rows: " +
@@ -7792,6 +7805,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				click(*row);
 				require(view.country == france && state.map_state.pos == historical.position,
 					"Country list did not focus the map on the selected capital");
+				if(find) {
+					toggle_find();
+					require(!view.frontend.widget_point("lobby_countries").has_value(), "Find did not close the nation list");
+				}
 
 				view.fit();
 				view.draw();

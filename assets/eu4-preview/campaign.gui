@@ -21670,6 +21670,196 @@ guiTypes = {
 				position = { x = 4 y = 31 }
 				spriteType = "GFX_lobby_left_bg"
 			}
+			# frontend.gui lobby/left: start_type_options (32, 49), three 80-wide tabs 2 apart and centred in its 250, then
+			# bookmarks_list (16, 100) 254 x 287 of bookmark_entry rows (41 high: GFX_lobby_list_entry at x 14, the title at
+			# (20, 5) in vic_18 and the date at (21, 22) in Arial12).
+			guiButtonType = {
+				name = "lobby_start_type_0"
+				position = { x = 35 y = 49 }
+				quadTextureSprite = "GFX_start_type_option_bg"
+				frame = 2
+				mercator_tooltip = "Historical start."
+			}
+			iconType = {
+				name = "lobby_start_type_icon_0"
+				position = { x = 35 y = 49 }
+				spriteType = "GFX_start_type_option_icon"
+				frame = 1
+			}
+			guiButtonType = {
+				name = "lobby_start_type_1"
+				position = { x = 117 y = 49 }
+				quadTextureSprite = "GFX_start_type_option_bg"
+				frame = 1
+				mercator_tooltip = "Saved games are not available in Mercator yet."
+			}
+			iconType = {
+				name = "lobby_start_type_icon_1"
+				position = { x = 117 y = 49 }
+				spriteType = "GFX_start_type_option_icon"
+				frame = 2
+			}
+			guiButtonType = {
+				name = "lobby_start_type_2"
+				position = { x = 199 y = 49 }
+				quadTextureSprite = "GFX_start_type_option_bg"
+				frame = 1
+				mercator_tooltip = "Lessons are not available in Mercator."
+			}
+			iconType = {
+				name = "lobby_start_type_icon_2"
+				position = { x = 199 y = 49 }
+				spriteType = "GFX_start_type_option_icon"
+				frame = 3
+			}
+			listBoxType = {
+				name = "lobby_bookmarks"
+				position = { x = 16 y = 100 }
+				size = { x = 254 y = 287 }
+				mercator_repeat = "bookmarks"
+				scrollbartype = "standardlistbox_slider"
+				mercator_slider_on_edge = "yes" # the lobby's bookmark list: on its right edge (fe_lobby.png, measured)
+				clipping = "yes"
+				containerWindowType = {
+					name = "lobby_bookmark_row"
+					position = { x = 0 y = 0 }
+					size = { x = 254 y = 41 }
+					guiButtonType = {
+						name = "lobby_bookmark_button"
+						position = { x = 14 y = 0 }
+						quadTextureSprite = "GFX_lobby_list_entry"
+						mercator_tooltip = "Mercator starts on the imported scenario's date; other bookmarks need a new import."
+					}
+					instantTextBoxType = {
+						name = "lobby_bookmark_title"
+						position = { x = 20 y = 4 } # a pixel above frontend.gui's 5, where EU4 draws it (fe_lobby.png, measured)
+						size = { x = 225 y = 20 }
+						font = "vic_18"
+						mercator_binding = "row_name"
+					}
+					instantTextBoxType = {
+						name = "lobby_bookmark_date"
+						position = { x = 21 y = 20 } # two above frontend.gui's 22 (fe_lobby.png, measured)
+						size = { x = 225 y = 20 }
+						font = "Arial12"
+						mercator_binding = "row_date"
+					}
+				}
+			}
+			containerWindowType = {
+				name = "lobby_date"
+				position = { x = 10 y = 401 }
+				size = { x = 280 y = 152 }
+				iconType = {
+					name = "lobby_date_background"
+					spriteType = "GFX_lobby_date_bg"
+				}
+				# frontend.gui lobby/left/datewidget: startdatelabel, the year box (120, 57), daymonth (82, 113) and the arrows. The
+				# date is the imported scenario's, so the arrows change nothing.
+				instantTextBoxType = {
+					name = "lobby_date_label"
+					position = { x = 6 y = 9 }
+					size = { x = 260 y = 20 }
+					font = "vic_18"
+					format = "center"
+					text = "FE_STARTING_DATE"
+				}
+				instantTextBoxType = {
+					name = "lobby_date_value"
+					# 4 px above the box's centre line, where EU4's year edit box draws (fe_lobby.png, measured)
+					position = { x = 120 y = 53 }
+					size = { x = 80 y = 30 }
+					font = "vic_22s"
+					mercator_binding = "start_year"
+					mercator_tooltip = "Changing the start date needs a new scenario import."
+				}
+				instantTextBoxType = {
+					name = "lobby_date_daymonth"
+					position = { x = 82 y = 113 }
+					size = { x = 110 y = 20 }
+					font = "vic_18"
+					format = "center"
+					mercator_binding = "start_day_month"
+				}
+				guiButtonType = {
+					name = "lobby_date_year_up1"
+					position = { x = 111 y = 34 }
+					quadTextureSprite = "GFX_arrow_up_small"
+					mercator_tooltip = "Changing the start date needs a new scenario import."
+				}
+				guiButtonType = {
+					name = "lobby_date_year_down1"
+					position = { x = 111 y = 80 }
+					quadTextureSprite = "GFX_arrow_down_small"
+					mercator_tooltip = "Changing the start date needs a new scenario import."
+					mercator_enabled_when = "never" # EU4 greys these at its earliest start date
+				}
+				guiButtonType = {
+					name = "lobby_date_year_up2"
+					position = { x = 131 y = 34 }
+					quadTextureSprite = "GFX_arrow_up_small"
+					mercator_tooltip = "Changing the start date needs a new scenario import."
+				}
+				guiButtonType = {
+					name = "lobby_date_year_down2"
+					position = { x = 131 y = 80 }
+					quadTextureSprite = "GFX_arrow_down_small"
+					mercator_tooltip = "Changing the start date needs a new scenario import."
+					mercator_enabled_when = "never" # EU4 greys these at its earliest start date
+				}
+				guiButtonType = {
+					name = "lobby_date_year_up3"
+					position = { x = 151 y = 34 }
+					quadTextureSprite = "GFX_arrow_up_small"
+					mercator_tooltip = "Changing the start date needs a new scenario import."
+				}
+				guiButtonType = {
+					name = "lobby_date_year_down3"
+					position = { x = 151 y = 80 }
+					quadTextureSprite = "GFX_arrow_down_small"
+					mercator_tooltip = "Changing the start date needs a new scenario import."
+					mercator_enabled_when = "never" # EU4 greys these at its earliest start date
+				}
+				guiButtonType = {
+					name = "lobby_date_month_down"
+					position = { x = 20 y = 109 }
+					quadTextureSprite = "GFX_arrow_left_big"
+					mercator_tooltip = "Changing the start date needs a new scenario import."
+					mercator_enabled_when = "never" # EU4 greys these at its earliest start date
+				}
+				guiButtonType = {
+					name = "lobby_date_day_down"
+					position = { x = 42 y = 109 }
+					quadTextureSprite = "GFX_arrow_left_small"
+					mercator_tooltip = "Changing the start date needs a new scenario import."
+					mercator_enabled_when = "never" # EU4 greys these at its earliest start date
+				}
+				guiButtonType = {
+					name = "lobby_date_month_up"
+					position = { x = 237 y = 109 }
+					quadTextureSprite = "GFX_arrow_right_big"
+					mercator_tooltip = "Changing the start date needs a new scenario import."
+				}
+				guiButtonType = {
+					name = "lobby_date_day_up"
+					position = { x = 215 y = 109 }
+					quadTextureSprite = "GFX_arrow_right_small"
+					mercator_tooltip = "Changing the start date needs a new scenario import."
+				}
+			}
+		}
+		# Find (frontend.gui lobby/left find_button): Mercator's nation list in the left panel's art, beside it.
+		containerWindowType = {
+			name = "lobby_find"
+			position = { x = 296 y = -28 }
+			size = { x = 300 y = 565 }
+			mercator_style = "floating"
+			mercator_collapsed = "yes"
+			iconType = {
+				name = "lobby_find_panel"
+				position = { x = 4 y = 31 }
+				spriteType = "GFX_lobby_left_bg"
+			}
 			instantTextBoxType = {
 				name = "lobby_nations_title"
 				position = { x = 32 y = 52 }
@@ -21689,8 +21879,10 @@ guiTypes = {
 			listBoxType = {
 				name = "lobby_countries"
 				position = { x = 16 y = 100 }
-				size = { x = 254 y = 287 }
+				size = { x = 254 y = 400 }
 				mercator_repeat = "countries"
+				scrollbartype = "standardlistbox_slider"
+				mercator_slider_on_edge = "yes"
 				clipping = "yes"
 				containerWindowType = {
 					name = "lobby_country_row"
@@ -21735,47 +21927,6 @@ guiTypes = {
 					}
 				}
 			}
-			containerWindowType = {
-				name = "lobby_date"
-				position = { x = 10 y = 401 }
-				size = { x = 280 y = 152 }
-				iconType = {
-					name = "lobby_date_background"
-					spriteType = "GFX_lobby_date_bg"
-				}
-				instantTextBoxType = {
-					name = "lobby_date_label"
-					position = { x = 6 y = 9 }
-					size = { x = 260 y = 20 }
-					font = "vic_18"
-					text = "Starting Date"
-					mercator_shadow = "yes"
-				}
-				instantTextBoxType = {
-					name = "lobby_date_value"
-					position = { x = 20 y = 57 }
-					size = { x = 240 y = 30 }
-					font = "vic_22"
-					format = "center"
-					mercator_binding = "current_date"
-					mercator_shadow = "yes"
-					mercator_tooltip = "The imported scenario's date. Other start dates need a new import."
-				}
-				guiButtonType = {
-					name = "lobby_date_arrow_0"
-					position = { x = 20 y = 109 }
-					quadTextureSprite = "GFX_arrow_left_big"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Changing the start date needs a new scenario import."
-				}
-				guiButtonType = {
-					name = "lobby_date_arrow_1"
-					position = { x = 237 y = 109 }
-					quadTextureSprite = "GFX_arrow_right_big"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Changing the start date needs a new scenario import."
-				}
-			}
 		}
 		containerWindowType = {
 			name = "lobby_controls"
@@ -21784,37 +21935,36 @@ guiTypes = {
 			orientation = "LOWER_LEFT"
 			mercator_style = "floating"
 			guiButtonType = {
-				name = "lobby_map_modes"
+				name = "lobby_game_options"
 				position = { x = 18 y = 18 }
 				quadTextureSprite = "button_type_4"
-				mercator_action = "map_modes"
-				buttonText = "Map modes"
+				buttonText = "MENU_BAR_GAME_OPTIONS"
 				font = "vic_18"
 				format = "center"
-				mercator_tooltip = "Choose a map mode."
+				mercator_tooltip = "Game options are not available in Mercator yet."
 			}
 			guiButtonType = {
-				name = "lobby_fit"
+				name = "lobby_find_button"
 				position = { x = 18 y = 48 }
 				quadTextureSprite = "button_type_4"
-				mercator_action = "fit"
-				buttonText = "Fit world"
+				mercator_action = "toggle"
+				mercator_argument = "lobby_find"
+				buttonText = "FIND"
 				font = "vic_18"
 				format = "center"
-				mercator_tooltip = "Centre and fit the whole map."
+				mercator_tooltip = "Show or hide the list of nations."
 			}
 			guiButtonType = {
-				name = "lobby_terrain"
+				name = "lobby_options"
 				position = { x = 18 y = 78 }
 				quadTextureSprite = "button_type_4"
-				mercator_action = "terrain"
-				mercator_binding = "terrain_toggle"
+				buttonText = "Options"
 				font = "vic_18"
 				format = "center"
-				mercator_when = "terrain_available"
-				mercator_tooltip = "Switch between terrain and political map modes."
+				mercator_tooltip = "Options are not available in Mercator yet."
 			}
-			# frontend.gui lobby/left back_button: LOWER_LEFT (18, -12) in a window shown 28 px up.
+			# frontend.gui lobby/left: gameoptions_button, find_button, option_button and back_button, LOWER_LEFT at y -104,
+			# -74, -44 and -12 in a window shown 28 px up.
 			guiButtonType = {
 				name = "lobby_back"
 				position = { x = 18 y = 110 }

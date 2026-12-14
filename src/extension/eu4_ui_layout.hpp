@@ -54,6 +54,7 @@ struct preview_widget {
 	std::string repeat;                  // mercator_repeat: a list whose first child is a row template repeated per data row
 	std::string scrollbar;               // scrollbartype: EU4's slider for this list ("standardlistbox_slider")
 	bool smooth_list = false;            // smoothListboxType: its slider sits on the list's right edge
+	bool slider_on_edge = false;         // mercator_slider_on_edge: a listboxType whose slider sits on its right edge too
 	std::string shield;                  // mercator_shield: the EU4 maskedShieldType the flag is drawn in (style masked_shield)
 	std::optional<uint32_t> fill;        // mercator_fill: "R G B [A]" panel fill, 0x00BBGGRR
 	uint8_t fill_alpha = 255;            //   its opacity; translucent fills keep the map visible beneath

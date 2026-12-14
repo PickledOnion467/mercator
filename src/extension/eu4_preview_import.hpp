@@ -323,6 +323,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	// common/bookmarks: the bookmark at the scenario's date names the start and gives the country selection its
 	// description (frontend.gui lobby/bottom scenario_description); a `default = yes` bookmark wins a shared date.
 	std::string bookmark_name, bookmark_desc;
+	// Every bookmark for the country selection's list (frontend.gui bookmark_entry): by date, a default first on its date,
+	// then in file order, as EU4 lists them (fe_lobby.png).
+	struct listed_bookmark { std::string name; uint32_t date = 0; bool is_default = false; size_t order = 0; };
+	std::vector<listed_bookmark> listed_bookmarks;
 	if(frontend_ui) {
 		bool bookmark_default = false;
 		for(auto const& entry : files.list("common/bookmarks", ".txt")) {
@@ -342,12 +346,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					else if(f.key == "date") date = preview_history_date(f.value);
 					else if(f.key == "default") is_default = f.value == "yes";
 				}
+				if(!name.empty() && date) {
+					listed_bookmarks.push_back({name, date, is_default, listed_bookmarks.size()});
+					extra_terms.push_back(name);
+				}
 				if(date != uint32_t(sdk.date) || (!bookmark_name.empty() && (bookmark_default || !is_default))) continue;
 				bookmark_name = name;
 				bookmark_desc = desc;
 				bookmark_default = is_default;
 			}
 		}
+		for(auto month : {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+				"November", "December"}) extra_terms.push_back(month);
 		if(!bookmark_name.empty()) extra_terms.push_back(bookmark_name);
 		if(!bookmark_desc.empty()) extra_terms.push_back(bookmark_desc);
 	}
@@ -945,6 +955,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	read_preview_sites(files, sdk, catalog);
 	if(!bookmark_name.empty()) catalog.bookmark_name = term(bookmark_name);
 	if(!bookmark_desc.empty()) catalog.bookmark_description = term(bookmark_desc);
+	std::ranges::sort(listed_bookmarks, [](auto const& a, auto const& b) {
+		return a.date != b.date ? a.date < b.date : a.is_default != b.is_default ? a.is_default : a.order < b.order; });
+	for(auto const& mark : listed_bookmarks) {
+		// FE_BOOKMARK_DATE's text: the day with two digits, the month's name and the year ("01 January 1492").
+		static constexpr std::array<char const*, 12> months{"January", "February", "March", "April", "May", "June", "July",
+			"August", "September", "October", "November", "December"};
+		const unsigned month = mark.date / 100 % 100, day = mark.date % 100;
+		std::wstring date = (day < 10 ? L"0" : L"") + std::to_wstring(day) + L" " +
+			(month >= 1 && month <= 12 ? term(months[month - 1]) : std::wstring{}) + L" " + std::to_wstring(mark.date / 10000);
+		catalog.bookmarks.push_back({term(mark.name), std::move(date), mark.date == uint32_t(sdk.date)});
+	}
 	catalog.start_days = preview_calendar_days(uint32_t(sdk.date));
 	catalog.start_year = int(sdk.date / 10000);
 	catalog.defines = read_preview_defines(files);
@@ -2340,7 +2361,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				"CENTRE_OF_TRADE_UPGRADE", "COLONY_CHANGES"}) catalog.event_texts.try_emplace(key);
 		// The main menu's and country selection's labels (interface/frontend.gui mainmenu_panel_bottom and lobby/left).
 		for(auto key : {"FE_SINGLE_PLAYER", "FE_MULTI_PLAYER", "FE_TUTORIAL", "FE_CREDITS", "FE_OPTIONS", "FE_EXIT", "FE_BACK", "FE_SELECT_NATION", "WORLD_YEAR",
-				"FE_NO_COUNTRY_SELECTED", "PLAY", "RANDOM_WORLD_START", "CUSTOM_NATION", "RANDOM_COUNTRY"})
+				"FE_NO_COUNTRY_SELECTED", "PLAY", "RANDOM_WORLD_START", "CUSTOM_NATION", "RANDOM_COUNTRY", "FE_STARTING_DATE", "MENU_BAR_GAME_OPTIONS", "FIND", "Options"})
 			catalog.event_texts.try_emplace(key);
 		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
