@@ -6239,10 +6239,13 @@ void main() {
 					out.tint({plate_rect.left, plate_rect.bottom - u(2), plate_rect.right, plate_rect.bottom}, RGB(237, 207, 146), 255);
 				}
 				const RECT text_rect{u(26), u(25), u(74), u(45)};
-				// EU4 writes the strength in Arial12 (mapicons.gui unit_strength). GDI clears alpha where it draws, and the
-				// plate under the text is opaque, so alpha is restored there.
+				// EU4 writes the strength in Arial12 (mapicons.gui unit_strength). GDI clears alpha where it draws, so each
+				// pixel's own alpha is restored: the plate's transparent rows above and below its field stay transparent.
 				{
 					GdiFlush();
+					std::vector<unsigned char> alpha_before;
+					for(long y = text_rect.top; y < std::min(long(h), text_rect.bottom); ++y)
+						for(long x = text_rect.left; x < std::min(long(w), text_rect.right); ++x) alpha_before.push_back(out.pixels[4 * (size_t(y) * w + x) + 3]);
 					const auto font = CreateFontW(-int(u(13)), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
 						CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Arial");
 					const auto before = font ? SelectObject(out.dc, font) : nullptr;
@@ -6253,16 +6256,32 @@ void main() {
 					if(before) SelectObject(out.dc, before);
 					if(font) DeleteObject(font);
 					GdiFlush();
+					size_t restored = 0;
 					for(long y = text_rect.top; y < std::min(long(h), text_rect.bottom); ++y)
-						for(long x = text_rect.left; x < std::min(long(w), text_rect.right); ++x) out.pixels[4 * (size_t(y) * w + x) + 3] = 255;
+						for(long x = text_rect.left; x < std::min(long(w), text_rect.right); ++x) out.pixels[4 * (size_t(y) * w + x) + 3] = alpha_before[restored++];
 				}
 				if(const auto* flag_art = country_flag(catalog, army.owner))
 					paint_masked_shield(out, *flag_art, {0, u(22), u(32), u(54)}, logical_rect(whole), "GFX_shield_small"); // holder_shield (0, 22)
-				// The morale bar: dark track, green fill rising with average morale over the owner's maximum.
-				const RECT track{u(79), u(22), u(85), u(48)};
-				out.tint(track, RGB(28, 22, 20), 230);
-				const long fill = long(std::lround((track.bottom - track.top - u(2)) * share));
-				out.tint({track.left + u(1), track.bottom - u(1) - fill, track.right - u(1), track.bottom - u(1)}, RGB(64, 168, 72), 255);
+				// The morale bar (unit_panel_moral_bar: GFX_unitpanel_moralebar_on_map, a 14 x 8 progressbartype, rotated):
+				// textureFile1 (unitpanel_moralebar_5.dds, green) up to the share, textureFile2 (_4, red) above it. Measured
+				// on four mm_2_political counters, the texel (u, v) lands at (68 + v, 41 - u): the bar stands in the plate's
+				// end box and fills upwards; the rotation's pivot is not traced.
+				const auto* full_bar = named_artwork("gfx/interface/unitpanel_moralebar_5.dds");
+				const auto* empty_bar = named_artwork("gfx/interface/unitpanel_moralebar_4.dds");
+				if(full_bar && empty_bar && full_bar->width == empty_bar->width && full_bar->height == empty_bar->height) {
+					GdiFlush();
+					const int length = full_bar->width, thickness = full_bar->height;
+					for(long y = u(41 + 1 - float(length)); y < std::min(long(h), u(42)); ++y)
+						for(long x = u(68); x < std::min(long(w), u(68 + float(thickness))); ++x) {
+							const int v = int(float(x) / z) - 68, along = 41 - int(float(y) / z);
+							if(v < 0 || v >= thickness || along < 0 || along >= length || y < 0 || x < 0) continue;
+							const auto* bar = (along + .5) / length <= share ? full_bar : empty_bar;
+							const unsigned char* t = bar->rgba.data() + 4 * (size_t(v) * bar->width + along);
+							if(t[3] < 128) continue;
+							auto* q = out.pixels + 4 * (size_t(y) * w + x);
+							q[0] = t[2]; q[1] = t[1]; q[2] = t[0]; q[3] = 255;
+						}
+				}
 				GdiFlush();
 				// Other uploads (map textures, the flag atlas) may leave unpack state behind; the canvas is tightly packed.
 				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
