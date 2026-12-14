@@ -1070,6 +1070,23 @@ int main(int argc, char** argv) {
 			};
 			expect(fort_pick(vanilla_defines) == 0, "With FORT_CAPITAL_DESIRE read as a whole number (0) no fort should beat the threshold");
 			expect(fort_pick(mod_defines) == 2, "Modded FORT_CAPITAL_DESIRE did not make the AI fortify its capital");
+			// The ledger: a building with the fort flag is fort construction (expense slot 13), any other building slot 14.
+			{
+				preview_catalog catalog;
+				catalog.countries.resize(2);
+				catalog.countries[1].owned = true;
+				catalog.countries[1].military.treasury = 1000;
+				catalog.owners = {0, 1, 1};
+				catalog.province_profiles.resize(3);
+				for(auto& pp : catalog.province_profiles) pp.building_slots = 2;
+				preview_catalog::building_def fort, temple;
+				fort.key = "mod_fort"; fort.cost = 200; fort.months = 1; fort.influencing_fort = true; fort.unlock_tree = 2;
+				temple.key = "mod_temple"; temple.cost = 100; temple.months = 1; temple.unlock_tree = 2;
+				catalog.building_defs = {fort, temple};
+				auto const& m = catalog.countries[1].military;
+				expect(preview_start_building(catalog, 1, 1, 0) && m.expense_book[13] == 200 && m.expense_book[14] == 0, "a fort building is booked as fort construction");
+				expect(preview_start_building(catalog, 2, 1, 1) && m.expense_book[14] == 100 && m.expense_book[13] == 200, "another building is booked as a building");
+			}
 			// The siege phase (eu4.exe FUN_14023fce0): a level-2 fort besieged by 20 infantry falls when a phase's roll plus
 			// bonus reaches SIEGE_WIN, so the mod's 15 takes it sooner than the base game's 20 over the same 200 seeds.
 			const auto siege_days = [](preview_defines const& defines) {

@@ -54,7 +54,9 @@ inline bool preview_start_building(preview_catalog& catalog, uint16_t p, unsigne
 	const double cost = preview_building_cost(catalog, country, b, p);
 	if(c.military.treasury < cost) return false;
 	c.military.treasury -= cost;
-	c.military.expense_book[14] += cost;
+	// The ledger books a fort building (the fort flag +0x778, `influencing_fort`) as fort construction, slot 13, and
+	// every other building in slot 14 (the saves' expense tables: docs/EU4_AI_TRACE.md "Where the AI builds forts").
+	c.military.expense_book[catalog.building_defs[b].influencing_fort ? 13 : 14] += cost;
 	catalog.constructions.push_back({p, uint16_t(b), uint16_t(preview_building_months(catalog, country, b, p)), country});
 	return true;
 }
