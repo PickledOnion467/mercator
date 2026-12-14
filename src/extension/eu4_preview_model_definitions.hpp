@@ -444,6 +444,15 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 					!clip.empty())
 				model.pose_animation = clip;
 		}
+	// The trade node markers (FUN_14132b650): "tradenode", the buoy with its buoy_idle clip (mapitemes_animation.asset:
+	// buoy_idle.anim), over water, "tradenode_terrain" over land.
+	for(size_t k = 0; k < 2; ++k)
+		if(const auto node = model_for(k ? "tradenode_terrain" : "tradenode"); node != UINT_MAX) {
+			catalog.trade_node_models[k] = node;
+			if(!k)
+				if(const auto clip = files.resolve(catalog.models[node].asset_path.parent_path() / "buoy_idle.anim"); !clip.empty())
+					catalog.models[node].pose_animation = clip;
+		}
 	if(const auto flag = model_for("flag"); flag != UINT_MAX) {
 		catalog.flag_model = flag;
 		// The binding's idle animation (interface/assets/mapitems.gfx: type flag_idle) is flag_idle.anim beside the mesh

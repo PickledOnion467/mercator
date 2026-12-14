@@ -1309,6 +1309,7 @@ struct preview_catalog {
 	std::array<std::string, 3> trade_route_textures; // the tradeRouteType "traderoute" textureFile, textureFile2, textureFile3
 	unsigned flag_model = UINT_MAX; // the flag map item's model, drawn with the owner's flag
 	std::array<unsigned, 2> trade_boat_models{UINT_MAX, UINT_MAX}; // westerngfx_traderoute_naval and _land (mapitems.gfx)
+	std::array<unsigned, 2> trade_node_models{UINT_MAX, UINT_MAX}; // "tradenode" (a buoy, at sea) and "tradenode_terrain"
 	std::array<unsigned, 2> selection_models{UINT_MAX, UINT_MAX}; // EU4's "selection" and "selection_navy" rings
 	std::vector<uint32_t> political_colors, occupation_colors;
 	unsigned occupations = 0, unresolved_controllers = 0;

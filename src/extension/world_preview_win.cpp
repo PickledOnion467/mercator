@@ -2941,6 +2941,31 @@ struct preview {
 			return id < catalog.owners.size() && catalog.owners[id] < catalog.countries.size() ? catalog.owners[id] : 0u;
 		});
 	}
+	// The trade node markers (FUN_14132b650): in the province that is its node's location (node +0xdc), at that
+	// province's trade position (+0x414, map/positions.txt's fifth pair), unrotated; the buoy over water ("tradenode") and
+	// "tradenode_terrain" over land (the terrain's land bit, +0x228 & 8). They show in the trade map mode (the function's
+	// param_5; the map-mode object's +0x58 test, the other way they show, is not traced).
+	std::vector<preview_mesh_scene::trade_boat> trade_node_markers;
+	std::vector<preview_mesh_scene::trade_boat> build_trade_node_markers() const {
+		std::vector<preview_mesh_scene::trade_boat> out;
+		auto const& catalog = data.catalog;
+		const auto& raster = state.map_state.map_data;
+		if(!raster.size_x || !raster.size_y) return out;
+		std::vector<uint16_t> compact_of(catalog.trade_positions.size());
+		for(size_t id = 1; id < catalog.source_ids.size(); ++id)
+			if(catalog.source_ids[id] < compact_of.size()) compact_of[catalog.source_ids[id]] = uint16_t(id);
+		for(size_t node = 1; node < catalog.trade_node_location.size(); ++node) {
+			const auto original = catalog.trade_node_location[node];
+			if(original >= catalog.trade_positions.size() || catalog.trade_positions[original].x < 0.f) continue;
+			const auto id = compact_of[original];
+			const bool land = !(id < catalog.water_province.size() && catalog.water_province[id]);
+			const auto model = catalog.trade_node_models[land ? 1 : 0];
+			if(model == UINT_MAX) continue;
+			const auto at = catalog.trade_positions[original];
+			out.push_back({{at.x / float(raster.size_x), at.y / float(raster.size_y)}, 0.f, model, 0u});
+		}
+		return out;
+	}
 	// The trade boats in view: stepped by the frame time, a boat over water or a cart over land (the flag's current owner
 	// taken when that changes, FUN_1413f7780), hidden in fog or when the flag's province is undiscovered (FUN_1413f7ee0).
 	// From the start, as eu4.exe places them when the map loads: France in 1444 sees 4 of about 1000, which is why EU4's
@@ -3740,6 +3765,7 @@ struct preview {
 		}();
 		const auto boats_in_view = visible_trade_boats(state.map_state.map_data.size_x, state.map_state.map_data.size_y);
 		trade_boat_probe = {unsigned(boats_in_view.size()), buildings, route_view};
+		if(trade_node_markers.empty() && map_mode == preview_map_mode::trade) trade_node_markers = build_trade_node_markers();
 		const auto draw_models = [&](int flag_pass) {
 			const auto object_bounds = pose.visible_bounds(displacement * relief.peak(), ground_objects ? 120.f : 80.f);
 			preview_mesh_scene scene{object_bounds, camera.pos, buildings, ground_objects, foliage, all_foliage, finest_foliage,
@@ -3749,6 +3775,8 @@ struct preview {
 			scene.time = wave_time;
 			scene.army_hidden = [this](uint16_t p) { return visibility.active() && visibility.unseen(p); };
 			if(flag_pass != 2 && buildings && route_view) scene.trade_boats = boats_in_view;
+			if(flag_pass != 2 && close_models && map_mode == preview_map_mode::trade)
+				scene.trade_boats.insert(scene.trade_boats.end(), trade_node_markers.begin(), trade_node_markers.end());
 			scene.selected_armies = selected_armies.empty() && selected_army >= 0 ? std::vector<int>{selected_army} : selected_armies;
 			draw_calls += models.draw(data.catalog, [&](glm::vec2 uv, int margin) -> std::optional<glm::vec3> {
 				if(has_visibility && visibility.concealed(province_at(uv))) return std::nullopt;
@@ -7793,6 +7821,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					require(view.trade_boat_probe.boats > 0 && view.trade_boat_probe.routes, "No trade boat is in the player's sight");
 					require(view.data.catalog.trade_boat_models[0] != UINT_MAX && view.data.catalog.trade_boat_models[1] != UINT_MAX,
 						"The trade boat and cart models did not resolve");
+					// The trade node markers: one per node (FUN_14132b650), the buoy at sea and the land marker inland.
+					const auto mode_before = view.map_mode;
+					view.select_map_mode(preview_map_mode::trade);
+					view.draw();
+					const auto markers = view.trade_node_markers;
+					view.select_map_mode(mode_before);
+					const auto sea_markers = std::ranges::count_if(markers, [&](auto const& m) { return m.model == view.data.catalog.trade_node_models[0]; });
+					require(markers.size() + 2 >= view.data.catalog.trade_node_location.size() && sea_markers > 0 && sea_markers < std::ptrdiff_t(markers.size()),
+						"The trade node markers were not placed at every node");
 				}
 				if(view.width == 3440) {
 					// The map modes at EU4's start camera, to compare with the live captures (D:/eu4_ui_runs/mm_*.png), with the start

@@ -12,7 +12,8 @@ struct preview_mesh_scene {
 	float time = 0.f;                         // seconds, for animated map items
 	std::vector<int> selected_armies;         // the armies whose selection rings are drawn
 	std::function<bool(uint16_t)> army_hidden; // provinces whose armies are not drawn (EU4's fog of war)
-	// The trade boats to draw (preview_trade_boats): map position (0..1), facing, model and the country whose flag they fly.
+	// The trade boats to draw (preview_trade_boats): map position (0..1), facing, model and the country whose flag they fly;
+	// the trade node markers ride along (no flag, country 0).
 	struct trade_boat { glm::vec2 uv; float yaw; unsigned model, country; };
 	std::vector<trade_boat> trade_boats;
 };
