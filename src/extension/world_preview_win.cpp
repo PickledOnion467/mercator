@@ -80,6 +80,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_contour_raster.hpp"
 #include "world_preview_boundaries.hpp"
 #include "world_preview_trade_routes.hpp"
+#include "world_preview_trade_boats.hpp"
 #include "world_preview_contours_glsl.hpp"
 #include "world_preview_terrain_glsl.hpp"
 #include "world_preview_season_glsl.hpp"
@@ -258,6 +259,9 @@ struct preview {
 	preview_relief relief;
 	preview_boundaries boundaries;
 	preview_trade_routes trade_routes;
+	preview_trade_boats trade_boats;
+	float trade_boats_clock = -1.f;      // wave_time at their last step
+	struct { unsigned boats = 0; bool buildings = false, routes = false; } trade_boat_probe; // the last frame's, for the tests
 	std::array<GLuint, 4> ground_textures{};
 	GLint terrain_max_mip = 0;
 	bool raised_terrain = true, light_terrain = true, detail_terrain = true, terrain_source_lod = false;
@@ -2927,6 +2931,46 @@ struct preview {
 		trade_routes.initialize(preview_trade_routes::build(data.catalog.trade_route_curves, data.catalog.trade_positions,
 			relief.heights, map_width, map_height), textures[0], textures[1], textures[2]);
 		if(trade_routes.program) lighting.bind(trade_routes.program); // CalculateLighting: the object light
+		auto const& catalog = data.catalog;
+		std::vector<uint16_t> compact_of(catalog.trade_positions.size());
+		for(size_t id = 1; id < catalog.source_ids.size(); ++id)
+			if(catalog.source_ids[id] < compact_of.size()) compact_of[catalog.source_ids[id]] = uint16_t(id);
+		trade_boats.speed = camera_settings.trade_goods_speed;
+		trade_boats.rotate_speed = camera_settings.trade_goods_rotate_speed;
+		trade_boats.build(catalog, relief.heights, map_width, map_height, compact_of, [&](uint16_t id) {
+			return id < catalog.owners.size() && catalog.owners[id] < catalog.countries.size() ? catalog.owners[id] : 0u;
+		});
+	}
+	// The trade boats in view: stepped by the frame time, a boat over water or a cart over land (the flag's current owner
+	// taken when that changes, FUN_1413f7780), hidden in fog or when the flag's province is undiscovered (FUN_1413f7ee0).
+	// From the start, as eu4.exe places them when the map loads: France in 1444 sees 4 of about 1000, which is why EU4's
+	// day-zero captures (D:/eu4_ui_runs/mm_*.png) show none in the English Channel.
+	std::vector<preview_mesh_scene::trade_boat> visible_trade_boats(unsigned map_width, unsigned map_height) {
+		std::vector<preview_mesh_scene::trade_boat> out;
+		if(trade_boats.routes.empty() || !map_width || !map_height) return out;
+		const float seconds = trade_boats_clock < 0.f ? 0.f : wave_time - trade_boats_clock;
+		trade_boats_clock = wave_time;
+		trade_boats.step(seconds, relief.heights, map_width, map_height);
+		auto const& catalog = data.catalog;
+		for(auto& route : trade_boats.routes)
+			for(auto& boat : route.boats) {
+				glm::vec2 uv{std::fmod(boat.position.x / float(map_width), 1.f), boat.position.z / float(map_height)};
+				if(uv.x < 0.f) uv.x += 1.f;
+				if(uv.y < 0.f || uv.y >= 1.f) continue;
+				const auto under = province_at(uv);
+				const int land = under < catalog.water_province.size() && catalog.water_province[under] ? 0 : 1;
+				if(land != boat.land) {
+					boat.land = land;
+					const auto p = boat.flag_province;
+					boat.flag_country = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+				}
+				if(!boat.flag_country) continue;
+				if(visibility.active() && (visibility.unseen(under) || visibility.target_unexplored(boat.flag_province))) continue;
+				const auto model = catalog.trade_boat_models[size_t(land)];
+				if(model == UINT_MAX) continue;
+				out.push_back({uv, boat.yaw, model, boat.flag_country});
+			}
+		return out;
 	}
 	void load_border_material() {
 		// EU4's country border: border5 (two tinted bands with black edges and a clear centre), as in the live view.
@@ -3689,6 +3733,13 @@ struct preview {
 		const bool foliage = show_models && show_vegetation && !flat_mode() &&
 			(light_terrain || all_foliage) && !data.catalog.foliage.empty();
 		// Province flags and capital crowns are drawn in a second pass after the province names, which EU4 draws them over.
+		// The boats ride the routes, so they show where the routes do (below DRAW_TRADEROUTES_CUTOFF).
+		const bool route_view = [&] {
+			const auto eye = eu4_camera_height();
+			return !eye || *eye < (map_mode == preview_map_mode::trade ? camera_settings.trade_routes_cutoff : camera_settings.routes_cutoff);
+		}();
+		const auto boats_in_view = visible_trade_boats(state.map_state.map_data.size_x, state.map_state.map_data.size_y);
+		trade_boat_probe = {unsigned(boats_in_view.size()), buildings, route_view};
 		const auto draw_models = [&](int flag_pass) {
 			const auto object_bounds = pose.visible_bounds(displacement * relief.peak(), ground_objects ? 120.f : 80.f);
 			preview_mesh_scene scene{object_bounds, camera.pos, buildings, ground_objects, foliage, all_foliage, finest_foliage,
@@ -3697,6 +3748,7 @@ struct preview {
 			scene.flag_pass = flag_pass;
 			scene.time = wave_time;
 			scene.army_hidden = [this](uint16_t p) { return visibility.active() && visibility.unseen(p); };
+			if(flag_pass != 2 && buildings && route_view) scene.trade_boats = boats_in_view;
 			scene.selected_armies = selected_armies.empty() && selected_army >= 0 ? std::vector<int>{selected_army} : selected_armies;
 			draw_calls += models.draw(data.catalog, [&](glm::vec2 uv, int margin) -> std::optional<glm::vec3> {
 				if(has_visibility && visibility.concealed(province_at(uv))) return std::nullopt;
@@ -7583,7 +7635,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					"Maximum speed failed to disable the plus button or advanced while paused");
 				click(*calendar);
 				view.update_calendar(preview_clock::duration::zero());
-				require(view.clock.running && state.current_date == date + preview_clock::fast_days_per_update,
+				require(view.clock.running && state.current_date > date && state.current_date <= date + preview_clock::fast_days_per_update,
 					"Speed five waited for the calendar timer instead of advancing in a bounded batch");
 				click(*calendar);
 				require(!view.clock.running && view.clock.speed == preview_clock::max_speed, "Pause failed to retain speed five");
@@ -7721,6 +7773,26 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					f.slot_shown[1] = 0;
 					f.close_mapmode_list();
 					view.draw();
+				}
+				{
+					// Trade boats: 1 to 8 a route (FUN_1413f6bf0), each with a flag, and they sail.
+					size_t boats = 0, flagged = 0, too_many = 0;
+					for(auto const& route : view.trade_boats.routes) {
+						boats += route.boats.size();
+						too_many += route.boats.size() > 8;
+						for(auto const& boat : route.boats) flagged += boat.flag_country != 0;
+					}
+					require(boats > 100 && flagged == boats && !too_many, "Trade boats were not placed on the routes as EU4 places them");
+					auto& route = *std::ranges::find_if(view.trade_boats.routes, [](auto const& r) { return !r.boats.empty(); });
+					const auto before = route.boats.front().position;
+					for(int i = 0; i < 30; ++i) view.trade_boats.step(.1f, view.relief.heights, view.state.map_state.map_data.size_x,
+						view.state.map_state.map_data.size_y);
+					require(route.boats.front().position != before || route.boats.front().turning, "Trade boats did not move");
+					// Drawn from the start where the player sees (France: a few at the start camera).
+					view.draw();
+					require(view.trade_boat_probe.boats > 0 && view.trade_boat_probe.routes, "No trade boat is in the player's sight");
+					require(view.data.catalog.trade_boat_models[0] != UINT_MAX && view.data.catalog.trade_boat_models[1] != UINT_MAX,
+						"The trade boat and cart models did not resolve");
 				}
 				if(view.width == 3440) {
 					// The map modes at EU4's start camera, to compare with the live captures (D:/eu4_ui_runs/mm_*.png), with the start
@@ -8935,32 +9007,34 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(faster_clock, BN_CLICKED), 0);
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(faster_clock, BN_CLICKED), 0);
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_SPACE, 0);
+				// A long frame runs one day and keeps at most one period in hand (preview_clock): 640 ms at speed 3 (250 ms a day)
+				// gives a day and keeps 249 ms, which the next 111 ms complete.
 				view.update_calendar(std::chrono::milliseconds(640));
-				if(!view.clock.running || view.clock.speed != 3 || state.current_date != initial_date + 2)
+				if(!view.clock.running || view.clock.speed != 3 || state.current_date != initial_date + 1)
 					throw std::runtime_error("EU4 calendar progression or speed controls failed");
 				auto test_save = output;
 				test_save += L".state";
 				view.preview_save = test_save;
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(save_preview, BN_CLICKED), 0);
 				view.update_calendar(std::chrono::milliseconds(111));
-				if(state.current_date != initial_date + 3) throw std::runtime_error("EU4 calendar lost a fractional tick");
+				if(state.current_date != initial_date + 2) throw std::runtime_error("EU4 calendar lost a fractional tick");
 				view.choose_country(sdk.owner.at(236));
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(load_preview, BN_CLICKED), 0);
 				view.update_calendar(std::chrono::seconds(5));
-				if(view.clock.running || view.clock.speed != 3 || state.current_date != initial_date + 2 ||
+				if(view.clock.running || view.clock.speed != 3 || state.current_date != initial_date + 1 ||
 						view.country != france || state.local_player_nation != french.nation)
 					throw std::runtime_error("EU4 save/load did not recover the paused calendar and country");
 				{
 					std::ofstream invalid(test_save, std::ios::trunc);
 					invalid << "mercator-world-preview 1 14441111 0 FRA 3\n";
 				}
-				if(view.read_preview(test_save) || state.current_date != initial_date + 2 || view.country != france)
+				if(view.read_preview(test_save) || state.current_date != initial_date + 1 || view.country != france)
 					throw std::runtime_error("Invalid EU4 preview save changed the world");
 				view.clock.set_speed(preview_clock::max_speed);
 				if(!view.write_preview(test_save)) throw std::runtime_error("Could not save speed five");
 				view.clock.set_speed(1);
 				if(!view.read_preview(test_save) || view.clock.running || view.clock.speed != preview_clock::max_speed ||
-						state.current_date != initial_date + 2)
+						state.current_date != initial_date + 1)
 					throw std::runtime_error("EU4 preview save did not restore speed five while paused");
 				DeleteFileW(test_save.c_str());
 				view.clock.set_speed(3);

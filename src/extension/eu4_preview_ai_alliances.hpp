@@ -613,6 +613,7 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		const int base_count = int(catalog.defines.get("NAI.FOREIGN_MINISTER_BASE_PROVINCE_COUNT", 2.0));
 		struct candidate { unsigned b; bool alliance; int alliance_score = 0, marriage = 0, improve = 0; int64_t spy = 0; };
 		std::vector<candidate> candidates;
+		std::optional<preview_clock_profile> _c(std::in_place, "ai_alliance_scoring: candidates");
 		for(unsigned b = 1; b < n; ++b) {
 			if(b == a || b == player || !catalog.countries[b].owned || catalog.countries[b].overlord || !inputs.provinces[b]) continue;
 			const uint16_t capital = catalog.countries[b].capital;
@@ -625,6 +626,8 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			const bool allied = std::ranges::find(ca.allies, b) != ca.allies.end();
 			candidates.push_back({b, !allied && (first_months || dice() % 5 == 0)});
 		}
+		_c.reset();
+		std::optional<preview_clock_profile> _f(std::in_place, "ai_alliance_scoring: fabricate and rivals");
 		// The fabricate claim scores feed both the claim and the spy network scores (FUN_140586450).
 		const bool may_send = preview_free_diplomats(catalog, a, player) >= 1;
 		std::vector<std::pair<uint16_t, int>> fab_scores;
@@ -633,6 +636,7 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		std::vector<unsigned> bordering_rivals;
 		for(auto const& [r, day] : ca.rivals)
 			if(r < n && catalog.countries[r].owned && preview_border_distance(catalog, cache.borders[a], cache.borders[r], map_size, true) == 0) bordering_rivals.push_back(r);
+		_f.reset();
 		{
 			const preview_clock_profile _q("ai_alliance_scoring: offers");
 			const auto score = [&](candidate& c) {

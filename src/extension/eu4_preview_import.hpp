@@ -50,7 +50,7 @@ inline std::string preview_history_emperor(Files const& files, Date date) {
 // whose control list is not empty; the control list is "x y" pairs in map texels from the bottom. Later files replace
 // earlier nodes of the same name, as the mod overlay lists them.
 inline void read_preview_trade_route_curves(mercator::eu4::DataFiles const& files, preview_catalog& catalog, float map_height) {
-	struct node { uint32_t location = 0; std::vector<std::pair<std::string, std::vector<glm::vec2>>> links; };
+	struct node { uint32_t location = 0; std::vector<std::pair<std::string, std::vector<glm::vec2>>> links; std::vector<uint32_t> members; };
 	std::vector<std::pair<std::string, node>> nodes;
 	const auto number = [](std::string_view token, float& value) {
 		const auto [after, ec] = std::from_chars(token.data(), token.data() + token.size(), value);
@@ -84,6 +84,11 @@ inline void read_preview_trade_route_curves(mercator::eu4::DataFiles const& file
 						for(size_t i = 0; i + 1 < values.size(); i += 2) control.emplace_back(values[i], map_height - values[i + 1]);
 					}
 					if(!name.empty()) result.links.emplace_back(std::move(name), std::move(control));
+				} else if(key == "members") {
+					for(uint32_t v = document.nodes[field].first_child; v; v = document.nodes[v].next_sibling) {
+						float value = 0.f;
+						if(number(document.nodes[v].value, value) && value > 0.f) result.members.push_back(uint32_t(value));
+					}
 				}
 			}
 			const auto& name = document.nodes[id].key;
@@ -121,7 +126,15 @@ inline void read_preview_trade_route_curves(mercator::eu4::DataFiles const& file
 		for(auto const& [target, control] : from.links) {
 			const auto to = std::find_if(nodes.begin(), nodes.end(), [&](auto const& n) { return n.first == target; });
 			if(control.empty() || to == nodes.end() || !from.location || !to->second.location) continue;
-			catalog.trade_route_curves.push_back({from.location, to->second.location, control});
+			preview_catalog::trade_route_curve curve{from.location, to->second.location, control, unsigned(from.links.size()), {}};
+			// FUN_1413f6bf0 weighs the source node's members by own / (own + upstream members) x 100 in integers, which is
+			// 0 whenever any node flows in: then only the upstream nodes (node +0x80) give flags, else each own member.
+			for(auto const& [other_name, other] : nodes)
+				if(std::ranges::any_of(other.links, [&](auto const& link) { return link.first == name; }) && !other.members.empty())
+					curve.flag_sources.push_back(other.members);
+			if(curve.flag_sources.empty())
+				for(const auto member : from.members) curve.flag_sources.push_back({member});
+			catalog.trade_route_curves.push_back(std::move(curve));
 		}
 }
 

@@ -8,6 +8,7 @@
 #include <mutex>
 #include <execution>
 #include <numeric>
+#include <thread>
 #include "eu4_preview_economy.hpp"
 #include "eu4_preview_war.hpp"
 #include "eu4_preview_ai_attitude.hpp"
@@ -6022,7 +6023,9 @@ inline void preview_parallel_picks(std::vector<unsigned> const& ids, Pick&& pick
 		for(const auto id : ids) if(const Result r = pick(id)) apply(id, r);
 		return;
 	}
-	constexpr size_t batch = 64;
+	// One pick a core per batch: after an apply the rest of the batch is picked again, so a larger batch wastes the work
+	// of every pass where most countries act (the first month's privileges: about 8 times the work at 64).
+	static const size_t batch = std::max<size_t>(4, std::thread::hardware_concurrency());
 	std::vector<Result> picks(ids.size());
 	std::vector<size_t> slots;
 	size_t next = 0;

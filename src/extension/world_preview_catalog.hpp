@@ -1297,11 +1297,18 @@ struct preview_catalog {
 	std::vector<glm::vec2> trade_positions;
 	// Each trade link EU4 draws an arrow along (common/tradenodes outgoing with a control list): the source provinces
 	// of its two nodes' locations and its control points, map texels from the top.
-	struct trade_route_curve { uint32_t from = 0, to = 0; std::vector<glm::vec2> control; };
+	// links: the source node's outgoing link count (its trade boats per route, FUN_1413f6bf0); flag_sources: where those
+	// boats take their flags, original province ids, one list per candidate (each upstream node's members, or the source
+	// node's own members one by one when nothing flows into it).
+	struct trade_route_curve {
+		uint32_t from = 0, to = 0; std::vector<glm::vec2> control;
+		unsigned links = 0; std::vector<std::vector<uint32_t>> flag_sources;
+	};
 	std::vector<trade_route_curve> trade_route_curves;
 	std::map<std::string, uint32_t, std::less<>> goods_colors; // common/tradegoods colour per good (mod overlay)
 	std::array<std::string, 3> trade_route_textures; // the tradeRouteType "traderoute" textureFile, textureFile2, textureFile3
 	unsigned flag_model = UINT_MAX; // the flag map item's model, drawn with the owner's flag
+	std::array<unsigned, 2> trade_boat_models{UINT_MAX, UINT_MAX}; // westerngfx_traderoute_naval and _land (mapitems.gfx)
 	std::array<unsigned, 2> selection_models{UINT_MAX, UINT_MAX}; // EU4's "selection" and "selection_navy" rings
 	std::vector<uint32_t> political_colors, occupation_colors;
 	unsigned occupations = 0, unresolved_controllers = 0;

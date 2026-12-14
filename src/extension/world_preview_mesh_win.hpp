@@ -12,6 +12,9 @@ struct preview_mesh_scene {
 	float time = 0.f;                         // seconds, for animated map items
 	std::vector<int> selected_armies;         // the armies whose selection rings are drawn
 	std::function<bool(uint16_t)> army_hidden; // provinces whose armies are not drawn (EU4's fog of war)
+	// The trade boats to draw (preview_trade_boats): map position (0..1), facing, model and the country whose flag they fly.
+	struct trade_boat { glm::vec2 uv; float yaw; unsigned model, country; };
+	std::vector<trade_boat> trade_boats;
 };
 
 class preview_meshes {
@@ -469,6 +472,23 @@ void main() {
 			static constexpr std::array<std::string_view, 4> clips{"idle", "walk", "attack", "retreat"};
 			place_animated(model, clips[size_t(army.state)], float((a * 2654435761u) >> 8 & 0xffffu) / 65536.f, instance);
 		}
+		// Trade boats: their idle clip, each from its own phase; the boat's sail samples its flag (PdxMeshTextureAtlas).
+		if(scene.flag_pass != 2) for(size_t b = 0; b < scene.trade_boats.size(); ++b) {
+			auto const& boat = scene.trade_boats[b];
+			if(boat.model >= meshes.size()) continue;
+			const auto point = place(boat.uv, 80);
+			if(!point) continue;
+			auto& model = ensure(boat.model);
+			if(!model.valid) continue;
+			glm::vec4 cell{};
+			if(boat.model == catalog.trade_boat_models[0]) {
+				if(!flag_atlas || boat.country >= flag_cells.size() || flag_cells[boat.country].w == 0.f) continue;
+				cell = flag_cells[boat.country];
+			}
+			const model_instance instance{{point->x, point->y, catalog.models[boat.model].scale * scale_factor, boat.yaw}, point->z, cell};
+			if(!model.frames.empty()) place_animated(model, "idle", float((b * 2654435761u) >> 8 & 0xffffu) / 65536.f, instance);
+			else model.placements[0].push_back(instance);
+		}
 		if(scene.ground_objects && scene.flag_pass != 2) for(auto const& item : catalog.ground_objects) {
 			const auto point = place(item.position, 120);
 			if(!point) continue;
@@ -547,7 +567,7 @@ void main() {
 			const auto foliage = catalog.models[i].cutout;
 			glUniform1i(cutout_loc, foliage);
 			glUniform1i(glGetUniformLocation(program, "alpha_test"), catalog.models[i].alpha_test);
-			glUniform1i(flag_loc, flag_atlas && i == catalog.flag_model);
+			glUniform1i(flag_loc, flag_atlas && (i == catalog.flag_model || i == catalog.trade_boat_models[0]));
 			for(unsigned lod = 0; lod < model.placements.size(); ++lod) {
 				const auto& placement = model.placements[lod];
 				if(placement.empty()) continue;

@@ -15,12 +15,16 @@ struct preview_clock_profile {
 };
 
 namespace extension {
-// Speeds 1–4 schedule whole days by elapsed time. The module owns all state changes.
+// Speeds 1–4 schedule whole days by elapsed time; speed 5 runs as many days as fit a frame budget. The module owns all
+// state changes. Either way a frame runs at most what it can afford: at speeds 1–4 one day, with any backlog dropped (a
+// slow day, such as the first of the month, slows the game rather than queueing more days behind it); at speed 5 days
+// until fast_budget has passed, at least one. This is Mercator's scheduling, not an EU4 rule.
 struct preview_clock {
 	using duration = std::chrono::microseconds;
 	static constexpr std::array periods{1000000, 500000, 250000, 125000};
 	static constexpr unsigned max_speed = unsigned(periods.size()) + 1;
 	static constexpr unsigned fast_days_per_update = 8;
+	static constexpr std::chrono::milliseconds fast_budget{25};
 	unsigned speed = 1;
 	bool running = false;
 	duration elapsed{};
@@ -38,25 +42,25 @@ struct preview_clock {
 		if(!running) return false;
 		if(speed == max_speed) {
 			// Skip the timer while yielding regularly to window input and rendering.
+			const auto batch_start = std::chrono::steady_clock::now();
 			for(unsigned day = 0; day < fast_days_per_update; ++day) {
-				if(advance()) continue;
-				pause(true);
-				break;
+				if(!advance()) {
+					pause(true);
+					break;
+				}
+				if(std::chrono::steady_clock::now() - batch_start >= fast_budget) break;
 			}
 			return true;
 		}
 		elapsed += delta;
 		const duration period(periods.at(speed - 1));
-		bool changed = false;
-		while(elapsed >= period) {
-			if(!advance()) {
-				pause(true);
-				return true;
-			}
-			elapsed -= period;
-			changed = true;
+		if(elapsed < period) return false;
+		if(!advance()) {
+			pause(true);
+			return true;
 		}
-		return changed;
+		elapsed = std::min(elapsed - period, period - duration(1));
+		return true;
 	}
 };
 }
