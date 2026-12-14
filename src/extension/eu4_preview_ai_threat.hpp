@@ -447,7 +447,11 @@ inline std::vector<std::pair<unsigned, int>> preview_ai_enemy_antagonism(preview
 // Not ported (no inputs; noted in docs/UNATTENDED_REPORT_2026-12-09.md): the +0x494 scaling, the sides flag F (the emperor and
 // independence cases, 9 N + L over 10, the random -0.04 / -0.6), the plan re-check -0.02 and the weak flag's
 // war-exhaustion and FUN_1407ac7f0 branches.
-struct preview_war_feasibility { double L = 0, N = 0, r = 0; int naval_share = 0; bool possible = false, easy = false; };
+struct preview_war_feasibility {
+	double L = 0, N = 0, r = 0; int naval_share = 0; bool possible = false, easy = false;
+	// For MERCATOR_AI_WAR_DEBUG: the side sums, the counts of weighted countries and the largest enemy contribution.
+	float our_land = 0, their_land = 0, own = 0, top_enemy_land = 0; int ours = 0, theirs = 0; unsigned top_enemy = 0;
+};
 inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const& catalog, std::vector<std::vector<uint16_t>> const& owned,
 		unsigned a, unsigned t, glm::vec2 map_size) {
 	preview_war_feasibility f;
@@ -504,10 +508,13 @@ inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const&
 	float our_land = 0.01f, their_land = 0.01f, our_navy = 0.01f, their_navy = 0.01f; // DAT_141dc14ec
 	for(auto const& [x, v] : w) {
 		const float land = float(preview_ai_land_strength(catalog, x)), navy = float(preview_navy_strength(catalog, x));
-		if(v < 0) { their_land -= land * float(v); their_navy -= navy * float(v); }
-		else { our_land += land * float(v); our_navy += navy * float(v); }
+		if(v < 0) {
+			their_land -= land * float(v); their_navy -= navy * float(v); ++f.theirs;
+			if(-land * float(v) > f.top_enemy_land) { f.top_enemy_land = -land * float(v); f.top_enemy = x; }
+		} else { our_land += land * float(v); our_navy += navy * float(v); ++f.ours; }
 	}
 	const float own = float(preview_ai_land_strength(catalog, a));
+	f.our_land = our_land; f.their_land = their_land; f.own = own;
 	f.L = own / (own + their_land);
 	f.N = our_land / (their_land + our_land);
 	f.naval_share = int(std::floor(our_navy * 1000.f + 0.5f)) + int(std::floor(their_navy * 1000.f + 0.5f)) == 0 ? 0
@@ -809,9 +816,10 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 			if(debug) {
 				int armies = 0, regiments = 0; double strength = 0;
 				for(auto const& army : catalog.armies) if(army.owner == a && !army.navy) { ++armies; regiments += int(army.units.size()); for(auto const& r : army.units) strength += r.strength; }
-				std::fprintf(stderr, "ai war candidate %s -> %s s %.0f easy-wanted %d L %.3f N %.3f r %.3f possible %d easy %d | armies %d regiments %d strength %.2f land %.3f morale %.2f day %d\n",
+				std::fprintf(stderr, "ai war candidate %s -> %s s %.0f easy-wanted %d L %.3f N %.3f r %.3f possible %d easy %d | armies %d regiments %d strength %.2f land %.3f morale %.2f day %d | sides %d/%d land %.1f/%.1f top %s %.1f\n",
 					ca.tag.c_str(), catalog.countries[t].tag.c_str(), s, int(want_easy), f.L, f.N, f.r, int(f.possible), int(f.easy), armies, regiments, strength,
-					preview_ai_land_strength(catalog, a), preview_max_morale(ca, false), int(catalog.today));
+					preview_ai_land_strength(catalog, a), preview_max_morale(ca, false), int(catalog.today),
+					f.ours, f.theirs, f.our_land, f.their_land, f.top_enemy && f.top_enemy < catalog.countries.size() ? catalog.countries[f.top_enemy].tag.c_str() : "-", f.top_enemy_land);
 			}
 			// FUN_140131340's "Checking easy war..." branch (param 4, local_947: a roll in the easy band): unless the target
 			// is one of the actor's historical rivals (+0x2178; game rule +0x2150 +0x34 is 0 in the study game), the war

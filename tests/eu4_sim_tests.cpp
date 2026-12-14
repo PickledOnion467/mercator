@@ -43,6 +43,7 @@
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_spending.hpp"
 #include "eu4_preview_ai_buildings.hpp"
+#include "eu4_preview_ai_institutions.hpp"
 #include "eu4_preview_ai_alliances.hpp"
 #include "eu4_preview_ai_rivals.hpp"
 #include <filesystem>
@@ -472,6 +473,46 @@ int main(int argc, char** argv) {
 			expect(run("export_to_variable = { which = d value = trigger_value:development }", 1) == 0 && catalog.province_profiles[1].variables.at("d") == 9000,
 				"export a province's development");
 			expect(run("export_to_variable = { which = o value = opinion who = BBB }") == 1 && !v.contains("o"), "an unhandled value must not set the variable");
+		}
+		// The AI's institution embrace (FUN_14009d370): cost under ai_will_do x regular income, borrowing the shortfall.
+		{
+			const auto setup = [](preview_catalog& catalog, double tax, double treasury, std::string const& will) {
+				catalog.countries.resize(2);
+				catalog.countries[1].owned = true;
+				catalog.countries[1].economy.monthly_tax = tax;
+				catalog.countries[1].military.treasury = treasury;
+				catalog.owners = {0, 1, 1};
+				catalog.province_profiles.resize(3);
+				for(auto& p : catalog.province_profiles) { p.kind = preview_province_kind::land; p.development = {4, 3, 3}; }
+				catalog.start_days = 1444 * 365;
+				catalog.institution_keys = {"renaissance"};
+				catalog.institution_names = {L"Renaissance"};
+				catalog.institution_spawned = {1};
+				catalog.institutions_started = true;
+				catalog.province_institutions = {{0.f}, {100.f}, {0.f}}; // half the development holds it: cost 2.5 x 10 = 25
+				catalog.event_documents.push_back(std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+					"renaissance = { ai_will_do = { " + will + " } }")));
+				preview_catalog::institution_def def;
+				def.document = 0;
+				auto const& doc = *catalog.event_documents[0];
+				def.ai_will_do = doc.nodes[doc.nodes[0].first_child].first_child; // renaissance -> ai_will_do
+				catalog.institutions = {def};
+			};
+			const auto embraced = [](preview_catalog const& catalog) { return !catalog.countries[1].institutions.empty(); };
+			{ preview_catalog catalog; setup(catalog, 1.0, 100, "factor = 24"); preview_ai_embrace_month(catalog, 1, nullptr);
+				expect(!embraced(catalog), "a cost of 25 above 24 x 1.0 income must wait"); }
+			{ preview_catalog catalog; setup(catalog, 1.1, 100, "factor = 24"); preview_ai_embrace_month(catalog, 1, nullptr);
+				expect(embraced(catalog) && std::abs(catalog.countries[1].military.treasury - 75) < 1e-9 && catalog.countries[1].military.loans.empty(),
+					"a cost of 25 under 24 x 1.1 income is paid from the treasury"); }
+			{ preview_catalog catalog; setup(catalog, 2.0, 10, "factor = 24"); preview_ai_embrace_month(catalog, 1, nullptr);
+				expect(embraced(catalog) && catalog.countries[1].military.loans.size() == 2, "a shortfall of 15 is borrowed (2 loans of 10)"); }
+			{ preview_catalog catalog; setup(catalog, 1.5, 10, "factor = 24"); preview_ai_embrace_month(catalog, 1, nullptr);
+				expect(!embraced(catalog), "with a shortfall the bar rises by 1 / q (q = 13.75 / 25)"); }
+			// A mod's ai_will_do changes the decision: factor 0 never embraces, a modifier that holds raises the weight.
+			{ preview_catalog catalog; setup(catalog, 5.0, 100, "factor = 0"); preview_ai_embrace_month(catalog, 1, nullptr);
+				expect(!embraced(catalog), "ai_will_do factor 0 must never embrace"); }
+			{ preview_catalog catalog; setup(catalog, 1.0, 100, "factor = 12 modifier = { factor = 3 always = yes }"); preview_ai_embrace_month(catalog, 1, nullptr);
+				expect(embraced(catalog), "a holding modifier multiplies the weight (12 x 3 x 1.0 >= 25)"); }
 		}
 		// has_great_project: type and minimum tier in a province scope, `any`, no project, and undecided outside a province.
 		{

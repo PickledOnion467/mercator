@@ -1097,7 +1097,13 @@ Ported in `src/extension/eu4_preview_institutions.hpp`. A province's presence of
     - It is at least 1.
   - **Effects:** embracing pays the cost, adds the institution and its `bonus` modifiers, and runs its `effect`.
   - The bonus of institutions embraced at the start is applied too (feudalism: free_leader_pool +1).
-  - Who embraces is the player's choice or the AI's; the AI's choice is not ported.
+  - Who embraces is the player's choice or the AI's. **The AI** (`FUN_14009d370`, monthly from `FUN_14009c0a0` in
+    the monthly update): the first spawned, unembraced institution it can embrace (treasury test off) is embraced
+    when its cost C <= q x ai_will_do x last month's regular income, q = (T + s/4) / (T + s), T the treasury, s the
+    shortfall; the shortfall is borrowed first (ceil(s / loan size) loans, at most half of FUN_14033eb70 less the
+    loans held). Not ported: the alternative pass on net cash >= country +0x5e8 (writer not identified) and the
+    `neighbors_tech_discount` trigger. The spenders also keep the next embrace's cost in reserve
+    (`FUN_140181b50`; not ported). `src/extension/eu4_preview_ai_institutions.hpp`, tests in eu4_sim_tests.cpp.
   - The technology page shows the eight institutions on its banner. Each shows "E" when embraced, or the share of the
     development that holds it. Its tooltip gives what blocks embracing or the cost, and clicking embraces.
   - The technology cost's `expects_institution` penalty now counts institutions that have spawned.

@@ -161,13 +161,14 @@ inline double preview_embrace_cost(preview_catalog const& catalog, unsigned coun
 	return std::max(1.0, cost);
 }
 // Whether a country can embrace (FUN_1403f6340): the institution has spawned (INSTI_NOT_ACTIVE), at least 10% of its
-// development has it at 100 (INSTI_NOT_ENOUGH_HOLD), and the treasury covers the cost (EMBRACE_INSTI_COST).
-inline bool preview_can_embrace(preview_catalog const& catalog, unsigned country, size_t k) {
+// development has it at 100 (INSTI_NOT_ENOUGH_HOLD), and the treasury covers the cost (EMBRACE_INSTI_COST). The AI's
+// embrace decision (FUN_14009d370) calls it with the treasury test off, since it may borrow the difference.
+inline bool preview_can_embrace(preview_catalog const& catalog, unsigned country, size_t k, bool treasury = true) {
 	if(!catalog.institutions_started || k >= catalog.institutions.size() || !catalog.institution_spawned[k]) return false;
 	auto const& c = catalog.countries[country];
 	if(std::ranges::find(c.institutions, catalog.institution_keys[k]) != c.institutions.end()) return false;
 	if(preview_institution_share(catalog, country, k) < 0.1) return false;
-	return preview_embrace_cost(catalog, country, k) <= c.military.treasury;
+	return !treasury || preview_embrace_cost(catalog, country, k) <= c.military.treasury;
 }
 // Embracing: the cost is paid, the institution joins the country's, its bonus modifiers apply and its `effect` runs.
 inline bool preview_embrace_institution(preview_catalog& catalog, unsigned country, size_t k, std::mt19937* dice) {

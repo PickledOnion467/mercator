@@ -22,6 +22,8 @@
 #include "world_preview_catalog.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 namespace extension {
 namespace {
@@ -32,6 +34,20 @@ inline preview_country::favor_relation& preview_favor_relation(preview_country& 
 }
 inline void preview_favors_month(preview_catalog& catalog, unsigned player) {
 	const size_t n = catalog.countries.size();
+	// MERCATOR_AI_FAVOR_DEBUG: each January, the allied pairs' favours (as the EU4 study's yearly saves give them).
+	if(static const bool debug = std::getenv("MERCATOR_AI_FAVOR_DEBUG") != nullptr; debug && (catalog.start_days + catalog.today) % 365 < 31) {
+		std::vector<int> all;
+		for(unsigned a = 1; a < n; ++a)
+			for(const auto b : catalog.countries[a].allies) {
+				int f = 0;
+				for(auto const& r : catalog.countries[a].favor_relations) if(r.target == b) f = r.favors;
+				all.push_back(f);
+			}
+		std::ranges::sort(all);
+		if(!all.empty())
+			std::fprintf(stderr, "favors day %d pairs %zu median %.3f at-least-10 %zd at-least-5 %zd\n", int(catalog.today), all.size(), all[all.size() / 2] / 1000.0,
+				std::ranges::count_if(all, [](int f) { return f >= 10000; }), std::ranges::count_if(all, [](int f) { return f >= 5000; }));
+	}
 	for(unsigned a = 1; a < n; ++a) {
 		auto& ca = catalog.countries[a];
 		if(!ca.owned) continue;

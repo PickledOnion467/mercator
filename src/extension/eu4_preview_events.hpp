@@ -3812,8 +3812,17 @@ inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, uns
 			rel.offensive_call_day = int(catalog.today);
 		}
 	}
-	// MERCATOR_AI_CALL_DEBUG: each of the defender's allies who stays out, with the score's inputs.
+	// MERCATOR_AI_CALL_DEBUG: each of the defender's allies who stays out, with the score's inputs; and each of the
+	// attacker's, with its favours towards the attacker and whether the offensive-call cooldown runs.
 	if(static const bool call_debug = std::getenv("MERCATOR_AI_CALL_DEBUG") != nullptr; call_debug) {
+		for(const auto ally : catalog.countries[attacker].allies) {
+			if(ally >= catalog.countries.size() || std::ranges::find(war.attackers, ally) != war.attackers.end()) continue;
+			auto const& k = catalog.countries[ally];
+			const auto rel = std::ranges::find_if(k.favor_relations, [&](auto const& r) { return r.target == attacker; });
+			std::fprintf(stderr, "offensive call refused %s for %s score %d favors %.3f last-call-day %d day %d\n", k.tag.c_str(), catalog.countries[attacker].tag.c_str(),
+				preview_call_to_arms_score(catalog, ally, attacker, war.defenders, false), rel == k.favor_relations.end() ? 0.0 : rel->favors / 1000.0,
+				rel == k.favor_relations.end() ? -1 : rel->offensive_call_day, int(catalog.today));
+		}
 		const auto owned = preview_owned_provinces(catalog);
 		for(const auto ally : catalog.countries[defender].allies) {
 			if(ally >= catalog.countries.size() || std::ranges::find(war.defenders, ally) != war.defenders.end() || std::ranges::find(war.attackers, ally) != war.attackers.end()) continue;

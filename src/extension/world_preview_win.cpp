@@ -105,6 +105,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_spending.hpp"
 #include "eu4_preview_ai_buildings.hpp"
+#include "eu4_preview_ai_institutions.hpp"
 #include "eu4_preview_ai_alliances.hpp"
 #include "eu4_preview_ai_annex.hpp"
 #include "eu4_preview_ai_favors.hpp"
@@ -2168,6 +2169,13 @@ struct preview {
 					if(!changed.empty()) preview_aggregate_economy(data.catalog);
 				}
 				{ const preview_clock_profile _p("favors_month"); preview_favors_month(data.catalog, unsigned(frontend.playing_country())); }
+				{
+					// The AI embraces institutions (eu4_preview_ai_institutions.hpp, FUN_14009d370 from the monthly update).
+					const preview_clock_profile _p("ai_embrace_month");
+					const unsigned player = unsigned(frontend.playing_country());
+					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
+						if(id != player && id != data.catalog.rolled_player) preview_ai_embrace_month(data.catalog, id, &event_dice);
+				}
 				if(static const bool no_ai_claims = std::getenv("MERCATOR_NO_AI_CLAIMS") != nullptr; !no_ai_claims) {
 					const preview_clock_profile _p("ai_fabricate_month");
 					preview_ai_fabricate_month(data.catalog, unsigned(frontend.playing_country()));

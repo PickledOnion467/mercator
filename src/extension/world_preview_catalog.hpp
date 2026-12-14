@@ -938,6 +938,7 @@ struct preview_catalog {
 		std::vector<speed_modifier> speed;
 		std::vector<std::pair<std::string, double>> bonus; // the country modifiers of embracing it
 		uint32_t effect = 0; // `effect` run when a country embraces it
+		uint32_t ai_will_do = 0; // the AI's weight: the cost must be under it x last month's regular income (FUN_14009d370)
 		int historical_start_days = INT_MAX; // historical_start_date as 365-day calendar days (INT_MAX: none)
 		int historical_start_province = 0; // its province id (map id, as in the files)
 	};
