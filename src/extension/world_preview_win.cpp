@@ -3980,6 +3980,71 @@ struct preview {
 			}
 			frontend.draw_trade_modifier_icons(width, height, icons);
 		}
+		// EU4's trade node panels (FUN_141336550, called from FUN_14132b650 in the trade map mode): at the node location's
+		// trade position moved by DAT_141dc1a30 (-2) on both map axes. The big panel where the player has trade power there
+		// (the country-in-node record's clamp(+0x4c x +0x44 / 1000, 0, +0x48) + +0x54 - +0x50), else the small one.
+		// influence: that power with 2, 1 or 0 decimals below 10, below 100 or above, then " (" its share of the node's
+		// power (+200) in whole percent "%)". total_value: the node's value (the incoming flows +0xf0 plus +0xb4 - +0xbc);
+		// the big panel adds the coin. Its decimals (0.62, 4.9, 7.0 on mm_3_trade: two significant figures) are measured.
+		// Not yet: the potential bar, the port icon and FUN_140b58e90's bracketed part of the value.
+		if(frontend.active && map_mode == preview_map_mode::trade) {
+			auto const& catalog = data.catalog;
+			const unsigned player = frontend.playing_country();
+			const auto texels = map_size_texels();
+			std::vector<uint16_t> compact_of(catalog.trade_positions.size());
+			for(size_t id = 1; id < catalog.source_ids.size(); ++id)
+				if(catalog.source_ids[id] < compact_of.size()) compact_of[catalog.source_ids[id]] = uint16_t(id);
+			const auto power_text = [](double v) {
+				wchar_t b[32];
+				std::swprintf(b, 32, v < 10 ? L"%.2f" : v < 100 ? L"%.1f" : L"%.0f", v);
+				return std::wstring(b);
+			};
+			const auto value_text = [](double v) {
+				wchar_t b[32];
+				std::swprintf(b, 32, v < 1 ? L"%.2f" : v < 10 ? L"%.1f" : L"%.0f", v);
+				return std::wstring(b);
+			};
+			const auto shown = size_t(std::max(0, catalog.defines.get_int("NDiplomacy.MAX_TRADE_NODE_FLAGS_SHOWN", 5)));
+			std::vector<decltype(frontend)::trade_node_panel> panels;
+			for(size_t node = 1; node < catalog.trade_node_location.size(); ++node) {
+				const auto original = catalog.trade_node_location[node];
+				if(original >= catalog.trade_positions.size() || catalog.trade_positions[original].x < 0.f) continue;
+				const auto id = compact_of[original];
+				if(!id || (visibility.active() && visibility.target_unexplored(id))) continue;
+				decltype(frontend)::trade_node_panel node_panel;
+				node_panel.node = unsigned(node);
+				const auto anchor = catalog.trade_positions[original] + glm::vec2(-2.f, 2.f);
+				const glm::vec2 uv = anchor / texels;
+				const float rise = terrain_amount() * map_icon_height(anchor.x);
+				const auto point = pose.screen(glm::vec3(map_displacement(uv, pose), rise));
+				node_panel.at = POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))};
+				node_panel.inland = node < catalog.trade_node_inland.size() && catalog.trade_node_inland[node];
+				const double value = node < catalog.trade_node_value.size() ? catalog.trade_node_value[node] : 0.0;
+				std::vector<std::pair<double, unsigned>> ranked;
+				double total = 0, mine = 0;
+				if(node < catalog.trade_node_power.size())
+					for(auto const& [holder, power] : catalog.trade_node_power[node]) {
+						total += power;
+						if(holder == player) mine = power;
+						if(power > 0) ranked.emplace_back(power, holder);
+					}
+				std::ranges::sort(ranked, [](auto const& a, auto const& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
+				for(size_t i = 0; i < ranked.size() && i < shown; ++i) node_panel.flags.push_back(ranked[i].second);
+				node_panel.big = player && mine > 0;
+				if(node_panel.big) {
+					node_panel.influence = power_text(mine) + L" (" + std::to_wstring(std::lround(total > 0 ? 100.0 * mine / total : 0.0)) + L"%)";
+					node_panel.value = value_text(value) + L"\u00a4";
+					if(player < catalog.countries.size())
+						node_panel.merchant = std::ranges::any_of(catalog.countries[player].merchants_placed, [&](auto const& m) { return m.node == node; });
+					for(auto const& fleet : catalog.armies)
+						if(fleet.navy && fleet.owner == player && fleet.protect_trade && fleet.location < catalog.province_profiles.size() &&
+							catalog.province_profiles[fleet.location].trade_node_index == node)
+							node_panel.ships += unsigned(fleet.units.size());
+				} else node_panel.value = value_text(value);
+				panels.push_back(std::move(node_panel));
+			}
+			frontend.draw_trade_node_panels(width, height, catalog, panels);
+		}
 		// EU4's trade goods map icons (FUN_141329d80 -> FUN_14132e860), in the trade goods map mode: every land province that
 		// is not wasteland (+0x228 bit 8 set, +0x229 bit 8 clear) shows its good's frame (+0x78) at the anchor FUN_140a412b0
 		// gives, the integer pixel mean (+0x7c) at max(terrain x 0.2, 19) + 2. FUN_14132e300 shows it only while the

@@ -6312,13 +6312,17 @@ public:
 				// The unit counters' strength font (mapicons.gui unit_strength: Arial12, interface/core.gfx path gfx/fonts/Arial12),
 				// which no campaign widget may name.
 				// mapmode_list_window's titles and rows (minimappanel.gui: vic_22) likewise.
-				for(std::string const name : {"Arial12", "vic_22"}) {
+				// The trade map mode's node panels (mapicons.gui trade_mapicon: standard_18) too.
+				for(std::string const name : {"Arial12", "vic_22", "standard_18"}) {
 					if(campaign_fonts.contains(name)) continue;
 					const auto alias = font_aliases.find(name);
 					const auto font_file = alias != font_aliases.end() && !alias->second.empty()
 						? std::filesystem::path(simple_fs::utf8_to_native(alias->second + ".fnt")) : std::filesystem::path(L"gfx/fonts/" + simple_fs::utf8_to_native(name) + L".fnt");
 					bitmap_font extra_font;
-					if(extra_font.load(catalog, font_file, load_dds)) campaign_fonts.emplace(name, std::move(extra_font));
+					if(extra_font.load(catalog, font_file, load_dds)) {
+						if(name == "standard_18") extra_font.attach_coin(font_coin(catalog, load_dds)); // the node panels' value
+						campaign_fonts.emplace(name, std::move(extra_font));
+					}
 				}
 				load_authored_image(catalog, campaign_layout->widgets[campaign_root].backdrop, load_dds);
 				if(lobby_root) load_authored_image(catalog, campaign_layout->widgets[lobby_root].backdrop, load_dds);
@@ -6687,6 +6691,118 @@ void main() {
 	// modifier picture over it. The picture's drawn size is measured in mm_3_trade (London: about 24 px, as the frame), not
 	// traced: the item's 0.42 "icon" scale would give 27 px over GFX_idea_unknown's 64 px template.
 	std::unordered_map<unsigned, army_counter_texture> trade_icon_textures;
+	// EU4's trade node panels in the trade map mode (FUN_141336550, mapicons.gui "trade_mapicon"): a 128 x 128 window centred
+	// on the node's anchor whose child, trade_small_mapicon or trade_big_mapicon, sits at (-64, -64). The big one (where the
+	// player has trade power) writes "influence" (the player's power and its share of the node's) over "total_value"; the
+	// small one only total_value, beside GFX_icon_font_gold. Under either, flag_list holds the countries with the most power
+	// (NDiplomacy MAX_TRADE_NODE_FLAGS_SHOWN). The flags' drawn size (13 x 9 inside a 1 px dark rim, 16 px apart) is
+	// measured on mm_3_trade's Leipzig panel, not traced.
+	struct trade_node_panel {
+		unsigned node = 0;
+		POINT at{};
+		bool big = false, inland = false, merchant = false;
+		std::wstring influence, value;
+		unsigned ships = 0;
+		std::vector<unsigned> flags;
+	};
+	std::unordered_map<unsigned, army_counter_texture> trade_panel_textures;
+	void draw_trade_node_panels(int viewport_width, int viewport_height, preview_catalog const& catalog,
+			std::span<const trade_node_panel> panels) {
+		if(!active || !program || panels.empty()) return;
+		const float z = float(layout_dpi) / 96.f;
+		const auto u = [z](float v) { return long(std::lround(v * z)); };
+		const auto* font = installed_font("standard_18");
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		// The canvas covers the child window from (0, -16) to (160, 144): the art starts at y = -5 and the port icon at -12.
+		constexpr float top = -16.f;
+		for(auto const& panel : panels) {
+			const int w = int(u(160.f)), h = int(u(160.f));
+			const long left = panel.at.x - u(64.f), canvas_top = panel.at.y - u(64.f) + u(top);
+			if(left + w < 0 || canvas_top + h < 0 || left >= viewport_width || canvas_top >= viewport_height) continue;
+			std::wstring key = (panel.big ? L"B" : L"S") + panel.influence + L"|" + panel.value + L"|" + std::to_wstring(panel.ships) +
+				(panel.inland ? L"i" : L"") + (panel.merchant ? L"m" : L"");
+			for(const auto c : panel.flags) key += L"," + std::to_wstring(c);
+			auto& entry = trade_panel_textures[panel.node];
+			if(!entry.texture) {
+				glGenTextures(1, &entry.texture);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			if(entry.key != key || entry.width != w || entry.height != h) {
+				canvas out(w, h, true);
+				if(!out.pixels) continue;
+				const auto at = [&](float x, float y, float width, float height) {
+					return RECT{u(x), u(y - top), u(x + width), u(y - top + height)};
+				};
+				const auto sprite = [&](std::string const& name, float x, float y, float scale = 1.f) {
+					if(const auto* art = named_artwork(name)) {
+						const float fw = float(art->width) / float(std::max(1u, art->frames));
+						const auto r = at(x, y, fw * scale, float(art->height) * scale);
+						out.blit(*art, r, 255, &r);
+					}
+				};
+				const auto text = [&](std::wstring const& t, float x, float y, float width, ui::alignment align) {
+					if(!font || t.empty()) return;
+					RECT r = at(x, y, width, 18.f);
+					font->draw(out, t, r, scale(font->line_height), align, RGB(255, 255, 255));
+				};
+				if(panel.big) {
+					sprite("GFX_tradenode_bg", 20.f, -5.f);
+					if(panel.inland) sprite("GFX_inland_icon", 125.f, 4.f);
+					text(panel.influence, 42.f, 14.f, 80.f, ui::alignment::centered);
+					text(panel.value, 42.f, 33.f, 85.f, ui::alignment::centered);
+					if(panel.merchant) sprite("GFX_icon_merchant", 95.f, 49.f, .75f);
+					sprite("GFX_icon_trade_ship", 44.f, 49.f);
+					text(std::to_wstring(panel.ships), 60.f, 52.f, 32.f, ui::alignment::right);
+				} else {
+					sprite("GFX_tradenode_bg2", 20.f, -5.f);
+					sprite("GFX_icon_font_gold", 95.f, 24.f);
+					if(panel.inland) sprite("GFX_inland_icon", 116.f, 11.f);
+					text(panel.value, 22.f, 25.f, 70.f, ui::alignment::right);
+				}
+				const float flags_y = panel.big ? 77.f : 67.f;
+				for(size_t i = 0; i < panel.flags.size(); ++i) {
+					const auto* flag_art = country_flag(catalog, panel.flags[i]);
+					if(!flag_art) continue;
+					const float x = 43.f + 16.f * float(i);
+					out.fill(at(x, flags_y, 15.f, 11.f), RGB(16, 16, 16));
+					const auto inner = at(x + 1.f, flags_y + 1.f, 13.f, 9.f);
+					out.blit(*flag_art, inner, 255, &inner);
+				}
+				GdiFlush();
+				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+				glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+				glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+				glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+				entry.key = std::move(key);
+				entry.width = w;
+				entry.height = h;
+			}
+			glViewport(left, viewport_height - (canvas_top + h), w, h);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		}
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
 	// EU4's trade goods map icons (FUN_14132e860, mapicons.gui "tradegoods_mapicon"): a 64 x 64 window holding the
 	// GFX_resource_icon_transparent frame of the province's good at (0, 0). FUN_14132e300 places the window's top-left
 	// 32 px above and left of the anchor; the icon is scaled by `scale` and moved by (1 - scale) x 32 on both axes
@@ -6887,6 +7003,8 @@ void main() {
 		battle_counter_textures.clear();
 		for(auto& [index, entry] : trade_icon_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
 		trade_icon_textures.clear();
+		for(auto& [index, entry] : trade_panel_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
+		trade_panel_textures.clear();
 		for(auto& [index, entry] : goods_icon_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
 		goods_icon_textures.clear();
 		for(auto& [index, entry] : fort_icon_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
