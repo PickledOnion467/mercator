@@ -2973,6 +2973,8 @@ private:
 			std::pair<std::string_view, std::wstring_view>{"current_age", catalog.current_age},
 			std::pair<std::string_view, std::wstring_view>{"current_age_index", current_age_index},
 			std::pair<std::string_view, std::wstring_view>{"current_date", current_date_text},
+			std::pair<std::string_view, std::wstring_view>{"bookmark_name", catalog.bookmark_name},
+			std::pair<std::string_view, std::wstring_view>{"bookmark_description", catalog.bookmark_description},
 			std::pair<std::string_view, std::wstring_view>{"province_id", province_id},
 			std::pair<std::string_view, std::wstring_view>{"numbered_province", numbered_province},
 			std::pair<std::string_view, std::wstring_view>{"outliner_relations", relations},
@@ -7247,8 +7249,8 @@ void main() {
 		return x >= 0 && y >= 0 && x < panel_width && y < panel_height;
 	}
 	preview_ui_target hit(int x, int y) const {
-		// EU4's main menu has no clock.
-		const auto clock_control = in_main_menu() ? preview_ui_target{} : ui::hit_test<preview_ui_target>(clock_hits, x, y, true);
+		// EU4's main menu and country selection have no clock.
+		const auto clock_control = !campaign_country ? preview_ui_target{} : ui::hit_test<preview_ui_target>(clock_hits, x, y, true);
 		if(clock_control.action != preview_ui_action::none) return clock_control;
 		if(campaign_country) {
 			if(mapmode_list && PtInRect(&mapmode_list_bounds, {x, y})) {
@@ -7266,7 +7268,7 @@ void main() {
 					(region.area.top + region.area.bottom) / 2};
 			return std::nullopt;
 		};
-		if(!in_main_menu())
+		if(campaign_country)
 			if(const auto point = locate(clock_hits)) return point;
 		if(campaign_country && mapmode_list)
 			if(const auto point = locate(mapmode_list_hits)) return point;
@@ -7366,7 +7368,7 @@ void main() {
 		} else glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 		glDisable(GL_BLEND);
 		glUniform1i(panel_alpha, 0);
-		if(!IsRectEmpty(&clock_bounds) && !in_main_menu()) {
+		if(!IsRectEmpty(&clock_bounds) && campaign_country) {
 			if(clock_dirty) { const preview_clock_profile _p("ui: clock"); paint_clock(date, running, speed); }
 			glViewport(clock_bounds.left, height - clock_bounds.bottom,
 				clock_bounds.right - clock_bounds.left, clock_bounds.bottom - clock_bounds.top);

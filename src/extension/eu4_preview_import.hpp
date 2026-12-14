@@ -320,6 +320,37 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				ages.push_back(std::move(age));
 		}
 	for(auto const& age : ages) extra_terms.push_back(age.key);
+	// common/bookmarks: the bookmark at the scenario's date names the start and gives the country selection its
+	// description (frontend.gui lobby/bottom scenario_description); a `default = yes` bookmark wins a shared date.
+	std::string bookmark_name, bookmark_desc;
+	if(frontend_ui) {
+		bool bookmark_default = false;
+		for(auto const& entry : files.list("common/bookmarks", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto doc = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			if(doc.nodes.empty()) continue;
+			for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+				if(!doc.nodes[top].block || doc.nodes[top].key != "bookmark") continue;
+				std::string name, desc;
+				uint32_t date = 0;
+				bool is_default = false;
+				for(auto field = doc.nodes[top].first_child; field; field = doc.nodes[field].next_sibling) {
+					auto const& f = doc.nodes[field];
+					if(f.block) continue;
+					if(f.key == "name") name = f.value;
+					else if(f.key == "desc") desc = f.value;
+					else if(f.key == "date") date = preview_history_date(f.value);
+					else if(f.key == "default") is_default = f.value == "yes";
+				}
+				if(date != uint32_t(sdk.date) || (!bookmark_name.empty() && (bookmark_default || !is_default))) continue;
+				bookmark_name = name;
+				bookmark_desc = desc;
+				bookmark_default = is_default;
+			}
+		}
+		if(!bookmark_name.empty()) extra_terms.push_back(bookmark_name);
+		if(!bookmark_desc.empty()) extra_terms.push_back(bookmark_desc);
+	}
 	// National idea groups (e.g. ENG_ideas -> "English Ideas", its traditions, ideas and ambition) and the
 	// three technology trees, with the localisation keys of their names and modifiers.
 	std::unordered_map<std::string, preview_idea_group> idea_groups;
@@ -912,6 +943,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		return label;
 	};
 	read_preview_sites(files, sdk, catalog);
+	if(!bookmark_name.empty()) catalog.bookmark_name = term(bookmark_name);
+	if(!bookmark_desc.empty()) catalog.bookmark_description = term(bookmark_desc);
 	catalog.start_days = preview_calendar_days(uint32_t(sdk.date));
 	catalog.start_year = int(sdk.date / 10000);
 	catalog.defines = read_preview_defines(files);
@@ -2306,7 +2339,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				"EXPENSE_GREAT_POWER", "TRADE_COMPANY_INVESTMENTS", "EXP_BLOCKADES", "EXP_LOOTING", "EXPENSEGREATPROJECTS",
 				"CENTRE_OF_TRADE_UPGRADE", "COLONY_CHANGES"}) catalog.event_texts.try_emplace(key);
 		// The main menu's and country selection's labels (interface/frontend.gui mainmenu_panel_bottom and lobby/left).
-		for(auto key : {"FE_SINGLE_PLAYER", "FE_MULTI_PLAYER", "FE_TUTORIAL", "FE_CREDITS", "FE_OPTIONS", "FE_EXIT", "FE_BACK"})
+		for(auto key : {"FE_SINGLE_PLAYER", "FE_MULTI_PLAYER", "FE_TUTORIAL", "FE_CREDITS", "FE_OPTIONS", "FE_EXIT", "FE_BACK", "FE_SELECT_NATION"})
 			catalog.event_texts.try_emplace(key);
 		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);

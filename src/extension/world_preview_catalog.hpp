@@ -724,6 +724,7 @@ struct preview_catalog {
 	preview_sprite government_sprite, ui_campaign_button;
 	// The age in effect at the scenario date (common/ages `start`), localized, and its 1-based order.
 	std::wstring current_age;
+	std::wstring bookmark_name, bookmark_description; // common/bookmarks at the scenario date, localised
 	unsigned current_age_index = 0;
 	// common/ages in file order (the order eu4.exe advances through): key, title, can_start (event_documents index and
 	// node; 0: none) and whether it has an absolutism block (which enables absolutism), and the progress towards the next

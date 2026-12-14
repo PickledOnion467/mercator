@@ -4716,11 +4716,12 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		case VK_DOWN: view->pan(0, .05f); break;
 		case VK_SPACE:
 			if(key && (value & (LPARAM(1) << 30))) break;
+			if(view->frontend.active && !view->frontend.playing_country()) break; // EU4's menu and lobby keep time still
 			if(view->data.synthetic) { advance_module_day(view->state); view->update_label(); }
 			else view->use_calendar();
 			break;
-		case VK_OEM_MINUS: case VK_SUBTRACT: if(!view->data.synthetic) view->change_speed(-1); break;
-		case VK_OEM_PLUS: case VK_ADD: if(!view->data.synthetic) view->change_speed(1); break;
+		case VK_OEM_MINUS: case VK_SUBTRACT: if(!view->data.synthetic && (!view->frontend.active || view->frontend.playing_country())) view->change_speed(-1); break;
+		case VK_OEM_PLUS: case VK_ADD: if(!view->data.synthetic && (!view->frontend.active || view->frontend.playing_country())) view->change_speed(1); break;
 		case 'B': view->outlines = !view->outlines; break;
 		case 'I': view->toggle_country_panel(); break;
 		case 'G': view->raised_terrain = !view->raised_terrain; break;
@@ -7729,51 +7730,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 
 				view.fit();
 				view.draw();
-				const auto date = state.current_date;
-				const auto calendar = view.frontend.point({preview_ui_action::calendar});
-				const auto lobby_faster = view.frontend.point({preview_ui_action::faster});
-				require(calendar && lobby_faster && calendar->x > view.width * 3 / 4 && calendar->y < view.height / 4 &&
-					lobby_faster->x > calendar->x && lobby_faster->y < view.height / 4,
-					"The country selection clock and speed controls are outside the upper right");
-				require(view.frontend.covers(view.width - 1, 0), "The clock left a gutter along the client edges");
-				const auto lobby_scroll = view.frontend.scroll_origin();
-				const auto clock_zoom = state.map_state.zoom;
-				POINT clock_wheel = *calendar;
-				ClientToScreen(view.hwnd, &clock_wheel);
-				SendMessageW(view.hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA), MAKELPARAM(clock_wheel.x, clock_wheel.y));
-				require(view.frontend.scroll_origin() == lobby_scroll && state.map_state.zoom == clock_zoom,
-					"Wheel input over the clock changed the country list or map zoom");
-				click(*lobby_faster);
-				require(view.clock.speed == 2 && view.country == france && view.selected == historical.capital,
-					"The country selection speed button failed or reached the map");
-				view.draw();
-				const auto lobby_slower = view.frontend.point({preview_ui_action::slower});
-				require(lobby_slower && lobby_slower->x > view.width * 3 / 4 && lobby_slower->y < view.height / 4,
-					"The country selection speed-down button is missing from the upper right");
-				for(unsigned speed = 3; speed <= preview_clock::max_speed; ++speed) {
-					click(*lobby_faster);
-					require(view.clock.speed == speed, "The lobby plus button did not reach the next calendar speed");
-				}
-				view.draw();
-				require(!view.frontend.point({preview_ui_action::faster}) && state.current_date == date,
-					"Maximum speed failed to disable the plus button or advanced while paused");
-				click(*calendar);
-				view.update_calendar(preview_clock::duration::zero());
-				require(view.clock.running && state.current_date > date && state.current_date <= date + preview_clock::fast_days_per_update,
-					"Speed five waited for the calendar timer instead of advancing in a bounded batch");
-				click(*calendar);
-				require(!view.clock.running && view.clock.speed == preview_clock::max_speed, "Pause failed to retain speed five");
-				for(unsigned speed = preview_clock::max_speed; speed > 1; --speed) click(*lobby_slower);
-				require(view.clock.speed == 1, "The country selection speed-down button did not restore speed");
-				state.current_date = date;
-				view.frontend.invalidate();
-				click(*calendar);
-				view.update_calendar(std::chrono::seconds(1));
-				require(view.clock.running && state.current_date != date, "Calendar control did not advance the preview");
-				click(*calendar);
-				require(!view.clock.running, "Calendar control did not pause the preview");
-				state.current_date = date;
-				view.frontend.invalidate();
+				// EU4's country selection has no clock (frontend.gui lobby has no speed controls); time starts in the game.
+				require(!view.frontend.point({preview_ui_action::calendar}) && !view.frontend.point({preview_ui_action::faster}),
+					"The country selection shows a clock EU4's lobby lacks");
 				view.choose_country(france);
 				view.draw();
 				{
@@ -7812,9 +7771,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				click(*faster);
 				require(view.clock.speed == 2, "The authored speed button did not change calendar speed");
 				const auto pause = view.frontend.point({preview_ui_action::calendar});
-				require(pause && pause->x == calendar->x && pause->y == calendar->y &&
-					faster->x == lobby_faster->x && faster->y == lobby_faster->y,
-					"The upper-right clock or speed controls shifted when entering the campaign");
+				require(pause && pause->x > view.width * 3 / 4 && pause->y < view.height / 4 && faster->x > pause->x && faster->y < view.height / 4,
+					"The campaign clock and speed controls are outside the upper right");
+				require(view.frontend.covers(view.width - 1, 0), "The clock left a gutter along the client edges");
 				require(!view.clock.running, "The calendar was already running before the keyboard focus check");
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_TAB, 0);
 				if(const auto focused = view.frontend.focused_action(); focused.action != preview_ui_action::calendar)
@@ -7828,6 +7787,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.draw();
 				require(view.clock.speed == preview_clock::max_speed && !view.frontend.point({preview_ui_action::faster}),
 					"The campaign HUD did not expose the fifth calendar speed");
+				{
+					const auto list_scroll = view.frontend.scroll_origin();
+					const auto clock_zoom = state.map_state.zoom;
+					POINT clock_wheel = *pause;
+					ClientToScreen(view.hwnd, &clock_wheel);
+					SendMessageW(view.hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA), MAKELPARAM(clock_wheel.x, clock_wheel.y));
+					require(view.frontend.scroll_origin() == list_scroll && state.map_state.zoom == clock_zoom,
+						"Wheel input over the clock changed a list or the map zoom");
+					const auto date = state.current_date;
+					click(*pause);
+					view.update_calendar(preview_clock::duration::zero());
+					require(view.clock.running && state.current_date > date && state.current_date <= date + preview_clock::fast_days_per_update,
+						"Speed five waited for the calendar timer instead of advancing in a bounded batch");
+					click(*pause);
+					require(!view.clock.running && view.clock.speed == preview_clock::max_speed, "Pause failed to retain speed five");
+				}
 				if(view.width == 3440) {
 					const auto speed_capture = capture.parent_path() / (capture.stem().wstring() + L"-speed5.bmp");
 					view.capture(speed_capture);
@@ -8324,7 +8299,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			for(auto const& diagnostic : catalog.interface_diagnostics) out << "ui_source_diagnostic=" << diagnostic << '\n';
 			out << "ms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count()
 				<< "\nworking_set_bytes=" << memory.WorkingSetSize << "\npeak_working_set_bytes=" << memory.PeakWorkingSetSize
-				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,five_speed_calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,localized_province_details,province_owner_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,upper_right_lobby_and_campaign_clock,edge_docked_navigation,government_history,diplomatic_history,economic_development,military_leaders,management_window_navigation,management_list_scroll,province_window_close,province_window_tooltip,province_window_input,framebuffer\n";
+				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,five_speed_calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,localized_province_details,province_owner_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,clockless_lobby_upper_right_campaign_clock,main_menu,edge_docked_navigation,government_history,diplomatic_history,economic_development,military_leaders,management_window_navigation,management_list_scroll,province_window_close,province_window_tooltip,province_window_input,framebuffer\n";
 			return out ? 0 : 1;
 		}
 		if(parity) {

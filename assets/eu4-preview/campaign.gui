@@ -21659,7 +21659,8 @@ guiTypes = {
 		mercator_style = "dock"
 		containerWindowType = {
 			name = "lobby_left"
-			position = { x = 0 y = 0 }
+			# frontend.gui lobby/left show_position: the window rests 28 px above the screen's top.
+			position = { x = 0 y = -28 }
 			size = { x = 300 y = 565 }
 			mercator_style = "floating"
 			mercator_fit = "yes"
@@ -21849,18 +21850,20 @@ guiTypes = {
 				size = { x = 400 y = 22 }
 				font = "vic_18"
 				format = "center"
-				text = "Select a nation to play"
+				text = "FE_SELECT_NATION"
 				mercator_shadow = "yes"
 			}
 		}
 		containerWindowType = {
 			name = "lobby_right"
-			position = { x = -272 y = 100 }
+			# frontend.gui lobby/right: shown at y = -20 with right_sidepanel at (-266, 16) UPPER_RIGHT, so the panel's
+			# top is 4 px above the screen (the country selection has no clock).
+			position = { x = -272 y = -10 }
 			size = { x = 272 y = 610 }
 			orientation = "UPPER_RIGHT"
 			mercator_style = "floating"
 			mercator_fit = "yes"
-			mercator_fit_margin = { x = 0 y = 100 }
+			mercator_fit_margin = { x = 0 y = 0 }
 			iconType = {
 				name = "lobby_right_panel"
 				position = { x = 6 y = 6 }
@@ -22262,6 +22265,28 @@ guiTypes = {
 						}
 					}
 				}
+			}
+		}
+		# frontend.gui lobby/bottom: GFX_lobby_chat_bg shown at (-380, -172) CENTER_DOWN with the bookmark's description
+		# (scenario_description at (16, 16), maxWidth 728, maxHeight 100, borderSize 4). Single player has no chat line.
+		containerWindowType = {
+			name = "lobby_bottom"
+			position = { x = -380 y = -172 }
+			size = { x = 760 y = 172 }
+			orientation = "CENTER_DOWN"
+			mercator_style = "floating"
+			iconType = {
+				name = "lobby_chatpanel"
+				spriteType = "GFX_lobby_chat_bg"
+			}
+			instantTextBoxType = {
+				name = "lobby_scenario_description"
+				position = { x = 20 y = 20 }
+				size = { x = 720 y = 92 }
+				font = "vic_18"
+				mercator_style = "body"
+				mercator_valign = "top"
+				mercator_binding = "bookmark_description"
 			}
 		}
 		containerWindowType = {
