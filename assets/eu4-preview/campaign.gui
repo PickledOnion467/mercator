@@ -22504,6 +22504,50 @@ guiTypes = {
 				mercator_binding = "bookmark_description"
 			}
 		}
+		# The start bookmark's nations (eu4.exe builds this row in code; no .gui names it): GFX_shield_thin at its own 92 px,
+		# 70 apart and centred, the frame's top 269 above the window's bottom; GFX_shield_thin_glow (+8, -6) behind each
+		# easy_country (BOOKMARK_COUNTRY_EASY). Measured on fe_lobby.png (11 shields, the first frame at x 1322 of 3440).
+		containerWindowType = {
+			name = "lobby_bookmark_nations"
+			position = { x = -500 y = -280 }
+			size = { x = 1000 y = 110 }
+			orientation = "CENTER_DOWN"
+			mercator_style = "floating"
+			listBoxType = {
+				name = "lobby_bookmark_nation_list"
+				position = { x = 0 y = 0 }
+				size = { x = 1000 y = 110 }
+				mercator_repeat = "bookmark_countries"
+				mercator_repeat_across = "yes"
+				containerWindowType = {
+					name = "lobby_bookmark_nation"
+					position = { x = 0 y = 0 }
+					size = { x = 70 y = 110 }
+					iconType = {
+						name = "lobby_bookmark_nation_glow"
+						position = { x = -5 y = 5 }
+						spriteType = "GFX_shield_thin_glow"
+						mercator_when = "row_easy"
+					}
+					iconType = {
+						name = "lobby_bookmark_nation_shield"
+						position = { x = -13 y = 11 }
+						size = { x = 92 y = 92 }
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_thin"
+						mercator_country_binding = "row_tag"
+					}
+					guiButtonType = {
+						name = "lobby_bookmark_nation_button"
+						position = { x = 2 y = 20 }
+						size = { x = 62 y = 76 }
+						mercator_action = "country"
+						mercator_argument = "row"
+						mercator_tooltip = "{row_name}"
+					}
+				}
+			}
+		}
 		containerWindowType = {
 			name = "lobby_play"
 			# frontend.gui lobby/right (shown 20 px up), LOWER_RIGHT: random_new_world_button (-241, -139),

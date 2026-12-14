@@ -727,6 +727,12 @@ struct preview_catalog {
 	std::wstring bookmark_name, bookmark_description; // common/bookmarks at the scenario date, localised
 	struct bookmark_entry { std::wstring name, date; bool at_start = false; }; // at_start: on the imported scenario's date
 	std::vector<bookmark_entry> bookmarks;
+	// The start bookmark's `country` entries in file order, `easy` for those it also names as `easy_country` (eu4.exe
+	// BOOKMARK_COUNTRY_EASY): the lobby's shield row above the scenario description.
+	struct bookmark_country { unsigned id = 0; bool easy = false; };
+	std::vector<bookmark_country> bookmark_countries;
+	// The start bookmark's `center` province's city (map/positions.txt), normalized; where the country selection looks.
+	std::optional<glm::vec2> bookmark_center;
 	unsigned current_age_index = 0;
 	// common/ages in file order (the order eu4.exe advances through): key, title, can_start (event_documents index and
 	// node; 0: none) and whether it has an absolutism block (which enables absolutism), and the progress towards the next

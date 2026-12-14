@@ -613,6 +613,16 @@ struct preview {
 			zoom_target = 0.f;
 			camera.pos = before_menu->pos;
 			camera.zoom = before_menu->zoom;
+			// EU4's country selection looks at the start bookmark's `center` province (common/bookmarks) from the menu's
+			// height, NFrontend.FRONTEND_POS_Y, its target 21 map units south of that province's city. Both measured on
+			// D:/eu4_ui_runs/fe_lobby.png against Mercator's render (coastline fit: equal scale at that height, the
+			// offset to a unit); the offset's source in eu4.exe was not traced.
+			if(data.catalog.bookmark_center && !data.synthetic) {
+				constexpr float lobby_target_south = 21.f; // map units, measured
+				const float eye_y = float(data.catalog.defines.get("NFrontend.FRONTEND_POS_Y", 900.0));
+				camera.pos = *data.catalog.bookmark_center + glm::vec2{0.f, lobby_target_south / float(camera.map_data.size_y)};
+				if(eye_y > 0.f) camera.zoom = eu4_zoom_for_height(eye_y);
+			}
 			if(map_mode != before_menu->mode) select_map_mode(before_menu->mode);
 			terrain_mix = terrain ? 1.f : 0.f;
 			before_menu.reset();
@@ -7756,6 +7766,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					click(*single);
 					require(!view.frontend.in_main_menu(), "Single Player did not open the country selection");
 					view.draw();
+					view.capture(output.parent_path() / (output.stem().wstring() + L"-" + std::to_wstring(view.width) + L"x" +
+						std::to_wstring(view.height) + L"-lobby.bmp"));
 					require(view.frontend.point({preview_ui_action::main_menu}).has_value(), "The country selection has no Back to the main menu");
 				}
 				view.choose_country(england);

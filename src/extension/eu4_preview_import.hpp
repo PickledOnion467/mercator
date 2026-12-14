@@ -323,6 +323,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	// common/bookmarks: the bookmark at the scenario's date names the start and gives the country selection its
 	// description (frontend.gui lobby/bottom scenario_description); a `default = yes` bookmark wins a shared date.
 	std::string bookmark_name, bookmark_desc;
+	std::vector<std::string> bookmark_tags, bookmark_easy;
+	unsigned bookmark_center = 0;
 	// Every bookmark for the country selection's list (frontend.gui bookmark_entry): by date, a default first on its date,
 	// then in file order, as EU4 lists them (fe_lobby.png).
 	struct listed_bookmark { std::string name; uint32_t date = 0; bool is_default = false; size_t order = 0; };
@@ -336,6 +338,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
 				if(!doc.nodes[top].block || doc.nodes[top].key != "bookmark") continue;
 				std::string name, desc;
+				std::vector<std::string> tags_of, easy_of;
+				unsigned center = 0;
 				uint32_t date = 0;
 				bool is_default = false;
 				for(auto field = doc.nodes[top].first_child; field; field = doc.nodes[field].next_sibling) {
@@ -345,6 +349,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					else if(f.key == "desc") desc = f.value;
 					else if(f.key == "date") date = preview_history_date(f.value);
 					else if(f.key == "default") is_default = f.value == "yes";
+					else if(f.key == "country") tags_of.push_back(f.value);
+					else if(f.key == "easy_country") easy_of.push_back(f.value);
+					else if(f.key == "center") center = unsigned(std::max(0, std::atoi(f.value.c_str())));
 				}
 				if(!name.empty() && date) {
 					listed_bookmarks.push_back({name, date, is_default, listed_bookmarks.size()});
@@ -354,6 +361,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				bookmark_name = name;
 				bookmark_desc = desc;
 				bookmark_default = is_default;
+				bookmark_tags = std::move(tags_of);
+				bookmark_easy = std::move(easy_of);
+				bookmark_center = center;
 			}
 		}
 		for(auto month : {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -1370,6 +1380,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		catalog.source_ids = new_to_old;
 	}
 
+	if(bookmark_center && bookmark_center < count) {
+		const auto place = geography.city(bookmark_center);
+		const float y = place.image_y(map.height);
+		if(place.defined() && place.x >= 0.f && place.x < map.width && y >= 0.f && y < map.height)
+			catalog.bookmark_center = glm::vec2{place.x / map.width, y / map.height};
+	}
 	for(size_t i = 1; i < countries.size(); ++i) {
 		const auto capital = sdk.countries[i].capital;
 		if(!capital || capital >= count || !old_to_new[capital]) continue;
@@ -3218,6 +3234,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		std::unordered_map<std::string, unsigned> by_tag;
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) by_tag.emplace(catalog.countries[i].tag, i);
 		catalog.tag_index = by_tag;
+		for(auto const& tag : bookmark_tags)
+			if(const auto match = by_tag.find(tag); match != by_tag.end() && catalog.countries[match->second].owned)
+				catalog.bookmark_countries.push_back({match->second, std::ranges::find(bookmark_easy, tag) != bookmark_easy.end()});
 		catalog.culture_groups = culture_groups;
 		catalog.culture_names = std::move(culture_names);
 		catalog.culture_group_names = std::move(culture_group_names);

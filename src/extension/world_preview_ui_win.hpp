@@ -915,6 +915,29 @@ private:
 			if(visible.empty()) continue;
 			const size_t count = repeat_count ? repeat_count(list_node.repeat) : 0;
 			const float unit = placement.scale > 0 ? placement.scale : zoom;
+			if(list_node.repeat_across) {
+				// Rows side by side at the template's width, the whole row centred in the list; no scrolling.
+				repeat_list_widgets[list_node.repeat] = list;
+				const int row_width = std::max(1, int(std::lround(widgets[list + 1].width * unit)));
+				const int first_left = placement.bounds.left + (placement.bounds.width() - int(count) * row_width) / 2;
+				for(size_t row = 0; row < count; ++row) {
+					painting_repeat = list_node.repeat;
+					painting_row = row;
+					painting_row_id = repeat_id ? std::optional<unsigned>(repeat_id(list_node.repeat, row)) : std::nullopt;
+					auto row_host = placement;
+					row_host.bounds.left = first_left + int(row) * row_width;
+					row_host.bounds.right = row_host.bounds.left + row_width;
+					row_host.clip = visible;
+					const auto previous_unscrolled = unscrolled_list;
+					unscrolled_list = list;
+					paint_widgets(out, document, list, bindings, row_host, unit, offset, hits, present, paint_text, ink);
+					unscrolled_list = previous_unscrolled;
+				}
+				painting_row.reset();
+				painting_row_id.reset();
+				painting_repeat.clear();
+				continue;
+			}
 			const int row_height = std::max(1, int(std::lround(widgets[list + 1].height * unit)));
 			const int limit = std::max(0, int(count) * row_height - visible.height());
 			auto& scrolled = campaign_scroll[list];
@@ -2226,6 +2249,7 @@ private:
 		repeat_count = [&](std::string_view list) -> size_t {
 			if(list == "countries") return rows.size();
 			if(list == "bookmarks") return catalog.bookmarks.size();
+			if(list == "bookmark_countries") return catalog.bookmark_countries.size();
 			if(list == "provinces") return owned_cache.size();
 			if(list == "ideas") return nation.ideas.size();
 			if(list == "missions") return nation.mission_rows;
@@ -2257,6 +2281,7 @@ private:
 		};
 		repeat_id = [&](std::string_view list, size_t row) -> unsigned {
 			if(list == "countries") return row < rows.size() ? rows[row] : 0;
+			if(list == "bookmark_countries") return row < catalog.bookmark_countries.size() ? catalog.bookmark_countries[row].id : 0u;
 			if(list.starts_with("idea_groups_")) { auto const& rows_of = idea_select_category(list); return row < rows_of.size() ? unsigned(rows_of[row]) + 1 : 0u; }
 			if(list == "trade_nodes") return row < trade_row_nodes.size() ? trade_row_nodes[row] : 0u;
 			if(list == "provinces") return row < owned_cache.size() ? owned_cache[row] : 0;
@@ -2769,6 +2794,16 @@ private:
 			}
 			// The country selection's bookmark list (frontend.gui bookmark_entry: title and date). Only the bookmarks on the
 			// imported scenario's date can start a game.
+			if(list == "bookmark_countries") {
+				if(row >= catalog.bookmark_countries.size()) return {};
+				auto const& entry = catalog.bookmark_countries[row];
+				auto const& nation_of = catalog.countries[entry.id];
+				if(field == "row_tag") return simple_fs::utf8_to_native(nation_of.tag);
+				if(field == "row_name") return nation_of.name;
+				if(field == "row_easy") return entry.easy ? L"yes" : L"";
+				if(field == "row_selected") return entry.id == country ? L"yes" : L"";
+				return {};
+			}
 			if(list == "bookmarks") {
 				if(row >= catalog.bookmarks.size()) return {};
 				auto const& mark = catalog.bookmarks[row];
@@ -5908,7 +5943,8 @@ private:
 		campaign_surfaces.clear();
 		campaign_opaque.clear();
 		campaign_floating.clear();
-		if(!campaign_country && !in_main_menu()) {
+		// Only the drawn country rail has a backdrop; EU4's authored lobby and menu float their art over the map.
+		if(!campaign_country && !in_main_menu() && !lobby_root) {
 			out.fill({0, 0, panel_width, panel_height}, panel);
 			out.fill({panel_width - 1, 0, panel_width, panel_height}, line);
 		}
