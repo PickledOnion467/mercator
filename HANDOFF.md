@@ -64,6 +64,26 @@ Questions the owner hasn't answered yet:
 
 ## 3. State now
 
+Playable-campaign work (owner's direction of 2026-12-14), newest first:
+- **Click sounds** (e607e1f): `read_preview_sounds` in `eu4_ui_parse.hpp` reads `sound/*.asset` through the overlay
+  (a mod's file replaces the game's file of the same name; 232 sounds on vanilla). A button plays its `clicksound`, else
+  its sprite's (`preview_sprite::clicksound`, from interface/*.gfx), else the nearest `mercator_default_clicksound`
+  above it (campaign.gui sets "click"); `no_clicksound = yes` silences it. The frontend records each painted button's
+  sound by target (`click_sounds`, `click_sound_of`); `play_click` in `world_preview_win.cpp` plays it through Alice's
+  DirectShow `sound::audio_instance` at asset volume x master x interface volume. Hidden-window runs are silent.
+  Open: eu4.exe's own `default_clicksound` (string 141ff5fac, no direct code reference found) is untraced; event,
+  war, peace, tab and unit sounds (declarewar, peace_accepted, tab_*, army_click...) are not wired yet; no music.
+- **Player diplomatic actions** (1d864a3): the diplomacy view's action rows send `preview_ui_action::diplomatic_action`
+  (argument: one-based index into `catalog.diplomatic_actions`, which now keeps each action's `key`).
+  `preview_player_diplomatic_action` (eu4_preview_ai_alliances.hpp) handles alliance (target's
+  `preview_ai_alliance_acceptance`), break alliance, improve relations, royal marriage (`preview_ai_marriage_acceptance`),
+  break marriage and spy network; envoy actions need a free diplomat and respect DIPLOMAT_COOLDOWN_TIME. The answer
+  shows on `diplomacy_action_answer` (binding `diplomacy_message`). The AI's alliance lists moved to
+  `preview_alliance_lists()`; player actions only read them, so clicks don't move the AI's dice. Everything else
+  (gifts, loans, guarantees, warnings, vassalisation, claims, military access...) answers "not simulated yet".
+  Envoy travel time is not modelled: answers come at once. Probe: `MERCATOR_ARMY_STUDY=183 MERCATOR_ARMY_PANEL=1
+  MERCATOR_DIPLO_STUDY=1` at 1920x1080 writes `diplo ...` and `sounds ...` lines to the report.
+
 Milestone being committed (the commit after e5d5e1f): script variables and great projects.
 - **Variables:**
   - Storage: `world_preview_catalog.hpp` has `variables`, an ordered map from name to thousandths, on
@@ -197,7 +217,8 @@ Scripted triggers and effects already substitute `$param$`, so `value = $amount$
 ## 4. Running processes
 
 - A full seeded campaign (1444-1821, seed 1) runs from `D:\mercator_runs\full_s1` (exe Mercator_5259aa5.exe, outputs
-  g-years.txt, wars.txt, ledger.txt), started 2026-12-14. Let it finish; about 2.5 hours. If an EU4 observer study and its `tools/eu4_study/resume_archive.ps1`
+  g-years.txt, wars.txt, ledger.txt), started 2026-12-14. It reached 1550 at about 24 s a game year (above the
+  17 s target). Let it finish. If an EU4 observer study and its `tools/eu4_study/resume_archive.ps1`
   watcher are running, leave them alone.
 - Start long jobs from Bash as `powershell -NoProfile -ExecutionPolicy Bypass -File ...` in the background, never as a
   PowerShell-tool background task: stopping one of those once killed the study watcher. Never stop a task you didn't
