@@ -89,11 +89,18 @@ class preview_meshes {
 			const auto data = read_pdx_asset(path);
 			if(data.empty()) throw std::runtime_error("Unreadable map item animation");
 			const auto motion = read_pdx_motion(data);
-			const unsigned count = std::min(motion.frames, 32u);
+			// Baked poses, played back without blending: up to two per keyframe (the in-between ones interpolated, as EU4's
+			// animation player blends keyframes), within a vertex budget per clip. A fixed 32 left the flag's 125-frame idle
+			// clip (15 fps) at under 4 poses a second.
+			size_t vertices = 0;
+			for(auto const& part : parts) vertices += part.vertices.size();
+			for(auto const& [locator, weapon] : attached) for(auto const& part : weapon) vertices += part.vertices.size();
+			constexpr size_t vertex_budget = 200'000;
+			const unsigned count = unsigned(std::clamp<size_t>(vertex_budget / std::max<size_t>(vertices, 1), 32u, size_t(motion.frames) * 2));
 			model.clip_ranges.push_back({name, poses.size(), count, motion.fps * float(count) / float(motion.frames)});
 			for(unsigned k = 0; k < count; ++k) {
 				auto posed = parts;
-				pose_pdx_parts(posed, input, data, k * motion.frames / count, attached.empty() ? nullptr : &attached);
+				pose_pdx_parts(posed, input, data, float(k) * float(motion.frames) / float(count), attached.empty() ? nullptr : &attached);
 				poses.push_back(std::move(posed));
 			}
 		}

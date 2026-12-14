@@ -33,13 +33,37 @@ struct pdx_motion {
 	unsigned frames = 0;
 	float fps = 0.f;
 
-	glm::mat4 sample(track const& bone, unsigned frame) const {
+	std::array<std::string_view, 3> channel_values(track const& bone, unsigned frame) const {
 		std::array values = bone.initial;
 		const std::array width{size_t(12), size_t(16), bone.initial[2].size()};
 		constexpr std::array channels{'t', 'q', 's'};
 		for(unsigned i = 0; i < width.size(); ++i) if(bone.channels.find(channels[i]) != bone.channels.npos)
 			values[i] = data[i].substr(size_t(frame) * bytes_per_frame[i] + bone.offset[i], width[i]);
+		return values;
+	}
+	glm::mat4 sample(track const& bone, unsigned frame) const {
+		const auto values = channel_values(bone, frame);
 		return pdx_transform(values[0], values[1], values[2]);
+	}
+	// Between two keyframes (the clip loops: the last blends into the first): translation and scale linearly, rotation by
+	// the shorter slerp.
+	glm::mat4 sample(track const& bone, float frame) const {
+		const unsigned a = unsigned(frame) % frames, b = (a + 1) % frames;
+		const float t = frame - std::floor(frame);
+		if(t <= 0.f || frames < 2) return sample(bone, a);
+		const auto va = channel_values(bone, a), vb = channel_values(bone, b);
+		const auto quat = [](std::string_view r) { return glm::quat{pdx_number(r, 3), pdx_number(r, 0), pdx_number(r, 1), pdx_number(r, 2)}; };
+		glm::quat qa = quat(va[1]), qb = quat(vb[1]);
+		if(glm::dot(qa, qa) < .00001f || glm::dot(qb, qb) < .00001f) throw std::runtime_error("Degenerate PDX rotation");
+		qa = glm::normalize(qa); qb = glm::normalize(qb);
+		if(glm::dot(qa, qb) < 0.f) qb = -qb;
+		auto out = glm::mat4_cast(glm::normalize(glm::slerp(qa, qb, t)));
+		for(unsigned i = 0; i < 3; ++i) {
+			const auto scale_of = [&](std::string_view sc) { return sc.empty() ? 1.f : pdx_number(sc, sc.size() == 4 ? 0 : i); };
+			out[i] *= scale_of(va[2]) + (scale_of(vb[2]) - scale_of(va[2])) * t;
+			out[3][i] = pdx_number(va[0], i) + (pdx_number(vb[0], i) - pdx_number(va[0], i)) * t;
+		}
+		return out;
 	}
 };
 inline pdx_motion read_pdx_motion(std::string_view input) {
@@ -77,7 +101,7 @@ inline pdx_motion read_pdx_motion(std::string_view input) {
 // Poses a skinned mesh on the CPU at one frame of an animation clip, for map items drawn as static meshes (the flag).
 // Bones without a track keep their bind pose; vertices without weights stay where they are.
 using pdx_attachments = std::vector<std::pair<std::string, std::vector<pdx_part>>>; // locator -> attached mesh parts
-inline void pose_pdx_parts(std::vector<pdx_part>& parts, std::string_view model, std::string_view animation, unsigned frame,
+inline void pose_pdx_parts(std::vector<pdx_part>& parts, std::string_view model, std::string_view animation, float frame,
 		pdx_attachments const* attached = nullptr) {
 	struct bone { std::string_view name, bind; uint32_t index = UINT32_MAX, parent = UINT32_MAX; };
 	std::vector<bone> bones;
@@ -105,7 +129,7 @@ inline void pose_pdx_parts(std::vector<pdx_part>& parts, std::string_view model,
 	if(bones.empty() || bones.size() > 1024) throw std::runtime_error("Invalid PDX rig");
 	std::sort(bones.begin(), bones.end(), [](auto const& a, auto const& b) { return a.index < b.index; });
 	const auto motion = read_pdx_motion(animation);
-	frame = std::min(frame, motion.frames - 1);
+	frame = std::clamp(frame, 0.f, float(motion.frames) - .001f);
 	std::vector<glm::mat4> inverse_bind(bones.size(), glm::mat4(1.f)), pose(bones.size(), glm::mat4(1.f));
 	constexpr auto none = UINT32_MAX;
 	for(size_t i = 0; i < bones.size(); ++i) {
@@ -230,7 +254,7 @@ inline void validate_pdx_rig(std::string_view model, std::string_view animation,
 		glm::mat4 first(1.f), later(1.f);
 		if(track != motion.tracks.end()) {
 			++matched;
-			first = motion.sample(*track, 0);
+			first = motion.sample(*track, 0u);
 			later = motion.sample(*track, motion.frames / 2);
 			if(!changed && !track->channels.empty()) {
 				for(unsigned frame = 1; frame < motion.frames && !changed; ++frame) {
