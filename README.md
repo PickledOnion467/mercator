@@ -2,6 +2,17 @@
 
 Mercator rebuilds Europa Universalis IV's map, interface and rules on the open-source Project Alice engine, reading the art and data from your own EU4 installation. It is an unofficial fan project, not affiliated with Paradox Interactive, and ships no game files. Project page: https://pickledonion467.github.io/mercator/
 
+## Building
+
+Mercator needs its EU4 SDK beside the source, checked out at the pinned tag:
+
+    git clone https://github.com/PickledOnion467/mercator-eu4-sdk
+    git -C mercator-eu4-sdk checkout pinned-cfcdf6b
+    cmake -S mercator -B build -G "Visual Studio 18 2026" -A x64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DMERCATOR_EU4_SDK=<path to mercator-eu4-sdk>
+    cmake --build build --config Release --target Alice
+
+The result is `build/Release/Mercator.exe`. Run it with `Mercator.exe --eu4-map-ui <folder holding assets/> <EU4 folder>`. Windows builds are on the [releases page](https://github.com/PickledOnion467/mercator/releases).
+
 This repository is the independent Project Mercator engine fork. See the [recovery handover](docs/CLAUDE_HANDOVER.md), [build instructions](docs/BUILD_INSTRUCTIONS.md), and [isolation report](docs/ISOLATION_REPORT.md) for its local baseline.
 
 The EU4 preview is documented in the [graphics audit](docs/GRAPHICS_PIPELINE_AUDIT.md), [installed asset inventory](docs/EU4_GRAPHICAL_ASSET_INVENTORY.md), and [live water validation](docs/WATER_ANIMATION_VALIDATION.md). See [map parity](docs/MAP_PARITY.md) for visual evidence and [border rendering](docs/BORDER_RENDERING.md) for the current contour and material checks. [Camera and projection](docs/CAMERA_AND_PROJECTION.md) describes the default perspective mode, controls and native comparison. [Country label rendering](docs/COUNTRY_LABEL_RENDERING.md) describes typography and placement. The supported city, port, fort and ground-decoration inputs are documented in [model compatibility](docs/MODEL_COMPATIBILITY.md) and [graphical mod compatibility](docs/GRAPHICAL_MOD_COMPATIBILITY.md). See [static map modes](docs/MAP_MODE_SUPPORT.md) for source palettes and scenario diagnostics.
