@@ -3,7 +3,7 @@
 A coding agent (Codex or Claude) should be able to pick up from here without repeating investigations or undoing work.
 Claude keeps this file updated at each milestone; the date and commit below say how fresh it is.
 
-Last updated: 2026-12-14, script variables and great projects (the commit after e5d5e1f).
+Last updated: 2026-12-14, after 5259aa5 (num_of_powerful_estates); owner redirected work to a playable campaign.
 
 ## 1. Repository, branch, build
 
@@ -34,7 +34,14 @@ Long-term goal (owner's words, condensed): a high-performance Mercator engine th
 conversions, Anbennar and Extended Timeline in particular, with eu4.exe's exact rules, and eventually deterministic
 multiplayer.
 
-Order of work as the owner last set it:
+**Owner's direction, 2026-12-14 (latest; overrides the order below and the Stop hook's AI-parity list):** "The
+immediate objective is a genuinely playable vanilla campaign, not exhaustive AI parity before human gameplay begins."
+Prioritise the engine and UI-readiness goal: functional player commands, interface interactions, sound effects,
+scripting compatibility and native .eu4 save integration. Run full-length seeded campaigns in the background. Don't
+spend long on unresolved AI formulas unless they block a playable campaign; record them in section 3's discrepancy
+list. Fidelity, mod compatibility, performance and determinism requirements all still hold.
+
+Order of work as the owner set it before that:
 1. **UI parity with EU4, pixel by pixel.** The menus are done: main menu, lobby, country selection, country and province
    windows. Map-mode exactness against EU4 is in progress (section 7).
 2. **Mod compatibility from the analyzer's findings** (`..\Mercator-Compatibility`, commit a373993; read
@@ -150,12 +157,47 @@ docs/EU4_AI_TRACE.md. Use
   before: 1455 406 / 771 / 572 ducats (14 / 14 / 8 countries); 1465 1,221 / 524 / 588 (17 / 15 / 7). The number of
   repaying countries now matches; the totals do not, and the 1465 treasury total is unchanged (78.2k, EU4 60.0k).
 
-Next: neighbours' tech discount, then the other missing spending, then `spawn_rebels`, which needs a rebel system first.
+Later commits: 3770073 (fort construction booked in expense slot 13, as the saves do), 70aaf87 (country history's
+set_country_flag / add_country_modifier read for start conditions and run at load: undecided start estates 945 -> 17,
+crown_land_share decided), 5259aa5 (`num_of_powerful_estates`: estates at influence >= 70, a literal in FUN_140cc54f0).
+
+**Known simulation discrepancies (documented, not being chased; owner's 2026-12-14 direction).** Campaign rep1
+(1444-1467) against the EU4 study, 1465: treasury total 78.2k vs 60.0k; income 26.3k vs 29.6k; spending 22.4k vs 27.9k.
+- *Regiment disbanding:* Mercator's AI never disbands (only bankruptcy removes units). EU4's surviving countries lose
+  70-90 regiments a year from their armies, about half at peace (1463: 44 own, 11 mercenary). The disband rule is not
+  traced: the "DISBAND_UNIT_CANT" check FUN_1403428c0 is only called from UI code (FUN_140d5fac0, FUN_14147fc50).
+  Peacetime rebel fights may explain part (no rebel system yet).
+- *Raising armies:* EU4 1,402 ducats (38 countries) vs 443 (16), with equal army sizes (EU4 3,793 regiments, Mercator
+  3,967), so it follows from disbanding and losses, not from the recruiting rule.
+- *Gifts:* not ported. EU4 1465: 331 ducats from 40 countries. The AI's gift (FUN_1401345d0, from its diplomacy pass):
+  a 1 in (100 + 50 / (+0x1344 + 1)) roll; amount = 12 x monthly income (the slots less 7, 9, 10, 11, 13, 14) divided
+  twice by (rand % 4 + 1), at most 20% of the treasury (x 0.66 against a human), skipped under half a month's income
+  or under 20 - 3 x ((day + target) % 4); then the poster FUN_140129b60 with score FUN_14053b1f0 = 1000 x the ruler
+  personalities' summed `gift_chance` (+0x484, FUN_14053b770) + a power-balance term (DIPLOMATIC_ACTION_GIFT_POWERBALANCE_FACTOR_AI
+  x min(2, target power / own power, +0x96c8 via FUN_14093ca70)). Unknowns: +0x96c8, +0x738, FUN_1403739f0. The
+  overlord's bestow gifts (FUN_140b104d0: BESTOW_GIFTS_FRACTION x 12 x the subject's income, expense 17 / income 10)
+  is separate.
+- *Loan repayment:* early repayment ported (e4a160f). EU4 1465 1,221 ducats vs 524; the count of repaying countries
+  matches (17 vs 15). The repayment request's gate (+0x710, FUN_140359e20) is unidentified and taken as passing.
+- *Institution adoption:* the AI embrace is ported (dcc4f9d) but fires rarely (1465: 30 ducats vs EU4's 760) because
+  vanilla's ai_will_do doubles four times on `neighbors_tech_discount`, which Mercator cannot evaluate.
+- *Neighbour technology discount:* FUN_140936f40 sets each technology category's cost modifier to
+  max(count x NEIGHBOURBONUS -0.05, NEIGHBOURBONUS_CAP -0.75) from per-category neighbour counts (one byte each at
+  country +0x96d8). The writer of those counts is not found (see above). Missing from both the technology cost and
+  the trigger.
+- *Events:* event income 233 vs 1,582 and event spending 318 vs 840 a year; not investigated.
+- *Unevaluated triggers* (400 days, after 5259aa5; regenerate with MERCATOR_UNDECIDED_DUMP plus MERCATOR_ECONOMY_DUMP,
+  which is what writes it): is_hegemon 166k, is_in_league_war / is_league_leader 95k each, cb_on_government_enemies 95k,
+  has_disaster_progress 89k, invasion_nation 84k, succession_claim / colony_claim 80k, has_spawned_supported_rebels 80k,
+  is_excommunicated 53k, governing_capacity_percentage 30k, border_distance 24k.
+
+Next (owner's direction): playable-campaign readiness, see section 2.
 Scripted triggers and effects already substitute `$param$`, so `value = $amount$` works when the caller passes it.
 
 ## 4. Running processes
 
-- Nothing long-running at the time of writing. If an EU4 observer study and its `tools/eu4_study/resume_archive.ps1`
+- A full seeded campaign (1444-1821, seed 1) runs from `D:\mercator_runs\full_s1` (exe Mercator_5259aa5.exe, outputs
+  g-years.txt, wars.txt, ledger.txt), started 2026-12-14. Let it finish; about 2.5 hours. If an EU4 observer study and its `tools/eu4_study/resume_archive.ps1`
   watcher are running, leave them alone.
 - Start long jobs from Bash as `powershell -NoProfile -ExecutionPolicy Bypass -File ...` in the background, never as a
   PowerShell-tool background task: stopping one of those once killed the study watcher. Never stop a task you didn't
