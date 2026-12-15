@@ -35,6 +35,8 @@ inline void read_preview_management(preview_catalog& catalog, mercator::eu4::Sce
 			const uint8_t type = leader.type == "admiral"sv ? 2 : leader.type == "conquistador"sv ? 3 : leader.type == "explorer"sv ? 4 : 1;
 			const auto pip = [&](size_t i) { return uint8_t(std::clamp(leader.pips[i], 0, 12) + 1); };
 			panel.leader_frames.push_back({type, pip(0), pip(1), pip(2), pip(3)});
+			panel.roster.push_back({catalog.next_leader_id++, type, preview_script_text(leader.name), leader.pips,
+				preview_calendar_days(leader.from), leader.death ? preview_calendar_days(leader.death) : INT_MAX});
 		}
 	}
 	for(size_t id = 1; id < snapshot.provinces.size(); ++id) {

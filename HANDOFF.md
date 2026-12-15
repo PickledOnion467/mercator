@@ -176,6 +176,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     buttons (drawn, inert).
   - Live FRA (hook `MERCATOR_FRAME_PROFILE_LEADER`, BMP via `MERCATOR_FRAME_PROFILE_LEADER_CAPTURE`): Armée royale
     Dunois -> a recruited general through the picker. The 1100-day run matches mng-* exactly.
+- **Leader registry for native saves** (Harbor #107): `preview_historical_management::roster`, parallel to
+  `leaders` / `leader_frames`, never shrinks.
+  - Fields: a catalog-unique id (`next_leader_id`), type, raw name, unshifted fire/shock/maneuver/siege pips, and
+    recruited / death as 365-day calendar days (death INT_MAX = none).
+  - An army's `leader` is the roster index (-1 = no leader); a roster entry no army points to is unassigned.
+  - `management` is transferred, so the capture and replacement carry it.
     The cost's division for a negative value at +0x2448 +0x38 is not ported.
 - **Emperor of China factions with Mandate of Heaven** (`preview_start_factions`). With the DLC, the Emperor of
   China starts without the celestial factions. Sources: common/factions/00_factions.txt says they are cleared at the

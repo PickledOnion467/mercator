@@ -10963,6 +10963,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							size_t fits = 0;
 							for(size_t l = 0; l < cat.management[player].leader_frames.size(); ++l) fits += preview_leader_fits(cat, cat.armies[pick], int(l));
 							frame_profile << " generals " << fits << '\n';
+							for(auto const& r : cat.management[player].roster)
+								frame_profile << "# roster id " << r.id << " type " << int(r.type) << " name " << simple_fs::native_to_utf8(r.name) << " pips "
+									<< r.pips[0] << '/' << r.pips[1] << '/' << r.pips[2] << '/' << r.pips[3] << " recruited " << r.recruited
+									<< " death " << r.death << " army " << preview_leader_army(cat, player, int(&r - cat.management[player].roster.data())) << '\n';
 							view.activate_ui({preview_ui_action::leader_open, 0});
 						});
 						if(const auto shot = env_text(L"MERCATOR_FRAME_PROFILE_LEADER_CAPTURE"); !shot.empty()) {

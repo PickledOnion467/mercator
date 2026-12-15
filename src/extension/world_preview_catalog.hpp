@@ -641,6 +641,22 @@ struct preview_historical_management {
 	// Per leader record: 1-based frames of EU4's GFX_leader_types (general, admiral, conquistador, explorer) and
 	// GFX_stars_small (pips + 1) for fire, shock, maneuver and siege.
 	std::vector<std::array<uint8_t, 5>> leader_frames;
+	// The leader registry, parallel to leaders and leader_frames (same index; entries are never removed, so an index
+	// is stable and preview_army::leader refers to it). For native saves (Harbor #107):
+	//  - id: unique in the catalog (preview_catalog::next_leader_id), so duplicate names are distinct;
+	//  - type: as leader_frames[0] (1 general, 2 admiral, 3 conquistador, 4 explorer);
+	//  - name: the raw name without the type prefix;
+	//  - pips: fire, shock, maneuver, siege, unshifted and unclamped;
+	//  - recruited and death: 365-day calendar days (catalog.start_days scale); death INT_MAX for none.
+	struct leader_record {
+		uint32_t id = 0;
+		uint8_t type = 1;
+		std::wstring name;
+		std::array<int, 4> pips{};
+		int recruited = 0;
+		int death = INT_MAX;
+	};
+	std::vector<leader_record> roster;
 	std::array<int64_t, 3> development{};
 	// Start-date relations grouped as EU4's diplomacy view lists them, and the countries this one is at war with.
 	std::vector<preview_diplomacy_row> diplomacy;
@@ -1131,6 +1147,7 @@ struct preview_catalog {
 	std::unordered_map<unsigned, uint16_t> province_by_original; // EU4 province id -> index (preview_ai_mission_wants)
 	preview_day today = 0; // days since the start, for flags' ages (had_country_flag ...)
 	int start_days = 0; // the start date as 365-day calendar days (year x 365 + day of year), for year numbers
+	uint32_t next_leader_id = 1; // the next preview_historical_management::leader_record id
 	std::string current_age_key; // common/ages key of the age in effect
 	unsigned institutions_undecided = 0; // countries whose start institutions could not be decided
 	// common/government_names, in file order: the first entry whose trigger holds names the ruler's title by rank.

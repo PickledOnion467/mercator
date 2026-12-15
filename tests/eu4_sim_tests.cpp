@@ -967,6 +967,12 @@ int main(int argc, char** argv) {
 				catalog.management[1].leader_frames.size() == 1 && catalog.management[1].leader_frames[0][0] == 1,
 				"recruiting a general did not take 50 military power and add a general");
 			expect(!preview_recruit_general(catalog, 1), "a general was recruited without the power");
+			catalog.start_days = 1444 * 365;
+			catalog.today = 40;
+			k.military.power[2] = 60;
+			expect(preview_recruit_general(catalog, 1) && catalog.management[1].roster.size() == 2 && catalog.management[1].roster[1].recruited == 1444 * 365 + 40 &&
+				catalog.management[1].roster[1].id != catalog.management[1].roster[0].id && catalog.management[1].roster[1].death == INT_MAX,
+				"a recruited general's registry entry lacks its own id or recruitment day");
 			catalog.defines.values["NCountry.PS_BUY_GENERAL"] = 5; // a mod's cost
 			expect(preview_recruit_general_cost(catalog, k) == 5 && preview_recruit_general(catalog, 1), "a mod's general cost was not used");
 		}

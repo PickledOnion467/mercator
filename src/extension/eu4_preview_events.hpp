@@ -6457,6 +6457,7 @@ inline bool preview_recruit_general(preview_catalog& catalog, unsigned country) 
 	auto& record = catalog.management[country];
 	record.leaders.push_back(L"General \u00b7 " + name);
 	record.leader_frames.push_back({1, uint8_t(pips[0] + 1), uint8_t(pips[1] + 1), uint8_t(pips[2] + 1), uint8_t(pips[3] + 1)});
+	record.roster.push_back({catalog.next_leader_id++, 1, name, pips, catalog.start_days + int(catalog.today), INT_MAX});
 	return true;
 }
 // Reducing war exhaustion (eu4.exe power spending type 0x16). Cost (FUN_1409526d0 case 0x16): NCountry.PS_REDUCE_WAREXHAUSTION
