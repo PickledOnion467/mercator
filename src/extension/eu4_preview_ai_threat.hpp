@@ -127,10 +127,57 @@ inline int preview_border_distance(preview_catalog const& catalog, std::vector<u
 	return std::min(0xffff, int(float(std::sqrt(double(best2))) * 1000.0f + 0.5f) / 1000);
 }
 
-inline bool preview_any_casus_belli(preview_catalog const& catalog, unsigned holder, unsigned target) {
+// Each casus belli type's prerequisites_self for one holder, kept while the game does not change (one country's
+// fabrication scoring checks many targets): -2 not yet evaluated, 0 false, 1 true, -1 undecided. A block that mentions
+// FROM or calls a scripted trigger (which may read FROM) depends on the target and is not kept.
+struct preview_cb_self_cache { std::vector<int8_t> result, cacheable; };
+inline bool preview_block_target_free(preview_catalog const& catalog, mercator::eu4::script::Document const& doc, uint32_t block) {
+	const auto from = [](std::string_view w) { return w == "FROM"sv || w == "from"sv || w == "From"sv; };
+	std::vector<uint32_t> stack{block};
+	while(!stack.empty()) {
+		auto const& n = doc.nodes[stack.back()];
+		stack.pop_back();
+		if(from(n.key) || from(n.value) || catalog.scripted_triggers.contains(n.key)) return false;
+		for(auto c = n.first_child; c; c = doc.nodes[c].next_sibling) stack.push_back(c);
+	}
+	return true;
+}
+// Whether holder has any casus belli on target: preview_has_casus_belli over every type, true when one holds.
+inline bool preview_any_casus_belli(preview_catalog const& catalog, unsigned holder, unsigned target, preview_cb_self_cache* cache = nullptr) {
 	const int year = int((catalog.start_days + catalog.today) / 365);
-	for(auto const& [type, def] : catalog.cb_types)
-		if(preview_has_casus_belli(catalog, holder, target, type, year).value_or(false)) return true;
+	if(!cache) {
+		for(auto const& [type, def] : catalog.cb_types)
+			if(preview_has_casus_belli(catalog, holder, target, type, year).value_or(false)) return true;
+		return false;
+	}
+	if(holder >= catalog.countries.size()) return false;
+	auto const& c = catalog.countries[holder];
+	if(cache->result.size() != catalog.cb_types.size()) { cache->result.assign(catalog.cb_types.size(), -2); cache->cacheable.assign(catalog.cb_types.size(), -1); }
+	size_t i = 0;
+	for(auto const& [type, def] : catalog.cb_types) {
+		const size_t k = i++;
+		// The same steps as preview_has_casus_belli, with prerequisites_self kept per type.
+		if(std::ranges::any_of(c.casus_belli, [&](auto const& cb) { return cb.target == target && cb.type == type && cb.until > int(catalog.today); })) return true;
+		if(def.triggered_only || def.document >= catalog.event_documents.size()) continue;
+		auto const& doc = *catalog.event_documents[def.document];
+		const preview_trigger_scope scope{&catalog, holder, year, 0, holder, target};
+		int8_t self = 1;
+		if(def.prerequisites_self) {
+			if(cache->cacheable[k] < 0) cache->cacheable[k] = preview_block_target_free(catalog, doc, def.prerequisites_self) ? 1 : 0;
+			if(cache->cacheable[k] && cache->result[k] != -2) self = cache->result[k];
+			else {
+				const auto held = preview_eval_trigger(doc, def.prerequisites_self, scope);
+				self = held == false ? int8_t(0) : held ? int8_t(1) : int8_t(-1);
+				if(cache->cacheable[k]) cache->result[k] = self;
+			}
+			if(self == 0) continue;
+		}
+		if(def.prerequisites) {
+			const auto held = preview_eval_trigger(doc, def.prerequisites, scope);
+			if(held != true) continue;
+		}
+		if(self == 1) return true;
+	}
 	return false;
 }
 

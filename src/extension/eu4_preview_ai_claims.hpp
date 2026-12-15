@@ -100,7 +100,7 @@ inline preview_fabricate_owner_facts preview_fabricate_owner(preview_catalog con
 	return f;
 }
 inline int preview_fabricate_score(preview_catalog const& catalog, unsigned actor, uint16_t p, int value,
-		preview_fabricate_owner_facts const* known = nullptr) {
+		preview_fabricate_owner_facts const* known = nullptr, preview_cb_self_cache* cb_cache = nullptr) {
 	if(p >= catalog.owners.size() || p >= catalog.province_profiles.size()) return 0;
 	const unsigned owner = catalog.owners[p];
 	if(!owner || owner == actor || owner >= catalog.countries.size()) return 0;
@@ -125,7 +125,7 @@ inline int preview_fabricate_score(preview_catalog const& catalog, unsigned acto
 	int antagonism = 0;
 	for(auto const& [t, v] : a.ai_antagonism) if(t == owner) { antagonism = v; break; }
 	score = int(int64_t(score) * ((int64_t(antagonism) + 100) * 10) / 1000);
-	if(facts.any_cb < 0) facts.any_cb = preview_any_casus_belli(catalog, actor, owner) ? 1 : 0;
+	if(facts.any_cb < 0) facts.any_cb = preview_any_casus_belli(catalog, actor, owner, cb_cache) ? 1 : 0;
 	if(facts.any_cb) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_OTHER_CB_FACTOR", 0.0) / 1000);
 	if(score <= 0) return 0;
 	if(!preview_borders_country(catalog, p, actor)) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_NOT_ADJACENT_FACTOR", 0.5) / 1000);
@@ -177,12 +177,13 @@ inline std::vector<std::pair<uint16_t, int>> preview_ai_fabricate_scores(preview
 			if(std::ranges::find(k.ai_domineering, catalog.owners[q]) != k.ai_domineering.end()) value.try_emplace(uint16_t(q), 0);
 	std::vector<std::pair<uint16_t, int>> out;
 	std::unordered_map<unsigned, preview_fabricate_owner_facts> owners;
+	preview_cb_self_cache cb_cache; // the actor's prerequisites_self, unchanged while this list is scored
 	for(auto const& [q, v] : value) {
 		const unsigned owner = q < catalog.owners.size() ? catalog.owners[q] : 0u;
 		if(!owner || owner == c || owner >= catalog.countries.size() || preview_at_war(catalog, c, owner)) continue;
 		auto facts = owners.find(owner);
 		if(facts == owners.end()) facts = owners.emplace(owner, preview_fabricate_owner(catalog, c, owner)).first;
-		if(const int s = preview_fabricate_score(catalog, c, q, v, &facts->second); s > 0) out.emplace_back(q, s);
+		if(const int s = preview_fabricate_score(catalog, c, q, v, &facts->second, &cb_cache); s > 0) out.emplace_back(q, s);
 	}
 	std::ranges::sort(out);
 	return out;
