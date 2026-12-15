@@ -513,6 +513,23 @@ int main(int argc, char** argv) {
 					preview_run_ai_events(catalog, 1444, dice);
 					expect(catalog.fired_once.size() == 1, "A once-only event that had not run could not fire later");
 				}
+				// Another human seat (catalog.humans): its events wait in seat_events, the AI does not answer them, and its player's
+				// answer runs the option; a waiting once-only event is spent for everyone else.
+				{
+					preview_catalog catalog;
+					setup(catalog);
+					catalog.humans = {0, 0, 1};
+					const double before = catalog.countries[2].military.treasury;
+					preview_queue_event(catalog, 2, "t.2", 0, 0, catalog.today);
+					preview_queue_event(catalog, 2, "t.1", 0, 0, catalog.today);
+					preview_queue_event(catalog, 1, "t.1", 0, 0, catalog.today);
+					preview_run_ai_events(catalog, 1444, dice);
+					expect(catalog.seat_events.size() == 2 && catalog.ai_events.empty() && catalog.countries[2].military.treasury == before,
+						"A human seat's event went to the AI, or a once-only event waiting for a seat was queued again");
+					expect(!preview_answer_seat_event(catalog, 1, 0, 0, 1444), "A seat answered another country's event");
+					expect(preview_answer_seat_event(catalog, 2, 0, 0, 1444) && catalog.countries[2].military.treasury == before + 1 && catalog.seat_events.size() == 1,
+						"A seat's answer did not run its option");
+				}
 				// The player's window: a once-only event waiting there is spent for everyone else.
 				{
 					preview_catalog catalog;

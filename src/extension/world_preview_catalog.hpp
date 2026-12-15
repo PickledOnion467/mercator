@@ -919,6 +919,7 @@ struct preview_catalog {
 	};
 	std::vector<pending_event> pending_events;
 	std::vector<pending_event> ai_events; // other countries' events, chosen by the AI when due (eu4_preview_events.hpp)
+	std::vector<pending_event> seat_events; // other human seats' events (catalog.humans), answered by their players
 	size_t ai_events_run = 0, ai_events_unhandled = 0; // counts, for studies
 	// Event targets (save_event_target_as / save_global_event_target_as): a country, or a province (country 0).
 	std::unordered_map<std::string, std::pair<unsigned, uint16_t>> event_targets;

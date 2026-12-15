@@ -210,8 +210,11 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   #265): every AI pass (53 sites in the sim headers, the daily loops in world_preview_win.cpp) skips a country that is the
   player or marked in catalog.humans, and the `ai` / human-weight checks treat it as human. MERCATOR_HUMAN_TAGS=TAG,TAG sets
   it at the campaign start (lab use). Byte-identical to b6 without seats; with VIJ,SOL their AI purchases stop. Still
-  single-seat: the event popup queue (pending_events, was_player), merchant placement, the UI's own country. Commands for
-  another seat: call the preview_* actions with that country (activate_ui only acts for the local seat).
+  single-seat: was_player and the UI's own country. Commands for another seat: call the preview_* actions with that
+  country (activate_ui only acts for the local seat). Seat events wait in catalog.seat_events (preview_queue_event) and
+  run through preview_answer_seat_event(catalog, country, index, option, year), with the AI-event delivery checks;
+  merchants are per country already (preview_merchant_command), and has_merchant is decided for every seat. Quiet
+  headless 1100 days: 82 s of day work, 7.1 / 27.6 / 25.3 s a year.
 - **Stale states dropped** (preview_drop_stale_states in world_preview_catalog.hpp; Harbor #266): after a peace
   cession, an annexation or a colonial-nation release, the losing country's states in areas where it owns nothing are
   removed (inferred from saves' map_area_data). Identical to b6 over 1100 days.

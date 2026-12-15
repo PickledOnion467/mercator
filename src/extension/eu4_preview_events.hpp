@@ -525,7 +525,8 @@ inline std::string preview_coalition_casus_belli(preview_catalog const& catalog,
 inline bool preview_event_spent(preview_catalog const& catalog, std::string_view id) {
 	if(!catalog.once_only_events.contains(id)) return false;
 	if(std::ranges::find(catalog.fired_once, id) != catalog.fired_once.end()) return true;
-	return std::ranges::any_of(catalog.pending_events, [&](auto const& p) { return p.id == id; });
+	return std::ranges::any_of(catalog.pending_events, [&](auto const& p) { return p.id == id; }) ||
+		std::ranges::any_of(catalog.seat_events, [&](auto const& p) { return p.id == id; });
 }
 // An event fires for a country: the player's goes to the event window's queue; any other country's to ai_events, where
 // the AI chooses its option when it is due (preview_run_ai_events). A spent fire_only_once event is not queued (eu4.exe's
@@ -537,6 +538,8 @@ inline void preview_queue_event(preview_catalog& catalog, unsigned country, std:
 	if(catalog.player && country == catalog.player) { catalog.pending_events.push_back({id, from, province, day}); return; }
 	preview_catalog::pending_event event{id, from, province, day};
 	event.country = country;
+	// Another human seat's event waits for its player (preview_answer_seat_event) instead of the AI.
+	if(preview_human(catalog, country, catalog.player)) { catalog.seat_events.push_back(std::move(event)); return; }
 	catalog.ai_events.push_back(std::move(event));
 }
 // The countries an any_/all_ ally, enemy_country, subject_country or neighbor_country scope runs over.
@@ -2028,12 +2031,12 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		if(node.key == "has_province_modifier"sv)
 			return std::ranges::any_of(profile.event_modifiers, [&](auto const& m) { return m.name == value; }) ||
 				std::ranges::any_of(profile.modifiers, [&](auto const& m) { return m == value; });
-		// has_merchant = X: X has a merchant at work in the province's trade node (decided for the player only).
+		// has_merchant = X: X has a merchant at work in the province's trade node (decided for human seats only).
 		if(node.key == "has_merchant"sv && !node.block) {
 			const auto who = preview_scope_country(scope, value);
 			if(!who) return std::nullopt;
 			if(!*who || *who >= catalog.countries.size()) return false;
-			if(*who != catalog.player) return std::nullopt; // the AI's merchants are not placed (AI not modelled)
+			if(!preview_human(catalog, *who, catalog.player)) return std::nullopt; // the AI's merchants are not placed (AI not modelled); every human seat's are
 			const auto n = profile.trade_node_index;
 			return std::ranges::any_of(catalog.countries[*who].merchants_placed, [&](auto const& m) { return m.node == n && !m.days_left; });
 		}
@@ -8671,6 +8674,25 @@ inline void preview_run_ai_events(preview_catalog& catalog, int year, std::mt199
 		for(size_t i = 0; i < top.size() && i < 6; ++i) std::fprintf(stderr, " %s x%zu", top[i].second.c_str(), top[i].first);
 		std::fprintf(stderr, "\n");
 	}
+}
+// Another human seat answers one of its due events (multiplayer; the host's command for that seat): the event's option
+// `option` (in file order) runs as an AI event does, the immediate block first. The checks of
+// preview_run_ai_events apply: an event whose country no longer exists, a fired fire_only_once event or one whose trigger
+// fails is dropped. Returns false when the index is not a due event of that country.
+inline bool preview_answer_seat_event(preview_catalog& catalog, unsigned country, size_t index, size_t option, int year) {
+	if(index >= catalog.seat_events.size()) return false;
+	const auto event = catalog.seat_events[index];
+	if(event.country != country || event.day > catalog.today) return false;
+	catalog.seat_events.erase(catalog.seat_events.begin() + std::ptrdiff_t(index));
+	if(event.country >= catalog.countries.size() || !catalog.countries[event.country].owned) return true;
+	const auto* e = preview_find_event(catalog, event.id);
+	if(!e || (e->once && std::ranges::find(catalog.fired_once, e->id) != catalog.fired_once.end())) return true;
+	if(e->trigger && e->document < catalog.event_documents.size()) {
+		const preview_trigger_scope scope{&catalog, event.country, year, 0, event.country, event.from};
+		if(preview_eval_trigger(*catalog.event_documents[e->document], e->trigger, scope) == false) return true;
+	}
+	preview_apply_event_option(catalog, event.country, *e, option, catalog.today, year, event.from, event.province);
+	return true;
 }
 // The tag an event's trigger requires at its top level (`tag = X` directly in the trigger block), empty when none.
 inline std::string const& preview_event_required_tag(preview_catalog& catalog, size_t index) {

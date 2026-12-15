@@ -105,6 +105,7 @@ inline std::string preview_campaign_digest_text(preview_catalog const& c, std::a
 	}
 	for(auto const& w : c.wars) { line("war"); for(auto x : w.attackers) num(x); text("|"); for(auto x : w.defenders) num(x); num(w.battle_score); }
 	for(auto const& e : c.ai_events) { line("ai_event"); text(e.id); num(e.country); num(double(e.day)); }
+	for(auto const& e : c.seat_events) { line("seat_event"); text(e.id); num(e.country); num(double(e.day)); }
 	for(auto const& e : c.pending_events) { line("event"); text(e.id); num(double(e.day)); }
 	{
 		// Sorted: a cold install may record the same events in another order.
