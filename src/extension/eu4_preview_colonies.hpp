@@ -154,6 +154,8 @@ inline std::vector<uint16_t> preview_colonial_nations_month(preview_catalog& cat
 			auto& k = catalog.countries[nation];
 			preview_country fresh;
 			fresh.tag = k.tag;
+			fresh.start_tag = k.start_tag; // the slot's stable keys survive its reuse (Harbor #378)
+			fresh.mission_start_tag = k.mission_start_tag;
 			fresh.label = fresh.name = k.name;
 			fresh.nation = k.nation;
 			k = std::move(fresh);

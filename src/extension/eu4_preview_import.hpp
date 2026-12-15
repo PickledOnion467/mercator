@@ -1275,6 +1275,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(id < province_records.size()) {
 					auto const& record = province_records[id];
 					profile.capital_name = intern_province_label(wide(record.capital));
+					profile.start_capital_name = profile.capital_name;
 					profile.center_of_trade = record.center_of_trade;
 					profile.latent_goods = record.latent_goods;
 					profile.local_autonomy = record.local_autonomy;
@@ -3876,6 +3877,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			slot.tag = tag;
 			slot.start_tag = tag;
 			slot.mission_start_tag = tag;
+			catalog.tag_index.emplace(tag, unsigned(catalog.countries.size())); // reachable by tag, as EU4's C00.. are
 			slot.label = slot.name = simple_fs::utf8_to_native(tag);
 			catalog.colonial_nation_slots.push_back(unsigned(catalog.countries.size()));
 			catalog.countries.push_back(std::move(slot));

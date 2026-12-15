@@ -277,6 +277,21 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Left: add_imperial_influence, elector, mil_power_cost, superregion scopes, apply_sprite_pack,
   add_accepted_culture_or_dip_power; ~390 decisions not potential at the start are not exercised. Saves must carry
   slot->tag changes and the name overrides.
+- **Trade map mode branch panels and clicks** (world_preview_ui_win.hpp draw_trade_branch_panels, map_icon_hits;
+  world_preview_win.cpp trade block, preview_ui_action::steer_trade). One mapicons.gui trade_route_branch per link
+  whose source node the player has discovered (FUN_1410a6ec0 -> FUN_1413378c0): the link's value (node value minus
+  retained, times the link's share; EU4's 5% steering bonus is left out), steer_button frame 1 where the player steers
+  down it (FUN_1413fcd80), director flags. The anchor is the link's first control point, which matches mm_3_trade
+  within about 15 px; EU4's route +0xc8 point was not traced. Steer sends the player's merchant
+  (preview_merchant_command); a node panel's click opens its send_merchant_window (EU4 opens the trade node view).
+  Node and branch panels shrink with depth like the goods icons, but don't fade. trade_port_icon marks the player's
+  home node (FUN_1413db0e0). map_icon_hits are cleared each frame and on select_map_mode.
+- **Cardinal map icons** (religion map mode): GFX_cardinal_icon on catalog.cardinals (FUN_14132db70 ->
+  FUN_141337c90 type 0x1a, cardinal_mapicon), placed like the goods icons.
+- **Slot identity** (Harbor #373/#374/#364): preview_country start_tag and mission_start_tag (the latter swaps with
+  swap_non_generic_missions); preview_campaign_validate matches slots by start_tag. Province start_capital_name keeps
+  the history name when rename_capital changes capital_name. Colonists arrive daily (preview_colonists_day).
+- **Removed** the Mercator-only Map modes / Fit world / Terrain map buttons (campaign.gui realm_map_tools).
 - **Religion map mode stripes** (world_preview_win.cpp refresh_religion_palette, religion_stripe). EU4's
   MAPMODE_RELIGION is mode 2 (FUN_140822580); FUN_1412f0b40 case 2 colours by province religion, FUN_1406ec450 gives
   it stripe pass 4 of FUN_1412fdcb0: an owned province whose religion is neither the owner's state nor secondary

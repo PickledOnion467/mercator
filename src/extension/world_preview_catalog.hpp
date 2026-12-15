@@ -699,6 +699,8 @@ struct preview_province_profile {
 	// From the dated province history (start date): the capital city's name, the trade node,
 	// installed building keys in their common/buildings declaration order, and their labels.
 	uint32_t capital_name = 0, trade_node = 0;
+	// The capital's name from history, kept when rename_capital changes capital_name (saves compare against it).
+	uint32_t start_capital_name = 0;
 	unsigned center_of_trade = 0;
 	std::vector<std::string> latent_goods; // history latent_trade_goods, in file order
 	double local_autonomy = 0; // percent, from history (add_local_autonomy)

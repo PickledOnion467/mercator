@@ -2072,6 +2072,11 @@ int main(int argc, char** argv) {
 				"the formation's missions, rank, capital or culture were not applied");
 			expect(c.start_tag == "CAS" && d.start_tag == "SPA" && c.mission_start_tag == "SPA" && d.mission_start_tag == "CAS",
 				"start_tag changed, or mission_start_tag did not follow the swapped mission trees");
+			catalog.province_labels = {L"", L"Toledo"};
+			catalog.province_profiles[2].capital_name = catalog.province_profiles[2].start_capital_name = 1;
+			expect(run("217 = { rename_capital = Sevilla }") == 0 && catalog.province_profiles[2].start_capital_name == 1 &&
+				catalog.province_labels.at(catalog.province_profiles[2].capital_name) == L"Sevilla",
+				"rename_capital did not rename the capital, or changed the history name");
 			expect(run("override_country_name = SPA_ALT") == 0 && c.name == L"Hispania" && run("restore_country_name = yes") == 0 &&
 				c.name == L"Spain", "override_country_name or restore_country_name did not change the name");
 			expect(run("change_tag = CAS", 1) == 0 && c.tag == "CAS" && run("change_tag = SPA", 2) == 1,
