@@ -1465,6 +1465,15 @@ struct preview {
 				frontend.leader_select_army = -1;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::leader_dismiss:
+		case preview_ui_action::leader_detach:
+			// The military view's leader row buttons; the argument is the registry index, one-based.
+			if(const auto player = frontend.playing_country(); player && target.argument) {
+				if(target.action == preview_ui_action::leader_dismiss) preview_dismiss_leader(data.catalog, unsigned(player), target.argument - 1);
+				else preview_detach_leader(data.catalog, unsigned(player), target.argument - 1);
+			}
+			frontend.invalidate();
+			break;
 		case preview_ui_action::leader_close:
 			frontend.leader_select_army = -1;
 			frontend.invalidate();
@@ -10967,6 +10976,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								frame_profile << "# roster id " << r.id << " type " << int(r.type) << " name " << simple_fs::native_to_utf8(r.name) << " pips "
 									<< r.pips[0] << '/' << r.pips[1] << '/' << r.pips[2] << '/' << r.pips[3] << " recruited " << r.recruited
 									<< " death " << r.death << " army " << preview_leader_army(cat, player, int(&r - cat.management[player].roster.data())) << '\n';
+							// The military view's row buttons: detach every other general in command, then dismiss the unassigned.
+							auto& roster = cat.management[player].roster;
+							for(size_t l = 0; l < roster.size(); ++l) {
+								if(int(l) == cat.armies[pick].leader) continue;
+								const auto detach = preview_detach_leader_refusal(cat, player, l);
+								if(preview_leader_army(cat, player, int(l)) != SIZE_MAX) view.activate_ui({preview_ui_action::leader_detach, unsigned(l + 1)});
+								const auto dismiss = preview_dismiss_leader_refusal(cat, player, l);
+								view.activate_ui({preview_ui_action::leader_dismiss, unsigned(l + 1)});
+								frame_profile << "# leader_row " << simple_fs::native_to_utf8(roster[l].name) << " detach '" << detach << "' dismiss '" << dismiss
+									<< "' army " << preview_leader_army(cat, player, int(l)) << " death " << roster[l].death << " listed " << preview_leader_listed(cat, player, l) << '\n';
+							}
 							view.activate_ui({preview_ui_action::leader_open, 0});
 						});
 						if(const auto shot = env_text(L"MERCATOR_FRAME_PROFILE_LEADER_CAPTURE"); !shot.empty()) {

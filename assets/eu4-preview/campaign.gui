@@ -4991,15 +4991,19 @@ guiTypes = {
 								# Unassigned: dismiss enabled, detach disabled (FUN_140fabbe0).
 								position = { x = 281 y = 4 }
 								quadTextureSprite = "GFX_dismiss_leader"
-								mercator_enabled_when = "mil_leader_can_dismiss"
-								mercator_tooltip = "Dismissing leaders: not available yet."
+								mercator_action = "leader_dismiss"
+								mercator_argument = "row"
+								mercator_enabled_when = "row_can_dismiss"
+								mercator_tooltip = "{row_dismiss_tooltip}"
 							}
 							guiButtonType = {
 								name = "military_leader_detach"
 								position = { x = 308 y = 4 }
 								quadTextureSprite = "GFX_detach_leader"
-								mercator_enabled_when = "mil_leader_assigned"
-								mercator_tooltip = "Detaching leaders: not available yet."
+								mercator_action = "leader_detach"
+								mercator_argument = "row"
+								mercator_enabled_when = "row_can_detach"
+								mercator_tooltip = "{row_detach_tooltip}"
 							}
 						}
 					}

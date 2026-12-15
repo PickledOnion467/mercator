@@ -182,6 +182,13 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     recruited / death as 365-day calendar days (death INT_MAX = none).
   - An army's `leader` is the roster index (-1 = no leader); a roster entry no army points to is unassigned.
   - `management` is transferred, so the capture and replacement carry it.
+- **Dismiss and detach leaders** (military view leader rows; `preview_dismiss_leader` / `preview_detach_leader`).
+  - From FUN_140fac140: dismissing is refused while the leader commands (CV_MILITARY_DISMISS_LEADER_NOTCOMM);
+    detaching needs a unit (_NOATTACHED). The tooltip is CV_MILITARY_DETACH with $ARMY$ and $LOCATION$.
+  - Dismissal sets the roster death to today. The list shows living leaders and any still in command
+    (`preview_leader_listed`); dead or dismissed leaders cannot be assigned.
+  - Detach applies the reassignment checks (its confirm command is not traced). The confirmation dialogs are skipped.
+  - Live FRA (`MERCATOR_FRAME_PROFILE_LEADER`): Bureau was detached then dismissed, Dunois dismissed.
     The cost's division for a negative value at +0x2448 +0x38 is not ported.
 - **Emperor of China factions with Mandate of Heaven** (`preview_start_factions`). With the DLC, the Emperor of
   China starts without the celestial factions. Sources: common/factions/00_factions.txt says they are cleared at the

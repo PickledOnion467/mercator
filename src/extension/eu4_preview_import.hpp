@@ -1937,7 +1937,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		// The troop panel's disband button: its title, description and preview_disband_refusal's reasons.
 		for(const char* key : {"DISBAND_UNIT", "DISBAND_UNIT_DRO", "DISBAND_NAVY_DRO", "DISBAND_UNIT_CANT", "IN_ENEMY_TERRITORY", "EStopMissionReason_InCombat", "UNIT_SPLIT_HALF", "NO_REORGANISE_UNIT_IN_COMBAT",
 			"NO_REORGANISE_UNIT_RETREATING", "NO_REORGANISE_UNIT_EMBARKED", "UNIT_DETACH_SIEGE", "DETSIEG_EXPL", "DETSIEG_NOSIEGE",
-			"DETSIEG_NOTENOUGH", "EStopMissionReason_Retreating", "RECRUIT_GENERAL_IRO", "RECRUIT_GENERAL_DRO", "LEADER", "LEADER_ASSIGNED_TO_UNIT", "SELECT_LEADER", "SELECT_LEADER_IN_COMBAT", "NO_SELECT_LEADER_SHIP", "SELECT_LEADER_IN_HOSTILE_TERRITORY", "NO_LEADER", "BACK"})
+			"DETSIEG_NOTENOUGH", "EStopMissionReason_Retreating", "RECRUIT_GENERAL_IRO", "RECRUIT_GENERAL_DRO", "LEADER", "LEADER_ASSIGNED_TO_UNIT", "SELECT_LEADER", "SELECT_LEADER_IN_COMBAT", "NO_SELECT_LEADER_SHIP", "SELECT_LEADER_IN_HOSTILE_TERRITORY", "NO_LEADER", "BACK", "DISMISS", "CV_MILITARY_DISMISS_LEADER_NOTCOMM", "CV_MILITARY_DETACH", "CV_MILITARY_DETACH_LEADER_NOATTACHED"})
 			catalog.event_texts.try_emplace(key);
 		catalog.event_texts.try_emplace("HEADER_DECISIONS"); // the decisions page title ("Decisions and Policies")
 		catalog.event_texts.try_emplace("ARMY_LEADER_LABEL"); // the military view's "Army: $CURR$/$FREE$$MISSION$"

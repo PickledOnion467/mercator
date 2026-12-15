@@ -840,6 +840,18 @@ int main(int argc, char** argv) {
 			catalog.wars.clear();
 			expect(preview_leader_reassign_refusal(catalog, 1, 1).empty() && preview_remove_leader(catalog, 1) && catalog.armies[1].general.empty(),
 				"No Leader did not remove the general");
+			// Dismiss and detach (FUN_140fac140): a commanding leader cannot be dismissed; detaching needs a unit; a
+			// dismissed leader keeps its registry entry with today as its death and leaves the list.
+			record.roster = {{1, 1, L"Alpha", {2, 1, 0, 0}, 0, INT_MAX}, {2, 1, L"Beta", {0, 3, 1, 0}, 0, INT_MAX}, {3, 2, L"Gamma", {1, 1, 1, 1}, 0, INT_MAX}};
+			catalog.start_days = 1444 * 365;
+			catalog.today = 10;
+			expect(preview_assign_leader(catalog, 0, 0) && preview_dismiss_leader_refusal(catalog, 1, 0) == "CV_MILITARY_DISMISS_LEADER_NOTCOMM" &&
+				!preview_dismiss_leader(catalog, 1, 0), "a commanding leader was dismissed");
+			expect(preview_detach_leader_refusal(catalog, 1, 1) == "CV_MILITARY_DETACH_LEADER_NOATTACHED" && !preview_detach_leader(catalog, 1, 1),
+				"a leader without a unit was detached");
+			expect(preview_detach_leader(catalog, 1, 0) && catalog.armies[0].general.empty() && preview_dismiss_leader(catalog, 1, 0) &&
+				record.roster[0].death == 1444 * 365 + 10 && !preview_leader_listed(catalog, 1, 0) && preview_leader_listed(catalog, 1, 1) &&
+				!preview_assign_leader(catalog, 0, 0), "detach then dismiss did not retire the leader");
 		}
 		// Split in half (FUN_14147fa70, FUN_140d63920, FUN_140d63700): ceil(n / 2) leave, shared per kind (floor of the
 		// ratio, the shortfall to infantry first), the first of each kind in army order; refused in combat or retreating.

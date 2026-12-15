@@ -229,6 +229,9 @@ inline bool preview_leader_fits(preview_catalog const& catalog, preview_army con
 	auto const& frames = catalog.management[army.owner].leader_frames;
 	if(size_t(leader) >= frames.size()) return false;
 	const uint8_t type = frames[size_t(leader)][0];
+	// A dead or dismissed leader (registry death on or before today) leads nothing.
+	auto const& roster = catalog.management[army.owner].roster;
+	if(size_t(leader) < roster.size() && roster[size_t(leader)].death <= catalog.start_days + int(catalog.today)) return false;
 	return army.navy ? (type == 2 || type == 4) : (type == 1 || type == 3);
 }
 // Puts the leader in command: it leaves its old unit, and the unit's previous leader becomes unassigned.
@@ -259,6 +262,41 @@ inline bool preview_remove_leader(preview_catalog& catalog, size_t index) {
 	army.general_pips = {};
 	army.leader = -1;
 	return true;
+}
+// The military view's leader rows (FUN_140fac140, the row's tooltips and button states).
+//  - Dismiss: refused for the ruler (CV_MILITARY_DISMISS_LEADER_NOTKING) and the heir (_NOTHEIR), which Mercator's
+//    leaders never are, and for a leader commanding troops (_NOTCOMM); otherwise the tooltip is DISMISS. The
+//    dismissed leader's registry entry stays, with today as its death (preview_historical_management::roster).
+//  - Detach: needs a unit (CV_MILITARY_DETACH_LEADER_NOATTACHED); the tooltip is CV_MILITARY_DETACH with $ARMY$ and
+//    $LOCATION$. The confirmation's command is not traced; Mercator applies the reassignment checks
+//    (preview_leader_reassign_refusal) to it.
+inline int preview_calendar_today(preview_catalog const& catalog) { return catalog.start_days + int(catalog.today); }
+// Whether the leader is listed: alive (no death on or before today) or still in command.
+inline bool preview_leader_listed(preview_catalog const& catalog, unsigned country, size_t index) {
+	if(country >= catalog.management.size()) return false;
+	auto const& roster = catalog.management[country].roster;
+	if(index >= roster.size() || roster[index].death > preview_calendar_today(catalog)) return true;
+	return preview_leader_army(catalog, country, int(index)) != SIZE_MAX;
+}
+inline std::string_view preview_dismiss_leader_refusal(preview_catalog const& catalog, unsigned country, size_t index) {
+	if(preview_leader_army(catalog, country, int(index)) != SIZE_MAX) return "CV_MILITARY_DISMISS_LEADER_NOTCOMM";
+	return {};
+}
+inline bool preview_dismiss_leader(preview_catalog& catalog, unsigned country, size_t index) {
+	if(country >= catalog.management.size() || index >= catalog.management[country].roster.size()) return false;
+	if(!preview_dismiss_leader_refusal(catalog, country, index).empty()) return false;
+	auto& entry = catalog.management[country].roster[index];
+	if(entry.death <= preview_calendar_today(catalog)) return false;
+	entry.death = preview_calendar_today(catalog);
+	return true;
+}
+inline std::string_view preview_detach_leader_refusal(preview_catalog const& catalog, unsigned country, size_t index) {
+	if(preview_leader_army(catalog, country, int(index)) == SIZE_MAX) return "CV_MILITARY_DETACH_LEADER_NOATTACHED";
+	return preview_leader_reassign_refusal(catalog, country, int(index));
+}
+inline bool preview_detach_leader(preview_catalog& catalog, unsigned country, size_t index) {
+	if(!preview_detach_leader_refusal(catalog, country, index).empty()) return false;
+	return preview_remove_leader(catalog, preview_leader_army(catalog, country, int(index)));
 }
 // The split: ceil(n / 2) regiments (FUN_14147fa70) leave for a new army in the same province. FUN_140d63920 shares them
 // over the seven unit kinds (infantry, cavalry, artillery, heavy, light, galley, transport): each kind gets
