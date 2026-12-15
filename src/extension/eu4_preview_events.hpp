@@ -8567,6 +8567,11 @@ inline void preview_government_values_month(preview_catalog& catalog) {
 				k.legitimacy = catalog.countries[k.overlord].legitimacy;
 			else k.legitimacy = preview_fixed_month(k.legitimacy, preview_country_modifier(k, "legitimacy"), 100.0);
 		} else k.legitimacy = 0;
+		// MERCATOR_TRACE_TAG=TAG: the government values and the yearly legitimacy modifier each month, on stderr.
+		static const char* const trace_tag = std::getenv("MERCATOR_TRACE_TAG");
+		if(trace_tag && k.tag == trace_tag)
+			std::fprintf(stderr, "trace %s day %d legitimacy %.3f (yearly %.3f) prestige %.2f stability %.0f mil %.0f ruler %s\n", k.tag.c_str(), int(catalog.today),
+				k.legitimacy, preview_country_modifier(k, "legitimacy"), k.prestige, k.stability, k.military.power[2], simple_fs::native_to_utf8(k.ruler).c_str());
 		// Devotion (FUN_1407ac600; Mercator: a theocracy, the reform flag religion) and meritocracy (FUN_1407ac710;
 		// has_meritocracy): + the devotion (0x87) / meritocracy (0x128) modifier / 12 (FUN_140362e30 / FUN_14032a3c0),
 		// within 0 and 100; set to 0 for other governments (FUN_140362e00 / FUN_14032a390).

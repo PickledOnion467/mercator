@@ -242,8 +242,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   ahead buys tech; develop 1000 only at half power; tech allowed with d <= 250 at half power buys tech. Still too
   active: 22 strengthenings in 1100 days (ING, MAM, PLB, LRI at legitimacy 0-30, mil tech 8 years ahead, under half
   power) where Harbor #308's EU4 1.37 run (38 snapshots, 1444-1447) shows none, KND at 19.6 legitimacy and 164 military
-  power among them. Suspects: the block's entry reserve (country +0x3e8/0x3ec/0x3f0, taken as 0), FUN_1400a5480's claim
-  step, the AI pool. Not tuned.
+  power among them. Explained since: KND's next military tech year has passed, so its block buys (unaffordable) tech
+  and ends; Mercator's strengtheners have low legitimacy from successions during play (MAM: Jaqmaq dies ~day 180,
+  Yalbay starts at 30; all four are at 100 in England1444_11_13.eu4, as Mercator starts them). So the 22 are outcome
+  differences under the same rules, not a known missing gate. Still unidentified: country +0x3e8/0x3ec/0x3f0 in the
+  block's entry test (taken as 0). MERCATOR_TRACE_TAG=TAG prints a country's legitimacy, its yearly modifier,
+  prestige, stability, military power and ruler each month.
 - **Promote mercantilism** (trade view; preview_promote_mercantilism in eu4_preview_events.hpp): FUN_1403f47a0's
   checks (ALREADY_MAX_MERC at 100, NO_PROMOTE_MERC_NO_POINTS), cost PS_PROMOTE_MERCANTILISM x (1 + mercantilism_cost) with
   all_power_cost in diplomatic power, +PROMOTE_MERCANTILISM_INCREASE. Tooltip PROMOTE_MERCANTILISM + PROMOTE_MERC_IRO.
