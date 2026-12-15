@@ -239,6 +239,9 @@ inline size_t preview_reform_levels_filled(preview_catalog const& catalog, previ
 // this lock, so the AI's checks can run for many countries at once. Recursive: a cache built while evaluating may
 // need another.
 inline std::recursive_mutex preview_eval_cache_mutex;
+// Bumped when a campaign's state is replaced in place (preview::replace_campaign), so caches keyed by the catalog's
+// address and day are rebuilt even on the same day.
+inline uint64_t preview_campaign_epoch = 0;
 inline std::vector<unsigned> const& preview_border_countries(preview_catalog const& catalog, unsigned country) {
 	const std::lock_guard lock(preview_eval_cache_mutex);
 	if(catalog.border_countries_day != int(catalog.today) || catalog.border_countries.size() != catalog.countries.size()) {
@@ -826,9 +829,10 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			if(!indexed.contains(fk) || fv.empty() || preview_scope_country(scope, fv)) return std::nullopt;
 			static const preview_catalog* index_catalog = nullptr;
 			static int index_day = -1;
+			static uint64_t index_epoch = 0;
 			static std::unordered_map<std::string, std::vector<uint16_t>> province_index;
 			std::unique_lock index_lock(preview_eval_cache_mutex);
-			if(index_catalog != &catalog || index_day != int(catalog.today)) {
+			if(index_catalog != &catalog || index_day != int(catalog.today) || index_epoch != preview_campaign_epoch) {
 				province_index.clear();
 				for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
 					auto const& pr = catalog.province_profiles[p];
@@ -844,6 +848,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 				}
 				index_catalog = &catalog;
 				index_day = int(catalog.today);
+				index_epoch = preview_campaign_epoch;
 			}
 			const auto found = province_index.find(fk + "=" + fv);
 			index_lock.unlock(); // rebuilt only when the day changes, never during a day's checks
@@ -1116,7 +1121,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		// scope (ROOT, FROM, PREV, THIS, event targets) are decided: which countries satisfy them is the same whoever asks,
 		// computed once a day and cached; each asker then only looks through those. Other blocks stay undecided.
 		if(node.block && (node.key == "any_country"sv || node.key == "any_known_country"sv)) {
-			struct cached { const preview_catalog* catalog = nullptr; int day = -1; std::vector<unsigned> yes, open; };
+			struct cached { const preview_catalog* catalog = nullptr; int day = -1; uint64_t epoch = 0; std::vector<unsigned> yes, open; };
 			static std::unordered_map<const void*, int> independent; // 1: no scope words in the block, 2: some
 			static std::unordered_map<const void*, cached> results;
 			const void* id = &doc.nodes[index];
@@ -1167,8 +1172,8 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			}
 			std::unique_lock results_lock(preview_eval_cache_mutex);
 			auto& entry = results[id];
-			if(entry.catalog != &catalog || entry.day != int(catalog.today)) {
-				entry = {&catalog, int(catalog.today), {}, {}};
+			if(entry.catalog != &catalog || entry.day != int(catalog.today) || entry.epoch != preview_campaign_epoch) {
+				entry = {&catalog, int(catalog.today), preview_campaign_epoch, {}, {}};
 				for(unsigned other = 1; other < catalog.countries.size(); ++other) {
 					if(!catalog.countries[other].owned) continue;
 					auto inner = scope;

@@ -33,6 +33,7 @@
 #include "world_preview_catalog.hpp"
 #include "world_preview_clock.hpp"
 #include "world_preview_snapshot.hpp"
+#include "world_preview_campaign.hpp"
 #include "eu4_preview_definitions.hpp"
 #include "eu4_preview_ai_favors.hpp"
 #include "eu4_preview_ai_claims.hpp"
@@ -115,6 +116,46 @@ int main(int argc, char** argv) {
 			preview_catalog_swap(view, authoritative);
 			expect(authoritative.owners[1] == 2 && view.owners[1] == 1 && view.political_colors[1] == 0xffabcdefu,
 				"A command's change did not reach the authoritative state, or the interface lost its palette change");
+		}
+		// Campaign capture and replacement (world_preview_campaign.hpp): a capture copies the state, not the kept content;
+		// validation refuses other content, broken tables, a bad player or an unknown format, and accepts a good capture.
+		{
+			preview_catalog loaded;
+			loaded.countries.resize(3);
+			loaded.countries[1].tag = "AAA"; loaded.countries[2].tag = "BBB";
+			loaded.province_profiles.resize(3);
+			loaded.province_profiles[1].original_id = 1; loaded.province_profiles[2].original_id = 2;
+			loaded.owners = {0, 1, 2};
+			loaded.controllers = loaded.owners;
+			loaded.label_paths.resize(4); // kept: not part of a capture
+			preview_catalog::event_entry e; e.id = "x.1";
+			loaded.country_events = {e};
+			preview_campaign_capture capture;
+			preview_campaign_copy_state(capture.catalog, loaded);
+			capture.content_key = preview_campaign_content_key(loaded);
+			capture.player = 1;
+			capture.catalog.owners[2] = 1;
+			capture.catalog.controllers[2] = 1;
+			expect(capture.catalog.label_paths.empty() && loaded.label_paths.size() == 4 && capture.catalog.countries.size() == 3,
+				"A campaign capture copied the kept content or moved it out of the catalog");
+			expect(preview_campaign_validate(capture, loaded).empty(), "A good campaign capture was refused");
+			auto other = capture; other.content_key ^= 1;
+			auto unknown_owner = capture; unknown_owner.catalog.owners[1] = 7;
+			auto bad_player = capture; bad_player.player = 9;
+			auto bad_format = capture; bad_format.format = 99;
+			auto renamed = capture; renamed.catalog.countries[2].tag = "CCC";
+			auto fewer = capture; fewer.catalog.province_profiles.pop_back();
+			auto bad_tick = capture; bad_tick.tick = 5;
+			for(auto const* bad : {&other, &unknown_owner, &bad_player, &bad_format, &renamed, &fewer, &bad_tick})
+				expect(!preview_campaign_validate(*bad, loaded).empty(), "A broken campaign capture was accepted");
+			// The AI's lists travel with the copied state.
+			{
+				preview_catalog live = loaded; live.ai_lists.get<int>() = 41;
+				preview_catalog copy; preview_campaign_copy_state(copy, live);
+				expect(copy.ai_lists.find<int>() && *copy.ai_lists.find<int>() == 41 && live.label_paths.size() == 4, "The AI's lists were not copied with the campaign");
+			}
+			auto changed = loaded; changed.country_events[0].id = "x.2";
+			expect(preview_campaign_content_key(changed) != preview_campaign_content_key(loaded), "The content key ignored the events");
 		}
 		// Gameplay defines through the mod overlay, and simulation behaviour that follows them.
 		const DataFiles base_game(sim / "base");

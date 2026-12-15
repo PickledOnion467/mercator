@@ -62,7 +62,10 @@ inline void preview_catalog_publish(preview_catalog& view, preview_catalog& sim)
 	preview_catalog view_kept, sim_kept;
 	preview_for_kept_members(view_kept, view, [](auto& to, auto& from) { to = std::move(from); });
 	preview_for_kept_members(sim_kept, sim, [](auto& to, auto& from) { to = std::move(from); });
+	// The AI's lists are simulation-only: not copied to the interface.
+	auto ai_lists = std::move(sim.ai_lists);
 	view = sim;
+	sim.ai_lists = std::move(ai_lists);
 	preview_for_kept_members(view, view_kept, [](auto& to, auto& from) { to = std::move(from); });
 	preview_for_kept_members(sim, sim_kept, [](auto& to, auto& from) { to = std::move(from); });
 	for(size_t i = 0; i < labels.size() && i < view.countries.size(); ++i) {

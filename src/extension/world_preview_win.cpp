@@ -67,6 +67,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_catalog.hpp"
 #include "world_preview_clock.hpp"
 #include "world_preview_snapshot.hpp"
+#include "world_preview_campaign.hpp"
 #include "world_preview_sampler.hpp"
 #include <map>
 #include "world_preview_visibility.hpp"
@@ -1694,6 +1695,7 @@ struct preview {
 		const preview_clock_profile _day("~day total");
 		const unsigned day_player = sim_player; // the day's player, fixed for the day
 		if(!advance_sim_date()) return false;
+		++sim.campaign_tick;
 		{
 			const auto month = sim_date.to_ymd(state.start_date).month;
 			sim.winter_season = month == 12 || month <= 2;
@@ -1755,9 +1757,9 @@ struct preview {
 		{
 			const preview_clock_profile _p("estate_loyalty_month");
 			const auto ymd = sim_date.to_ymd(state.start_date);
-			static bool first_day = true;
-			if(first_day && ymd.day > 1) preview_estate_loyalty_month(sim, int(ymd.day) - 2);
-			first_day = false;
+			// Kept in the catalog (not a static), so a resumed campaign does not run the start day's pass again.
+			if(!sim.estate_start_day_done && ymd.day > 1) preview_estate_loyalty_month(sim, int(ymd.day) - 2);
+			sim.estate_start_day_done = true;
 			preview_estate_loyalty_month(sim, int(ymd.day) - 1);
 		}
 		{ const preview_clock_profile _p("ai_crown_land_interactions"); preview_ai_crown_land_interactions(sim, day_player); }
@@ -2596,9 +2598,16 @@ struct preview {
 	}
 	// Runs f between two days on the authoritative state (see preview_sim_worker), then publishes it. Without the
 	// simulation thread, or inside a transaction, f simply runs.
+	// command: a player's command (counted in command_sequence, the last committed command a save records); false for
+	// the host's own reads and writes (capture_campaign, replace_campaign).
 	template<class F>
-	void sim_transaction(F&& f) {
-		if(!sim_threaded || in_sim_transaction) {
+	void sim_transaction(F&& f, bool command = true) {
+		if(in_sim_transaction) {
+			f();
+			return;
+		}
+		if(command) ++command_sequence;
+		if(!sim_threaded) {
 			f();
 			return;
 		}
@@ -2629,6 +2638,89 @@ struct preview {
 		sim_worker.wake.notify_all();
 		if(failure) std::rethrow_exception(failure);
 	}
+	// Campaign persistence (world_preview_campaign.hpp, Harbor #26). Both run on the interface thread, between two days.
+	uint64_t command_sequence = 0; // player command transactions committed (sim_transaction with command = true)
+	std::array<std::mt19937*, 8> campaign_dice() {
+		return {&military_dice, &event_dice, &ai_spend_dice, &ai_build_dice, &ai_war_dice, &ai_rival_dice, &ai_alliance_dice, &colony_dice};
+	}
+	// The authoritative state at the current day boundary, owned by the caller: the simulation is held only while it is
+	// copied, so encoding it (CatalogCapture, the native writer) can run on any thread afterwards.
+	preview_campaign_capture capture_campaign() {
+		preview_campaign_capture out;
+		sim_transaction([&] {
+			auto& sim = data.catalog; // inside the transaction: the authoritative catalog
+			preview_campaign_copy_state(out.catalog, sim);
+			out.date = int32_t(state.current_date.value);
+			out.player = unsigned(frontend.playing_country());
+			out.tick = sim.campaign_tick;
+			out.last_sequence = command_sequence;
+			out.event_months = event_months;
+			const auto dice = campaign_dice();
+			for(size_t k = 0; k < dice.size(); ++k) out.dice[k] = *dice[k];
+			out.content_key = preview_campaign_content_key(sim);
+		}, false);
+		return out;
+	}
+	// Replaces the campaign with a capture (a resumed save). Validated first (preview_campaign_validate); on any failure
+	// the previous state is kept and the reason returned. On success the clock is paused, the map's ownership views,
+	// labels and panels are rebuilt from the new state, caches keyed by catalog and day are invalidated, and the date,
+	// player, dice, pulse month and command sequence become the capture's. Returns empty on success.
+	std::string replace_campaign(preview_campaign_capture capture) {
+		std::string error;
+		clock.pause(true);
+		sim_transaction([&] {
+			auto& current = data.catalog;
+			error = preview_campaign_validate(capture, current);
+			if(!error.empty()) return;
+			preview_campaign_capture previous;
+			preview_campaign_copy_state(previous.catalog, current);
+			const auto previous_date = state.current_date;
+			const auto previous_player = frontend.playing_country();
+			const auto dice = campaign_dice();
+			std::array<std::mt19937, 8> previous_dice;
+			for(size_t k = 0; k < dice.size(); ++k) previous_dice[k] = *dice[k];
+			const auto previous_months = event_months;
+			const auto previous_sequence = command_sequence;
+			const auto install = [&](preview_campaign_capture& from) {
+				const auto former_owners = current.owners;
+				const auto former_controllers = current.controllers;
+				preview_catalog_swap(current, from.catalog); // the capture's state, the loaded content's kept members
+				for(size_t id = 1; id < current.owners.size(); ++id)
+					if(id < former_owners.size() && (former_owners[id] != current.owners[id] || former_controllers[id] != current.controllers[id]) &&
+							id < current.paintable_land.size() && current.paintable_land[id])
+						ownership_view_queue.push_back({uint16_t(id), former_owners[id], former_owners[id] != current.owners[id], true});
+			};
+			try {
+				install(capture);
+				state.current_date.value = decltype(state.current_date.value)(capture.date); // the raw value (sys::date(v) stores v + 1)
+				sim_date = state.current_date;
+				if(capture.player != frontend.playing_country()) { if(capture.player) frontend.enter_campaign(capture.player); else frontend.exit_campaign(); }
+				current.player = capture.player;
+				for(size_t k = 0; k < dice.size(); ++k) *dice[k] = capture.dice[k];
+				event_months = capture.event_months;
+				command_sequence = capture.last_sequence;
+				++preview_campaign_epoch;
+				dirty_label_countries.assign(current.countries.size(), true);
+				apply_ownership_views();
+				frontend.invalidate();
+			} catch(std::exception const& e) {
+				error = std::string("replacement failed, previous state kept: ") + e.what();
+				install(previous);
+				state.current_date = previous_date;
+				sim_date = previous_date;
+				if(previous_player != frontend.playing_country()) { if(previous_player) frontend.enter_campaign(previous_player); else frontend.exit_campaign(); }
+				current.player = previous_player;
+				for(size_t k = 0; k < dice.size(); ++k) *dice[k] = previous_dice[k];
+				event_months = previous_months;
+				command_sequence = previous_sequence;
+				++preview_campaign_epoch;
+				apply_ownership_views();
+				frontend.invalidate();
+			}
+		}, false);
+		return error;
+	}
+
 	// Applied on the render thread by a caller supplying compact preview identifiers.
 	// A change of owner or controller as the simulation makes it (owners, controllers, the countries' owned counts),
 	// with the view's part (palette, border textures, boundaries, labels) queued for the interface thread: the day step
@@ -5069,7 +5161,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 	}
 	auto* view = reinterpret_cast<preview*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
 	if(!view) return DefWindowProcW(hwnd, message, key, value);
-	if(view->sim_threaded && !view->in_sim_transaction && preview_command_message(message)) {
+	if(!view->in_sim_transaction && preview_command_message(message)) { // counted as a command with or without the thread
 		LRESULT result = 0;
 		view->sim_transaction([&] { result = preview_proc_body(view, hwnd, message, key, value); });
 		return result;
@@ -5794,7 +5886,40 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					decisions_before = cat.decisions_taken.size();
 					year_wall = std::chrono::steady_clock::now();
 				};
-				while(state.current_date.value < before.value + std::atoi(days_text) && view.clock.running) {
+				// MERCATOR_CAMPAIGN_ROUNDTRIP=<day>: capture the campaign (preview::capture_campaign) when the run reaches that many
+				// days, finish the run, then replace the campaign with the capture (replace_campaign) and run the same days again.
+				// Both ends print "campaign digest" (preview_campaign_digest); equal digests show the capture holds everything the
+				// days depend on. The direct run's state dump goes to <MERCATOR_STATE_DUMP>.direct.
+				const int roundtrip_day = [] { char t[16] = {}; return GetEnvironmentVariableA("MERCATOR_CAMPAIGN_ROUNDTRIP", t, sizeof(t)) ? std::atoi(t) : -1; }();
+				std::optional<preview_campaign_capture> roundtrip;
+				bool roundtrip_taken = false;
+				const auto end_day = before.value + std::atoi(days_text);
+				const auto digest = [&] {
+					std::array<std::mt19937, 8> dice;
+					const auto streams = view.campaign_dice();
+					for(size_t k = 0; k < dice.size(); ++k) dice[k] = *streams[k];
+					return preview_campaign_digest(data.catalog, dice);
+				};
+				for(int pass = 0; pass < 2; ++pass) {
+				if(pass == 1) {
+					if(!roundtrip) break;
+					std::fprintf(stderr, "campaign digest direct %016llx at day %u\n", (unsigned long long)digest(), unsigned(state.current_date.value));
+					if(char state_path[512] = {}; GetEnvironmentVariableA("MERCATOR_STATE_DUMP", state_path, sizeof(state_path)))
+						view.write_state_dump((std::string(state_path) + ".direct").c_str());
+					const auto replaced = view.replace_campaign(std::move(*roundtrip));
+					roundtrip.reset();
+					if(!replaced.empty()) { std::fprintf(stderr, "campaign round trip: %s\n", replaced.c_str()); break; }
+					std::fprintf(stderr, "campaign round trip: resumed at day %u\n", unsigned(state.current_date.value));
+					view.clock.set_speed(preview_clock::max_speed);
+					view.clock.pause(false);
+				}
+				while(state.current_date.value < end_day && view.clock.running) {
+					if(roundtrip_day >= 0 && !roundtrip_taken && state.current_date.value >= before.value + unsigned(roundtrip_day)) {
+						roundtrip = view.capture_campaign();
+						roundtrip_taken = true;
+						std::fprintf(stderr, "campaign round trip: captured at day %u (tick %llu)\n", unsigned(state.current_date.value), (unsigned long long)roundtrip->tick);
+					}
+					if(roundtrip_taken) std::fprintf(stderr, "campaign day %u %016llx\n", unsigned(state.current_date.value), (unsigned long long)digest());
 					view.update_calendar(preview_clock::duration::zero());
 					// The day's map updates (glTexSubImage2D on every owner or controller change) are queued in the driver and released
 					// only once it is handed them: with no frames drawn here, flush them each day, or the queue grows ~100 MB a year.
@@ -5803,6 +5928,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					for(auto const& w : data.catalog.wars) if(wars_seen.insert(w.name).second) ++wars_started;
 					if(const int y = year_of(); y != logged_year) { write_year(y); logged_year = y; }
 				}
+				}
+				if(roundtrip_taken) std::fprintf(stderr, "campaign digest replay %016llx at day %u\n", (unsigned long long)digest(), unsigned(state.current_date.value));
 				if(year_log) std::fclose(year_log);
 				const double total = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wall).count();
 				const double cpu_total = thread_cpu_ms() - cpu_before;
@@ -10537,6 +10664,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				// thread and one without compare with a command in them.
 				if(profile_command_day >= 0 && !view.clock.running && int(state.current_date.value) == profile_command_day) {
 					profile_command_day = -1;
+					// MERCATOR_FRAME_PROFILE_CAMPAIGN_RESTORE=1: capture the campaign and replace it with the capture first (with
+					// the simulation thread running): the end state must equal a run without it.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_CAMPAIGN_RESTORE").empty()) {
+						auto capture = view.capture_campaign();
+						const auto error = view.replace_campaign(std::move(capture));
+						frame_profile << "# campaign_restore " << (error.empty() ? std::string("ok") : error) << " threaded " << (view.sim_threaded ? 1 : 0) << '\n';
+					}
 					view.sim_transaction([&] {
 						view.activate_ui({preview_ui_action::take_loan});
 						view.sim_stop_day = profile_until_day;

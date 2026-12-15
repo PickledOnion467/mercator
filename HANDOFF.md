@@ -455,6 +455,16 @@ See `docs/GAMEPLAY_MOD_COMPATIBILITY.md`:
 - New state, such as script variables, must stay in the catalog in ordered containers so a writer can serialize it
   deterministically.
 
+- *Engine host API (Harbor #26), done:* `capture_campaign()`, `replace_campaign(capture)`, `command_sequence` and
+  `catalog.campaign_tick` in world_preview_win.cpp, with the capture type, validation, content key and digest in
+  world_preview_campaign.hpp. The contract, ownership and test commands are in docs/CAMPAIGN_PERSISTENCE.md.
+  `MERCATOR_CAMPAIGN_ROUNDTRIP=<day>` proves it in process: identical digest on every replayed day.
+  `MERCATOR_FRAME_PROFILE_CAMPAIGN_RESTORE=1` does the same on the simulation thread.
+- State found outside the catalog and moved in: the AI's 30-day threat and befriend lists (`catalog.ai_lists`, type
+  erased, not sent to the interface) and the first-day estate flag. Any new simulation cache must live in the catalog,
+  or be keyed by `preview_campaign_epoch`, or a resumed game diverges.
+- Not done: the frame + sidecar to capture importer (cold resume from `.eu4`), and a sidecar blob for `ai_lists`.
+
 ## 12. Launcher and multiplayer integration
 
 - The contract is `C:\Users\user\OneDrive\Documents\ChatGPT\Mercator\docs\ENGINE-HANDOFF.md`: control-channel sessions,

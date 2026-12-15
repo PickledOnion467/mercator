@@ -730,6 +730,31 @@ struct preview_military_sim_rules {
 		return r;
 	}
 };
+// A value of a type defined after the catalog (an AI module's state), owned by and copied with the catalog. The type is
+// fixed by the first get<T>(), which also records how to copy and destroy it, so the catalog needs no definition of T.
+class preview_opaque_state {
+	void* value = nullptr;
+	void* (*clone)(void const*) = nullptr;
+	void (*destroy)(void*) = nullptr;
+public:
+	preview_opaque_state() = default;
+	preview_opaque_state(preview_opaque_state const& o) : value(o.value ? o.clone(o.value) : nullptr), clone(o.clone), destroy(o.destroy) { }
+	preview_opaque_state(preview_opaque_state&& o) noexcept : value(std::exchange(o.value, nullptr)), clone(o.clone), destroy(o.destroy) { }
+	preview_opaque_state& operator=(preview_opaque_state o) noexcept { std::swap(value, o.value); std::swap(clone, o.clone); std::swap(destroy, o.destroy); return *this; }
+	~preview_opaque_state() { if(value) destroy(value); }
+	template<class T>
+	T& get() {
+		if(!value) {
+			value = new T();
+			clone = [](void const* v) -> void* { return new T(*static_cast<T const*>(v)); };
+			destroy = [](void* v) { delete static_cast<T*>(v); };
+		}
+		return *static_cast<T*>(value);
+	}
+	template<class T>
+	T const* find() const { return static_cast<T const*>(value); }
+	void reset() { if(value) destroy(value); value = nullptr; }
+};
 struct preview_catalog {
 	// common/dynasty_colors through the mod overlay, in load order (the dynasty map mode's palette, FUN_1405b9980).
 	std::vector<std::array<int, 3>> dynasty_colors;
@@ -1315,6 +1340,11 @@ struct preview_catalog {
 	std::vector<std::pair<std::string, double>> positive_stability, negative_stability;
 	std::vector<std::pair<std::string, double>> inflation_terms; // static_modifiers inflation: applied once per point of inflation
 	bool start_tick_done = false; // preview_start_month_tick has run
+	bool estate_start_day_done = false; // the first simulated day has run the start day's estate loyalty pass
+	uint64_t campaign_tick = 0; // days simulated since the campaign began (world_preview_campaign.hpp)
+	// The AI's strategy lists (preview_alliance_cache, eu4_preview_ai_alliances.hpp): campaign state, since they are rebuilt
+	// every 30 days and a resumed game must use the lists of the day they were built. Not published to the interface.
+	preview_opaque_state ai_lists;
 	double ai_nation_diplomats = 0; // static_modifiers ai_nation: the AI's extra diplomat (removed from the player's country)
 	std::vector<double> country_trade_income; // per country, ducats a month (eu4_preview_trade.hpp), refreshed monthly
 	std::vector<double> trade_node_value;      // per node: local + incoming, ducats a month

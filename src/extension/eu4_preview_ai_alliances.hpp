@@ -407,10 +407,11 @@ inline void preview_improve_relations_month(preview_catalog& catalog) {
 }
 // The strategy's threat and befriend lists, rebuilt every 30 days by the AI's pass (eu4.exe keeps them in the AI
 // strategy, +0x3d8). Player actions read them but never rebuild them, so a click cannot move the AI's dice.
-struct preview_alliance_cache { preview_catalog const* catalog = nullptr; int day = INT_MIN; preview_threat_map inputs;
+// Kept in the catalog (catalog.ai_lists), so it is saved and resumed with the campaign.
+struct preview_alliance_cache { int day = INT_MIN; preview_threat_map inputs;
 	std::vector<std::vector<uint16_t>> borders; std::vector<std::vector<std::pair<unsigned, int>>> befriend;
 	std::vector<std::vector<preview_threat_entry>> threats; };
-inline preview_alliance_cache& preview_alliance_lists() { static preview_alliance_cache cache; return cache; }
+inline preview_alliance_cache& preview_alliance_lists(preview_catalog& catalog) { return catalog.ai_lists.get<preview_alliance_cache>(); }
 // The day's alliance offers; returns the number of alliances formed.
 inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, glm::vec2 map_size, std::mt19937& dice, std::mt19937& rival_dice) {
 	const size_t n = catalog.countries.size();
@@ -418,10 +419,9 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 	for(unsigned a = 1; a < n; ++a)
 		if(a != player && a != catalog.rolled_player && catalog.countries[a].owned && catalog.countries[a].ai_diplomacy_due) due.push_back(a);
 	if(due.empty()) return 0;
-	auto& cache = preview_alliance_lists();
-	if(cache.catalog != &catalog || int(catalog.today) - cache.day >= 30 || cache.befriend.size() != n) {
+	auto& cache = preview_alliance_lists(catalog);
+	if(cache.day == INT_MIN || int(catalog.today) - cache.day >= 30 || cache.befriend.size() != n) {
 		const preview_clock_profile _p("ai_alliance_lists");
-		cache.catalog = &catalog;
 		cache.day = int(catalog.today);
 		cache.inputs = preview_threat_inputs(catalog);
 		std::vector<std::vector<uint16_t>> owned(n);
@@ -821,8 +821,10 @@ inline std::wstring preview_player_diplomatic_action(preview_catalog& catalog, u
 		else a.diplomat_cooldowns.emplace_back(target, until);
 	};
 	// The acceptance context: the AI's cached lists (never rebuilt here), the day's ownership, navies and relations.
-	auto const& cache = preview_alliance_lists();
-	const bool cached = cache.catalog == &catalog && cache.befriend.size() == n && cache.borders.size() == n;
+	static const preview_alliance_cache none;
+	auto const* held = catalog.ai_lists.find<preview_alliance_cache>();
+	auto const& cache = held ? *held : none;
+	const bool cached = held && cache.day != INT_MIN && cache.befriend.size() == n && cache.borders.size() == n;
 	preview_threat_map fallback_inputs;
 	std::vector<std::vector<uint16_t>> fallback_borders;
 	std::vector<std::vector<std::pair<unsigned, int>>> fallback_befriend;
