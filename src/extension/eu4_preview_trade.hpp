@@ -66,7 +66,7 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 			if(key == "province_trade_power_modifier") modifier += value;
 	// local_autonomy_multiplicative's province_trade_power_modifier (-0.5): x (1 - 0.5 x autonomy), a capital at 0.
 	const bool capital = holder && holder < catalog.countries.size() && catalog.countries[holder].capital == p;
-	return base * modifier * (1.0 - 0.5 * (capital ? 0.0 : profile.local_autonomy) / 100.0);
+	return base * modifier * (1.0 - 0.5 * (capital ? 0.0 : preview_effective_autonomy(catalog, p)) / 100.0);
 }
 
 inline double preview_trade_efficiency(preview_country const& country) {

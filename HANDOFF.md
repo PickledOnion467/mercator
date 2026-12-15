@@ -206,14 +206,20 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Territory autonomy floor** (preview_effective_autonomy in world_preview_catalog.hpp; Harbor #236): a province in an
+  area that is not its owner's state has at least territory_core / territory_non_core's min_local_autonomy (90) for
+  tax, production, gold, force limits, trade power, institutions and the AI's building value. Saves keep the raw value
+  (KAZ's white_sea provinces: raw 9.6, and EU4's trade power 1.168 vs 2.023 is exactly x0.55 / x0.952). Gaps: the AI
+  never makes states (its conquests stay territories), colonial_core's 50, a state is not dropped when its last
+  province is lost, manpower at the start-time scaling. Baseline b4 (D:/mercator_runs/det/b4-*).
 - **Mothball all / activate all forts** (military view; preview_set_all_forts_mothballed, preview_fort_counts): the
   player's forts all mothballed (half upkeep, FUN_140157890) or maintained; the label shows active/total, tooltips
   MOTHBALL_ALL / ACTIVATE_ALL with NO_FORTS / ALL_MOTHBALLED / ALL_ACTIVATED while disabled (FUN_140fb4d30). Gaps: EU4's
   confirmation dialog, mothballed garrisons (sieges start at full garrison), per-province mothballing.
 - **Conquest autonomy** (preview_enforce_peace; the province SetOwner FUN_140a020f0 with a peace cession's conquest
   flags, peacetreatyimplementation.cpp:824/856): ceded provinces' local autonomy rises to NEconomy.AUTONOMY_AT_CONQUEST
-  (50), _CLAIM (40) with the winner's claim, _CORE (0) with its core; never lowered. Likely the main part of Harbor
-  #236's white_sea trade power gap. Changes the AI run; baseline b3 (D:/mercator_runs/det/ca-*).
+  (50), _CLAIM (40) with the winner's claim, _CORE (0) with its core; never lowered. Not the cause of Harbor #236 (see
+  territory autonomy). Changes the AI run; baseline b3 (D:/mercator_runs/det/ca-*).
 - **Siege view close and reopen** (actions siege_view_close, siege_view_toggle; frontend.siege_closed_army): the siege
   window's close button hides only the view (it deselected the army), and the army panel's goto_siege_button
   (OPEN_SIEGE_VIEW_UNIT) shows it again; enabled while the army besieges. The button's click object (unit panel +0x4f8)

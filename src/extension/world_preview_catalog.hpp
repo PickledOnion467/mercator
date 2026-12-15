@@ -1392,6 +1392,7 @@ struct preview_catalog {
 	std::vector<std::pair<std::string, double>> over_governing_capacity_modifiers; // the static modifier at 100% over capacity
 	double in_capital_state_governing = -1.0; // the static modifier in_capital_state's local_governing_cost
 	double territory_governing = -0.75; // the static modifiers territory_core / territory_non_core's local_governing_cost
+	double territory_core_min_autonomy = 90, territory_non_core_min_autonomy = 90; // their min_local_autonomy
 	double merchant_republic_state_cost = 0.25; // merchant_republic_mechanics_modifier's state_governing_cost
 	struct economy_constants {
 		double development_land = 0, development_naval = 0, vassal_land = 0, subject_naval = 0;
@@ -1515,6 +1516,20 @@ inline int preview_monarch_age_years(preview_country const& c, int roll) {
 	return 18 + roll % 4;
 }
 inline constexpr float preview_army_slot_texels = 3.f; // spacing between stacks in one province, map texels
+// The autonomy a province's yields are cut by: its local autonomy, at least the static modifier territory_core /
+// territory_non_core's min_local_autonomy (90) in a territory (an area that is not a state of its owner; EU4 saves keep the
+// raw value, Harbor #236: 9.6 raw, trade power as at 90). Before the start's states are registered nothing is a territory.
+// Not here: colonial_core's 50 and other min_local_autonomy modifiers; the capital's 0 is the callers'.
+inline double preview_effective_autonomy(preview_catalog const& catalog, size_t p) {
+	auto const& profile = catalog.province_profiles[p];
+	double autonomy = profile.local_autonomy;
+	const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+	if(owner && !catalog.states.empty() && !profile.area_key.empty() && !catalog.states.contains(profile.area_key + "|" + std::to_string(owner))) {
+		const bool core = std::find(profile.core_countries.begin(), profile.core_countries.end(), owner) != profile.core_countries.end();
+		autonomy = std::max(autonomy, core ? catalog.territory_core_min_autonomy : catalog.territory_non_core_min_autonomy);
+	}
+	return std::clamp(autonomy, 0.0, 100.0);
+}
 // A modifier key summed over a province's timed modifiers (events, scorched earth, autonomy changes).
 inline double preview_province_timed_modifier(preview_catalog const& catalog, uint16_t p, std::string_view key) {
 	if(p >= catalog.province_profiles.size()) return 0.0;

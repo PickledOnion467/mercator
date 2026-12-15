@@ -3399,7 +3399,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		if(const auto found = province_rules.static_modifiers.find("trade_company_bonus"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.trade_company_bonus_modifiers.emplace_back(key, value);
 		if(const auto found = province_rules.static_modifiers.find("territory_core"); found != province_rules.static_modifiers.end())
-			for(auto const& [key, value] : found->second.modifiers) if(key == "local_governing_cost") catalog.territory_governing = value;
+			for(auto const& [key, value] : found->second.modifiers) {
+				if(key == "local_governing_cost") catalog.territory_governing = value;
+				else if(key == "min_local_autonomy") catalog.territory_core_min_autonomy = value;
+			}
+		if(const auto found = province_rules.static_modifiers.find("territory_non_core"); found != province_rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) if(key == "min_local_autonomy") catalog.territory_non_core_min_autonomy = value;
 		if(const auto found = province_rules.static_modifiers.find("in_capital_state"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) if(key == "local_governing_cost") catalog.in_capital_state_governing = value;
 		if(const auto found = province_rules.static_modifiers.find("over_governing_capacity_modifier"); found != province_rules.static_modifiers.end())

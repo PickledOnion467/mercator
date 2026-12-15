@@ -135,7 +135,7 @@ inline void preview_institutions_month(preview_catalog& catalog) {
 inline double preview_embrace_development(preview_catalog const& catalog, size_t p) {
 	auto const& profile = catalog.province_profiles[p];
 	const double development = profile.development[0] + profile.development[1] + profile.development[2];
-	return development * (1.0 - std::clamp(profile.local_autonomy, 0.0, 100.0) / 100.0);
+	return development * (1.0 - preview_effective_autonomy(catalog, p) / 100.0);
 }
 // The share of a country's development (autonomy taken off) in provinces where the institution is at 100 (FUN_1403f5510).
 inline double preview_institution_share(preview_catalog const& catalog, unsigned country, size_t k) {

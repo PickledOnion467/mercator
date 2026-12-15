@@ -1112,6 +1112,21 @@ int main(int argc, char** argv) {
 			preview_enforce_peace(catalog, 0, true, &taken, &none, 0.0);
 			expect(catalog.wars.size() == 1 && catalog.sieges.size() == 1 && catalog.sieges[0].province == 2, "the peace left its siege, or lifted another war's");
 		}
+		// Territory autonomy floor (territory_core / territory_non_core min_local_autonomy; a modded 70 / 80 here).
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.owners = {0, 1, 1, 1};
+			catalog.province_profiles.resize(4);
+			catalog.province_profiles[1].area_key = "home"; catalog.province_profiles[1].local_autonomy = 10;
+			catalog.province_profiles[2].area_key = "taken"; catalog.province_profiles[2].local_autonomy = 9.6;
+			catalog.province_profiles[3].area_key = "taken"; catalog.province_profiles[3].core_countries = {1};
+			catalog.territory_core_min_autonomy = 70; catalog.territory_non_core_min_autonomy = 80;
+			expect(preview_effective_autonomy(catalog, 2) == 9.6, "a territory floor applied before the start's states");
+			catalog.states["home|1"] = true;
+			expect(preview_effective_autonomy(catalog, 1) == 10 && preview_effective_autonomy(catalog, 2) == 80 && preview_effective_autonomy(catalog, 3) == 70,
+				"territory autonomy is not max(local, min_local_autonomy of territory_core / territory_non_core)");
+		}
 		// Mothball all / activate all forts: only the country's forts, and the counts follow.
 		{
 			preview_catalog catalog;

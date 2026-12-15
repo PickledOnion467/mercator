@@ -117,7 +117,7 @@ inline preview_building_value preview_ai_building_value(preview_catalog const& c
 	const auto* old = preview_replaced_building(catalog, p, def);
 	const auto delta = [&](std::string_view key) { return preview_building_modifier(&def, key) - preview_building_modifier(old, key); };
 	const bool capital = k.capital == p;
-	const double kept = 1.0 - (capital ? 0.0 : profile.local_autonomy) / 100.0;
+	const double kept = 1.0 - (capital ? 0.0 : preview_effective_autonomy(catalog, p)) / 100.0;
 	const auto at = [](std::vector<double> const& v, size_t i) { return i < v.size() ? v[i] : 0.0; };
 	// Manpower (FUN_1401e7b00 via FUN_140a0b740), in thousands: 125 men per base manpower point per local_manpower_modifier,
 	// local_manpower in thousands.

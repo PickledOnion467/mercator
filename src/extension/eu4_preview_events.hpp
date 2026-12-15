@@ -7335,7 +7335,7 @@ inline double preview_autonomy_adjusted_development(preview_catalog const& catal
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
 		if(catalog.owners[p] != country) continue;
 		auto const& profile = catalog.province_profiles[p];
-		total += double(profile.development[0] + profile.development[1] + profile.development[2]) * (1.0 - std::clamp(profile.local_autonomy, 0.0, 100.0) / 100.0);
+		total += double(profile.development[0] + profile.development[1] + profile.development[2]) * (1.0 - preview_effective_autonomy(catalog, p) / 100.0);
 	}
 	return total;
 }
@@ -8181,7 +8181,7 @@ inline void preview_war_exhaustion_month(preview_catalog& catalog) {
 				if(catalog.owners[p] != id) continue;
 				auto const& profile = catalog.province_profiles[p];
 				const double weight = double(profile.development[0] + profile.development[1] + profile.development[2]) *
-					(1.0 - std::clamp(profile.local_autonomy, 0.0, 100.0) / 100.0);
+					(1.0 - preview_effective_autonomy(catalog, p) / 100.0);
 				all += weight;
 				if((p < catalog.province_blockaded.size() && catalog.province_blockaded[p]) ||
 						(profile.coastal && p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != id)) cut += weight;
