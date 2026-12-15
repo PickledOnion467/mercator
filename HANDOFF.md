@@ -158,6 +158,13 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   DirectShow `sound::audio_instance` at asset volume x master x interface volume. Hidden-window runs are silent.
   Open: eu4.exe's own `default_clicksound` (string 141ff5fac, no direct code reference found) is untraced; event,
   war, peace, tab and unit sounds (declarewar, peace_accepted, tab_*, army_click...) are not wired yet; no music.
+- **Player decisions**: the decisions page's execute button sends `take_decision` (argument: one-based index into
+  `catalog.decisions`; rows stay sorted by title). `preview_player_take_decision` (eu4_preview_events.hpp) re-checks
+  potential and allow, ignores ai_will_do and runs the effect as the AI's path does. The button is enabled only on the
+  player's own page. Sim tests: allowed, allow fails, potential fails, unknown index or country. Live check:
+  `MERCATOR_FRAME_PROFILE_DECISION=1` with the command day presses it; as TUR on day 30 it took
+  enforce_religion_muslim on the simulation thread (FRA, ENG and CAS had none available). Not done: the decision's
+  requirement and effect tooltips, and EU4's confirmation popup.
 - **Player diplomatic actions** (1d864a3): the diplomacy view's action rows send `preview_ui_action::diplomatic_action`
   (argument: one-based index into `catalog.diplomatic_actions`, which now keeps each action's `key`).
   `preview_player_diplomatic_action` (eu4_preview_ai_alliances.hpp) handles alliance (target's

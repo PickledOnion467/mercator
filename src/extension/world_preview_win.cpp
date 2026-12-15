@@ -1133,6 +1133,14 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::take_decision:
+			// The decisions page's execute button (preview_player_take_decision), for the player's own country only.
+			if(const auto player = frontend.playing_country(); player && target.argument) {
+				if(preview_player_take_decision(data.catalog, unsigned(player), target.argument - 1, preview_day(data.catalog.today), frontend.event_year))
+					dirty_label_countries.assign(data.catalog.countries.size(), true);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::set_focus:
 			// The court's national focus buttons: the current focus removes it, another sets it (cooldown preview_focus_wait_days).
 			if(const auto player = frontend.playing_country(); player && target.argument >= 0 && target.argument <= 2) {
@@ -10680,6 +10688,24 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						const auto error = view.replace_campaign(std::move(capture));
 						frame_profile << "# campaign_restore " << (error.empty() ? std::string("ok") : error) << " threaded " << (view.sim_threaded ? 1 : 0) << '\n';
 					}
+					// MERCATOR_FRAME_PROFILE_DECISION=1: also press the decisions page's execute button on the first decision the
+					// player can take, as a click sends it.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_DECISION").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						const unsigned player = unsigned(view.frontend.playing_country());
+						const preview_trigger_scope scope{&cat, player, view.frontend.event_year};
+						size_t pick = cat.decisions.size();
+						for(size_t d = 0; d < cat.decisions.size() && pick == cat.decisions.size(); ++d) {
+							auto const& dec = cat.decisions[d];
+							auto const& doc = *cat.event_documents[dec.document];
+							if(dec.effect && (!dec.potential || preview_eval_trigger(doc, dec.potential, scope) == true) &&
+									(!dec.allow || preview_eval_trigger(doc, dec.allow, scope) == true)) pick = d;
+						}
+						const size_t before = cat.decisions_taken.size();
+						if(pick < cat.decisions.size()) view.activate_ui({preview_ui_action::take_decision, unsigned(pick + 1)});
+						frame_profile << "# decision " << (pick < cat.decisions.size() ? cat.decisions[pick].key : std::string("none")) << " taken "
+							<< cat.decisions_taken.size() - before << '\n';
+					});
 					view.sim_transaction([&] {
 						view.activate_ui({preview_ui_action::take_loan});
 						view.sim_stop_day = profile_until_day;

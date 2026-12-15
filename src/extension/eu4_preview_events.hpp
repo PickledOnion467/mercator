@@ -6302,6 +6302,20 @@ inline void preview_ai_take_decision(preview_catalog& catalog, unsigned country,
 	preview_run_effects(*catalog.event_documents[d.document], d.effect, ctx);
 	catalog.decisions_taken.emplace_back(country, which);
 }
+// The player's execute button on the decisions page: the decision is taken when its potential and allow hold now (the
+// page enables the button by the same two triggers); ai_will_do is the AI's choice and does not apply. The effect runs
+// as the AI's does. Returns whether it was taken.
+inline bool preview_player_take_decision(preview_catalog& catalog, unsigned country, size_t which, preview_day today, int year) {
+	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned || which >= catalog.decisions.size()) return false;
+	auto const& d = catalog.decisions[which];
+	if(!d.effect) return false;
+	auto const& doc = *catalog.event_documents[d.document];
+	const preview_trigger_scope scope{&catalog, country, year};
+	if(d.potential && preview_eval_trigger(doc, d.potential, scope) != true) return false;
+	if(d.allow && preview_eval_trigger(doc, d.allow, scope) != true) return false;
+	preview_ai_take_decision(catalog, country, which, today, year);
+	return true;
+}
 inline void preview_ai_decisions(preview_catalog& catalog, unsigned country, preview_day today, int year) {
 	if(const int which = preview_ai_pick_decision(catalog, country, year); which >= 0) preview_ai_take_decision(catalog, country, size_t(which), today, year);
 }

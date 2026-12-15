@@ -802,6 +802,37 @@ int main(int argc, char** argv) {
 			{ preview_catalog catalog; setup(catalog, 1.0, 100, "factor = 12 modifier = { factor = 3 always = yes }"); preview_ai_embrace_month(catalog, 1, nullptr);
 				expect(embraced(catalog), "a holding modifier multiplies the weight (12 x 3 x 1.0 >= 25)"); }
 		}
+		// The player's decisions: taken when potential and allow hold (ai_will_do does not apply), refused otherwise.
+		{
+			const auto setup = [](preview_catalog& catalog, std::string const& potential, std::string const& allow) {
+				catalog.countries.resize(2);
+				catalog.countries[1].owned = true;
+				catalog.countries[1].military.treasury = 10;
+				catalog.event_documents.push_back(std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+					"d = { potential = { " + potential + " } allow = { " + allow + " } effect = { add_treasury = 25 } ai_will_do = { factor = 0 } }")));
+				auto const& doc = *catalog.event_documents[0];
+				preview_catalog::decision_entry d;
+				d.key = "d";
+				for(auto child = doc.nodes[doc.nodes[0].first_child].first_child; child; child = doc.nodes[child].next_sibling) {
+					auto const& n = doc.nodes[child];
+					if(n.key == "potential") d.potential = child;
+					else if(n.key == "allow") d.allow = child;
+					else if(n.key == "effect") d.effect = child;
+					else if(n.key == "ai_will_do") d.ai_will_do = child;
+				}
+				catalog.decisions = {d};
+			};
+			{ preview_catalog catalog; setup(catalog, "always = yes", "always = yes");
+				expect(preview_ai_pick_decision(catalog, 1, 1444) < 0, "ai_will_do factor 0 must keep the AI from the decision");
+				expect(preview_player_take_decision(catalog, 1, 0, 0, 1444) && std::abs(catalog.countries[1].military.treasury - 35) < 1e-9 &&
+					catalog.decisions_taken.size() == 1, "the player's decision did not run its effect"); }
+			{ preview_catalog catalog; setup(catalog, "always = yes", "always = no");
+				expect(!preview_player_take_decision(catalog, 1, 0, 0, 1444) && catalog.countries[1].military.treasury == 10, "a decision whose allow fails was taken"); }
+			{ preview_catalog catalog; setup(catalog, "always = no", "always = yes");
+				expect(!preview_player_take_decision(catalog, 1, 0, 0, 1444) && catalog.decisions_taken.empty(), "a decision whose potential fails was taken"); }
+			{ preview_catalog catalog; setup(catalog, "always = yes", "always = yes");
+				expect(!preview_player_take_decision(catalog, 1, 5, 0, 1444) && !preview_player_take_decision(catalog, 0, 0, 0, 1444), "an unknown decision or country was accepted"); }
+		}
 		// The pool fund's request queue (FUN_14011ba80 loan repayments, FUN_14011ee10 payment).
 		{
 			const auto setup = [](preview_catalog& catalog, double pool, double treasury) {

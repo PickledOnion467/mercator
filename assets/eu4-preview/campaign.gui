@@ -13543,7 +13543,7 @@ guiTypes = {
 							font = "vic_18"
 							format = "left"
 							mercator_binding = "row_title"
-							mercator_tooltip = "{row_title}: taking decisions is not available yet."
+							mercator_tooltip = "{row_title}"
 						}
 						iconType = {
 							name = "decisions_row_checkbox"
@@ -13562,8 +13562,10 @@ guiTypes = {
 							name = "decisions_row_execute"
 							position = { x = 390 y = 5 }
 							quadTextureSprite = "GFX_execute_decision"
+							mercator_action = "take_decision"
+							mercator_argument = "row"
 							mercator_enabled_when = "row_allowed"
-							mercator_tooltip = "{row_title}: taking decisions is not available yet."
+							mercator_tooltip = "Take {row_title}."
 						}
 					}
 				}
