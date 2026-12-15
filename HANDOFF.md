@@ -101,6 +101,8 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - Start armies (FUN_1403771b0, lines 252-269 of the decompile): without an infantry type the infantry share goes to
     cavalry, so a cavalry-only country (Anbennar's centaurs) raises its whole start army as cavalry (#463). Not done:
     an artillery-only country, and the start army's home-province order (the country +0x14b0 +0x338 list).
+  - kill_units = { who type amount } (province scope) removes up to amount of who's units whose kind or unit key is
+    type in the province (Anbennar's setup event trims I78 and its vassals, #474). Removal order not traced.
   - Performance: the alliance day holds a per-owner province index (preview_owner_index); claim / core_claim walk it.
   - Ruler and heir flags keep their set day (preview_country::ruler_flag_days / heir_flag_days, beside the flag lists,
     catalog.today's scale, negative for history, INT_MIN unknown; Harbor #460/#466). History repeats are kept. Cleared

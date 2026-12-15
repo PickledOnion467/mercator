@@ -487,6 +487,14 @@ int main(int argc, char** argv) {
 			preview_run_effects(*doc, doc->nodes[0].first_child, ctx);
 			expect(catalog.armies.size() == 1 && catalog.armies[0].owner == 1 && catalog.armies[0].location == 1 && catalog.armies[0].units.size() == 2 && ctx.unhandled == 0,
 				"capital_scope = { PREV = { cavalry = PREV } } did not raise the country's cavalry in its capital");
+			auto kill = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"x = { capital_scope = { kill_units = { who = PREV type = cavalry amount = 1 } } }"
+				" y = { capital_scope = { kill_units = { who = PREV type = infantry amount = 5 } kill_units = { who = PREV type = cav amount = 9 } } }"));
+			const auto kx = kill->nodes[0].first_child;
+			preview_run_effects(*kill, kx, ctx);
+			expect(catalog.armies[0].units.size() == 1 && ctx.unhandled == 0, "kill_units did not remove one cavalry regiment");
+			preview_run_effects(*kill, kill->nodes[kx].next_sibling, ctx);
+			expect(catalog.armies[0].units.empty() && ctx.unhandled == 0, "kill_units by unit key did not remove the rest");
 		}
 		{
 			// EU4 reads logical operators in any case (flavor_geo.1's `not = { ... }`, which original EU4 fires on_startup).

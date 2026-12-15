@@ -5281,6 +5281,33 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			catalog.armies.push_back(std::move(army));
 			return;
 		}
+		// kill_units = { who = <country> type = <kind or unit key> amount = N } (province scope): up to N of that country's
+		// units of the type in the province are removed (Anbennar's setup takes I78's and its vassals' start cavalry and
+		// ships, Harbor #474). Which units go first is not traced: armies in order, each from its last unit.
+		if(key == "kill_units"sv && node.block) {
+			std::string who_word, type;
+			long amount = LONG_MAX;
+			for(auto f = node.first_child; f; f = doc.nodes[f].next_sibling) {
+				auto const& fn = doc.nodes[f];
+				if(fn.key == "who"sv) who_word = fn.value;
+				else if(fn.key == "type"sv) type = fn.value;
+				else if(fn.key == "amount"sv) amount = std::max(0L, std::atol(fn.value.c_str()));
+			}
+			const auto who = who_word.empty() ? std::optional<unsigned>(ctx.province < catalog.owners.size() ? catalog.owners[ctx.province] : 0u) :
+				preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from, ctx.prev_here()}, who_word);
+			if(!who || !*who || type.empty()) { ++ctx.unhandled; return; }
+			for(auto& army : catalog.armies) {
+				if(amount <= 0) break;
+				if(army.owner != *who || army.location != ctx.province || army.units.empty()) continue;
+				for(size_t u = army.units.size(); u-- > 0 && amount > 0;) {
+					const auto t = army.units[u].type;
+					if(t >= catalog.unit_types.size() || (catalog.unit_types[t].kind != type && catalog.unit_types[t].key != type)) continue;
+					army.units.erase(army.units.begin() + std::ptrdiff_t(u));
+					--amount;
+				}
+			}
+			return;
+		}
 		if(key == "change_religion"sv && !node.block) {
 			std::string religion = value;
 			if(!catalog.religion_country_modifiers.contains(religion)) {
