@@ -5,6 +5,7 @@
 #include "eu4_ui_parse.hpp"
 #include "eu4_preview_trade.hpp"
 #include "eu4_preview_war.hpp"
+#include "eu4_preview_alerts.hpp"
 #include "eu4_preview_events.hpp"
 #include "eu4_preview_technology.hpp"
 #include "eu4_preview_institutions.hpp"
@@ -51,7 +52,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 
 enum class preview_ui_action { none, single_player, main_menu, random_country, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus, diplomacy_tab,
 	map_mode_slot, map_mode_category, map_mode_pick, map_mode_remove, map_mode_add, map_mode_list_close, diplomatic_action, toggle_shadows,
-	merchant_collect, merchant_transfer, merchant_recall, merchant_cancel, take_decision, reduce_war_exhaustion, army_goto, army_next, army_prev, army_disband, army_split, army_detach_siege, recruit_general, policy_slot, policy_choose, policy_close, leader_open, leader_choose, leader_none, leader_close, leader_dismiss, leader_detach, army_force_march, army_consolidate, religion_send, army_scorch, recruit_leader, culture_promote, culture_demote, culture_select, army_attach, army_allow_attach, army_merge, reorg_open, reorg_close, reorg_move, reorg_kind, reorg_select, army_detach_damaged, monarch_general, war_taxes, debase_currency, go_bankrupt, siege_view_close, siege_view_toggle, mothball_all_forts, activate_all_forts, promote_mercantilism, strengthen_government, upgrade_rank, complete_mission, send_colonist, colonial_ok, colonial_type, steer_trade };
+	merchant_collect, merchant_transfer, merchant_recall, merchant_cancel, take_decision, reduce_war_exhaustion, army_goto, army_next, army_prev, army_disband, army_split, army_detach_siege, recruit_general, policy_slot, policy_choose, policy_close, leader_open, leader_choose, leader_none, leader_close, leader_dismiss, leader_detach, army_force_march, army_consolidate, religion_send, army_scorch, recruit_leader, culture_promote, culture_demote, culture_select, army_attach, army_allow_attach, army_merge, reorg_open, reorg_close, reorg_move, reorg_kind, reorg_select, army_detach_damaged, monarch_general, war_taxes, debase_currency, go_bankrupt, siege_view_close, siege_view_toggle, mothball_all_forts, activate_all_forts, promote_mercantilism, strengthen_government, upgrade_rank, complete_mission, send_colonist, colonial_ok, colonial_type, steer_trade, alert };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -290,6 +291,7 @@ class preview_world_interface {
 	preview_ui_target focused{};
 	hit_regions targets, navigation_hits, clock_hits;
 	hit_regions map_icon_hits; // the trade map mode's node panels and steer buttons, drawn over the map each frame
+	hit_regions alert_hits;    // the alert banners (draw_alerts), argument = alert id
 	preview_ui_target hovered{};
 	bool tooltip = false;
 	std::chrono::steady_clock::time_point hover_since{};
@@ -6717,10 +6719,12 @@ private:
 				}
 		if(tooltip) {
 			const auto source = std::ranges::find(campaign_controls, hovered, &authored_control::target);
-			if(source != campaign_controls.end()) {
-				const auto help = expand_bindings(campaign_tooltips[source->widget], values);
-				const auto region = std::ranges::find(targets, hovered, &ui::target_region<preview_ui_target>::token);
-				if(!help.empty() && region != targets.end() && !eu4_tooltip_art.rgba.empty() && eu4_tooltip_max_width > 2 * eu4_tooltip_border) {
+			const bool alert_tip = hovered.action == preview_ui_action::alert && hovered.argument < alert_tooltips.size();
+			if(source != campaign_controls.end() || alert_tip) {
+				const auto help = alert_tip ? alert_tooltips[hovered.argument] : expand_bindings(campaign_tooltips[source->widget], values);
+				auto const& hit_list = alert_tip ? alert_hits : targets;
+				const auto region = std::ranges::find(hit_list, hovered, &ui::target_region<preview_ui_target>::token);
+				if(!help.empty() && region != hit_list.end() && !eu4_tooltip_art.rgba.empty() && eu4_tooltip_max_width > 2 * eu4_tooltip_border) {
 					// EU4's tooltip box: the text in the ToolTip font, wrapped at maxWidth less both borders, the box as wide
 					// as its widest line plus the borders and its texture sliced by the border; wrapped at maxWidth less four borders. A colour code holds across
 					// line breaks until §! (each drawn line starts again with the colour in force).
@@ -6804,7 +6808,7 @@ private:
 						goto tooltip_done;
 					}
 				}
-				if(!help.empty() && region != targets.end()) {
+				if(!alert_tip && !help.empty() && region != targets.end()) {
 					const auto& node = campaign_layout->widgets[source->widget];
 					const auto body = present(*source);
 					// Tooltip-only icons explain themselves in the body; titles belong to labelled controls.
@@ -7862,6 +7866,187 @@ void main() {
 		glViewport(0, 0, viewport_width, viewport_height);
 		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
 	}
+	// EU4's alerts (graphics/alertmanager.cpp, interface/alerts.gui alerticon_window), drawn under the top bar.
+	// - Slots: alerticon_startposition (140, 78), alerticon_offset 45 px apart, 450 / 45 = 10 to a row (FUN_140df20f0,
+	//   param +0x10), rows 51 px apart (FUN_140df5860). A new alert takes the slot after the last one shown whose
+	//   category is the same or higher, and the ones after it move up a slot (FUN_140e06fb0); a removed one's followers
+	//   move down (FUN_140e0d650).
+	// - Motion (FUN_140df5860, dt = the frame's seconds): a new alert starts at its column, y = -64, at rest. Falling:
+	//   vy += 65 dt, clamped to +-30, y += 5 vy dt; on reaching its row it bounces (vy x -0.4) once, then stops there.
+	//   Sideways it eases to its column: the speed grows 140 / s to at most 170 px/s, and within 25 px drops 120 / s to
+	//   no less than 20 px/s, stopping on the column.
+	// - Window: alerticon_banner (the category's banner from common/alerts.txt; GFX_alerticon_banner is 20 frames at
+	//   20 fps that pauses 2 s after each loop) at (10, 1), alerticon (GFX_alerticons, frame = the id) at (19, 11).
+	// - Right-click dismisses for now, Shift+right-click disables it (FUN_140e02120; EU4 keeps disabled alerts in its
+	//   settings, Mercator for the session). A dismissed alert shows again once its condition has lapsed and returns.
+	struct alert_view { unsigned id = 0; uint8_t category = 2; int slot = 0; float x = 0, y = -64.f, vy = 0, vx = 0; bool landed = false; std::chrono::steady_clock::time_point shown{}; };
+	std::vector<alert_view> alerts_shown;
+	std::array<bool, 114> alert_dismissed{}, alert_disabled{};
+	std::array<std::wstring, 114> alert_tooltips;
+	std::array<std::vector<std::pair<std::wstring, std::wstring>>, 114> alert_bindings; // $NUM$, $LIST$ ... per alert, set by the view // set by the view: "<name>_instant\n<name>_delayed\n\nALERT_RIGHTCLICK"
+	std::chrono::steady_clock::time_point alerts_tick{};
+	std::unordered_map<unsigned, army_counter_texture> alert_textures;
+	static constexpr float alert_start_x = 140.f, alert_start_y = 78.f, alert_offset = 45.f, alert_row = 51.f;
+	static constexpr int alerts_per_row = 450 / 45;
+	float alert_column(int slot) const { return float(slot % alerts_per_row) * alert_offset + alert_start_x; }
+	float alert_row_y(int slot) const { return float(slot / alerts_per_row) * alert_row + alert_start_y; }
+	// Brings the shown alerts in line with today's: returns the ids that just appeared (for their sound).
+	std::vector<unsigned> set_alerts(std::span<const unsigned> current, std::array<uint8_t, 114> const& categories) {
+		std::vector<unsigned> added;
+		std::array<bool, 114> on{};
+		for(const auto id : current) if(id < on.size()) on[id] = true;
+		for(unsigned id = 0; id < on.size(); ++id) if(!on[id]) alert_dismissed[id] = false;
+		for(size_t i = 0; i < alerts_shown.size();) {
+			const auto id = alerts_shown[i].id;
+			if(on[id] && !alert_dismissed[id] && !alert_disabled[id]) { ++i; continue; }
+			remove_alert_at(i);
+		}
+		for(const auto id : current) {
+			if(id >= on.size() || alert_dismissed[id] || alert_disabled[id] || categories[id] > 2) continue;
+			if(std::ranges::any_of(alerts_shown, [&](auto const& a) { return a.id == id; })) continue;
+			alert_view a;
+			a.id = id;
+			a.category = categories[id];
+			int slot = 0;
+			for(auto const& b : alerts_shown) if(b.category <= a.category) slot = std::max(slot, b.slot + 1);
+			for(auto& b : alerts_shown) if(b.slot >= slot) ++b.slot;
+			a.slot = slot;
+			a.x = alert_column(slot);
+			a.shown = std::chrono::steady_clock::now();
+			alerts_shown.push_back(a);
+			added.push_back(id);
+		}
+		for(auto const& a : alerts_shown) {
+			const std::string name(preview_alert_names[a.id]);
+			auto text = localised_text(name + "_instant") + L"\n" + localised_text(name + "_delayed");
+			for(auto const& [key, value] : alert_bindings[a.id])
+				for(size_t at = text.find(key); at != text.npos; at = text.find(key, at + value.size())) text.replace(at, key.size(), value);
+			alert_tooltips[a.id] = text + L"\n\n" + localised_text("ALERT_RIGHTCLICK");
+		}
+		return added;
+	}
+	void remove_alert_at(size_t i) {
+		const int slot = alerts_shown[i].slot;
+		alerts_shown.erase(alerts_shown.begin() + std::ptrdiff_t(i));
+		for(auto& b : alerts_shown) if(b.slot > slot) --b.slot;
+	}
+	bool dismiss_alert(unsigned id, bool disable) {
+		const auto it = std::ranges::find(alerts_shown, id, &alert_view::id);
+		if(it == alerts_shown.end()) return false;
+		(disable ? alert_disabled : alert_dismissed)[id] = true;
+		remove_alert_at(size_t(it - alerts_shown.begin()));
+		return true;
+	}
+	// One frame of FUN_140df5860's motion. dt is capped so a stalled frame does not throw an alert past its row.
+	void animate_alerts(float dt) {
+		dt = std::clamp(dt, 0.f, .1f);
+		for(auto& a : alerts_shown) {
+			a.vy = std::clamp(a.vy, -30.f, 30.f);
+			const float row = alert_row_y(a.slot);
+			float base = a.y;
+			if(row <= a.y) {
+				a.vy = a.landed ? 0.f : a.vy * -.4f;
+				a.landed = true;
+				base = row;
+			} else a.vy += dt * 65.f;
+			a.y = a.vy * dt * 5.f + base;
+			const float column = alert_column(a.slot);
+			if(a.x != column) {
+				const float gap = std::abs(column - a.x);
+				a.vx = gap <= 25.f ? std::max(20.f, a.vx - dt * 120.f) : std::min(170.f, a.vx + dt * 140.f);
+				const float step = a.vx * dt;
+				if(step >= gap) { a.x = column; a.vx = 0; }
+				else a.x += column > a.x ? step : -step;
+			}
+		}
+	}
+	bool alerts_moving() const {
+		return std::ranges::any_of(alerts_shown, [&](auto const& a) {
+			return !a.landed || a.vy != 0.f || a.x != alert_column(a.slot) || a.category == 0; // the HIGH banner animates
+		});
+	}
+	void draw_alerts(int viewport_width, int viewport_height, preview_catalog const& catalog) {
+		alert_hits.clear();
+		if(!active || !program || !campaign_country) return;
+		const auto now = std::chrono::steady_clock::now();
+		const float dt = alerts_tick.time_since_epoch().count() ? std::chrono::duration<float>(now - alerts_tick).count() : 0.f;
+		alerts_tick = now;
+		animate_alerts(dt);
+		// A hidden-window test capture draws one frame per picture: the alerts are shown where they come to rest.
+		static const bool settle = GetEnvironmentVariableW(L"MERCATOR_HIDDEN_WINDOW", nullptr, 0) > 1;
+		if(settle)
+			for(auto& a : alerts_shown) { a.x = alert_column(a.slot); a.y = alert_row_y(a.slot); a.vx = a.vy = 0; a.landed = true; }
+		if(alerts_shown.empty()) return;
+		const auto* icons = named_artwork("GFX_alerticons");
+		if(!icons) return;
+		const float z = float(layout_dpi) / 96.f;
+		const auto u = [z](float v) { return long(std::lround(v * z)); };
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		const int w = int(u(64.f)), h = int(u(64.f));
+		for(auto const& a : alerts_shown) {
+			const auto* banner = named_artwork(catalog.alert_banners[std::min<size_t>(a.category, 2)]);
+			unsigned frame = 0;
+			if(banner && banner->frames > 1) {
+				// 20 frames at 20 fps (GFX_alerticon_banner), then 2 s on the first frame (pause_on_loop), from when shown.
+				const float t = std::fmod(std::chrono::duration<float>(now - a.shown).count(), float(banner->frames) / 20.f + 2.f);
+				frame = t < float(banner->frames) / 20.f ? std::min(banner->frames - 1, unsigned(t * 20.f)) : 0u;
+			}
+			const std::wstring key = std::to_wstring(a.id) + L"|" + std::to_wstring(a.category) + L"|" + std::to_wstring(frame);
+			auto& entry = alert_textures[a.id];
+			if(!entry.texture) {
+				glGenTextures(1, &entry.texture);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			if(entry.key != key || entry.width != w || entry.height != h) {
+				canvas out(w, h, true);
+				if(!out.pixels) continue;
+				if(banner) {
+					const RECT r{u(10.f), u(1.f), u(10.f + float(banner->frame_width())), u(1.f + float(banner->height))};
+					out.blit(*banner, r, 255, &r, frame);
+				}
+				if(a.id < std::max(1u, icons->frames)) {
+					const RECT r{u(19.f), u(11.f), u(19.f + float(icons->frame_width())), u(11.f + float(icons->height))};
+					out.blit(*icons, r, 255, &r, a.id);
+				}
+				GdiFlush();
+				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+				glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+				glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+				glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+				entry.key = key;
+				entry.width = w;
+				entry.height = h;
+			}
+			const long left = u(a.x), top = u(a.y);
+			glViewport(left, viewport_height - (top + h), w, h);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			if(banner)
+				alert_hits.push_back({logical_rect(RECT{left + u(10.f), top + u(1.f), left + u(10.f + float(banner->frame_width())),
+					top + u(1.f + float(banner->height))}), {preview_ui_action::alert, a.id}, true});
+		}
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
 	// EU4's trade route branch panels (FUN_1410a6ec0 -> FUN_1413378c0, mapicons.gui "trade_route_branch"), one per trade
 	// link whose source node's location the player has discovered, in the trade map mode: an 80 x 40 window centred on the
 	// route's anchor. GFX_trade_branch_panel_bg at (0, -45); branch_income, the value sent along the link (link +0x10, in
@@ -8421,6 +8606,7 @@ void main() {
 		if(!active) return false;
 		const POINT cursor{x, y};
 		if(campaign_country && ui::hit_test<preview_ui_target>(map_icon_hits, x, y, true).action != preview_ui_action::none) return true;
+		if(campaign_country && ui::hit_test<preview_ui_target>(alert_hits, x, y, true).action != preview_ui_action::none) return true;
 		if(PtInRect(&clock_bounds, cursor)) return true;
 		if(authored()) {
 			const auto inside = [&](RECT const& rect) { return PtInRect(&rect, cursor) != FALSE; };
@@ -8449,6 +8635,7 @@ void main() {
 		}
 		const auto panel = ui::hit_test<preview_ui_target>(targets, x, y, true);
 		if(panel.action != preview_ui_action::none || !campaign_country) return panel;
+		if(const auto alert = ui::hit_test<preview_ui_target>(alert_hits, x, y, true); alert.action != preview_ui_action::none) return alert;
 		return ui::hit_test<preview_ui_target>(map_icon_hits, x, y, true);
 	}
 	std::optional<POINT> point(preview_ui_target target) const {
@@ -8465,6 +8652,8 @@ void main() {
 		if(campaign_country)
 			if(const auto point = locate(navigation_hits)) return point;
 		if(const auto point = locate(targets)) return point;
+		if(campaign_country)
+			if(const auto point = locate(alert_hits)) return point;
 		if(campaign_country) return locate(map_icon_hits);
 		return std::nullopt;
 	}

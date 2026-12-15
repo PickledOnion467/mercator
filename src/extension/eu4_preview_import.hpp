@@ -14,6 +14,7 @@
 #include "eu4_preview_economy.hpp"
 #include "eu4_preview_military.hpp"
 #include "eu4_preview_trade.hpp"
+#include "eu4_preview_alerts.hpp"
 #include "eu4_preview_ambient.hpp"
 #include "eu4_preview_seasons.hpp"
 #include "eu4_preview_climate.hpp"
@@ -3721,6 +3722,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		phase("site models");
 		collect_preview_models(files, sdk, entities, bindings, catalog, new_to_old, float(map.height));
 		read_preview_trade_route_curves(files, catalog, float(map.height));
+		if(const auto alerts = files.resolve("common/alerts.txt"); !alerts.empty())
+			preview_read_alerts(mercator::eu4::script::parse(read_pdx_asset(alerts), mercator::eu4::display_path(alerts)), catalog);
 		phase("ground decorations");
 		collect_preview_ground_objects(files, map, entities, bindings, catalog);
 	}

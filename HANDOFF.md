@@ -79,6 +79,20 @@ Questions the owner hasn't answered yet:
 ## 3. State now
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
+- **Alert icons** (owner: "add the popups including sliding animations and dismissal", EU4's alert banners under the
+  top bar). eu4_preview_alerts.hpp: the 114 alert ids of FUN_140df20f0 (id = GFX_alerticons frame), categories, banners
+  and sounds from common/alerts.txt (mod overlay; unlisted alerts stay disabled). world_preview_ui_win.hpp
+  `set_alerts`/`animate_alerts`/`draw_alerts`: slot order (after the last shown alert of the same or higher category,
+  FUN_140e06fb0), the fall/bounce and sideways easing of FUN_140df5860, the 20-frame HIGH banner, right-click dismiss
+  and Shift+right-click disable (FUN_140e02120; disabled is per session, EU4 saves it), tooltips from
+  <name>_instant/_delayed + ALERT_RIGHTCLICK in EU4's tooltip box, new_alert on arrival. Refreshed after each day and
+  when the campaign country changes (`refresh_alerts`; MERCATOR_TRACE_ALERTS=1 prints the ids). Hidden-window
+  captures draw them at rest. Conditions so far: advisor slot, at war, national decisions, disputed succession
+  (dynasty rule of case 0xf, partial), max monarch power, too few rivals, merchant idle (case 0x5d, partial), seize
+  land / call diet / sell titles. France 1444 vs EU4: same row except merchant idle (Mercator's player has unplaced
+  merchants; unverified whether EU4 places a human's start merchants) and disputed succession (EU4 shows it; every
+  de Valois realm has an heir in Mercator, so the target set is unknown). Also: eu4_preview_sprites.hpp refused
+  sprites over 32 frames, which hid GFX_alerticons (114).
 - **Simulation worker thread** (owner: keep rendering and input responsive whatever the speed; snapshots, authoritative
   commands, determinism, benchmarks before and after). `simulate_day()` in world_preview_win.cpp is the one day step:
   headless runs, tests and probes call it on the interface thread through `update_calendar`; the interactive map runs

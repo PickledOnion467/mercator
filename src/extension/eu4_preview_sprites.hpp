@@ -46,7 +46,7 @@ inline preview_sprite read_preview_sprite(mercator::eu4::DataFiles const& files,
 		unsigned frames = 1;
 		if(!frame_value.empty()) {
 			const auto [after, ec] = std::from_chars(frame_value.data(), frame_value.data() + frame_value.size(), frames);
-			if(ec != std::errc{} || after != frame_value.data() + frame_value.size() || frames < 1 || frames > 32) return {};
+			if(ec != std::errc{} || after != frame_value.data() + frame_value.size() || frames < 1 || frames > 4096) return {}; // GFX_alerticons has 114
 		}
 		const auto name = scalar(i, "texturefile");
 		if(name.empty()) return {};

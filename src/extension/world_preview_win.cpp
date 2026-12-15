@@ -955,10 +955,10 @@ struct preview {
 	// short. A test run with a hidden window stays silent.
 	std::unordered_map<std::string, sound::audio_instance> click_players;
 	sound::audio_instance* playing_click = nullptr;
-	void play_click(preview_ui_target target) {
+	void play_click(preview_ui_target target) { play_named_sound(frontend.click_sound_of(target)); }
+	void play_named_sound(std::string const& name) {
 		static const bool silent = GetEnvironmentVariableW(L"MERCATOR_HIDDEN_WINDOW", nullptr, 0) > 1;
 		if(silent) return;
-		auto const& name = frontend.click_sound_of(target);
 		if(name.empty()) return;
 		const auto found = data.catalog.sounds.find(name);
 		if(found == data.catalog.sounds.end()) return;
@@ -2954,6 +2954,35 @@ struct preview {
 		if(day_effects.event_year) frontend.event_year = day_effects.event_year;
 		if(day_effects.invalidate) frontend.invalidate();
 		day_effects = {};
+		refresh_alerts();
+	}
+	// The player's alerts (eu4_preview_alerts.hpp) from the published state: new ones drop in with the category's
+	// sound (common/alerts.txt, new_alert), lapsed ones leave and the rest slide along.
+	unsigned alerts_player = 0; // the country the alerts were last worked out for (a new campaign refreshes them)
+	void refresh_alerts() {
+		if(!frontend.active || data.synthetic) return;
+		const auto player = frontend.playing_country();
+		std::vector<unsigned> active;
+		auto const& catalog = data.catalog;
+		if(player && player < catalog.countries.size()) {
+			const int today = int(catalog.today);
+			active = preview_player_alerts(catalog, unsigned(player), int((catalog.start_days + today) / 365), today);
+			frontend.alert_bindings[42] = {{L"$NUM$", std::to_wstring(catalog.defines.get_int("NDiplomacy.NUM_POSSIBLE_RIVALS", 3))}};
+			std::wstring list;
+			for(const auto k : preview_disputed_successions(catalog, unsigned(player))) list += (list.empty() ? L"" : L"\n") + catalog.countries[k].name;
+			frontend.alert_bindings[15] = {{L"$LIST$", list}};
+		}
+		static const bool trace = std::getenv("MERCATOR_TRACE_ALERTS") != nullptr;
+		if(trace) {
+			std::fprintf(stderr, "alerts player=%u:", unsigned(player));
+			for(const auto id : active) std::fprintf(stderr, " %u", id);
+			std::fprintf(stderr, "\n");
+		}
+		const auto added = frontend.set_alerts(active, catalog.alert_categories);
+		if(!added.empty()) {
+			play_named_sound(catalog.alert_sounds[std::min<size_t>(catalog.alert_categories[added.front()], 2)]);
+			frontend.invalidate();
+		}
 	}
 
 	// The simulation thread (Mercator's threading, not an EU4 rule; MERCATOR_SIM_THREAD=0 keeps the days on the
@@ -5429,6 +5458,11 @@ struct preview {
 		}
 		draw_selection_box();
 		begin_section("draw: interface");
+		if(frontend.active && frontend.playing_country() != alerts_player) {
+			alerts_player = frontend.playing_country();
+			refresh_alerts();
+		}
+		if(frontend.active) frontend.draw_alerts(width, height, data.catalog);
 		if(frontend.active) {
 			frontend.set_map_texels(map_size_texels()); // colonial range in the province view's colonist button
 			frontend.draw(width, height, data.catalog, country, selected, ui_date, terrain, terrain_available(), clock.running, clock.speed, map_mode,
@@ -5960,6 +5994,13 @@ LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LP
 		SetFocus(hwnd);
 		return 0;
 	case WM_RBUTTONUP:
+		// A right-click on an alert dismisses it, Shift+right-click disables it (FUN_140e02120).
+		if(const auto hit = view->frontend.hit(x, y); hit.action == preview_ui_action::alert) {
+			view->frontend.dismiss_alert(hit.argument, (key & MK_SHIFT) != 0);
+			view->frontend.hover({});
+			view->frontend.invalidate();
+			return 0;
+		}
 		// A right-click on a primary map mode slot opens its list (MAPMODE_RIGHTCLICK).
 		if(const auto hit = view->frontend.hit(x, y); hit.action == preview_ui_action::map_mode_slot) {
 			view->frontend.open_mapmode_list(0x20, hit.argument);

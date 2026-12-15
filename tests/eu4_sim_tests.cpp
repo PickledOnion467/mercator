@@ -50,6 +50,7 @@
 #include "eu4_preview_ai_institutions.hpp"
 #include "eu4_preview_ai_alliances.hpp"
 #include "eu4_preview_ai_rivals.hpp"
+#include "eu4_preview_alerts.hpp"
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -355,6 +356,36 @@ int main(int argc, char** argv) {
 		expect(lucky_after(base_game, 1, 1444) == "BBBDDD", "The player must not be a lucky nation");
 		expect(lucky_after(modded, 0, 1444) == "DDD", "A mod's historial_lucky.txt did not replace the base list");
 		// Casus belli triggers: core_claim needs a core, claim a claim (cb_core / cb_conquest).
+		{
+			// Alerts (eu4_preview_alerts.hpp): common/alerts.txt categories and banners (a mod's override, unknown and
+			// unlisted names), and the conditions: an empty advisor seat, an idle merchant with a node it has power in, the
+			// output sorted by id.
+			preview_catalog catalog;
+			const auto doc = mercator::eu4::script::parse(
+				"alerts = { alert_advisor_slot = { category = LOW } merchant_idle = { category = MEDIUM } alert_bankrupt = { category = DISABLED } not_an_alert = { category = HIGH } }"
+				" icon = { HIGH = \"GFX_modded_banner\" } sound = { LOW = modded_sound }");
+			preview_read_alerts(doc, catalog);
+			expect(catalog.alert_categories[4] == 2 && catalog.alert_categories[93] == 1 && catalog.alert_categories[0] == 3 && catalog.alert_categories[6] == 3,
+				"alerts.txt categories were not read");
+			expect(catalog.alert_banners[0] == "GFX_modded_banner" && catalog.alert_sounds[2] == "modded_sound" && catalog.alert_sounds[0] == "new_alert",
+				"alerts.txt banners and sounds were not read");
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = 1;
+			catalog.countries[1].advisors[0] = preview_country::advisor{};
+			auto alerts = preview_player_alerts(catalog, 1, 1444, 0);
+			expect(alerts == std::vector<unsigned>{4}, "An empty advisor seat did not raise alert_advisor_slot alone");
+			catalog.countries[1].advisors = {preview_country::advisor{}, preview_country::advisor{}, preview_country::advisor{}};
+			catalog.countries[1].start_modifiers.insert_or_assign("merchants", 1.0);
+			catalog.trade_node_power.resize(3);
+			alerts = preview_player_alerts(catalog, 1, 1444, 0);
+			expect(alerts.empty(), "merchant_idle without a node where the country has power");
+			catalog.trade_node_power[2][1] = 5;
+			alerts = preview_player_alerts(catalog, 1, 1444, 0);
+			expect(alerts == std::vector<unsigned>{93}, "An idle merchant with a node to go to did not raise merchant_idle");
+			catalog.countries[1].advisors[1].reset();
+			alerts = preview_player_alerts(catalog, 1, 1444, 0);
+			expect(alerts == std::vector<unsigned>{4, 93}, "Alerts are not in id order");
+		}
 		{
 			preview_catalog catalog;
 			catalog.countries.resize(3);

@@ -1291,6 +1291,11 @@ struct preview_catalog {
 	// Crown land interactions (common/estate_crown_land: sale_of_titles, summon_the_diet, seize_land).
 	struct crown_land_interaction { std::string key; uint32_t document = 0, trigger = 0, effect = 0, ai_will_do = 0; int cooldown_months = 0; };
 	std::vector<crown_land_interaction> crown_land_interactions;
+	// common/alerts.txt (eu4_preview_alerts.hpp): each alert id's category (0 HIGH, 1 MEDIUM, 2 LOW, 3 DISABLED, the
+	// default for one the file leaves out), and each category's banner sprite and sound.
+	std::array<uint8_t, 114> alert_categories = [] { std::array<uint8_t, 114> a{}; a.fill(3); return a; }();
+	std::array<std::string, 3> alert_banners{"GFX_alerticon_banner", "GFX_alerticon_banner_med", "GFX_alerticon_banner_low"};
+	std::array<std::string, 3> alert_sounds{"new_alert", "new_alert", "new_alert"};
 	// Estate agendas (common/estate_agendas): the estate is the key's estate_* prefix.
 	struct estate_agenda { std::string key, estate; uint32_t document = 0, can_select = 0, selection_weight = 0, pre_effect = 0, task_requirements = 0, task_completed_effect = 0; };
 	std::vector<estate_agenda> estate_agendas;
