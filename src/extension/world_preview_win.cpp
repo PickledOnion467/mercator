@@ -1708,6 +1708,24 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::complete_mission:
+			// The mission view's complete button (countrymissionsview.gui mission_entry_button): the argument is the row x 8
+			// plus the slot. Completes the player's mission when preview_mission_ready holds.
+			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size() && target.argument % 8u) {
+				auto const& missions = data.catalog.countries[player].missions;
+				const unsigned row = target.argument / 8u + 1u, slot = target.argument % 8u;
+				for(size_t i = 0; i < missions.size(); ++i)
+					if(missions[i].row == row && missions[i].slot == slot) {
+						if(preview_mission_ready(data.catalog, unsigned(player), i, frontend.event_year)) {
+							preview_complete_mission(data.catalog, unsigned(player), i, preview_day(data.catalog.today), frontend.event_year);
+							preview_aggregate_economy(data.catalog);
+							dirty_label_countries.assign(data.catalog.countries.size(), true);
+						}
+						break;
+					}
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::upgrade_rank:
 			// The government view's rank button (FUN_1403167b0, executor FUN_1402bac00).
 			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {

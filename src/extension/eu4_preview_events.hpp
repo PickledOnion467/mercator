@@ -6161,36 +6161,46 @@ inline double preview_ai_will_do(mercator::eu4::script::Document const& doc, uin
 // required_missions completed, its trigger holding) is completed (a complete-mission command each, so missions that
 // only become available through these wait for the next pass). 1445 save: 38 countries hold thriving_arms_industry
 // from the generic build_army_mission (army_size_percentage = 1), taken between 1444.11.22 and 1445.2.2.
+// A mission's prerequisites (its required_missions) are all completed: EU4 draws the others greyed.
+inline bool preview_mission_unlocked(preview_country const& c, preview_mission_cell const& m) {
+	return std::ranges::all_of(m.required_keys, [&](std::string const& key) {
+		return std::ranges::any_of(c.missions, [&](auto const& other) { return other.key == key && other.completed; });
+	});
+}
+// A mission can be completed (FUN_1408d4fc0): not completed, its required missions completed, its trigger holding.
+inline bool preview_mission_ready(preview_catalog const& catalog, unsigned country, size_t index, int year) {
+	if(!country || country >= catalog.countries.size() || index >= catalog.countries[country].missions.size()) return false;
+	auto const& c = catalog.countries[country];
+	auto const& m = c.missions[index];
+	if(m.completed || m.key.empty() || !m.trigger || !preview_mission_unlocked(c, m)) return false;
+	const preview_trigger_scope scope{&catalog, country, year};
+	return preview_eval_trigger(*catalog.event_documents[m.document], m.trigger, scope) == true;
+}
+// Completes a mission (the complete-mission command, for the player's button and the AI): marks it and runs its effect,
+// with a random stream from the day and the country.
+inline void preview_complete_mission(preview_catalog& catalog, unsigned country, size_t index, preview_day today, int year) {
+	auto& m = catalog.countries[country].missions[index];
+	m.completed = true;
+	if(static const bool mission_debug = std::getenv("MERCATOR_CLAIM_DEBUG") != nullptr; mission_debug) {
+		size_t units = 0;
+		for(auto const& army : catalog.armies) if(army.owner == country && !army.navy) units += army.units.size();
+		std::fprintf(stderr, "mission %s %s day %d regiments %zu force_limit %.2f\n", catalog.countries[country].tag.c_str(), m.key.c_str(), int(today), units,
+			catalog.countries[country].economy.land_force_limit);
+	}
+	if(!m.effect) return;
+	std::mt19937 random(uint32_t(today) * 7919u + country + preview_seed_salt);
+	preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
+	ctx.random = &random;
+	preview_stab_event = m.key.c_str(); // names the mission in the MERCATOR_STAB_DEBUG / MERCATOR_CLAIM_DEBUG lines
+	preview_run_effects(*catalog.event_documents[m.document], m.effect, ctx);
+	preview_stab_event = "";
+}
 inline void preview_ai_missions(preview_catalog& catalog, unsigned country, preview_day today, int year) {
 	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return;
-	auto& missions = catalog.countries[country].missions;
-	const auto done = [&](std::string const& key) {
-		return std::ranges::any_of(missions, [&](auto const& m) { return m.key == key && m.completed; });
-	};
-	const preview_trigger_scope scope{&catalog, country, year};
 	std::vector<size_t> ready;
-	for(size_t i = 0; i < missions.size(); ++i) {
-		auto const& m = missions[i];
-		if(m.completed || m.key.empty() || !m.trigger || !std::ranges::all_of(m.required_keys, done)) continue;
-		if(preview_eval_trigger(*catalog.event_documents[m.document], m.trigger, scope) == true) ready.push_back(i);
-	}
-	for(const auto i : ready) {
-		auto& m = catalog.countries[country].missions[i];
-		m.completed = true;
-		if(static const bool mission_debug = std::getenv("MERCATOR_CLAIM_DEBUG") != nullptr; mission_debug) {
-			size_t units = 0;
-			for(auto const& army : catalog.armies) if(army.owner == country && !army.navy) units += army.units.size();
-			std::fprintf(stderr, "mission %s %s day %d regiments %zu force_limit %.2f\n", catalog.countries[country].tag.c_str(), m.key.c_str(), int(today), units,
-				catalog.countries[country].economy.land_force_limit);
-		}
-		if(!m.effect) continue;
-		std::mt19937 random(uint32_t(today) * 7919u + country + preview_seed_salt);
-		preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
-		ctx.random = &random;
-		preview_stab_event = m.key.c_str(); // names the mission in the MERCATOR_STAB_DEBUG / MERCATOR_CLAIM_DEBUG lines
-		preview_run_effects(*catalog.event_documents[m.document], m.effect, ctx);
-		preview_stab_event = "";
-	}
+	for(size_t i = 0; i < catalog.countries[country].missions.size(); ++i)
+		if(preview_mission_ready(catalog, country, i, year)) ready.push_back(i);
+	for(const auto i : ready) preview_complete_mission(catalog, country, i, today, year);
 }
 // The AI's wanted provinces, mission term (eu4.exe FUN_140183420 in the strategy update; FUN_14017e630 adds to the
 // list behind the save's conquer_prov). For every mission of the country's tree whose required missions are completed and
@@ -6976,6 +6986,37 @@ inline std::wstring preview_decision_tooltip(preview_catalog const& catalog, siz
 	if(d.effect) {
 		std::wstring effects;
 		preview_describe_effects(catalog, doc, d.effect, country, year, 0, effects, 0);
+		if(!effects.empty()) out += L"\nEffects:\n" + effects;
+	}
+	return out;
+}
+// A mission's tooltip, as the decision's: its title, whether it is complete, its prerequisites, each top-level condition
+// of its trigger with whether it holds now (as the script writes it, not in EU4's localised wording), then its effects.
+inline std::wstring preview_mission_tooltip(preview_catalog const& catalog, unsigned country, size_t index, int year) {
+	if(!country || country >= catalog.countries.size() || index >= catalog.countries[country].missions.size()) return {};
+	auto const& c = catalog.countries[country];
+	auto const& m = c.missions[index];
+	std::wstring out = m.name;
+	if(m.completed) out += L"\nCompleted.";
+	else if(!preview_mission_unlocked(c, m)) out += L"\nNot yet available.";
+	else out += preview_mission_ready(catalog, country, index, year) ? L"\nCan be completed now." : L"\nNot yet completed.";
+	if(!m.required.empty()) out += L"\nRequires: " + m.required;
+	if(m.key.empty() || m.document >= catalog.event_documents.size()) return out;
+	auto const& doc = *catalog.event_documents[m.document];
+	if(m.trigger && doc.nodes[m.trigger].first_child) {
+		const preview_trigger_scope scope{&catalog, country, year, 0, country};
+		out += L"\nConditions:";
+		for(auto child = doc.nodes[m.trigger].first_child; child; child = doc.nodes[child].next_sibling) {
+			auto const& n = doc.nodes[child];
+			const auto held = preview_eval_trigger_node(doc, child, scope);
+			out += held ? (*held ? L"\n  (yes) " : L"\n  (no) ") : L"\n  (unknown) ";
+			out += preview_script_text(n.key);
+			out += n.block ? std::wstring(L" = { ... }") : L" = " + preview_script_text(n.value);
+		}
+	}
+	if(m.effect) {
+		std::wstring effects;
+		preview_describe_effects(catalog, doc, m.effect, country, year, 0, effects, 0);
 		if(!effects.empty()) out += L"\nEffects:\n" + effects;
 	}
 	return out;

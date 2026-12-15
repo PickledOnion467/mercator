@@ -1260,6 +1260,12 @@ int main(int argc, char** argv) {
 			catalog.sieges.push_back({});
 			catalog.sieges.back().province = 1;
 			expect(std::abs(preview_province_trade_power(catalog, 1) - 6.6 * 0.95) < 1e-9, "a besieged province does not lose 0.25 x its base trade power");
+			// Blockaded as well: blockaded's -1 added too, 1.2 - 0.25 - 1 < 0, so nothing.
+			catalog.province_blockaded.assign(2, false);
+			catalog.province_blockaded[1] = true;
+			expect(preview_province_trade_power(catalog, 1) == 0.0, "a besieged, blockaded province kept trade power");
+			catalog.sieges.clear();
+			expect(std::abs(preview_province_trade_power(catalog, 1) - 6.6 * 0.2) < 1e-9, "a blockaded province does not lose its whole base trade power");
 		}
 		// The AI makes a state of a cored territory while it has governing capacity for it (FUN_1400a63c0).
 		for(const double capacity : {1000.0, 15.0}) {
@@ -1897,6 +1903,44 @@ int main(int argc, char** argv) {
 				catalog.defines.values["NCountry.PS_REDUCE_WAREXHAUSTION"] = 40; catalog.defines.values["NCountry.WAREXHAUSTION_REDUCTION"] = 5;
 				expect(preview_reduce_war_exhaustion(catalog, catalog.countries[1]) && catalog.countries[1].military.power[1] == 60 &&
 					catalog.countries[1].war_exhaustion == 4, "a mod's PS_REDUCE_WAREXHAUSTION and WAREXHAUSTION_REDUCTION were not used"); }
+		}
+		// Missions: one completes when its required missions are completed and its trigger holds, once; the effect runs.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = true;
+			catalog.countries[1].military.treasury = 10;
+			catalog.event_documents.push_back(std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"a = { trigger = { always = yes } effect = { add_treasury = 25 } } b = { trigger = { always = yes } effect = { add_treasury = 100 } } "
+				"c = { trigger = { always = no } }")));
+			auto const& doc = *catalog.event_documents[0];
+			const auto block = [&](uint32_t top, std::string_view key) {
+				for(auto child = doc.nodes[top].first_child; child; child = doc.nodes[child].next_sibling) if(doc.nodes[child].key == key) return child;
+				return uint32_t(0);
+			};
+			uint32_t top = doc.nodes[0].first_child;
+			for(const auto* key : {"a", "b", "c"}) {
+				preview_mission_cell m;
+				m.key = key;
+				m.name = simple_fs::utf8_to_native(key);
+				m.slot = 1;
+				m.row = unsigned(catalog.countries[1].missions.size() + 1);
+				m.trigger = block(top, "trigger");
+				m.effect = block(top, "effect");
+				if(m.key == "b") { m.required_keys = {"a"}; m.required = L"a"; }
+				catalog.countries[1].missions.push_back(m);
+				top = doc.nodes[top].next_sibling;
+			}
+			auto const& c = catalog.countries[1];
+			expect(preview_mission_ready(catalog, 1, 0, 1444) && !preview_mission_ready(catalog, 1, 1, 1444) && !preview_mission_ready(catalog, 1, 2, 1444),
+				"only the mission without prerequisites and with a holding trigger can be completed");
+			expect(preview_mission_tooltip(catalog, 1, 1, 1444).find(L"Not yet available") != std::wstring::npos, "a locked mission's tooltip does not say so");
+			expect(preview_mission_tooltip(catalog, 1, 2, 1444).find(L"(no) always = no") != std::wstring::npos, "a mission's tooltip does not list its failing condition");
+			preview_complete_mission(catalog, 1, 0, 0, 1444);
+			expect(c.missions[0].completed && std::abs(c.military.treasury - 35) < 1e-9, "completing a mission did not run its effect");
+			expect(!preview_mission_ready(catalog, 1, 0, 1444) && preview_mission_ready(catalog, 1, 1, 1444), "a completed mission did not unlock the next or could be completed again");
+			preview_ai_missions(catalog, 1, 0, 1444);
+			expect(c.missions[1].completed && !c.missions[2].completed && std::abs(c.military.treasury - 135) < 1e-9, "the AI pass did not complete the ready mission only");
 		}
 		// The player's decisions: taken when potential and allow hold (ai_will_do does not apply), refused otherwise.
 		{

@@ -172,7 +172,7 @@ guiTypes = {
 				name = "stability_icon"
 				position = { x = 394 y = 10 }
 				spriteType = "GFX_icon_stability"
-				mercator_tooltip = "Stability: {nation_stability}. Every country starts at 0; events, actions and their effects are not simulated yet."
+				mercator_tooltip = "Stability: {nation_stability} (from -3 to +3). Raised with administrative power in the stability view; events, wars and other actions change it."
 			}
 			instantTextBoxType = {
 				name = "stability_value"
@@ -184,7 +184,7 @@ guiTypes = {
 				format = "right"
 				font = "vic_18"
 				mercator_binding = "topbar_stability" # EU4 borderSize
-				mercator_tooltip = "Stability: {nation_stability}. Every country starts at 0; events, actions and their effects are not simulated yet."
+				mercator_tooltip = "Stability: {nation_stability} (from -3 to +3). Raised with administrative power in the stability view; events, wars and other actions change it."
 			}
 			iconType = {
 				name = "corruption_icon"
@@ -8528,7 +8528,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_1_present"
 							mercator_enabled_when = "row_1_available"
-							mercator_tooltip = "{row_1_title}\\n{row_1_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_1_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_1"
@@ -8536,7 +8536,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_1_present"
 							mercator_enabled_when = "row_1_available"
-							mercator_tooltip = "{row_1_title}\\n{row_1_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_1_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -8553,14 +8553,31 @@ guiTypes = {
 							position = { x = 0 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_1_present"
-							mercator_tooltip = "{row_1_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_1_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_1"
 							position = { x = 70 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_1_present"
-							mercator_tooltip = "{row_1_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_1_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_1"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 58 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_1_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_1"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_1_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+1"
+							mercator_tooltip = "{row_1_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_1"
@@ -8661,7 +8678,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_2_present"
 							mercator_enabled_when = "row_2_available"
-							mercator_tooltip = "{row_2_title}\\n{row_2_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_2_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_2"
@@ -8669,7 +8686,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_2_present"
 							mercator_enabled_when = "row_2_available"
-							mercator_tooltip = "{row_2_title}\\n{row_2_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_2_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -8686,14 +8703,31 @@ guiTypes = {
 							position = { x = 104 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_2_present"
-							mercator_tooltip = "{row_2_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_2_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_2"
 							position = { x = 174 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_2_present"
-							mercator_tooltip = "{row_2_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_2_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_2"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 58 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_2_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_2"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_2_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+2"
+							mercator_tooltip = "{row_2_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_2"
@@ -8794,7 +8828,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_3_present"
 							mercator_enabled_when = "row_3_available"
-							mercator_tooltip = "{row_3_title}\\n{row_3_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_3_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_3"
@@ -8802,7 +8836,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_3_present"
 							mercator_enabled_when = "row_3_available"
-							mercator_tooltip = "{row_3_title}\\n{row_3_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_3_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -8819,14 +8853,31 @@ guiTypes = {
 							position = { x = 208 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_3_present"
-							mercator_tooltip = "{row_3_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_3_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_3"
 							position = { x = 278 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_3_present"
-							mercator_tooltip = "{row_3_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_3_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_3"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 58 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_3_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_3"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_3_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+3"
+							mercator_tooltip = "{row_3_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_3"
@@ -8927,7 +8978,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_4_present"
 							mercator_enabled_when = "row_4_available"
-							mercator_tooltip = "{row_4_title}\\n{row_4_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_4_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_4"
@@ -8935,7 +8986,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_4_present"
 							mercator_enabled_when = "row_4_available"
-							mercator_tooltip = "{row_4_title}\\n{row_4_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_4_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -8952,14 +9003,31 @@ guiTypes = {
 							position = { x = 312 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_4_present"
-							mercator_tooltip = "{row_4_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_4_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_4"
 							position = { x = 382 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_4_present"
-							mercator_tooltip = "{row_4_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_4_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_4"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 58 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_4_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_4"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_4_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+4"
+							mercator_tooltip = "{row_4_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_4"
@@ -9060,7 +9128,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_5_present"
 							mercator_enabled_when = "row_5_available"
-							mercator_tooltip = "{row_5_title}\\n{row_5_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_5_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_5"
@@ -9068,7 +9136,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_5_present"
 							mercator_enabled_when = "row_5_available"
-							mercator_tooltip = "{row_5_title}\\n{row_5_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_5_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -9085,14 +9153,31 @@ guiTypes = {
 							position = { x = 416 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_5_present"
-							mercator_tooltip = "{row_5_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_5_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_5"
 							position = { x = 486 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_5_present"
-							mercator_tooltip = "{row_5_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_5_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_5"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 58 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_5_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_5"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_5_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+5"
+							mercator_tooltip = "{row_5_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_5"
@@ -9208,7 +9293,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_1_present"
 							mercator_enabled_when = "row_1_available"
-							mercator_tooltip = "{row_1_title}\\n{row_1_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_1_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_1_large"
@@ -9216,7 +9301,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_1_present"
 							mercator_enabled_when = "row_1_available"
-							mercator_tooltip = "{row_1_title}\\n{row_1_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_1_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -9233,14 +9318,31 @@ guiTypes = {
 							position = { x = 0 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_1_present"
-							mercator_tooltip = "{row_1_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_1_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_1_large"
 							position = { x = 70 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_1_present"
-							mercator_tooltip = "{row_1_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_1_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_1_large"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 58 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_1_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_1_large"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_1_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+1"
+							mercator_tooltip = "{row_1_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_1_large"
@@ -9341,7 +9443,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_2_present"
 							mercator_enabled_when = "row_2_available"
-							mercator_tooltip = "{row_2_title}\\n{row_2_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_2_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_2_large"
@@ -9349,7 +9451,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_2_present"
 							mercator_enabled_when = "row_2_available"
-							mercator_tooltip = "{row_2_title}\\n{row_2_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_2_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -9366,14 +9468,31 @@ guiTypes = {
 							position = { x = 104 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_2_present"
-							mercator_tooltip = "{row_2_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_2_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_2_large"
 							position = { x = 174 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_2_present"
-							mercator_tooltip = "{row_2_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_2_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_2_large"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 162 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_2_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_2_large"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 104 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_2_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+2"
+							mercator_tooltip = "{row_2_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_2_large"
@@ -9474,7 +9593,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_3_present"
 							mercator_enabled_when = "row_3_available"
-							mercator_tooltip = "{row_3_title}\\n{row_3_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_3_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_3_large"
@@ -9482,7 +9601,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_3_present"
 							mercator_enabled_when = "row_3_available"
-							mercator_tooltip = "{row_3_title}\\n{row_3_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_3_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -9499,14 +9618,31 @@ guiTypes = {
 							position = { x = 208 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_3_present"
-							mercator_tooltip = "{row_3_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_3_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_3_large"
 							position = { x = 278 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_3_present"
-							mercator_tooltip = "{row_3_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_3_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_3_large"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 266 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_3_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_3_large"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 208 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_3_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+3"
+							mercator_tooltip = "{row_3_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_3_large"
@@ -9607,7 +9743,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_4_present"
 							mercator_enabled_when = "row_4_available"
-							mercator_tooltip = "{row_4_title}\\n{row_4_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_4_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_4_large"
@@ -9615,7 +9751,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_4_present"
 							mercator_enabled_when = "row_4_available"
-							mercator_tooltip = "{row_4_title}\\n{row_4_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_4_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -9632,14 +9768,31 @@ guiTypes = {
 							position = { x = 312 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_4_present"
-							mercator_tooltip = "{row_4_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_4_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_4_large"
 							position = { x = 382 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_4_present"
-							mercator_tooltip = "{row_4_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_4_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_4_large"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 370 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_4_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_4_large"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 312 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_4_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+4"
+							mercator_tooltip = "{row_4_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_4_large"
@@ -9740,7 +9893,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_5_present"
 							mercator_enabled_when = "row_5_available"
-							mercator_tooltip = "{row_5_title}\\n{row_5_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_5_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_5_large"
@@ -9748,7 +9901,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_5_present"
 							mercator_enabled_when = "row_5_available"
-							mercator_tooltip = "{row_5_title}\\n{row_5_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_5_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -9765,14 +9918,31 @@ guiTypes = {
 							position = { x = 416 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_5_present"
-							mercator_tooltip = "{row_5_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_5_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_5_large"
 							position = { x = 486 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_5_present"
-							mercator_tooltip = "{row_5_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_5_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_5_large"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 474 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_5_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_5_large"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 416 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_5_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+5"
+							mercator_tooltip = "{row_5_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_5_large"
@@ -9887,7 +10057,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_1_present"
 							mercator_enabled_when = "row_1_available"
-							mercator_tooltip = "{row_1_title}\\n{row_1_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_1_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_1_huge"
@@ -9895,7 +10065,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_1_present"
 							mercator_enabled_when = "row_1_available"
-							mercator_tooltip = "{row_1_title}\\n{row_1_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_1_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -9912,14 +10082,31 @@ guiTypes = {
 							position = { x = 0 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_1_present"
-							mercator_tooltip = "{row_1_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_1_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_1_huge"
 							position = { x = 70 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_1_present"
-							mercator_tooltip = "{row_1_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_1_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_1_huge"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 58 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_1_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_1_huge"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_1_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+1"
+							mercator_tooltip = "{row_1_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_1_huge"
@@ -10020,7 +10207,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_2_present"
 							mercator_enabled_when = "row_2_available"
-							mercator_tooltip = "{row_2_title}\\n{row_2_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_2_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_2_huge"
@@ -10028,7 +10215,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_2_present"
 							mercator_enabled_when = "row_2_available"
-							mercator_tooltip = "{row_2_title}\\n{row_2_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_2_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -10045,14 +10232,31 @@ guiTypes = {
 							position = { x = 104 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_2_present"
-							mercator_tooltip = "{row_2_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_2_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_2_huge"
 							position = { x = 174 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_2_present"
-							mercator_tooltip = "{row_2_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_2_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_2_huge"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 162 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_2_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_2_huge"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 104 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_2_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+2"
+							mercator_tooltip = "{row_2_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_2_huge"
@@ -10153,7 +10357,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_3_present"
 							mercator_enabled_when = "row_3_available"
-							mercator_tooltip = "{row_3_title}\\n{row_3_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_3_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_3_huge"
@@ -10161,7 +10365,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_3_present"
 							mercator_enabled_when = "row_3_available"
-							mercator_tooltip = "{row_3_title}\\n{row_3_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_3_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -10178,14 +10382,31 @@ guiTypes = {
 							position = { x = 208 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_3_present"
-							mercator_tooltip = "{row_3_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_3_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_3_huge"
 							position = { x = 278 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_3_present"
-							mercator_tooltip = "{row_3_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_3_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_3_huge"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 266 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_3_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_3_huge"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 208 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_3_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+3"
+							mercator_tooltip = "{row_3_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_3_huge"
@@ -10286,7 +10507,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_4_present"
 							mercator_enabled_when = "row_4_available"
-							mercator_tooltip = "{row_4_title}\\n{row_4_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_4_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_4_huge"
@@ -10294,7 +10515,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_4_present"
 							mercator_enabled_when = "row_4_available"
-							mercator_tooltip = "{row_4_title}\\n{row_4_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_4_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -10311,14 +10532,31 @@ guiTypes = {
 							position = { x = 312 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_4_present"
-							mercator_tooltip = "{row_4_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_4_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_4_huge"
 							position = { x = 382 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_4_present"
-							mercator_tooltip = "{row_4_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_4_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_4_huge"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 370 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_4_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_4_huge"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 312 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_4_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+4"
+							mercator_tooltip = "{row_4_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_4_huge"
@@ -10419,7 +10657,7 @@ guiTypes = {
 							mercator_style = "contain"
 							mercator_when = "row_5_present"
 							mercator_enabled_when = "row_5_available"
-							mercator_tooltip = "{row_5_title}\\n{row_5_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_5_tooltip}"
 						}
 						iconType = {
 							name = "missions_frame_5_huge"
@@ -10427,7 +10665,7 @@ guiTypes = {
 							spriteType = "GFX_mission_icons_frame"
 							mercator_when = "row_5_present"
 							mercator_enabled_when = "row_5_available"
-							mercator_tooltip = "{row_5_title}\\n{row_5_required}\\nConditions, effects and completion are not simulated yet."
+							mercator_tooltip = "{row_5_tooltip}"
 						}
 						# EU4 mission entry: country_icon (GFX_shield_small) at (35, 3), for series with has_country_shield.
 						iconType = {
@@ -10444,14 +10682,31 @@ guiTypes = {
 							position = { x = 416 y = 7 }
 							spriteType = "gfx_mission_trigger"
 							mercator_when = "row_5_present"
-							mercator_tooltip = "{row_5_title}: conditions are not simulated yet."
+							mercator_tooltip = "{row_5_tooltip}"
 						}
 						iconType = {
 							name = "missions_rewards_5_huge"
 							position = { x = 486 y = 7 }
 							spriteType = "gfx_mission_effect"
 							mercator_when = "row_5_present"
-							mercator_tooltip = "{row_5_title}: rewards are not simulated yet."
+							mercator_tooltip = "{row_5_tooltip}"
+						}
+						iconType = {
+							name = "missions_rewards_glow_5_huge"
+							# countrymissionsview.gui mission_entry_rewards_glow; shown while the mission can be completed (inferred).
+							position = { x = 474 y = -4 }
+							spriteType = "GFX_mission_effect_glow"
+							mercator_when = "row_5_can_complete"
+						}
+						guiButtonType = {
+							name = "missions_complete_5_huge"
+							# countrymissionsview.gui mission_entry_button: completes the mission (preview_complete_mission).
+							position = { x = 416 y = 0 }
+							spriteType = "GFX_mission_icons_frame_complete"
+							mercator_when = "row_5_can_complete"
+							mercator_action = "complete_mission"
+							mercator_argument = "row+5"
+							mercator_tooltip = "{row_5_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "missions_title_5_huge"

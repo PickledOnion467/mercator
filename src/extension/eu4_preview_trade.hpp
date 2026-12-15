@@ -78,10 +78,12 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 	// every local modifier. An occupied province counts for its controller, with the controller's modifiers. Live
 	// observations in original EU4 1446 (Harbor #275, #277, #278; the code is not traced): KAZ occupying PRM's capital Perm
 	// (dev 8, centre 1, KAZ mercantilism 9) gains 6.6 x (1 + 0.18 - 0.5) = 4.488 and PRM loses its 7.920; four besieged
-	// provinces lose exactly 0.25 x their base (Novgorod, dev 20 and a level-2 centre: 0.25 x (4 + 10) = 3.5). Blockades
-	// are not modelled.
+	// provinces lose exactly 0.25 x their base (Novgorod, dev 20 and a level-2 centre: 0.25 x (4 + 10) = 3.5). The
+	// static modifier blockaded (-1, preview_update_blockades) adds the same way (inferred from the other two; not
+	// observed live), so a blockaded port with no other modifiers has none.
 	if(holder && holder != owner) modifier += catalog.occupied_trade_power;
 	if(std::ranges::any_of(catalog.sieges, [&](auto const& s) { return s.province == p; })) modifier += catalog.under_siege_trade_power;
+	if(p < catalog.province_blockaded.size() && catalog.province_blockaded[p]) modifier += catalog.blockaded_trade_power;
 	return base * std::max(0.0, modifier) * (1.0 - 0.5 * (capital ? 0.0 : preview_effective_autonomy(catalog, p)) / 100.0);
 }
 

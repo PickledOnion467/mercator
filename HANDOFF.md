@@ -242,12 +242,24 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   ahead buys tech; develop 1000 only at half power; tech allowed with d <= 250 at half power buys tech. Still too
   active: 22 strengthenings in 1100 days (ING, MAM, PLB, LRI at legitimacy 0-30, mil tech 8 years ahead, under half
   power) where Harbor #308's EU4 1.37 run (38 snapshots, 1444-1447) shows none, KND at 19.6 legitimacy and 164 military
-  power among them. Explained since: KND's next military tech year has passed, so its block buys (unaffordable) tech
-  and ends; Mercator's strengtheners have low legitimacy from successions during play (MAM: Jaqmaq dies ~day 180,
-  Yalbay starts at 30; all four are at 100 in England1444_11_13.eu4, as Mercator starts them). So the 22 are outcome
-  differences under the same rules, not a known missing gate. Still unidentified: country +0x3e8/0x3ec/0x3f0 in the
-  block's entry test (taken as 0). MERCATOR_TRACE_TAG=TAG prints a country's legitimacy, its yearly modifier,
+  power among them. A gate IS missing (Harbor #326, which corrects bf63c21's note here): in EU4, 9 landed AI monarchies
+  over 179 country-months had legitimacy < 80, military power >= 100 and mil tech 3 with tech 4 (1453) 6-8 years
+  ahead, the same state as Mercator's strengtheners, and none strengthened or spent military power at all (ASK
+  legitimacy 6, MAJ 50, KND 20). The prime suspect is the block's entry test, power - pool <= country +0x3f0 + 10
+  (+0x3e8 / +0x3ec for the other two), with +0x3f0 taken as 0: a reserve larger than the power would skip the block
+  entirely. Its writer is not yet found (not saved; DispStores.java lists stores by displacement). Mercator's lower
+  legitimacy otherwise comes from successions during play (MAM: Jaqmaq dies ~day 180, Yalbay starts at 30); EU4's MAM
+  sits at 90 from flavor_mam.111.b. MERCATOR_TRACE_TAG=TAG prints a country's legitimacy, its yearly modifier,
   prestige, stability, military power and ruler each month.
+- **The player completes missions** (mission view; preview_mission_ready / preview_complete_mission /
+  preview_mission_tooltip in eu4_preview_events.hpp): EU4's mission_entry_button (GFX_mission_icons_frame_complete)
+  shows over a mission whose required missions are completed and whose trigger holds (FUN_1408d4fc0, as the AI's pass);
+  clicking runs its effect. The rewards glow shows with it (inferred). Missions are greyed until their prerequisites are
+  completed (was: only at the start date). The tooltip lists the state, prerequisites, each top-level condition with
+  whether it holds, and the effects. The AI's pass (preview_ai_missions) calls the same completion. Gui arguments
+  "row+N" add N to a list row's id; a mission row's id is its row x 8. Branch choices made in play are not modelled.
+- **Blockaded ports lose trade power**: the static modifier blockaded's province_trade_power_modifier (-1) adds to the
+  sum as occupied and under_siege do (inferred from those two; not observed live). 1100-day run unchanged (b11).
 - **Promote mercantilism** (trade view; preview_promote_mercantilism in eu4_preview_events.hpp): FUN_1403f47a0's
   checks (ALREADY_MAX_MERC at 100, NO_PROMOTE_MERC_NO_POINTS), cost PS_PROMOTE_MERCANTILISM x (1 + mercantilism_cost) with
   all_power_cost in diplomatic power, +PROMOTE_MERCANTILISM_INCREASE. Tooltip PROMOTE_MERCANTILISM + PROMOTE_MERC_IRO.

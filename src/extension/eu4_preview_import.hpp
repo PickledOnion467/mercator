@@ -3413,6 +3413,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto const& [key, value] : found->second.modifiers) if(key == "province_trade_power_modifier") catalog.occupied_trade_power = value;
 		if(const auto found = province_rules.static_modifiers.find("under_siege"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) if(key == "province_trade_power_modifier") catalog.under_siege_trade_power = value;
+		if(const auto found = province_rules.static_modifiers.find("blockaded"); found != province_rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) if(key == "province_trade_power_modifier") catalog.blockaded_trade_power = value;
 		if(const auto found = province_rules.static_modifiers.find("territory_non_core"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) if(key == "min_local_autonomy") catalog.territory_non_core_min_autonomy = value;
 		if(const auto found = province_rules.static_modifiers.find("in_capital_state"); found != province_rules.static_modifiers.end())
