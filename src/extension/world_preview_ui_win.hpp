@@ -5647,7 +5647,8 @@ private:
 			}
 			// Colonisation (eu4_preview_colonies.hpp): an unowned land province shows the colonist button
 			// (colonisationpanel.gui send_colonist_button) with the colony under way, or why one cannot be sent.
-			if(land_province && campaign_country && !province_owner && province < catalog.owners.size()) {
+			if(has && campaign_country && !province_owner && province < catalog.owners.size() && province < catalog.province_profiles.size() &&
+					catalog.province_profiles[province].kind == preview_province_kind::land && !(province < catalog.impassable.size() && catalog.impassable[province])) {
 				const auto here = uint16_t(province);
 				owned_values.emplace_back("province_colonisable", L"yes");
 				std::wstring tip;

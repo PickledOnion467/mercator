@@ -9151,6 +9151,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						std::vector<std::pair<std::wstring, uint16_t>> samples{
 							{L"paris", find_original(183)}, {L"constantinople", find_original(151)},
 							{L"rome", find_original(118)}, {L"venice", find_original(112)}};
+						// An uncolonised coastal province: the province view's Colonize button (preview_send_colonist).
+						for(size_t i = 1; i < profiles.size() && i < catalog.impassable.size(); ++i)
+							if(profiles[i].kind == preview_province_kind::land && !catalog.owners[i] && !catalog.impassable[i] && profiles[i].coastal) {
+								samples.emplace_back(L"uncolonised", uint16_t(i));
+								break;
+							}
 						for(size_t i = 1; i < profiles.size(); ++i) {
 							auto const& p = profiles[i];
 							if(p.kind != preview_province_kind::land || !catalog.owners[i]) continue;
