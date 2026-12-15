@@ -4953,7 +4953,7 @@ guiTypes = {
 								size = { x = 140 y = 20 }
 								font = "vic_18_grey"
 								mercator_valign = "top"
-								text = "---"
+								mercator_binding = "row_assignment"
 							}
 							instantTextBoxType = {
 								name = "military_leader_name"
@@ -17345,8 +17345,9 @@ guiTypes = {
 				name = "army_card_leader"
 				position = { x = 230 y = 238 }
 				quadTextureSprite = "GFX_leader_button02"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Leader: {army_leader}. Assigning leaders is not simulated yet."
+				mercator_action = "leader_open"
+				mercator_enabled_when = "army_own"
+				mercator_tooltip = "{army_leader}\\n\\n{select_leader_text}"
 			}
 			instantTextBoxType = {
 				name = "army_card_leader_name"
@@ -17952,6 +17953,93 @@ guiTypes = {
 				mercator_when = "fleet_selected"
 				mercator_action = "protect_trade"
 				mercator_tooltip = "{fleet_protecting}. Click to start or stop protecting trade: the fleet's light ships add their trade power ({fleet_trade_power}) to its owner in the trade node of the sea zone it is in."
+			}
+			# EU4's leader picker (interface/unitpanel_sub.gui leader_selection_panel and leader_entry), opened by the army
+			# card's leader button in place of the regiment list. The panel's (x, y) sits at (x + 23, y + 261) here, as
+			# single_unitpanel's. Each entry's elements are shifted 63 px right (EU4 draws them from x = -63) and the list
+			# 63 px left. The sort buttons are drawn but do not sort yet; the female, personality and drill icons are not
+			# drawn (the leaders are men without traits).
+			iconType = {
+				name = "leader_select_bg"
+				position = { x = 11 y = 318 }
+				spriteType = "GFX_ap4_unitpanel_assign_leader_bg"
+				mercator_when = "leader_select_shown"
+			}
+			guiButtonType = {
+				name = "leader_select_recruit_general"
+				position = { x = 419 y = 348 }
+				quadTextureSprite = "GFX_recruit_general"
+				mercator_when = "leader_select_shown"
+				mercator_action = "recruit_general"
+				mercator_enabled_when = "leader_select_can_recruit"
+				mercator_tooltip = "{leader_select_recruit_tooltip}"
+			}
+			iconType = { name = "leader_select_sort_fire" position = { x = 106 y = 353 } spriteType = "GFX_sort_61" mercator_when = "leader_select_shown" }
+			iconType = { name = "leader_select_sort_shock" position = { x = 168 y = 353 } spriteType = "GFX_sort_61" mercator_when = "leader_select_shown" }
+			iconType = { name = "leader_select_sort_maneuver" position = { x = 230 y = 353 } spriteType = "GFX_sort_61" mercator_when = "leader_select_shown" }
+			iconType = { name = "leader_select_sort_siege" position = { x = 292 y = 353 } spriteType = "GFX_sort_61" mercator_when = "leader_select_shown" }
+			iconType = { name = "leader_select_fire_icon" position = { x = 125 y = 354 } spriteType = "GFX_military_view_icon_fire" mercator_when = "leader_select_shown" }
+			iconType = { name = "leader_select_shock_icon" position = { x = 188 y = 354 } spriteType = "GFX_military_view_icon_shock" mercator_when = "leader_select_shown" }
+			iconType = { name = "leader_select_maneuver_icon" position = { x = 250 y = 354 } spriteType = "GFX_military_view_icon_maneuver" mercator_when = "leader_select_shown" }
+			iconType = { name = "leader_select_siege_icon" position = { x = 312 y = 354 } spriteType = "GFX_military_view_icon_siege" mercator_when = "leader_select_shown" }
+			listBoxType = {
+				name = "leader_select_list"
+				mercator_when = "leader_select_shown"
+				position = { x = 40 y = 374 }
+				size = { x = 328 y = 340 }
+				mercator_repeat = "leaders_select"
+				clipping = "yes"
+				containerWindowType = {
+					name = "leader_entry"
+					position = { x = 0 y = 0 }
+					size = { x = 323 y = 54 }
+					guiButtonType = {
+						name = "leader_entry_button"
+						position = { x = 0 y = 0 }
+						quadTextureSprite = "GFX_leader_assigned_button"
+						mercator_action = "leader_choose"
+						mercator_argument = "row"
+						mercator_enabled_when = "row_allowed"
+						mercator_tooltip = "{row_tooltip}"
+					}
+					iconType = {
+						name = "leader_types"
+						position = { x = 13 y = 3 }
+						spriteType = "GFX_leader_types"
+						size = { x = 27 y = 27 }
+						mercator_frame_binding = "row_leader_type"
+					}
+					instantTextBoxType = {
+						name = "leader_name"
+						position = { x = 60 y = 6 }
+						size = { x = 235 y = 20 }
+						font = "vic_18"
+						mercator_binding = "row_name"
+					}
+					iconType = { name = "leader_fire" position = { x = 78 y = 30 } spriteType = "GFX_stars_small" mercator_frame_binding = "row_leader_fire" }
+					iconType = { name = "leader_shock" position = { x = 142 y = 30 } spriteType = "GFX_stars_small" mercator_frame_binding = "row_leader_shock" }
+					iconType = { name = "leader_maneuever" position = { x = 204 y = 30 } spriteType = "GFX_stars_small" mercator_frame_binding = "row_leader_maneuver" }
+					iconType = { name = "leader_siege" position = { x = 266 y = 30 } spriteType = "GFX_stars_small" mercator_frame_binding = "row_leader_siege" }
+				}
+			}
+			guiButtonType = {
+				name = "leader_select_noleader"
+				position = { x = 80 y = 713 }
+				quadTextureSprite = "button_type_7"
+				buttonText = "No Leader"
+				buttonFont = "vic_18"
+				mercator_when = "leader_select_shown"
+				mercator_action = "leader_none"
+				mercator_enabled_when = "leader_select_has_leader"
+			}
+			guiButtonType = {
+				name = "leader_select_back"
+				position = { x = 309 y = 713 }
+				quadTextureSprite = "button_type_7"
+				buttonText = "Back"
+				buttonFont = "vic_18"
+				mercator_when = "leader_select_shown"
+				mercator_action = "leader_close"
 			}
 			listBoxType = {
 				name = "army_regiments"

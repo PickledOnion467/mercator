@@ -194,6 +194,72 @@ inline std::string_view preview_split_refusal(preview_catalog const& catalog, si
 	if(!army.navy && army.location < catalog.water_province.size() && catalog.water_province[army.location]) return "NO_REORGANISE_UNIT_EMBARKED";
 	return {};
 }
+// Assigning a leader (the unit panel's leader picker, unitpanel_sub.gui leader_selection_panel; row tooltip
+// FUN_14145ddb0). A leader moving from another unit must pass FUN_140862a70:
+//  - the unit it leads is in combat: SELECT_LEADER_IN_COMBAT;
+//  - that army is embarked: NO_SELECT_LEADER_SHIP;
+//  - it stands in hostile territory: SELECT_LEADER_IN_HOSTILE_TERRITORY. The exe treats the province as hostile when its
+//    owner is not the leader's country and either lists that country among its enemies (owner +0x1548) or the owner
+//    or controller is one of three special tags. Mercator reads the enemy list as "at war" and has no rebel or
+//    native controllers.
+// Not ported: condottieri and mercenary-company leaders, explorers, and fleets at sea (Mercator's leaders here are
+// generals for armies; admirals take a fleet anywhere it is in port).
+// The target land army takes any general (FUN_140862fa0 returns 1 for a land unit).
+inline size_t preview_leader_army(preview_catalog const& catalog, unsigned country, int leader) {
+	for(size_t i = 0; i < catalog.armies.size(); ++i)
+		if(catalog.armies[i].owner == country && catalog.armies[i].leader == leader && !catalog.armies[i].units.empty()) return i;
+	return SIZE_MAX;
+}
+inline std::string_view preview_leader_reassign_refusal(preview_catalog const& catalog, unsigned country, int leader) {
+	const size_t from = preview_leader_army(catalog, country, leader);
+	if(from == SIZE_MAX) return {};
+	auto const& army = catalog.armies[from];
+	if(army.battle != UINT_MAX || army.state == preview_army::activity::fighting) return "SELECT_LEADER_IN_COMBAT";
+	if(!army.navy && army.location < catalog.water_province.size() && catalog.water_province[army.location]) return "NO_SELECT_LEADER_SHIP";
+	if(!army.navy && army.location < catalog.owners.size()) {
+		const unsigned owner = catalog.owners[army.location];
+		if(owner && owner != country && preview_at_war(catalog, owner, country)) return "SELECT_LEADER_IN_HOSTILE_TERRITORY";
+	}
+	return {};
+}
+// The leader's kind fits the unit: generals and conquistadors (frames 1, 3) lead armies, admirals and explorers (2, 4)
+// fleets.
+inline bool preview_leader_fits(preview_catalog const& catalog, preview_army const& army, int leader) {
+	if(army.owner >= catalog.management.size() || leader < 0) return false;
+	auto const& frames = catalog.management[army.owner].leader_frames;
+	if(size_t(leader) >= frames.size()) return false;
+	const uint8_t type = frames[size_t(leader)][0];
+	return army.navy ? (type == 2 || type == 4) : (type == 1 || type == 3);
+}
+// Puts the leader in command: it leaves its old unit, and the unit's previous leader becomes unassigned.
+inline bool preview_assign_leader(preview_catalog& catalog, size_t index, int leader) {
+	if(index >= catalog.armies.size()) return false;
+	auto& army = catalog.armies[index];
+	if(army.units.empty() || army.leader == leader || !preview_leader_fits(catalog, army, leader)) return false;
+	if(!preview_leader_reassign_refusal(catalog, army.owner, leader).empty()) return false;
+	auto const& record = catalog.management[army.owner];
+	if(const size_t from = preview_leader_army(catalog, army.owner, leader); from != SIZE_MAX) {
+		catalog.armies[from].general.clear();
+		catalog.armies[from].general_pips = {};
+		catalog.armies[from].leader = -1;
+	}
+	auto name = size_t(leader) < record.leaders.size() ? record.leaders[size_t(leader)] : std::wstring{};
+	if(const auto dot = name.find(L" \u00b7 "); dot != std::wstring::npos) name = name.substr(dot + 3);
+	army.general = name;
+	for(size_t i = 0; i < 4; ++i) army.general_pips[i] = record.leader_frames[size_t(leader)][i + 1] - 1;
+	army.leader = leader;
+	return true;
+}
+// The picker's No Leader button.
+inline bool preview_remove_leader(preview_catalog& catalog, size_t index) {
+	if(index >= catalog.armies.size() || catalog.armies[index].general.empty()) return false;
+	auto& army = catalog.armies[index];
+	if(army.leader >= 0 && !preview_leader_reassign_refusal(catalog, army.owner, army.leader).empty()) return false;
+	army.general.clear();
+	army.general_pips = {};
+	army.leader = -1;
+	return true;
+}
 // The split: ceil(n / 2) regiments (FUN_14147fa70) leave for a new army in the same province. FUN_140d63920 shares them
 // over the seven unit kinds (infantry, cavalry, artillery, heavy, light, galley, transport): each kind gets
 // floor(count x take / n) with the ratio truncated to thousandths, and the shortfall is filled kind by kind in that order
@@ -286,6 +352,7 @@ inline bool preview_disband_army(preview_catalog& catalog, size_t index) {
 	army.path.clear();
 	army.general.clear();
 	army.general_pips = {};
+	army.leader = -1;
 	army.state = preview_army::activity::idle;
 	army.protect_trade = false;
 	return true;
@@ -2168,9 +2235,10 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 			if(fresh) continue;
 			auto& into = catalog.armies[it->second];
 			into.units.insert(into.units.end(), army.units.begin(), army.units.end());
-			if(into.general.empty() && !army.general.empty()) { into.general = army.general; into.general_pips = army.general_pips; }
+			if(into.general.empty() && !army.general.empty()) { into.general = army.general; into.general_pips = army.general_pips; into.leader = army.leader; }
 			army.units.clear();
 			army.general.clear();
+			army.leader = -1;
 		}
 	}
 	// Transports per country (one carries a regiment), for the sea crossings below, less those carrying the country's

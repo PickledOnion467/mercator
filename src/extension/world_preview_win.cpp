@@ -1446,6 +1446,29 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::leader_open:
+			// The army card's leader button opens the leader picker for the selected army of the player's; again closes it.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player))
+				frontend.leader_select_army = frontend.leader_select_army == selected_army ? -1 : selected_army;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::leader_choose:
+			// A picker row: the leader takes command (preview_assign_leader) and the picker closes, as EU4's does.
+			if(target.argument && frontend.leader_select_army >= 0 &&
+					preview_assign_leader(data.catalog, size_t(frontend.leader_select_army), int(target.argument) - 1))
+				frontend.leader_select_army = -1;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::leader_none:
+			if(frontend.leader_select_army >= 0 && preview_remove_leader(data.catalog, size_t(frontend.leader_select_army)))
+				frontend.leader_select_army = -1;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::leader_close:
+			frontend.leader_select_army = -1;
+			frontend.invalidate();
+			break;
 		case preview_ui_action::army_detach_siege:
 			// The troop panel's detach-for-siege button (preview_detach_siege): the detachment becomes the selection.
 			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
@@ -10912,6 +10935,41 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							frame_profile << '\n';
 						}
 					});
+					// MERCATOR_FRAME_PROFILE_LEADER=1: the player's first army is selected and its leader button clicked; Recruit
+					// General is clicked in the picker and the new general chosen; the picker is opened again and, with
+					// MERCATOR_FRAME_PROFILE_LEADER_CAPTURE=<file.bmp>, drawn and saved.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_LEADER").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							size_t pick = SIZE_MAX;
+							for(size_t i = 0; i < cat.armies.size() && pick == SIZE_MAX; ++i)
+								if(cat.armies[i].owner == player && !cat.armies[i].navy && !cat.armies[i].units.empty()) pick = i;
+							if(pick == SIZE_MAX || player >= cat.management.size()) return;
+							view.selected_army = int(pick);
+							view.selected_armies.assign(1, int(pick));
+							view.frontend.selected_army = int(pick);
+							view.frontend.selected_count = 1;
+							const auto before = cat.armies[pick].general;
+							view.activate_ui({preview_ui_action::leader_open, 0});
+							const int opened = view.frontend.leader_select_army;
+							view.activate_ui({preview_ui_action::recruit_general, 0});
+							const int recruited = int(cat.management[player].leader_frames.size()) - 1;
+							view.activate_ui({preview_ui_action::leader_choose, unsigned(recruited + 1)});
+							frame_profile << "# leader army " << simple_fs::native_to_utf8(cat.armies[pick].name) << " opened " << opened
+								<< " before '" << simple_fs::native_to_utf8(before) << "' after '" << simple_fs::native_to_utf8(cat.armies[pick].general)
+								<< "' pips " << cat.armies[pick].general_pips[0] << '/' << cat.armies[pick].general_pips[1] << '/' << cat.armies[pick].general_pips[2]
+								<< '/' << cat.armies[pick].general_pips[3] << " leader " << cat.armies[pick].leader << " picker " << view.frontend.leader_select_army;
+							size_t fits = 0;
+							for(size_t l = 0; l < cat.management[player].leader_frames.size(); ++l) fits += preview_leader_fits(cat, cat.armies[pick], int(l));
+							frame_profile << " generals " << fits << '\n';
+							view.activate_ui({preview_ui_action::leader_open, 0});
+						});
+						if(const auto shot = env_text(L"MERCATOR_FRAME_PROFILE_LEADER_CAPTURE"); !shot.empty()) {
+							for(int i = 0; i < 3; ++i) { view.draw(); glFinish(); }
+							view.capture(std::filesystem::path(shot));
+						}
+					}
 					// MERCATOR_FRAME_PROFILE_RECRUIT_GENERAL=1: the player clicks Recruit General (the military view's button action)
 					// three times; each click prints the cost, the military power before and after, and the new general's pips.
 					if(!env_text(L"MERCATOR_FRAME_PROFILE_RECRUIT_GENERAL").empty()) view.sim_transaction([&] {

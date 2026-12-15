@@ -560,6 +560,7 @@ struct preview_army {
 	unsigned battle = UINT_MAX;     // index into preview_catalog::battles while fighting
 	std::wstring general;           // its general (an admiral for a fleet), empty when none
 	std::array<int, 4> general_pips{}; // fire, shock, maneuver, siege
+	int leader = -1;                // the general's index in catalog.management[owner].leaders, -1 when none or unknown
 	float attrition = 0.f;          // last month's attrition, percent of strength
 	bool protect_trade = false;     // a fleet on EU4's protect-trade mission in the node of its sea zone
 };

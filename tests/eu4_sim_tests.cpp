@@ -802,6 +802,45 @@ int main(int argc, char** argv) {
 			{ preview_catalog catalog; setup(catalog, 1.0, 100, "factor = 12 modifier = { factor = 3 always = yes }"); preview_ai_embrace_month(catalog, 1, nullptr);
 				expect(embraced(catalog), "a holding modifier multiplies the weight (12 x 3 x 1.0 >= 25)"); }
 		}
+		// Assigning leaders (FUN_140862a70, FUN_140862fa0): a general moves from its old army, the new army's old general
+		// is unassigned; refused in combat, embarked or in an enemy's province; admirals do not lead armies.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.countries[1].owned = catalog.countries[2].owned = true;
+			catalog.management.resize(3);
+			auto& record = catalog.management[1];
+			record.leaders = {L"General \u00b7 Alpha", L"General \u00b7 Beta", L"Admiral \u00b7 Gamma"};
+			record.leader_frames = {{1, 3, 2, 1, 1}, {1, 1, 4, 2, 1}, {2, 2, 2, 2, 2}};
+			catalog.owners.assign(8, 1);
+			catalog.owners[6] = 2;
+			catalog.water_province.assign(8, false);
+			for(int i = 0; i < 2; ++i) {
+				preview_army a;
+				a.owner = 1; a.location = 5; a.name = i ? L"Second" : L"First";
+				a.units.push_back(preview_regiment{});
+				catalog.armies.push_back(a);
+			}
+			expect(preview_assign_leader(catalog, 0, 0) && catalog.armies[0].general == L"Alpha" && catalog.armies[0].general_pips == std::array<int, 4>{2, 1, 0, 0},
+				"a general was not put in command with its pips");
+			expect(!preview_assign_leader(catalog, 0, 2), "an admiral was put in command of an army");
+			expect(preview_assign_leader(catalog, 1, 0) && catalog.armies[0].general.empty() && catalog.armies[0].leader == -1 &&
+				catalog.armies[1].leader == 0, "a general reassigned did not leave its old army");
+			expect(preview_assign_leader(catalog, 1, 1) && preview_leader_army(catalog, 1, 0) == SIZE_MAX && catalog.armies[1].general == L"Beta",
+				"the army's previous general was not unassigned");
+			catalog.armies[1].state = preview_army::activity::fighting;
+			expect(preview_leader_reassign_refusal(catalog, 1, 1) == "SELECT_LEADER_IN_COMBAT" && !preview_assign_leader(catalog, 0, 1) &&
+				!preview_remove_leader(catalog, 1), "a general in combat was reassigned");
+			catalog.armies[1].state = preview_army::activity::idle;
+			catalog.armies[1].location = 6;
+			catalog.wars.push_back({});
+			catalog.wars.back().attackers = {1};
+			catalog.wars.back().defenders = {2};
+			expect(preview_leader_reassign_refusal(catalog, 1, 1) == "SELECT_LEADER_IN_HOSTILE_TERRITORY", "a general in an enemy's province was reassigned");
+			catalog.wars.clear();
+			expect(preview_leader_reassign_refusal(catalog, 1, 1).empty() && preview_remove_leader(catalog, 1) && catalog.armies[1].general.empty(),
+				"No Leader did not remove the general");
+		}
 		// Split in half (FUN_14147fa70, FUN_140d63920, FUN_140d63700): ceil(n / 2) leave, shared per kind (floor of the
 		// ratio, the shortfall to infantry first), the first of each kind in army order; refused in combat or retreating.
 		{

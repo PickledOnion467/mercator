@@ -166,7 +166,16 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - The general joins the country's leader list unassigned and is named from leader_names.
   - Live FRA (hook `MERCATOR_FRAME_PROFILE_RECRUIT_GENERAL`): 96 -> 46 military power, 3 pips at 13 tradition
     (exe range 2-8); the next clicks were refused.
-  - Not done: assigning a recruited general to an army, death and ageing, and the AI recruiting generals.
+  - Not done: leader death and ageing, and the AI recruiting generals.
+- **Assigning leaders** (army card leader button -> EU4's leader picker, unitpanel_sub.gui `leader_selection_panel`;
+  `preview_assign_leader` / `preview_remove_leader` in eu4_preview_military_sim.hpp). `preview_army::leader` indexes
+  `catalog.management[owner].leaders`.
+  - From eu4.exe: moving a leader is refused in combat, embarked or in hostile territory (FUN_140862a70). A land army
+    takes any general (FUN_140862fa0). The row tooltip is built as FUN_14145ddb0.
+  - Not ported: condottieri, mercenary-company and fleet-at-sea cases, the reassign confirmation dialog, and the sort
+    buttons (drawn, inert).
+  - Live FRA (hook `MERCATOR_FRAME_PROFILE_LEADER`, BMP via `MERCATOR_FRAME_PROFILE_LEADER_CAPTURE`): Armée royale
+    Dunois -> a recruited general through the picker. The 1100-day run matches mng-* exactly.
     The cost's division for a negative value at +0x2448 +0x38 is not ported.
 - **Emperor of China factions with Mandate of Heaven** (`preview_start_factions`). With the DLC, the Emperor of
   China starts without the celestial factions. Sources: common/factions/00_factions.txt says they are cleared at the

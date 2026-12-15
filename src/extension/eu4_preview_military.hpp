@@ -288,6 +288,7 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 			auto name = record.leaders[size_t(leader)];
 			if(const auto dot = name.find(L" · "); dot != std::wstring::npos) name = name.substr(dot + 3);
 			army.general = name;
+			army.leader = leader;
 			for(size_t i = 0; i < 4; ++i) army.general_pips[i] = record.leader_frames[size_t(leader)][i + 1] - 1;
 		}
 	}
