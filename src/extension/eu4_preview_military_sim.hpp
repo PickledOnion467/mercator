@@ -601,6 +601,14 @@ inline double preview_army_speed_factor(preview_catalog const& catalog, preview_
 	if(holder && holder != army.owner && !preview_allied(catalog, army.owner, holder)) factor += catalog.defines.get("NMilitary.HOSTILE_TERRITORY_SPEED_MODIFIER", 0.0);
 	return std::max(0.0, std::floor(factor * 1000.0 + 0.5) / 1000.0) * base / std::max(1e-3, rules.unit_speed);
 }
+// A new campaign's player starts with no general or admiral in command, as EU4 does: the game assigns no leaders at
+// load (England1444_11_13.eu4, two days in: 14 of 713 land armies led, all by the AI; the player ENG's general leads
+// neither of its armies). The AI's armies keep the start assignment (eu4_preview_military.hpp), which stands in for the
+// AI's leader management (FUN_1400b3450, not ported).
+inline void preview_unassign_start_leaders(preview_catalog& catalog, unsigned country) {
+	for(auto& army : catalog.armies)
+		if(army.owner == country) { army.general.clear(); army.general_pips = {}; army.leader = -1; }
+}
 inline void preview_order_move(preview_catalog& catalog, unsigned army_index, uint16_t target, glm::vec2 map_size,
 		preview_military_sim_rules const* rules_override = nullptr, bool embark = false) {
 	auto const& rules = rules_override ? *rules_override : catalog.sim_rules;

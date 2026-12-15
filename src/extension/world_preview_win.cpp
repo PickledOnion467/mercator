@@ -995,6 +995,7 @@ struct preview {
 				if(country < data.catalog.countries.size()) data.catalog.countries[country].diplomats -= data.catalog.ai_nation_diplomats;
 				frontend.enter_campaign(country);
 				if(!data.catalog.startup_fired) preview_start_states(data.catalog); // the start screen's state view (EU4 has them from its setup)
+				if(!data.catalog.startup_fired) preview_unassign_start_leaders(data.catalog, unsigned(country)); // EU4 assigns no leaders at load
 				update_label();
 			}
 			break;

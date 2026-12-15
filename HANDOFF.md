@@ -207,7 +207,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **FINDING, start leaders:** EU4 does not put start generals on armies at load. In England1444_11_13.eu4 only 14 of
   713 land armies are led (ENG has a general and 2 armies, none led; FRA: Bureau leads the Armée royale, Dunois idle;
   AI assignments). Mercator gives every start general to an army (eu4_preview_military.hpp "first generals lead the
-  first armies"), so the player starts with Dunois on the Armée royale. Fix needs the AI leader assignment traced.
+  first armies"). FIXED for the player: `preview_unassign_start_leaders` at a fresh campaign start (the campaign
+  action) leaves the player's armies unled, as in EU4. AI armies keep the start assignment as a stand-in for EU4's AI
+  leader management (FUN_1400b3450: scores reassignable leaders; builds the assign-leader command, vtable 141cbc6c8),
+  not ported. Live: FRA's Armée royale starts unled; Dunois and Bureau are free in the roster.
 - **Script text decoding** (Harbor #139): eu4_preview_events.hpp decodes every script string with preview_script_text
   (UTF-8, else Windows-1252), not utf8_to_native. Fixes define_ruler/heir/consort and advisor names (János came out as
   U+FFFD), and the `dynasty = "..."` trigger (de Trastámara, Rákóczy, Zápolya... never matched the history decoding).
