@@ -216,6 +216,13 @@ inline bool preview_ai_buy_idea(preview_catalog& catalog, unsigned country, size
 	preview_ai_pool_add(catalog.defines, c, t, -int(cost)); // the executor's pool update (FUN_14094fad0)
 	return true;
 }
+// FUN_1400bea40: the military block's test for strengthening the government.
+inline bool preview_ai_wants_strengthen_government(preview_catalog const& catalog, preview_country const& c) {
+	if(preview_uses_horde_unity(catalog, c)) return c.horde_unity < 80.0;
+	if(c.gov_monarchy) return c.legitimacy < 80.0;
+	if(!c.gov_meritocracy && (c.gov_republic || c.gov_dictatorship)) return c.republican_tradition < 90.0;
+	return c.gov_devotion && !c.gov_meritocracy && c.devotion < 80.0;
+}
 // One AI's pass over its three powers (FUN_1400ba2b0, devspend.txt), run on its 15-day slot. Per power:
 // - d = the tree's cost modifier x 1000 + TECH_AHEAD_OF_TIME (0.1) x 1000 per year the next level is ahead + half the
 //   missing institutions' penalty x 1000 (administrative and diplomatic: unless that tree is behind); "may buy" is the
@@ -439,6 +446,18 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 			if(may[1] && d < 300) { tech(); continue; }
 			if(develop(2000)) continue;
 			if(develop(1000)) continue;
+			// FUN_1400ba2b0 at 0x1400bc2f0: diplomatic technology more than one level ahead of both others ends the block,
+			// with Promote Mercantilism when FUN_1403f47a0 allows it (below 100, the cost within the diplomatic power, no
+			// pool test; command 0x165 type 0x1a).
+			if(dip > adm + 1 && dip > mil + 1) {
+				const double before = c.military.power[1];
+				if(preview_promote_mercantilism(catalog, c)) {
+					preview_ai_pool_add(catalog.defines, c, 1, -int(before - c.military.power[1]));
+					changed = true;
+					if(debug) std::fprintf(stderr, "ai spend %s promote_mercantilism -> %.0f\n", c.tag.c_str(), c.mercantilism);
+				}
+				continue;
+			}
 			if(may[1] && ahead <= 5 && half) { tech(); continue; }
 			if(develop(660)) continue;
 			if(may[1] && !(ahead > 10 && c.military.power[t] < max_power)) { tech(); continue; }
@@ -453,6 +472,19 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 			if(may[2] && (d < 50 || ahead < 1)) { tech(); continue; }
 			if(develop(2000)) continue;
 			if(develop(1000)) continue;
+			// FUN_1400bea40, in place of the last development step: the government's value is low (horde unity below 80;
+			// a monarchy's legitimacy below 80; without meritocracy, republican tradition below 90 or devotion below 80;
+			// never for meritocracy alone), and PS_STRENGTHEN_GOVERNMENT's cost is within the military power (+0x268,
+			// no pool test): Strengthen Government (command 0x165 type 0x23).
+			if(preview_ai_wants_strengthen_government(catalog, c)) {
+				const double before = c.military.power[2];
+				if(preview_strengthen_government_cost(catalog, c) <= before && preview_strengthen_government(catalog, c)) {
+					preview_ai_pool_add(catalog.defines, c, 2, -int(before - c.military.power[2]));
+					changed = true;
+					if(debug) std::fprintf(stderr, "ai spend %s strengthen_government\n", c.tag.c_str());
+				}
+				continue;
+			}
 			develop(330);
 		}
 	}

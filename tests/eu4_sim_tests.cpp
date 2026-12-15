@@ -1191,6 +1191,17 @@ int main(int argc, char** argv) {
 			c.gov_meritocracy = false;
 			c.military.power[2] = 100;
 			expect(preview_strengthen_government(catalog, c) && c.republican_tradition == 3, "a republic did not gain 3 republican tradition");
+			// The AI's test (FUN_1400bea40): republican tradition below 90, legitimacy below 80, never meritocracy alone.
+			expect(preview_ai_wants_strengthen_government(catalog, c), "an AI republic at 3 republican tradition would not strengthen");
+			c.republican_tradition = 90;
+			expect(!preview_ai_wants_strengthen_government(catalog, c), "an AI republic at 90 republican tradition would strengthen");
+			c.gov_republic = false;
+			c.gov_meritocracy = true;
+			c.meritocracy = 0;
+			expect(!preview_ai_wants_strengthen_government(catalog, c), "an AI meritocracy would strengthen");
+			c.gov_monarchy = true;
+			c.legitimacy = 79;
+			expect(preview_ai_wants_strengthen_government(catalog, c), "an AI monarchy at 79 legitimacy would not strengthen");
 		}
 		// An occupied province's trade power counts for its controller, with its mercantilism, and occupied's -0.5 added
 		// (Harbor #275: KAZ, mercantilism 9, occupying PRM's capital Perm, dev 8 and centre 1: 6.6 x 0.68 = 4.488).

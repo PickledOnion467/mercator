@@ -221,8 +221,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Strengthen government** (government view; preview_strengthen_government in eu4_preview_events.hpp): FUN_1403f78e0
   precondition, FUN_1403f8520 executor, cost case 0x23 (PS_STRENGTHEN_GOVERNMENT, military power). The value raised by
   eu4.exe's order: horde unity, meritocracy, legitimacy (monarchy), republican tradition (republic or dictatorship),
-  devotion; STRENGTHEN_GOVERNMENT_* defines; STR_GOV_* tooltips. Player-only (the AI does not use it yet); revolutionary
-  zeal not modelled.
+  devotion; STRENGTHEN_GOVERNMENT_* defines; STR_GOV_* tooltips. Revolutionary zeal not modelled.
+- **The AI strengthens its government and promotes mercantilism** (preview_ai_spend_power, FUN_1400ba2b0): military
+  block, in place of the last development step, when FUN_1400bea40 holds (horde unity / a monarchy's legitimacy below
+  80, republican tradition below 90, devotion below 80; never meritocracy alone) and the cost is within the power;
+  diplomatic block after develop 1000, when diplomatic tech is more than one level ahead of both others. No pool test
+  for either. Baseline b8: 35 strengthenings and no promotion in 1100 days; quiet headless 82.9 s of day work.
 - **Promote mercantilism** (trade view; preview_promote_mercantilism in eu4_preview_events.hpp): FUN_1403f47a0's
   checks (ALREADY_MAX_MERC at 100, NO_PROMOTE_MERC_NO_POINTS), cost PS_PROMOTE_MERCANTILISM x (1 + mercantilism_cost) with
   all_power_cost in diplomatic power, +PROMOTE_MERCANTILISM_INCREASE. Tooltip PROMOTE_MERCANTILISM + PROMOTE_MERC_IRO.
