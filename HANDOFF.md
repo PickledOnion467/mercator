@@ -206,6 +206,14 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Conquest autonomy** (preview_enforce_peace; the province SetOwner FUN_140a020f0 with a peace cession's conquest
+  flags, peacetreatyimplementation.cpp:824/856): ceded provinces' local autonomy rises to NEconomy.AUTONOMY_AT_CONQUEST
+  (50), _CLAIM (40) with the winner's claim, _CORE (0) with its core; never lowered. Likely the main part of Harbor
+  #236's white_sea trade power gap. Changes the AI run; baseline b3 (D:/mercator_runs/det/ca-*).
+- **Siege view close and reopen** (actions siege_view_close, siege_view_toggle; frontend.siege_closed_army): the siege
+  window's close button hides only the view (it deselected the army), and the army panel's goto_siege_button
+  (OPEN_SIEGE_VIEW_UNIT) shows it again; enabled while the army besieges. The button's click object (unit panel +0x4f8)
+  is not traced, so this behaviour is inferred from its tooltip.
 - **Arrivals join a battle already fought** (preview_advance_military_day; Harbor #238): an army entering a province with
   an ongoing battle joins the side opposite its enemies (with its followers), instead of starting a second battle that
   took the fighting armies' battle index. Changes the AI run (double battles happened there); the new determinism

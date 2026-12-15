@@ -1570,6 +1570,16 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::siege_view_close:
+			// The siege view's close button: hides the view, the army stays selected.
+			frontend.siege_closed_army = frontend.selected_army;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::siege_view_toggle:
+			// The army panel's goto_siege_button: shows the closed siege view again, or closes it.
+			frontend.siege_closed_army = frontend.siege_closed_army == frontend.selected_army ? -1 : frontend.selected_army;
+			frontend.invalidate();
+			break;
 		case preview_ui_action::go_bankrupt:
 			// The economy view's declare bankruptcy button (FUN_14033b600, then GoBankrupt).
 			if(const auto player = frontend.playing_country(); player && preview_bankruptcy_check(data.catalog, unsigned(player)) == "VOLUNTEER_BANKRUPT") {

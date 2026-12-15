@@ -14338,8 +14338,7 @@ guiTypes = {
 				name = "siege_window_close"
 				position = { x = 462 y = -10 }
 				quadTextureSprite = "GFX_closebutton2"
-				mercator_action = "army_close"
-				mercator_tooltip = "Close: deselects the army."
+				mercator_action = "siege_view_close"
 			}
 			instantTextBoxType = {
 				name = "siege_window_name"
@@ -17853,8 +17852,9 @@ guiTypes = {
 				mercator_when = "!army_navy&!lower_window_shown"
 				position = { x = 444 y = 330 }
 				quadTextureSprite = "GFX_button_show_siege_l"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Show sieges: not simulated yet."
+				mercator_action = "siege_view_toggle"
+				mercator_enabled_when = "army_has_siege"
+				mercator_tooltip = "{army_siege_view_tooltip}"
 			}
 			guiButtonType = {
 				name = "army_button_attach"
