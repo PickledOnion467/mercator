@@ -1158,7 +1158,7 @@ inline void preview_choose_lucky_nations(preview_catalog& catalog) {
 		for(size_t id = 1; id < catalog.countries.size(); ++id) {
 			auto& k = catalog.countries[id];
 			if(k.tag != tag || !k.owned || k.lucky) continue;
-			if(id == catalog.player || id == catalog.rolled_player) break;
+			if(preview_human(catalog, id, catalog.player) || id == catalog.rolled_player) break;
 			if(!preview_lucky_trigger(catalog, trigger, false)) break;
 			k.lucky = true;
 			for(auto const& [key, value] : catalog.luck_modifiers) k.start_modifiers[key] += value;
@@ -1191,7 +1191,7 @@ inline int preview_leader_pool(preview_catalog const& catalog, size_t id, bool n
 	// The static's share in eu4.exe's fixed point (thousandths, truncated), as preview_fixed_term.
 	const double scaled = (navy ? catalog.forcelimit_navy_leader_pool : catalog.forcelimit_land_leader_pool) *
 		(navy ? k.economy.naval_force_limit : k.economy.land_force_limit) / 100.0 * 1000.0;
-	const double general = modifier("free_leader_pool") + (id != catalog.player ? catalog.ai_nation_leader_pool : 0.0);
+	const double general = modifier("free_leader_pool") + (!preview_human(catalog, id, catalog.player) ? catalog.ai_nation_leader_pool : 0.0);
 	const double own = modifier(navy ? "free_navy_leader_pool" : "free_land_leader_pool") + std::trunc(scaled + (scaled < 0 ? -1e-6 : 1e-6)) / 1000.0;
 	return int(std::trunc(general + 1e-9)) + int(std::trunc(own + 1e-9));
 }
@@ -1260,12 +1260,12 @@ inline void preview_start_month_tick(preview_catalog& catalog) {
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto& country = catalog.countries[id];
 		if(!country.economy.known || !country.owned) continue;
-		if(id != catalog.player && country.military.focus < 0) country.military.focus = 0;
+		if(!preview_human(catalog, id, catalog.player) && country.military.focus < 0) country.military.focus = 0;
 		for(size_t k = 0; k < 3; ++k) {
 			const double gain = preview_monthly_power(catalog.defines, country, k);
 			country.military.power[k] = std::min(999.0, country.military.power[k] + gain) - preview_policy_cost(catalog.defines, country, k) -
 				preview_leader_upkeep(catalog, id, k) - preview_war_taxes_upkeep(catalog, id, k);
-			if(id != catalog.player) preview_ai_pool_month(catalog.defines, country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
+			if(!preview_human(catalog, id, catalog.player)) preview_ai_pool_month(catalog.defines, country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
 		}
 	}
 }
@@ -1441,14 +1441,14 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		// The AI's national focus: administrative, set in the first days (inferred from the 1445 save, not traced: 555 of
 		// 557 countries have national_focus=ADM; the 1444.11.13 save has none yet). Before the month's gain, as the game's
 		// first monthly tick already counts it (Jaunpur 112 -> 143 administrative by 1445.1.20).
-		if(id != catalog.player && country.owned && country.military.focus < 0) country.military.focus = 0;
+		if(!preview_human(catalog, id, catalog.player) && country.owned && country.military.focus < 0) country.military.focus = 0;
 		for(size_t k = 0; k < 3; ++k) {
 			const double gain = preview_monthly_power(catalog.defines, country, k);
 			// The policies' monthly cost (preview_policy_cost), the leaders' (preview_leader_upkeep) and the war taxes'
 			// (preview_war_taxes_upkeep) after the gain.
 			country.military.power[k] = std::min(999.0, country.military.power[k] + gain) - preview_policy_cost(catalog.defines, country, k) -
 				preview_leader_upkeep(catalog, id, k) - preview_war_taxes_upkeep(catalog, id, k);
-			if(id != catalog.player) preview_ai_pool_month(catalog.defines, country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
+			if(!preview_human(catalog, id, catalog.player)) preview_ai_pool_month(catalog.defines, country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
 		}
 		if(country.debase_months > 0) --country.debase_months; // debase charges recharge a month at a time (preview_debase_currency)
 		// Raised war taxes stop when the military power runs out (FUN_1402f36c0), else their modifier follows the wars.
@@ -2075,7 +2075,7 @@ inline void preview_ai_mothball(preview_catalog& catalog, unsigned player) {
 	catalog.fort_mothballed.resize(catalog.owners.size(), 0);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
-		if(!c.owned || id == player) continue;
+		if(!c.owned || preview_human(catalog, id, player)) continue;
 		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
 			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end(); });
 		if(at_war) {
@@ -2377,7 +2377,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		std::vector<unsigned> due;
 		for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 			auto const& k = catalog.countries[id];
-			if(id != player && id != catalog.rolled_player && k.owned && k.economy.known && k.capital) due.push_back(id);
+			if(!preview_human(catalog, id, player) && id != catalog.rolled_player && k.owned && k.economy.known && k.capital) due.push_back(id);
 		}
 		const int year = int((catalog.start_days + catalog.today) / 365);
 		std::for_each(std::execution::par, due.begin(), due.end(), [&](unsigned id) {
@@ -2402,7 +2402,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& k = catalog.countries[id];
 		auto& m = k.military;
-		if(id == player || id == catalog.rolled_player || !k.owned || !k.economy.known || !k.capital) continue;
+		if(preview_human(catalog, id, player) || id == catalog.rolled_player || !k.owned || !k.economy.known || !k.capital) continue;
 		auto const& in = inputs[id];
 		auto& f = m.funds;
 		if(m.funds_days < 0) {
@@ -2701,7 +2701,7 @@ inline void preview_advance_recruitment(preview_catalog& catalog) {
 inline void preview_ai_maintenance(preview_catalog& catalog, unsigned player) {
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& k = catalog.countries[id];
-		if(id == player || id == catalog.rolled_player || !k.owned) continue;
+		if(preview_human(catalog, id, player) || id == catalog.rolled_player || !k.owned) continue;
 		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
 			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end();
 		});
@@ -2731,7 +2731,7 @@ inline void preview_ai_faction_boost(preview_catalog& catalog, unsigned player);
 // (LIT, BUR, SAV, MAL, MED, BAL).
 inline void preview_ai_protect_trade(preview_catalog& catalog, unsigned player) {
 	for(auto& fleet : catalog.armies) {
-		if(!fleet.navy || fleet.protect_trade || fleet.owner == player || fleet.owner >= catalog.countries.size() || !catalog.countries[fleet.owner].owned) continue;
+		if(!fleet.navy || fleet.protect_trade || preview_human(catalog, fleet.owner, player) || fleet.owner >= catalog.countries.size() || !catalog.countries[fleet.owner].owned) continue;
 		if(std::ranges::any_of(fleet.units, [&](auto const& ship) { return ship.type < catalog.unit_types.size() && catalog.unit_types[ship.type].trade_power > 0; }))
 			fleet.protect_trade = true;
 	}
@@ -2752,7 +2752,7 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 	// manpower and ducats (EU4's AI weighs far more).
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
 		auto const& country = catalog.countries[id];
-		if(id == player || !country.owned || !country.economy.known || !country.capital) continue;
+		if(preview_human(catalog, id, player) || !country.owned || !country.economy.known || !country.capital) continue;
 		bool at_war = false;
 		for(auto const& war : catalog.wars)
 			at_war = at_war || std::ranges::find(war.attackers, unsigned(id)) != war.attackers.end() ||
@@ -2784,7 +2784,7 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 		std::unordered_map<uint64_t, size_t> first;
 		for(size_t i = 0; i < catalog.armies.size(); ++i) {
 			auto& army = catalog.armies[i];
-			if(army.navy || army.units.empty() || army.owner == player || army.state != preview_army::activity::idle) continue;
+			if(army.navy || army.units.empty() || preview_human(catalog, army.owner, player) || army.state != preview_army::activity::idle) continue;
 			const uint64_t key = (uint64_t(army.owner) << 16) | army.location;
 			const auto [it, fresh] = first.try_emplace(key, i);
 			if(fresh) continue;
@@ -2820,7 +2820,7 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 		}
 	for(size_t i = 0; i < catalog.armies.size(); ++i) {
 		auto& army = catalog.armies[i];
-		if(army.navy || army.units.empty() || army.owner == player || army.state != preview_army::activity::idle) continue;
+		if(army.navy || army.units.empty() || preview_human(catalog, army.owner, player) || army.state != preview_army::activity::idle) continue;
 		const bool at_sea = army.location < catalog.water_province.size() && catalog.water_province[army.location];
 		// A worn army (under half strength) waits in its own land to reinforce.
 		if(men(army) < 500.0 * army.units.size() && army.location < catalog.controllers.size() && catalog.controllers[army.location] == army.owner)

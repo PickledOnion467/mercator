@@ -483,7 +483,7 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool
 	bool changed = false;
 	for(size_t c = 1; c < countries; ++c) {
 		auto& k = catalog.countries[c];
-		if(c == player || !k.owned || !k.capital || k.capital >= catalog.province_profiles.size()) continue;
+		if(preview_human(catalog, c, player) || !k.owned || !k.capital || k.capital >= catalog.province_profiles.size()) continue;
 		if(k.merchant_ai_next < 0) k.merchant_ai_next = int(catalog.today) + int((c * 7919u + catalog.today) % 25u);
 		if(!start && k.merchant_ai_next >= month_end) continue;
 		const uint16_t home = catalog.province_profiles[k.capital].trade_node_index;

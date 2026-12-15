@@ -374,7 +374,7 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 		}
 		if(core) add(op("have_core"));
 		else if(claim) add(op("have_claim"));
-		if(holder != catalog.player && (!a.ai_wanted.empty() || !a.ai_scored.empty())) {
+		if(!preview_human(catalog, holder, catalog.player) && (!a.ai_wanted.empty() || !a.ai_scored.empty())) {
 			int yours = 0, subjects = 0;
 			thread_local std::vector<uint16_t> seen;
 			seen.clear();
@@ -679,7 +679,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 		if(k == "government"sv && plain()) return c.government_key == value;
 		if(k == "technology_group"sv && plain()) return c.technology_group_key == value;
 		if(k == "normal_or_historical_nations"sv && (yes || no) && plain()) return yes;
-		if(k == "ai"sv && (yes || no) && plain()) return (scope.country != catalog.player) == yes;
+		if(k == "ai"sv && (yes || no) && plain()) return (!preview_human(catalog, scope.country, catalog.player)) == yes;
 		if(k == "current_age"sv && plain()) return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
 		if(k == "is_subject"sv && (yes || no) && plain()) {
 			auto const& subjects = catalog.economy_constants.is_subject;
@@ -2298,7 +2298,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	if(node.key == "is_migratory_tribe"sv && (yes || no) && c.government_attributes_known) return c.gov_migratory == yes;
 	if(node.key == "is_lesser_in_union"sv && (yes || no)) return (c.subject_type == "personal_union"sv) == yes;
 	if(node.key == "is_vassal"sv && (yes || no)) return (c.subject_type == "vassal"sv || c.subject_type == "daimyo_vassal"sv) == yes;
-	if(node.key == "ai"sv && (yes || no)) return (scope.country != catalog.player) == yes;
+	if(node.key == "ai"sv && (yes || no)) return (!preview_human(catalog, scope.country, catalog.player)) == yes;
 	if(node.key == "current_age"sv) return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
 	if(node.key == "has_regency"sv && (yes || no)) return c.regency == yes;
 	if(node.key == "has_consort_regency"sv && (yes || no)) return (c.regency && c.consort_regent) == yes;
@@ -3372,7 +3372,7 @@ inline void preview_missionaries_month(preview_catalog& catalog) {
 inline void preview_ai_missionaries(preview_catalog& catalog, unsigned player) {
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
-		if(!c.owned || id == player || c.religion_key.empty()) continue;
+		if(!c.owned || preview_human(catalog, id, player) || c.religion_key.empty()) continue;
 		const auto busy = std::ranges::count_if(catalog.missionaries, [&](auto const& m) { return m.country == id; });
 		if(double(busy) >= preview_country_modifier(c, "missionaries")) continue;
 		const double trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;
@@ -3583,7 +3583,7 @@ inline bool preview_enact_reform(preview_catalog& catalog, unsigned country, std
 inline void preview_ai_reforms(preview_catalog& catalog, int year, std::mt19937& dice) {
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& k = catalog.countries[id];
-		if(!k.owned || (catalog.player && id == catalog.player) || int(id % 15) != int(catalog.today) % 15) continue;
+		if(!k.owned || (catalog.player && preview_human(catalog, id, catalog.player)) || int(id % 15) != int(catalog.today) % 15) continue;
 		if(k.reform_progress < preview_next_reform_cost(catalog, k)) continue;
 		const auto options = preview_reform_options(catalog, id, year);
 		double best = 0; // the running best starts at 0: zero weights tie in, negative ones never do
@@ -3789,7 +3789,7 @@ inline int preview_call_to_arms_score(preview_catalog const& catalog, unsigned c
 		const auto rel = std::ranges::find_if(k.favor_relations, [&](auto const& r) { return r.target == caller; });
 		const int favors = rel == k.favor_relations.end() ? 0 : rel->favors;
 		if(rel != k.favor_relations.end() && rel->offensive_call_day != INT_MIN) {
-			const int years = catalog.defines.get_int("NDiplomacy.OFFENSIVE_WAR_COOLDOWN", 10) * (caller == catalog.player ? 2 : 1);
+			const int years = catalog.defines.get_int("NDiplomacy.OFFENSIVE_WAR_COOLDOWN", 10) * (preview_human(catalog, caller, catalog.player) ? 2 : 1);
 			if(preview_add_months(catalog, rel->offensive_call_day, 12 * years) > int(catalog.today)) score -= 1000;
 		}
 		if(favors < int(std::llround(catalog.defines.get("NDiplomacy.CALL_TO_ARMS_COST", 10.0) * 1000.0))) score -= 1000;
@@ -6866,7 +6866,7 @@ inline void preview_parallel_picks(std::vector<unsigned> const& ids, Pick&& pick
 // The interaction one country carries out today, or none: only reads the catalog (see preview_parallel_picks).
 inline preview_catalog::crown_land_interaction const* preview_ai_pick_crown_land_interaction(preview_catalog const& catalog, unsigned id, unsigned player, int year, int today) {
 	static const bool debug_interactions = std::getenv("MERCATOR_DEBUG_INTERACTIONS") != nullptr;
-	if(id == player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) return nullptr;
+	if(preview_human(catalog, id, player) || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) return nullptr;
 	preview_catalog::crown_land_interaction const* best = nullptr;
 	double best_will = catalog.defines.get("NAI.ESTATE_INTERACTION_THRESHOLD", 49.9);
 	const preview_trigger_scope scope{&catalog, id, year, 0, id};
@@ -6885,7 +6885,7 @@ inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigne
 	const int today = int(catalog.today);
 	std::vector<unsigned> ids;
 	for(unsigned id = 1; id < catalog.countries.size(); ++id)
-		if(id != player && catalog.countries[id].owned && !catalog.countries[id].estate_keys.empty()) ids.push_back(id);
+		if(!preview_human(catalog, id, player) && catalog.countries[id].owned && !catalog.countries[id].estate_keys.empty()) ids.push_back(id);
 	using pick_t = preview_catalog::crown_land_interaction const*;
 	preview_parallel_picks<pick_t>(ids,
 		[&](unsigned id) { return preview_ai_pick_crown_land_interaction(catalog, id, player, year, today); },
@@ -6979,7 +6979,7 @@ inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 	preview_parallel_picks<pick>(ids,
 		[&](unsigned id) {
 			pick r;
-			if(id == player || id == catalog.rolled_player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) return r;
+			if(preview_human(catalog, id, player) || id == catalog.rolled_player || !catalog.countries[id].owned || catalog.countries[id].estate_keys.empty()) return r;
 			r.need = preview_ai_power_needs(catalog, id);
 			std::tie(r.best, r.worst) = preview_ai_privilege_round(catalog, id, r.need, year);
 			return r;
@@ -7620,7 +7620,7 @@ inline void preview_start_ai_personalities(preview_catalog& catalog, unsigned pl
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
-		if(!c.owned || id == player || !c.ai_personality.empty()) continue;
+		if(!c.owned || preview_human(catalog, id, player) || !c.ai_personality.empty()) continue;
 		std::vector<double> weights;
 		for(auto const& def : catalog.ai_personality_defs) {
 			double weight = 0;
@@ -7698,7 +7698,7 @@ inline void preview_ai_faction_boost(preview_catalog& catalog, unsigned player) 
 	const double boost_cost = catalog.defines.get("NCountry.PS_FACTION_BOOST", 10.0), boost_size = catalog.defines.get("NCountry.FACTION_BOOST_SIZE", 10.0);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
-		if(!c.owned || id == player || c.factions.size() < 2) continue;
+		if(!c.owned || preview_human(catalog, id, player) || c.factions.size() < 2) continue;
 		auto const& p = c.ai_personality;
 		const int power = p == "ai_capitalist"sv || p == "ai_balanced"sv ? 0 : p == "ai_diplomat"sv || p == "ai_colonialist"sv ? 1 : p == "ai_militarist"sv ? 2 : -1;
 		if(power < 0 || c.military.power[size_t(power)] < boost_cost) continue;
@@ -7773,7 +7773,7 @@ inline void preview_corruption_month(preview_catalog& catalog) {
 		// and the allocation between posts are not ported: Mercator spends the maximum. The share used is then only what the
 		// corruption needs (preview_root_out_share). 1445 save: 116 countries spent 24.6 ducats, the 38 near 2.0 corruption
 		// (debased) only enough to slow its gain; the save's spending at near-zero corruption is not explained by this post.
-		if(const unsigned id = unsigned(&c - catalog.countries.data()); id != catalog.player) {
+		if(const unsigned id = unsigned(&c - catalog.countries.data()); !preview_human(catalog, id, catalog.player)) {
 			const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold +
 				(id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0);
 			const double full = catalog.defines.get("NCountry.CORRUPTION_COST", 0.05) * preview_autonomy_adjusted_development(catalog, id);

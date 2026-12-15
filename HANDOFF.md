@@ -206,6 +206,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Several human seats** (catalog.humans + preview_human(catalog, id, player) in world_preview_catalog.hpp; Harbor
+  #265): every AI pass (53 sites in the sim headers, the daily loops in world_preview_win.cpp) skips a country that is the
+  player or marked in catalog.humans, and the `ai` / human-weight checks treat it as human. MERCATOR_HUMAN_TAGS=TAG,TAG sets
+  it at the campaign start (lab use). Byte-identical to b6 without seats; with VIJ,SOL their AI purchases stop. Still
+  single-seat: the event popup queue (pending_events, was_player), merchant placement, the UI's own country. Commands for
+  another seat: call the preview_* actions with that country (activate_ui only acts for the local seat).
 - **Stale states dropped** (preview_drop_stale_states in world_preview_catalog.hpp; Harbor #266): after a peace
   cession, an annexation or a colonial-nation release, the losing country's states in areas where it owns nothing are
   removed (inferred from saves' map_area_data). Identical to b6 over 1100 days.

@@ -2080,6 +2080,19 @@ struct preview {
 			const auto month = sim_date.to_ymd(state.start_date).month;
 			sim.winter_season = month == 12 || month <= 2;
 		}
+		// Other human seats (multiplayer labs): MERCATOR_HUMAN_TAGS=TAG,TAG marks those countries as humans for every AI pass
+		// (catalog.humans, preview_human); their commands come from the caller through the preview_* actions.
+		if(!sim.start_tick_done)
+			if(char const* tags = std::getenv("MERCATOR_HUMAN_TAGS"); tags && *tags) {
+				sim.humans.assign(sim.countries.size(), 0);
+				std::string list = tags;
+				for(size_t at = 0; at <= list.size();) {
+					const size_t comma = std::min(list.find(',', at), list.size());
+					const std::string tag = list.substr(at, comma - at);
+					for(size_t id = 1; id < sim.countries.size(); ++id) if(sim.countries[id].tag == tag) sim.humans[id] = 1;
+					at = comma + 1;
+				}
+			}
 		if(!sim.start_tick_done) { sim.player = day_player; preview_neighbor_tech_month(sim); preview_start_month_tick(sim); } // the new game's monthly update
 		{ const preview_clock_profile _p("advance_military_day"); preview_advance_military_day(sim, military_dice, map_size_texels()); }
 		// Merchants on their way arrive when their days run out; trade then counts them.
@@ -2172,7 +2185,7 @@ struct preview {
 				sim.ai_wants_started = true;
 				const preview_clock_profile _w("ai_decisions: mission wants");
 				for(unsigned id = 1; id < sim.countries.size(); ++id)
-					if(int(id) != int(day_player) && sim.countries[id].owned) preview_ai_mission_wants(sim, id, int(ymd.year));
+					if(!preview_human(sim, id, day_player) && sim.countries[id].owned) preview_ai_mission_wants(sim, id, int(ymd.year));
 			}
 			// AI decisions: once a month per country, on the day (its index mod the month's length) + 1 (FUN_1400b0fa0).
 			{
@@ -2185,7 +2198,7 @@ struct preview {
 				// are skipped by both (checked when their turn comes, as before).
 				std::vector<unsigned> due;
 				for(unsigned id = 1; id < sim.countries.size(); ++id)
-					if(int(id) != int(day_player) && int(id % unsigned(days)) + 1 == int(ymd.day)) due.push_back(id);
+					if(!preview_human(sim, id, day_player) && int(id % unsigned(days)) + 1 == int(ymd.day)) due.push_back(id);
 				size_t wants_next = 0;
 				const auto wants_until = [&](size_t upto) {
 					const preview_clock_profile _w("ai_decisions: mission wants");
@@ -2203,13 +2216,13 @@ struct preview {
 				wants_until(due.size());
 				// AI missions: on the days whose day of the month (from 0) is the country's index mod 15 (FUN_1400a32f0).
 				for(unsigned id = 1; id < sim.countries.size(); ++id) {
-					if(!sim.countries[id].owned || int(id) == int(day_player) || int(id % 15) != (int(ymd.day) - 1) % 15) continue;
+					if(!sim.countries[id].owned || preview_human(sim, id, day_player) || int(id % 15) != (int(ymd.day) - 1) % 15) continue;
 					const preview_clock_profile _m("ai_decisions: missions");
 					preview_ai_missions(sim, id, preview_day(sim_date.value), int(ymd.year));
 				}
 			// AI debasing: daily on 4 days in 5 (the country's index mod 5 differs from the day's; FUN_1400b0fa0).
 			for(unsigned id = 1; id < sim.countries.size(); ++id)
-				if(sim.countries[id].owned && int(id) != int(day_player) && int(id % 5) != int(sim_date.value % 5)) {
+				if(sim.countries[id].owned && !preview_human(sim, id, day_player) && int(id % 5) != int(sim_date.value % 5)) {
 					// Comparison runs: the save's stability buys, as soon as the power covers them (before the debase test).
 					if(const auto want = sim.rolled_stability.find(id); want != sim.rolled_stability.end()) {
 						auto& k = sim.countries[id];
@@ -2560,18 +2573,18 @@ struct preview {
 			const unsigned player_id = day_player;
 			bool spent = false;
 			for(unsigned id = 1; id < sim.countries.size(); ++id)
-				if(id != player_id && int64_t(id % 15) == int64_t(sim.today % 15))
+				if(!preview_human(sim, id, player_id) && int64_t(id % 15) == int64_t(sim.today % 15))
 					spent |= preview_ai_spend_power(sim, id, year, ai_spend_dice);
 			// Earlier in the same daily pass, every day: making a state of a territory (FUN_1400a63c0); a new state drops the
 			// territory autonomy floor, so the economy is aggregated again.
 			{ const preview_clock_profile _p2("ai_make_states"); spent |= preview_ai_make_states(sim, player_id); }
 			// Later in the same daily pass, every day: the idea-group choice (FUN_14009dcf0) for a free slot.
 			for(unsigned id = 1; id < sim.countries.size(); ++id)
-				if(id != player_id) preview_ai_choose_idea_group(sim, id, year, ai_spend_dice);
+				if(!preview_human(sim, id, player_id)) preview_ai_choose_idea_group(sim, id, year, ai_spend_dice);
 			// The AI building spender (eu4_preview_ai_buildings.hpp, FUN_140119320), every day on its schedule.
 			if(static const bool no_ai_buildings = std::getenv("MERCATOR_NO_AI_BUILDINGS") != nullptr; !no_ai_buildings)
 				for(unsigned id = 1; id < sim.countries.size(); ++id)
-					if(id != player_id) preview_ai_buildings_day(sim, id, year, ai_build_dice);
+					if(!preview_human(sim, id, player_id)) preview_ai_buildings_day(sim, id, year, ai_build_dice);
 			if(spent) preview_aggregate_economy(sim);
 		}
 		// The AI's diplomacy ticks of the day (eu4_preview_ai_threat.hpp preview_ai_diplomacy_schedule), for the alliance
@@ -2724,7 +2737,7 @@ struct preview {
 				const preview_clock_profile _p("ai_embrace_month");
 				const unsigned player = day_player;
 				for(unsigned id = 1; id < sim.countries.size(); ++id)
-					if(id != player && id != sim.rolled_player) preview_ai_embrace_month(sim, id, &event_dice);
+					if(!preview_human(sim, id, player) && id != sim.rolled_player) preview_ai_embrace_month(sim, id, &event_dice);
 			}
 			if(static const bool no_ai_claims = std::getenv("MERCATOR_NO_AI_CLAIMS") != nullptr; !no_ai_claims) {
 				const preview_clock_profile _p("ai_fabricate_month");

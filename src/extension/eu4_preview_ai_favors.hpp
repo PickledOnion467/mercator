@@ -63,7 +63,7 @@ inline void preview_favors_month(preview_catalog& catalog, unsigned player) {
 		for(auto& rel : ca.favor_relations)
 			if(std::ranges::find(ca.allies, rel.target) == ca.allies.end()) rel.favors = std::max(0, rel.favors - 83);
 		// The AI buys trust (defines NDiplomacy.INCREASE_TRUST_COST and INCREASE_TRUST_AMOUNT, through the mod overlay).
-		if(a == player || a == catalog.rolled_player) continue;
+		if(preview_human(catalog, a, player) || a == catalog.rolled_player) continue;
 		const int cost = std::max(1, int(std::lround(catalog.defines.get("NDiplomacy.INCREASE_TRUST_COST", 10.0) * 1000.0)));
 		const int amount = catalog.defines.get_int("NDiplomacy.INCREASE_TRUST_AMOUNT", 5);
 		for(auto& rel : ca.favor_relations) {

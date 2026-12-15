@@ -119,7 +119,7 @@ inline std::vector<uint16_t> preview_ai_annex_month(preview_catalog& catalog, un
 	}
 	for(unsigned o = 1; o < catalog.countries.size(); ++o) {
 		auto& c = catalog.countries[o];
-		if(o == player || o == catalog.rolled_player || !c.owned) { c.annexing = 0; c.annex_started = 0; continue; }
+		if(preview_human(catalog, o, player) || o == catalog.rolled_player || !c.owned) { c.annexing = 0; c.annex_started = 0; continue; }
 		if(c.annexing) {
 			const unsigned s = c.annexing;
 			auto const& k = catalog.countries[s];

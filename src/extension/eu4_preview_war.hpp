@@ -487,7 +487,7 @@ inline void preview_advance_loans(preview_catalog& catalog) {
 		// least 1); _VASSAL (0.5) for a subject (eu4.exe also needs the subject's AI personality +0x11b unset and the
 		// overlord's government attribute FUN_1407ae260 not to hold; not identified, so every subject takes 0.5).
 		// Mercator's regular income: tax, production, gold and trade (the slots it books).
-		if(id != catalog.player && c.military.loans.size() > 4 && (c.last_bankruptcy == INT_MIN || int(catalog.today) - c.last_bankruptcy >= catalog.defines.get_int("NEconomy.BANKRUPTCY_DURATION", 5) * 365)) {
+		if(!preview_human(catalog, id, catalog.player) && c.military.loans.size() > 4 && (c.last_bankruptcy == INT_MIN || int(catalog.today) - c.last_bankruptcy >= catalog.defines.get_int("NEconomy.BANKRUPTCY_DURATION", 5) * 365)) {
 			const double trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;
 			const double income = std::max(1.0, c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade);
 			const double acceptable = c.overlord ? catalog.defines.get("NAI.ACCEPTABLE_FRACTION_OF_INTEREST_PAYMENTS_VASSAL", 0.5) :

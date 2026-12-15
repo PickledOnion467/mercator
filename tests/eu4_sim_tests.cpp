@@ -1182,6 +1182,10 @@ int main(int argc, char** argv) {
 				pp.core_countries = {1};
 			}
 			catalog.states["home|1"] = true;
+			// Another human seat (catalog.humans) is skipped like the player.
+			catalog.humans = {0, 1};
+			expect(preview_human(catalog, 1, 0) && !preview_human(catalog, 0, 0) && !preview_ai_make_states(catalog, 0), "the AI made a state for a human seat");
+			catalog.humans.clear();
 			preview_ai_make_states(catalog, 0);
 			expect(catalog.states.contains("taken|1") == (capacity > 100), "the AI's state making ignores the governing capacity or skips a cored territory");
 		}

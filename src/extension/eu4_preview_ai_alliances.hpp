@@ -178,7 +178,7 @@ inline int preview_ai_alliance_acceptance(preview_catalog const& catalog, previe
 	// that fills the allies list +0x19b8). Towards a human B a game rule gives +10 or -20 instead (not ported: Mercator's
 	// AI does not offer alliances to the player). EU4's HRE minors ally in the first days with one side's attitude
 	// neutral (1444 save: 44 of the 104 directions of the 52 HRE alliance pairs of 1445), which the term explains.
-	if(a != catalog.player && b != catalog.player) {
+	if(!preview_human(catalog, a, catalog.player) && !preview_human(catalog, b, catalog.player)) {
 		int lonely = 0;
 		if(ca.allies.empty()) lonely += 20;
 		if(cb.allies.empty()) lonely += 10;
@@ -387,7 +387,7 @@ inline int preview_ai_improve_score(preview_catalog const& catalog, preview_alli
 // The diplomats a country has (envoys: base values, religion, traditions; the AI's ai_nation extra) and those free.
 inline int preview_free_diplomats(preview_catalog const& catalog, unsigned c, unsigned player) {
 	auto const& k = catalog.countries[c];
-	const int total = int(k.diplomats + (c == player ? 0.0 : catalog.ai_nation_diplomats));
+	const int total = int(k.diplomats + (preview_human(catalog, c, player) ? 0.0 : catalog.ai_nation_diplomats));
 	return std::max(0, total - int(k.improving.size()) - int(k.spying.size()));
 }
 // The month's improvement (FUN_140a73ad0 from the mission's monthly update): every improving diplomat takes a step; one
@@ -448,7 +448,7 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 	const size_t n = catalog.countries.size();
 	std::vector<unsigned> due;
 	for(unsigned a = 1; a < n; ++a)
-		if(a != player && a != catalog.rolled_player && catalog.countries[a].owned && catalog.countries[a].ai_diplomacy_due) due.push_back(a);
+		if(!preview_human(catalog, a, player) && a != catalog.rolled_player && catalog.countries[a].owned && catalog.countries[a].ai_diplomacy_due) due.push_back(a);
 	if(due.empty()) return 0;
 	auto& cache = preview_alliance_lists(catalog);
 	if(cache.day == INT_MIN || int(catalog.today) - cache.day >= 30 || cache.befriend.size() != n) {
@@ -498,12 +498,12 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		// writes only its own country's fields.
 		{
 			const preview_clock_profile _v("ai_alliance_lists: vassals");
-			each([&](unsigned c) { if(c != player && c != catalog.rolled_player) preview_ai_vassal_scores(catalog, rx, c); });
+			each([&](unsigned c) { if(!preview_human(catalog, c, player) && c != catalog.rolled_player) preview_ai_vassal_scores(catalog, rx, c); });
 		}
 		{
 			// The antagonism lists and hostile attitudes, after the vassal scores (whose conquest route adds antagonize).
 			const preview_clock_profile _h("ai_alliance_lists: hostile");
-			each([&](unsigned c) { if(c != player && c != catalog.rolled_player) preview_ai_hostile_attitudes(catalog, rx, c); });
+			each([&](unsigned c) { if(!preview_human(catalog, c, player) && c != catalog.rolled_player) preview_ai_hostile_attitudes(catalog, rx, c); });
 			each([&](unsigned c) {
 				auto& list = catalog.countries[c].ai_threats;
 				list.clear();
@@ -522,7 +522,7 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		preview_coalitions_tidy(catalog);
 		preview_coalition_context cx{&cache.inputs, &cache.borders, &owned_all, map_size, &cache.threats};
 		preview_coalition_context_fill(catalog, cx);
-		each([&](unsigned c) { if(c != player && c != catalog.rolled_player) preview_ai_coalition_pick(catalog, cx, c); });
+		each([&](unsigned c) { if(!preview_human(catalog, c, player) && c != catalog.rolled_player) preview_ai_coalition_pick(catalog, cx, c); });
 	}
 	auto const& inputs = cache.inputs;
 	// The day's ownership and naval strengths, read by every acceptance below.
@@ -621,7 +621,7 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		const int break_score = int(catalog.defines.get("NAI.DIPLOMATIC_ACTION_BREAK_SCORE", 30.0));
 		for(size_t i = 0; i < ca.allies.size();) {
 			const unsigned b = ca.allies[i];
-			if(b == player || b >= n || !catalog.countries[b].owned) { ++i; continue; }
+			if(preview_human(catalog, b, player) || b >= n || !catalog.countries[b].owned) { ++i; continue; }
 			int s = preview_ai_alliance_offer(catalog, x, a, b);
 			if(s < break_score && preview_ai_alliance_acceptance(catalog, x, a, b) > -10) s = break_score;
 			if(s >= break_score) { ++i; continue; }
@@ -650,7 +650,7 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 		std::vector<candidate> candidates;
 		std::optional<preview_clock_profile> _c(std::in_place, "ai_alliance_scoring: candidates");
 		for(unsigned b = 1; b < n; ++b) {
-			if(b == a || b == player || !catalog.countries[b].owned || catalog.countries[b].overlord || !inputs.provinces[b]) continue;
+			if(b == a || preview_human(catalog, b, player) || !catalog.countries[b].owned || catalog.countries[b].overlord || !inputs.provinces[b]) continue;
 			const uint16_t capital = catalog.countries[b].capital;
 			if(!capital || capital >= catalog.province_profiles.size() || !preview_knows_province(catalog, a, capital)) continue;
 			if(!first_months && dice() % 4 != 0) continue;

@@ -205,7 +205,7 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 		double ae = 0;
 		for(auto const& o : ca.opinions) if(o.target == b && o.modifier == "aggressive_expansion"sv) ae += o.value;
 		int term = int(int64_t(int(ae) * 1000) * -(cb.is_emperor ? 5000 : 1000) / 1000);
-		const bool human = b == catalog.player || b == catalog.rolled_player;
+		const bool human = preview_human(catalog, b, catalog.player) || b == catalog.rolled_player;
 		if(human) term = term * 2 + n_b * 1000;
 		int score = base + term;
 		int near_add = 0, cb_add = 0;
@@ -494,7 +494,7 @@ inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const&
 		// At war (+0x289b): x 0.8 counted for the enemy, x 0.5 for the actor's side. (The exe's x 0.9 is for the rebel
 		// threat +0x1988, the strength of rebel armies in the country's provinces, which Mercator does not track.)
 		if(at_war(x)) b *= enemy ? 0.8 : 0.5;
-		if(!enemy && (x == catalog.player || x == catalog.rolled_player)) b *= 0.9;
+		if(!enemy && (preview_human(catalog, x, catalog.player) || x == catalog.rolled_player)) b *= 0.9;
 		return b;
 	};
 	std::unordered_map<unsigned, double> w;
@@ -565,7 +565,7 @@ inline void preview_ai_diplomacy_schedule(preview_catalog& catalog, unsigned pla
 	for(unsigned a = 1; a < catalog.countries.size(); ++a) {
 		auto& ca = catalog.countries[a];
 		ca.ai_diplomacy_due = false;
-		if(!ca.owned || a == player) continue;
+		if(!ca.owned || preview_human(catalog, a, player)) continue;
 		if(ca.ai_diplomacy_next == 0) { ca.ai_diplomacy_next = preview_day(catalog.today + 1 + dice() % 5); continue; }
 		if(catalog.today < ca.ai_diplomacy_next) continue;
 		ca.ai_diplomacy_next = preview_day(catalog.today + 10 + dice() % 15);
@@ -680,7 +680,7 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 			count[0], count[1], count[2], count[3], count[4], count[5], count[6], count[7], count[8], count[9]);
 	for(unsigned a = 1; a < n; ++a) {
 		auto& ca = catalog.countries[a];
-		if(!ca.owned || a == player || !ca.ai_diplomacy_due) continue;
+		if(!ca.owned || preview_human(catalog, a, player) || !ca.ai_diplomacy_due) continue;
 		++count[0];
 		if(ca.ai_war_plan) {
 			const unsigned t = ca.ai_war_plan;
@@ -1244,7 +1244,7 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 		auto const& war = catalog.wars[i];
 		if(war.attackers.empty() || war.defenders.empty()) { ++i; continue; }
 		const unsigned a = war.attackers.front(), d = war.defenders.front();
-		if(a == player || d == player || a == catalog.rolled_player || d == catalog.rolled_player) { ++i; continue; }
+		if(preview_human(catalog, a, player) || preview_human(catalog, d, player) || a == catalog.rolled_player || d == catalog.rolled_player) { ++i; continue; }
 		double score;
 		{ const preview_clock_profile _p("ai_peace_day: score"); score = preview_war_score(catalog, war, true); }
 		if(std::abs(score) < 100.0 && dice() % 14 > 3) { ++i; continue; }
@@ -1275,7 +1275,7 @@ inline std::vector<uint16_t> preview_ai_peace_day(preview_catalog& catalog, unsi
 			// the war is more than 5 years old (FUN_140132c40: start + 0xab18 hours, a constant in the code, before today)
 			// the winner drops them from the deal (FUN_1409829d0 lists them) and the loser judges what is left.
 			int refused = 0;
-			if(loser != player && loser != catalog.rolled_player && !terms.provinces.empty()) {
+			if(!preview_human(catalog, loser, player) && loser != catalog.rolled_player && !terms.provinces.empty()) {
 				const bool prune = age > 5 * 365;
 				std::vector<uint16_t> kept;
 				for(const auto p : terms.provinces) {

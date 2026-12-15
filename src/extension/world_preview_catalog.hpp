@@ -1151,6 +1151,7 @@ struct preview_catalog {
 	struct name_lists { std::vector<std::wstring> male, female, dynasty; };
 	std::unordered_map<std::string, name_lists> culture_names, culture_group_names;
 	unsigned player = 0; // the player's country (ai = no), set when a country is played
+	std::vector<uint8_t> humans; // per country: another human seat (multiplayer), treated as the player by every AI pass
 	std::unordered_map<unsigned, uint16_t> province_by_original; // EU4 province id -> index (preview_ai_mission_wants)
 	preview_day today = 0; // days since the start, for flags' ages (had_country_flag ...)
 	int start_days = 0; // the start date as 365-day calendar days (year x 365 + day of year), for year numbers
@@ -1517,6 +1518,11 @@ inline int preview_monarch_age_years(preview_country const& c, int roll) {
 	return 18 + roll % 4;
 }
 inline constexpr float preview_army_slot_texels = 3.f; // spacing between stacks in one province, map texels
+// Whether a country is played by a human: the given player (the local seat or the day's player) or another seat marked
+// in catalog.humans. Every AI pass skips humans through this; with no other seats it is id == player.
+inline bool preview_human(preview_catalog const& catalog, size_t id, size_t player) {
+	return id && (id == player || (id < catalog.humans.size() && catalog.humans[id]));
+}
 // A country's states in areas where it no longer owns a province are dropped (inferred: EU4 saves' map_area_data lists a
 // state only with an owned province of its country; Harbor #266). Called for the countries that lose provinces.
 inline void preview_drop_stale_states(preview_catalog& catalog, unsigned country) {

@@ -100,7 +100,7 @@ inline bool preview_ai_make_states(preview_catalog& catalog, unsigned player) {
 		if(profile.kind != preview_province_kind::land || profile.area_key.empty()) continue;
 		++area_size[profile.area_key];
 		const unsigned o = catalog.owners[p];
-		if(!o || o == player || o >= catalog.countries.size()) continue;
+		if(!o || preview_human(catalog, o, player) || o >= catalog.countries.size()) continue;
 		std::string key = profile.area_key + "|" + std::to_string(o);
 		if(catalog.states.contains(key)) continue;
 		const double development = double(profile.development[0] + profile.development[1] + profile.development[2]);

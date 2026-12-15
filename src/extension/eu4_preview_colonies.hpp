@@ -258,7 +258,7 @@ inline std::vector<uint16_t> preview_ai_colonies_month(preview_catalog& catalog,
 	for(auto const& col : catalog.colonies) taken[col.province] = 1;
 	for(unsigned c = 1; c < catalog.countries.size(); ++c) {
 		auto const& k = catalog.countries[c];
-		if(c == player || c == catalog.rolled_player || !k.owned) continue;
+		if(preview_human(catalog, c, player) || c == catalog.rolled_player || !k.owned) continue;
 		const int colonists = int(std::floor(preview_country_modifier(k, "colonists") + 1e-9));
 		if(colonists < 1) continue;
 		const int busy = int(std::ranges::count_if(catalog.colonies, [&](auto const& col) { return col.owner == c; }));
