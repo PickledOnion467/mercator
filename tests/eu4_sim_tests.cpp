@@ -1046,6 +1046,27 @@ int main(int argc, char** argv) {
 			preview_toggle_attach(catalog, 1);
 			expect(catalog.armies[1].attached_to == UINT_MAX, "attach did not toggle off");
 		}
+		// Reorganizing: single regiments and whole kinds move between two units; a new unit is made on the first transfer.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.unit_types.resize(2);
+			catalog.unit_types[0].kind = "infantry";
+			catalog.unit_types[1].kind = "cavalry";
+			preview_army a;
+			a.owner = 1;
+			a.location = 1;
+			a.units = {{0, 1.f, 1.f}, {1, 1.f, 1.f}, {0, 0.5f, 1.f}};
+			a.general = L"G";
+			catalog.armies = {a};
+			const size_t made = preview_reorg_transfer(catalog, 0, SIZE_MAX, {1});
+			expect(made == 1 && catalog.armies[1].units.size() == 1 && catalog.armies[1].units[0].type == 1 && catalog.armies[0].units.size() == 2,
+				"reorg: the first transfer did not make a new unit with the cavalry");
+			expect(preview_reorg_transfer(catalog, 0, 1, preview_regiments_of_kind(catalog, 0, "infantry")) == 1 && catalog.armies[1].units.size() == 3 &&
+				catalog.armies[0].units.empty() && catalog.armies[0].general.empty(), "reorg: moving every infantry did not empty the first unit and free its leader");
+			catalog.armies[1].state = preview_army::activity::fighting;
+			expect(preview_reorg_transfer(catalog, 1, SIZE_MAX, {0}) == SIZE_MAX, "reorg: a unit in combat reorganized");
+		}
 		// Merging (FUN_140d60d10 / FUN_140d60020): the lowest slot keeps the units; the better-weighted leader stays.
 		{
 			preview_catalog catalog;

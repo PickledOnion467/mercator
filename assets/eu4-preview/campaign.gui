@@ -17871,8 +17871,10 @@ guiTypes = {
 				mercator_when = "!lower_window_shown"
 				position = { x = 444 y = 374 }
 				quadTextureSprite = "GFX_reorganize_units_button"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Reorganize units: not simulated yet."
+				mercator_action = "reorg_open"
+				mercator_argument = "0"
+				mercator_enabled_when = "army_can_reorg"
+				mercator_tooltip = "{army_reorg_tooltip}"
 			}
 			guiButtonType = {
 				name = "army_button_consolidate"
@@ -17974,8 +17976,10 @@ guiTypes = {
 				name = "army_selection_reorganize"
 				position = { x = 413 y = 210 }
 				quadTextureSprite = "GFX_reorg_button"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Reorganize the selected armies: not simulated yet."
+				mercator_action = "reorg_open"
+				mercator_argument = "1"
+				mercator_enabled_when = "army_can_reorg_two"
+				mercator_tooltip = "{army_reorg_two_tooltip}"
 			}
 			guiButtonType = {
 				name = "army_selection_merge"
@@ -22191,6 +22195,108 @@ guiTypes = {
 					spriteType = "GFX_outliner_bottom"
 				}
 			}
+		}
+		# EU4's reorganize window (reorg_window_main.gui "reorg_window", centred at (-315, -310); the land counts sit in its
+		# army_window at x + 10; list entries after reorg_window_sub.gui "reorg_entry", shifted right by its -20 band offset).
+		containerWindowType = {
+			name = "reorg_window"
+			position = { x = -315 y = -310 }
+			size = { x = 730 y = 560 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_when = "reorg_shown"
+			iconType = { name = "reorg_bg" position = { x = 0 y = 0 } spriteType = "GFX_reorg_bg" }
+			iconType = { name = "reorg_naval_bg" position = { x = -10 y = 0 } spriteType = "GFX_reorg_bg_navalTop_bg" mercator_when = "reorg_naval" }
+			instantTextBoxType = { name = "reorg_label" position = { x = 125 y = 10 } size = { x = 512 y = 30 } font = "vic_29s" format = "center" text = "Reorganize Unit" }
+			instantTextBoxType = { name = "reorg_unitname_1" position = { x = 96 y = 40 } size = { x = 200 y = 24 } font = "vic_22s" format = "center" mercator_binding = "reorg_name_left" }
+			instantTextBoxType = { name = "reorg_unitname_2" position = { x = 460 y = 40 } size = { x = 200 y = 24 } font = "vic_22s" format = "center" mercator_binding = "reorg_name_right" }
+			iconType = { name = "reorg_land_icon_left_1" position = { x = 82 y = 70 } spriteType = "GFX_unit_types_strip" frame = 1 mercator_when = "reorg_land" }
+			instantTextBoxType = { name = "reorg_land_count_left_1" position = { x = 113 y = 68 } size = { x = 42 y = 20 } font = "vic_18" format = "right" mercator_binding = "reorg_left_1_count" mercator_when = "reorg_land" }
+			instantTextBoxType = { name = "reorg_land_men_left_1" position = { x = 113 y = 84 } size = { x = 42 y = 20 } font = "vic_18" format = "right" mercator_binding = "reorg_left_1_men" mercator_when = "reorg_land" }
+			guiButtonType = { name = "reorg_land_transfer_left_1" position = { x = 118 y = 103 } quadTextureSprite = "GFX_transfer_all_button" mercator_action = "reorg_kind" mercator_argument = "1" mercator_enabled_when = "reorg_left_1_any" mercator_when = "reorg_land" }
+			iconType = { name = "reorg_land_icon_right_1" position = { x = 428 y = 70 } spriteType = "GFX_unit_types_strip" frame = 1 mercator_when = "reorg_land" }
+			instantTextBoxType = { name = "reorg_land_count_right_1" position = { x = 458 y = 68 } size = { x = 42 y = 20 } font = "vic_18" format = "right" mercator_binding = "reorg_right_1_count" mercator_when = "reorg_land" }
+			instantTextBoxType = { name = "reorg_land_men_right_1" position = { x = 458 y = 84 } size = { x = 42 y = 20 } font = "vic_18" format = "right" mercator_binding = "reorg_right_1_men" mercator_when = "reorg_land" }
+			guiButtonType = { name = "reorg_land_transfer_right_1" position = { x = 465 y = 103 } quadTextureSprite = "GFX_transfer_all_button_reverse" mercator_action = "reorg_kind" mercator_argument = "11" mercator_enabled_when = "reorg_right_1_any" mercator_when = "reorg_land" }
+			iconType = { name = "reorg_land_icon_left_2" position = { x = 170 y = 70 } spriteType = "GFX_unit_types_strip" frame = 2 mercator_when = "reorg_land" }
+			instantTextBoxType = { name = "reorg_land_count_left_2" position = { x = 200 y = 68 } size = { x = 42 y = 20 } font = "vic_18" format = "right" mercator_binding = "reorg_left_2_count" mercator_when = "reorg_land" }
+			instantTextBoxType = { name = "reorg_land_men_left_2" position = { x = 200 y = 84 } size = { x = 42 y = 20 } font = "vic_18" format = "right" mercator_binding = "reorg_left_2_men" mercator_when = "reorg_land" }
+			guiButtonType = { name = "reorg_land_transfer_left_2" position = { x = 207 y = 103 } quadTextureSprite = "GFX_transfer_all_button" mercator_action = "reorg_kind" mercator_argument = "2" mercator_enabled_when = "reorg_left_2_any" mercator_when = "reorg_land" }
+			iconType = { name = "reorg_land_icon_right_2" position = { x = 516 y = 70 } spriteType = "GFX_unit_types_strip" frame = 2 mercator_when = "reorg_land" }
+			instantTextBoxType = { name = "reorg_land_count_right_2" position = { x = 546 y = 68 } size = { x = 42 y = 20 } font = "vic_18" format = "right" mercator_binding = "reorg_right_2_count" mercator_when = "reorg_land" }
+			instantTextBoxType = { name = "reorg_land_men_right_2" position = { x = 546 y = 84 } size = { x = 42 y = 20 } font = "vic_18" format = "right" mercator_binding = "reorg_right_2_men" mercator_when = "reorg_land" }
+			guiButtonType = { name = "reorg_land_transfer_right_2" position = { x = 554 y = 103 } quadTextureSprite = "GFX_transfer_all_button_reverse" mercator_action = "reorg_kind" mercator_argument = "12" mercator_enabled_when = "reorg_right_2_any" mercator_when = "reorg_land" }
+			iconType = { name = "reorg_land_icon_left_3" position = { x = 258 y = 70 } spriteType = "GFX_unit_types_strip" frame = 3 mercator_when = "reorg_land" }
+			instantTextBoxType = { name = "reorg_land_count_left_3" position = { x = 287 y = 68 } size = { x = 42 y = 20 } font = "vic_18" format = "right" mercator_binding = "reorg_left_3_count" mercator_when = "reorg_land" }
+			instantTextBoxType = { name = "reorg_land_men_left_3" position = { x = 287 y = 84 } size = { x = 42 y = 20 } font = "vic_18" format = "right" mercator_binding = "reorg_left_3_men" mercator_when = "reorg_land" }
+			guiButtonType = { name = "reorg_land_transfer_left_3" position = { x = 293 y = 103 } quadTextureSprite = "GFX_transfer_all_button" mercator_action = "reorg_kind" mercator_argument = "3" mercator_enabled_when = "reorg_left_3_any" mercator_when = "reorg_land" }
+			iconType = { name = "reorg_land_icon_right_3" position = { x = 604 y = 70 } spriteType = "GFX_unit_types_strip" frame = 3 mercator_when = "reorg_land" }
+			instantTextBoxType = { name = "reorg_land_count_right_3" position = { x = 634 y = 68 } size = { x = 42 y = 20 } font = "vic_18" format = "right" mercator_binding = "reorg_right_3_count" mercator_when = "reorg_land" }
+			instantTextBoxType = { name = "reorg_land_men_right_3" position = { x = 634 y = 84 } size = { x = 42 y = 20 } font = "vic_18" format = "right" mercator_binding = "reorg_right_3_men" mercator_when = "reorg_land" }
+			guiButtonType = { name = "reorg_land_transfer_right_3" position = { x = 644 y = 103 } quadTextureSprite = "GFX_transfer_all_button_reverse" mercator_action = "reorg_kind" mercator_argument = "13" mercator_enabled_when = "reorg_right_3_any" mercator_when = "reorg_land" }
+			iconType = { name = "reorg_naval_icon_left_1" position = { x = 69 y = 70 } spriteType = "GFX_unit_types_strip" frame = 4 mercator_when = "reorg_naval" }
+			instantTextBoxType = { name = "reorg_naval_count_left_1" position = { x = 95 y = 74 } size = { x = 30 y = 20 } font = "vic_18" format = "left" mercator_binding = "reorg_left_1_count" mercator_when = "reorg_naval" }
+			guiButtonType = { name = "reorg_naval_transfer_left_1" position = { x = 98 y = 103 } quadTextureSprite = "GFX_transfer_all_button" mercator_action = "reorg_kind" mercator_argument = "1" mercator_enabled_when = "reorg_left_1_any" mercator_when = "reorg_naval" }
+			iconType = { name = "reorg_naval_icon_right_1" position = { x = 406 y = 70 } spriteType = "GFX_unit_types_strip" frame = 4 mercator_when = "reorg_naval" }
+			instantTextBoxType = { name = "reorg_naval_count_right_1" position = { x = 432 y = 74 } size = { x = 30 y = 20 } font = "vic_18" format = "left" mercator_binding = "reorg_right_1_count" mercator_when = "reorg_naval" }
+			guiButtonType = { name = "reorg_naval_transfer_right_1" position = { x = 435 y = 103 } quadTextureSprite = "GFX_transfer_all_button_reverse" mercator_action = "reorg_kind" mercator_argument = "11" mercator_enabled_when = "reorg_right_1_any" mercator_when = "reorg_naval" }
+			iconType = { name = "reorg_naval_icon_left_2" position = { x = 139 y = 70 } spriteType = "GFX_unit_types_strip" frame = 5 mercator_when = "reorg_naval" }
+			instantTextBoxType = { name = "reorg_naval_count_left_2" position = { x = 165 y = 74 } size = { x = 30 y = 20 } font = "vic_18" format = "left" mercator_binding = "reorg_left_2_count" mercator_when = "reorg_naval" }
+			guiButtonType = { name = "reorg_naval_transfer_left_2" position = { x = 167 y = 103 } quadTextureSprite = "GFX_transfer_all_button" mercator_action = "reorg_kind" mercator_argument = "2" mercator_enabled_when = "reorg_left_2_any" mercator_when = "reorg_naval" }
+			iconType = { name = "reorg_naval_icon_right_2" position = { x = 476 y = 70 } spriteType = "GFX_unit_types_strip" frame = 5 mercator_when = "reorg_naval" }
+			instantTextBoxType = { name = "reorg_naval_count_right_2" position = { x = 502 y = 74 } size = { x = 30 y = 20 } font = "vic_18" format = "left" mercator_binding = "reorg_right_2_count" mercator_when = "reorg_naval" }
+			guiButtonType = { name = "reorg_naval_transfer_right_2" position = { x = 504 y = 103 } quadTextureSprite = "GFX_transfer_all_button_reverse" mercator_action = "reorg_kind" mercator_argument = "12" mercator_enabled_when = "reorg_right_2_any" mercator_when = "reorg_naval" }
+			iconType = { name = "reorg_naval_icon_left_3" position = { x = 209 y = 70 } spriteType = "GFX_unit_types_strip" frame = 6 mercator_when = "reorg_naval" }
+			instantTextBoxType = { name = "reorg_naval_count_left_3" position = { x = 235 y = 74 } size = { x = 30 y = 20 } font = "vic_18" format = "left" mercator_binding = "reorg_left_3_count" mercator_when = "reorg_naval" }
+			guiButtonType = { name = "reorg_naval_transfer_left_3" position = { x = 238 y = 103 } quadTextureSprite = "GFX_transfer_all_button" mercator_action = "reorg_kind" mercator_argument = "3" mercator_enabled_when = "reorg_left_3_any" mercator_when = "reorg_naval" }
+			iconType = { name = "reorg_naval_icon_right_3" position = { x = 546 y = 70 } spriteType = "GFX_unit_types_strip" frame = 6 mercator_when = "reorg_naval" }
+			instantTextBoxType = { name = "reorg_naval_count_right_3" position = { x = 572 y = 74 } size = { x = 30 y = 20 } font = "vic_18" format = "left" mercator_binding = "reorg_right_3_count" mercator_when = "reorg_naval" }
+			guiButtonType = { name = "reorg_naval_transfer_right_3" position = { x = 574 y = 103 } quadTextureSprite = "GFX_transfer_all_button_reverse" mercator_action = "reorg_kind" mercator_argument = "13" mercator_enabled_when = "reorg_right_3_any" mercator_when = "reorg_naval" }
+			iconType = { name = "reorg_naval_icon_left_4" position = { x = 280 y = 70 } spriteType = "GFX_unit_types_strip" frame = 7 mercator_when = "reorg_naval" }
+			instantTextBoxType = { name = "reorg_naval_count_left_4" position = { x = 305 y = 74 } size = { x = 30 y = 20 } font = "vic_18" format = "left" mercator_binding = "reorg_left_4_count" mercator_when = "reorg_naval" }
+			guiButtonType = { name = "reorg_naval_transfer_left_4" position = { x = 307 y = 103 } quadTextureSprite = "GFX_transfer_all_button" mercator_action = "reorg_kind" mercator_argument = "4" mercator_enabled_when = "reorg_left_4_any" mercator_when = "reorg_naval" }
+			iconType = { name = "reorg_naval_icon_right_4" position = { x = 616 y = 70 } spriteType = "GFX_unit_types_strip" frame = 7 mercator_when = "reorg_naval" }
+			instantTextBoxType = { name = "reorg_naval_count_right_4" position = { x = 642 y = 74 } size = { x = 30 y = 20 } font = "vic_18" format = "left" mercator_binding = "reorg_right_4_count" mercator_when = "reorg_naval" }
+			guiButtonType = { name = "reorg_naval_transfer_right_4" position = { x = 646 y = 103 } quadTextureSprite = "GFX_transfer_all_button_reverse" mercator_action = "reorg_kind" mercator_argument = "14" mercator_enabled_when = "reorg_right_4_any" mercator_when = "reorg_naval" }
+			listBoxType = {
+				name = "reorg_left_list"
+				position = { x = 53 y = 157 }
+				size = { x = 300 y = 363 }
+				mercator_repeat = "reorg_left"
+				clipping = "yes"
+				containerWindowType = {
+					name = "reorg_left_entry"
+					position = { x = 0 y = 0 }
+					size = { x = 300 y = 38 }
+					iconType = { name = "reorg_left_band" position = { x = 0 y = 0 } spriteType = "GFX_band_reorg_regiment" mercator_tooltip = "{row_tooltip}" }
+					iconType = { name = "reorg_left_type_icon" position = { x = 22 y = 5 } spriteType = "GFX_unit_types_strip" mercator_frame_binding = "row_frame" }
+					instantTextBoxType = { name = "reorg_left_name" position = { x = 62 y = 3 } size = { x = 150 y = 18 } font = "vic_18" mercator_binding = "row_name" }
+					instantTextBoxType = { name = "reorg_left_type" position = { x = 62 y = 18 } size = { x = 150 y = 18 } font = "vic_18" mercator_binding = "row_type" mercator_color = "150 150 150" }
+					instantTextBoxType = { name = "reorg_left_men" position = { x = 185 y = 10 } size = { x = 80 y = 20 } font = "vic_18" format = "right" mercator_binding = "row_men" }
+					guiButtonType = { name = "reorg_left_transfer" position = { x = 270 y = 7 } quadTextureSprite = "GFX_reorg_right" mercator_action = "reorg_move" mercator_argument = "row" }
+				}
+			}
+			listBoxType = {
+				name = "reorg_right_list"
+				position = { x = 407 y = 157 }
+				size = { x = 305 y = 363 }
+				mercator_repeat = "reorg_right"
+				clipping = "yes"
+				containerWindowType = {
+					name = "reorg_right_entry"
+					position = { x = 0 y = 0 }
+					size = { x = 305 y = 38 }
+					iconType = { name = "reorg_right_band" position = { x = 0 y = 0 } spriteType = "GFX_band_reorg_regiment" mercator_tooltip = "{row_tooltip}" }
+					iconType = { name = "reorg_right_type_icon" position = { x = 22 y = 5 } spriteType = "GFX_unit_types_strip" mercator_frame_binding = "row_frame" }
+					instantTextBoxType = { name = "reorg_right_name" position = { x = 62 y = 3 } size = { x = 150 y = 18 } font = "vic_18" mercator_binding = "row_name" }
+					instantTextBoxType = { name = "reorg_right_type" position = { x = 62 y = 18 } size = { x = 150 y = 18 } font = "vic_18" mercator_binding = "row_type" mercator_color = "150 150 150" }
+					instantTextBoxType = { name = "reorg_right_men" position = { x = 185 y = 10 } size = { x = 80 y = 20 } font = "vic_18" format = "right" mercator_binding = "row_men" }
+					guiButtonType = { name = "reorg_right_transfer" position = { x = 270 y = 7 } quadTextureSprite = "GFX_reorg_left" mercator_action = "reorg_move" mercator_argument = "row" }
+				}
+			}
+			guiButtonType = { name = "reorg_select_left" position = { x = 80 y = 523 } quadTextureSprite = "GFX_list_button" buttonText = "Select this unit" buttonFont = "vic_18" format = "center" mercator_action = "reorg_select" mercator_argument = "1" }
+			guiButtonType = { name = "reorg_close" position = { x = 308 y = 523 } quadTextureSprite = "button_type_7" buttonText = "Close" buttonFont = "vic_18" format = "center" mercator_action = "reorg_close" }
+			guiButtonType = { name = "reorg_select_right" position = { x = 480 y = 523 } quadTextureSprite = "GFX_list_button" buttonText = "Select this unit" buttonFont = "vic_18" format = "center" mercator_action = "reorg_select" mercator_argument = "2" mercator_enabled_when = "reorg_right_exists" }
 		}
 	}
 	# Country selection on the installed frontend.gui lobby geometry. Nation facts come from history and

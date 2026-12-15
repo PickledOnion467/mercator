@@ -1513,6 +1513,63 @@ struct preview {
 			frontend.leader_select_army = -1;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::reorg_open:
+			// Argument 0: the unit panel's button (the selected unit and a new one); 1: the selection bar's (the first two
+			// selected units, under the merge check).
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				if(target.argument == 1) {
+					if(selected_armies.size() < 2 || !preview_merge_refusal(data.catalog, {selected_armies[0], selected_armies[1]}).empty()) break;
+					frontend.reorg_left = selected_armies[0];
+					frontend.reorg_right = selected_armies[1];
+				} else {
+					frontend.reorg_left = selected_army;
+					frontend.reorg_right = -1;
+				}
+				frontend.reorg_open = true;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::reorg_close:
+			frontend.reorg_open = false;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::reorg_move:
+		case preview_ui_action::reorg_kind:
+			// One regiment (its row, the right list's from 1001) or a whole kind (1-4 to the right, 11-14 to the left).
+			if(const auto player = frontend.playing_country(); player && frontend.reorg_open && frontend.reorg_left >= 0 &&
+					size_t(frontend.reorg_left) < data.catalog.armies.size() && data.catalog.armies[size_t(frontend.reorg_left)].owner == unsigned(player)) {
+				const bool leftward = target.action == preview_ui_action::reorg_move ? target.argument > 1000 : target.argument > 10;
+				const size_t left = size_t(frontend.reorg_left);
+				const size_t right = frontend.reorg_right >= 0 ? size_t(frontend.reorg_right) : SIZE_MAX;
+				if(leftward && right == SIZE_MAX) break;
+				const size_t from = leftward ? right : left;
+				std::vector<size_t> rows;
+				if(target.action == preview_ui_action::reorg_move) {
+					if(const unsigned row = leftward ? target.argument - 1001 : target.argument - 1; target.argument >= 1) rows.push_back(row);
+				} else {
+					static constexpr std::array<std::string_view, 4> land{"infantry", "cavalry", "artillery", ""}, naval{"heavy_ship", "light_ship", "galley", "transport"};
+					const unsigned k = (leftward ? target.argument - 11 : target.argument - 1);
+					if(k < 4) rows = preview_regiments_of_kind(data.catalog, from, (data.catalog.armies[left].navy ? naval : land)[k]);
+				}
+				const size_t to = leftward ? left : right;
+				if(const auto went = preview_reorg_transfer(data.catalog, from, to, rows); went != SIZE_MAX && !leftward) frontend.reorg_right = int(went);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::reorg_select:
+			// The select-this-unit buttons: the side becomes the selection and the window closes.
+			if(const int pick = target.argument == 2 ? frontend.reorg_right : frontend.reorg_left; frontend.reorg_open && pick >= 0 &&
+					size_t(pick) < data.catalog.armies.size() && !data.catalog.armies[size_t(pick)].units.empty()) {
+				selected_army = pick;
+				selected_armies.assign(1, pick);
+				frontend.selected_army = pick;
+				frontend.selected_count = 1;
+				frontend.selected_list = selected_armies;
+				frontend.reorg_open = false;
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::army_merge:
 			// The selection bar's merge: the kept unit becomes the selection.
 			if(const auto player = frontend.playing_country(); player && selected_armies.size() >= 2 && std::ranges::all_of(selected_armies, [&](int u) {
@@ -1712,6 +1769,7 @@ struct preview {
 		case preview_ui_action::army_close:
 			selected_army = -1;
 			selected_armies.clear();
+			frontend.reorg_open = false;
 			frontend.selected_army = -1;
 			frontend.invalidate();
 			break;
@@ -6842,6 +6900,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.frontend.selected_army = own_army;
 				view.frontend.invalidate();
 				snap("-panel", 900);
+				// Reorganizing (reorg_open from the unit panel): the window with the army and a new unit, after one regiment and
+				// then every infantry regiment moved across (-reorg); the armies are restored after.
+				{
+					const auto saved_armies = data.catalog.armies;
+					view.activate_ui({preview_ui_action::reorg_open, 0});
+					view.activate_ui({preview_ui_action::reorg_move, 1});
+					view.activate_ui({preview_ui_action::reorg_kind, 1});
+					view.activate_ui({preview_ui_action::reorg_move, 1001});
+					const int right = view.frontend.reorg_right;
+					study_report << "reorg open=" << view.frontend.reorg_open << " left=" << catalog.armies[size_t(own_army)].units.size() << " right="
+						<< (right >= 0 ? catalog.armies[size_t(right)].units.size() : 0) << " of " << saved_armies[size_t(own_army)].units.size() << "\n";
+					snap("-reorg", 905);
+					view.activate_ui({preview_ui_action::reorg_close});
+					data.catalog.armies = saved_armies;
+					view.frontend.invalidate();
+				}
 				// Clicking: beside the soldier selects the province it stands in; on its counter, the army. A drag box
 				// around it selects it (-box shows the box mid-drag).
 				{

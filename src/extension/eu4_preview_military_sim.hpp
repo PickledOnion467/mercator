@@ -303,6 +303,13 @@ inline bool preview_detach_leader(preview_catalog& catalog, unsigned country, si
 // floor(count x take / n) with the ratio truncated to thousandths, and the shortfall is filled kind by kind in that order
 // up to each kind's count. FUN_140d63700 then moves the first regiments of each kind in the army's order. The general
 // stays. Returns the new army's index, or SIZE_MAX when refused.
+// A new army's name as a recruited one's (preview_advance_recruitment): the country's next army or fleet name.
+inline std::wstring preview_next_unit_name(preview_catalog const& catalog, unsigned owner, bool navy) {
+	if(owner >= catalog.countries.size()) return {};
+	auto const& names = navy ? catalog.countries[owner].fleet_names : catalog.countries[owner].army_names;
+	const auto existing = size_t(std::ranges::count_if(catalog.armies, [&](auto const& a) { return a.owner == owner && a.navy == navy; }));
+	return existing < names.size() ? names[existing] : std::wstring(navy ? L"Fleet " : L"Army ") + std::to_wstring(existing + 1);
+}
 inline size_t preview_split_army(preview_catalog& catalog, size_t index) {
 	if(!preview_split_refusal(catalog, index).empty()) return SIZE_MAX;
 	static constexpr std::array<std::string_view, 7> kinds{"infantry", "cavalry", "artillery", "heavy_ship", "light_ship", "galley", "transport"};
@@ -337,12 +344,7 @@ inline size_t preview_split_army(preview_catalog& catalog, size_t index) {
 		else keep.push_back(r);
 	}
 	army.units = std::move(keep);
-	// The new army's name as a recruited one's (preview_advance_recruitment): the country's next army or fleet name.
-	if(half.owner < catalog.countries.size()) {
-		auto const& names = half.navy ? catalog.countries[half.owner].fleet_names : catalog.countries[half.owner].army_names;
-		const auto existing = size_t(std::ranges::count_if(catalog.armies, [&](auto const& a) { return a.owner == half.owner && a.navy == half.navy; }));
-		half.name = existing < names.size() ? names[existing] : std::wstring(half.navy ? L"Fleet " : L"Army ") + std::to_wstring(existing + 1);
-	}
+	half.name = preview_next_unit_name(catalog, half.owner, half.navy);
 	catalog.armies.push_back(std::move(half));
 	return catalog.armies.size() - 1;
 }
@@ -491,6 +493,60 @@ inline size_t preview_merge_armies(preview_catalog& catalog, std::vector<int> co
 	}
 	return keep;
 }
+// Reorganising (the unit panel's and the selection bar's reorganize buttons, reorg_window_main.gui): regiments move one
+// at a time (each entry's transfer button) or a whole kind at once (the transfer-all buttons under each kind's count)
+// between two units in one province, under the merge check above (FUN_140342f60 is shared: NO_REORGANISE_*). With one
+// unit selected the other side starts as a new, empty unit, created on the first transfer to it (to == SIZE_MAX). A unit
+// emptied by a transfer leaves the map, its leader back in the pool and its followers released. Returns the unit the
+// regiments went to, or SIZE_MAX when refused.
+inline size_t preview_reorg_transfer(preview_catalog& catalog, size_t from, size_t to, std::vector<size_t> regiments) {
+	if(from >= catalog.armies.size() || regiments.empty()) return SIZE_MAX;
+	if(to != SIZE_MAX && (to >= catalog.armies.size() || to == from || catalog.armies[to].navy != catalog.armies[from].navy ||
+		!preview_merge_refusal(catalog, {int(from), int(to)}).empty())) return SIZE_MAX;
+	if(to == SIZE_MAX) {
+		auto const& a = catalog.armies[from];
+		if(a.state == preview_army::activity::fighting) return SIZE_MAX;
+		if(a.state == preview_army::activity::retreating) return SIZE_MAX;
+		preview_army fresh;
+		fresh.owner = a.owner;
+		fresh.location = a.location;
+		fresh.navy = a.navy;
+		fresh.name = preview_next_unit_name(catalog, a.owner, a.navy);
+		catalog.armies.push_back(std::move(fresh));
+		to = catalog.armies.size() - 1;
+	}
+	auto& source = catalog.armies[from];
+	auto& target = catalog.armies[to];
+	std::ranges::sort(regiments, std::greater<>{});
+	regiments.erase(std::unique(regiments.begin(), regiments.end()), regiments.end());
+	std::vector<preview_regiment> moved;
+	for(const size_t r : regiments)
+		if(r < source.units.size()) {
+			moved.push_back(source.units[r]);
+			source.units.erase(source.units.begin() + std::ptrdiff_t(r));
+		}
+	target.units.insert(target.units.end(), moved.rbegin(), moved.rend());
+	if(source.units.empty()) {
+		source.general.clear();
+		source.leader = -1;
+		source.path.clear();
+		source.state = preview_army::activity::idle;
+		source.attached_to = UINT_MAX;
+		for(auto& other : catalog.armies)
+			if(other.attached_to == unsigned(from)) other.attached_to = UINT_MAX;
+	}
+	return to;
+}
+// The regiments of one kind (GFX_unit_types_strip order: infantry, cavalry, artillery; heavy, light, galley, transport).
+inline std::vector<size_t> preview_regiments_of_kind(preview_catalog const& catalog, size_t army, std::string_view kind) {
+	std::vector<size_t> list;
+	if(army >= catalog.armies.size()) return list;
+	auto const& units = catalog.armies[army].units;
+	for(size_t r = 0; r < units.size(); ++r)
+		if(units[r].type < catalog.unit_types.size() && catalog.unit_types[units[r].type].kind == kind) list.push_back(r);
+	return list;
+}
+
 
 inline float preview_step_days(preview_catalog const& catalog, uint16_t from, uint16_t to, glm::vec2 map_size,
 		preview_military_sim_rules const* rules_override = nullptr) {

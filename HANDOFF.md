@@ -206,6 +206,13 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Reorganize window** (`preview_reorg_transfer`, `preview_regiments_of_kind`; actions reorg_open / reorg_move /
+  reorg_kind / reorg_select / reorg_close; campaign.gui "reorg_window" after reorg_window_main.gui and
+  reorg_window_sub.gui): the unit panel's button opens the army with a new unit made on the first transfer; the
+  selection bar's opens the first two selected units (merge check, REORGANIZE_WRONG_NUMBER_OF_UNITS otherwise).
+  Per-regiment arrows and per-kind transfer-all buttons; an emptied unit frees its leader and followers. Capture:
+  MERCATOR_ARMY_STUDY=183 MERCATOR_ARMY_PANEL=1 writes -reorg.bmp. Not ported: the Type/Condition sort headers, the
+  drill bar and flagship marker in entries, unit-specific band sprites (one band for all).
 - **Merge selected units** (`preview_merge_refusal`, `preview_merge_armies`; selection bar army_merge): validity
   FUN_140d60d10 / execute FUN_140d60020. Same owner and province, none fighting or retreating, armies and fleets apart;
   the lowest slot keeps everything; the leader with the higher weighted pips stays (1,1,2,2 land, 0,2,1,1 naval:
