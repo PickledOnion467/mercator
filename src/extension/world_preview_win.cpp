@@ -2709,7 +2709,7 @@ struct preview {
 					std::array<std::mt19937, 8> installed;
 					for(size_t k = 0; k < dice.size(); ++k) installed[k] = *dice[k];
 					std::ofstream(path) << "date " << state.current_date.value << " player " << current.player << " sequence " << command_sequence
-						<< " event_months " << event_months << preview_campaign_digest_text(current, installed) << '\n';
+						<< " event_months " << event_months << preview_campaign_digest_text(current, installed) << preview_alliance_cache_text(current) << '\n';
 					write_state_dump((std::string(path) + ".state").c_str());
 				}
 			} catch(std::exception const& e) {

@@ -411,6 +411,37 @@ inline void preview_improve_relations_month(preview_catalog& catalog) {
 struct preview_alliance_cache { int day = INT_MIN; preview_threat_map inputs;
 	std::vector<std::vector<uint16_t>> borders; std::vector<std::vector<std::pair<unsigned, int>>> befriend;
 	std::vector<std::vector<preview_threat_entry>> threats; };
+// The lists as text, by content (borders sorted by country), for comparing a resumed campaign with the original
+// (MERCATOR_CAMPAIGN_DUMP_AFTER_REPLACE). Empty when the lists were never built.
+inline std::string preview_alliance_cache_text(preview_catalog const& catalog) {
+	auto const* c = catalog.ai_lists.find<preview_alliance_cache>();
+	if(!c) return "\nai_lists none";
+	std::string out = "\nai_lists day " + std::to_string(c->day);
+	const auto tag = [&](unsigned k) { return k < catalog.countries.size() ? catalog.countries[k].tag : std::to_string(k); };
+	for(size_t k = 1; k < catalog.countries.size(); ++k) {
+		const auto at = [&](auto const& v) { return k < v.size(); };
+		out += "\nai_country " + tag(unsigned(k));
+		if(at(c->inputs.provinces)) out += " provinces " + std::to_string(c->inputs.provinces[k]);
+		if(at(c->inputs.ports)) out += " ports " + std::to_string(c->inputs.ports[k]);
+		if(at(c->inputs.strength)) out += " strength " + std::to_string(c->inputs.strength[k]);
+		if(at(c->inputs.borders)) {
+			std::vector<std::pair<unsigned, int>> b(c->inputs.borders[k].begin(), c->inputs.borders[k].end());
+			std::ranges::sort(b);
+			out += " borders";
+			for(auto const& [o, v] : b) out += " " + tag(o) + ":" + std::to_string(v);
+		}
+		if(at(c->borders)) out += " border_provinces " + std::to_string(c->borders[k].size());
+		if(at(c->befriend)) { out += " befriend"; for(auto const& [o, v] : c->befriend[k]) out += " " + tag(o) + ":" + std::to_string(v); }
+		if(at(c->threats)) {
+			out += " threats";
+			for(auto const& e : c->threats[k]) {
+				out += " " + tag(e.b) + ":" + std::to_string(e.value);
+				for(const auto t : e.terms) out += "," + std::to_string(t);
+			}
+		}
+	}
+	return out;
+}
 inline preview_alliance_cache& preview_alliance_lists(preview_catalog& catalog) { return catalog.ai_lists.get<preview_alliance_cache>(); }
 // The day's alliance offers; returns the number of alliances formed.
 inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, glm::vec2 map_size, std::mt19937& dice, std::mt19937& rival_dice) {

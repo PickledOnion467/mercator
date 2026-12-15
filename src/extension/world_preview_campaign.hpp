@@ -12,6 +12,7 @@
 // - the date, the playing country, the eight dice streams of the day step, the pulse month counter;
 // - tick (days simulated since the campaign began, catalog.campaign_tick) and last_sequence (the last committed player
 //   command transaction), so a host can pair a revision with its command log.
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstdint>
@@ -103,7 +104,12 @@ inline std::string preview_campaign_digest_text(preview_catalog const& c, std::a
 	for(auto const& w : c.wars) { line("war"); for(auto x : w.attackers) num(x); text("|"); for(auto x : w.defenders) num(x); num(w.battle_score); }
 	for(auto const& e : c.ai_events) { line("ai_event"); text(e.id); num(e.country); num(double(e.day)); }
 	for(auto const& e : c.pending_events) { line("event"); text(e.id); num(double(e.day)); }
-	line("fired"); for(auto const& f : c.fired_once) text(f);
+	{
+		// Sorted: a cold install may record the same events in another order.
+		auto fired = c.fired_once;
+		std::ranges::sort(fired);
+		line("fired"); for(auto const& f : fired) text(f);
+	}
 	for(size_t k = 0; k < dice.size(); ++k) { line("dice"); num(double(k)); auto copy = dice[k]; num(double(copy())); }
 	line("tick"); num(double(c.campaign_tick)); num(double(c.today));
 	return out;
