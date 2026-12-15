@@ -1178,6 +1178,9 @@ int main(int argc, char** argv) {
 			expect(std::string(preview_strengthen_government_refusal(catalog, c)) == "-", "a government with no legitimacy-like value could strengthen");
 			c.gov_monarchy = true;
 			c.legitimacy = 95;
+			c.military.power[2] = 150;
+			expect(std::string(preview_strengthen_government_refusal(catalog, c)) == "-", "strengthening was allowed without Rights of Man");
+			catalog.active_dlcs.push_back("Rights of Man");
 			c.military.power[2] = 99;
 			expect(std::string(preview_strengthen_government_refusal(catalog, c)) == "STR_GOV_NO_POINTS", "strengthening was allowed under 100 military power");
 			c.military.power[2] = 150;

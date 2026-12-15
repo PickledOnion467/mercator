@@ -227,7 +227,7 @@ guiTypes = {
 				position = { x = 590 y = 10 }
 				spriteType = "GFX_icon_legitimacy"
 				frame = 1
-				mercator_tooltip = "Legitimacy: {nation_legitimacy}. Monarchies start at 100; republican tradition and devotion are not simulated yet."
+				mercator_tooltip = "Legitimacy: {nation_legitimacy}. It moves each month by the yearly legitimacy modifiers; events, successions and Strengthen Government change it."
 			}
 			instantTextBoxType = {
 				name = "legitimacy_value"
@@ -239,7 +239,7 @@ guiTypes = {
 				format = "right"
 				font = "vic_18"
 				mercator_binding = "nation_legitimacy" # EU4 borderSize
-				mercator_tooltip = "Legitimacy: {nation_legitimacy}. Monarchies start at 100; republican tradition and devotion are not simulated yet."
+				mercator_tooltip = "Legitimacy: {nation_legitimacy}. It moves each month by the yearly legitimacy modifiers; events, successions and Strengthen Government change it."
 			}
 			# topbar.gui powerprojection_topbar (x 148): its frame segment at (491, -1) and icon at (518, 10).
 			iconType = {
@@ -331,7 +331,7 @@ guiTypes = {
 				name = "merchants_icon"
 				position = { x = 739 y = 9 }
 				spriteType = "GFX_icon_merchant"
-				mercator_tooltip = "Merchants: {nation_merchants} (base 2, plus religion and national traditions). Sending them is not simulated yet."
+				mercator_tooltip = "Merchants: {nation_merchants} (base 2, plus religion and national traditions). Send them to trade nodes from the trade view."
 			}
 			instantTextBoxType = {
 				name = "merchants_value"
@@ -343,7 +343,7 @@ guiTypes = {
 				format = "center"
 				font = "vic_18" # topbar.gui names ToolTip_Font then vic_18; the later key wins
 				mercator_binding = "topbar_merchants"
-				mercator_tooltip = "Merchants: {nation_merchants} (base 2, plus religion and national traditions). Sending them is not simulated yet."
+				mercator_tooltip = "Merchants: {nation_merchants} (base 2, plus religion and national traditions). Send them to trade nodes from the trade view."
 			}
 			iconType = {
 				name = "colonists_icon"
@@ -367,7 +367,7 @@ guiTypes = {
 				name = "diplomats_icon"
 				position = { x = 821 y = 9 }
 				spriteType = "GFX_icon_diplomat"
-				mercator_tooltip = "Diplomats: {nation_diplomats} (base 2, plus religion and national traditions; government reforms and the AI's own extra diplomat are not counted). Diplomacy is not simulated yet."
+				mercator_tooltip = "Diplomats: {nation_diplomats} (base 2, plus religion and national traditions; government reforms and the AI's own extra diplomat are not counted). Send them with the diplomacy view's actions."
 			}
 			instantTextBoxType = {
 				name = "diplomats_value"
@@ -379,13 +379,13 @@ guiTypes = {
 				format = "center"
 				font = "vic_18" # topbar.gui names ToolTip_Font then vic_18; the later key wins
 				mercator_binding = "topbar_diplomats"
-				mercator_tooltip = "Diplomats: {nation_diplomats} (base 2, plus religion and national traditions; government reforms and the AI's own extra diplomat are not counted). Diplomacy is not simulated yet."
+				mercator_tooltip = "Diplomats: {nation_diplomats} (base 2, plus religion and national traditions; government reforms and the AI's own extra diplomat are not counted). Send them with the diplomacy view's actions."
 			}
 			iconType = {
 				name = "missionaries_icon"
 				position = { x = 862 y = 9 }
 				spriteType = "GFX_icon_missionary"
-				mercator_tooltip = "Missionaries: {nation_missionaries} (base 1, plus religion and national traditions). Conversion is not simulated yet."
+				mercator_tooltip = "Missionaries: {nation_missionaries} (base 1, plus religion and national traditions). Send one from a province of another religion to convert it."
 			}
 			instantTextBoxType = {
 				name = "missionaries_value"
@@ -397,7 +397,7 @@ guiTypes = {
 				format = "center"
 				font = "vic_18" # topbar.gui names ToolTip_Font then vic_18; the later key wins
 				mercator_binding = "topbar_missionaries"
-				mercator_tooltip = "Missionaries: {nation_missionaries} (base 1, plus religion and national traditions). Conversion is not simulated yet."
+				mercator_tooltip = "Missionaries: {nation_missionaries} (base 1, plus religion and national traditions). Send one from a province of another religion to convert it."
 			}
 			iconType = {
 				name = "age_frame"
@@ -2532,7 +2532,7 @@ guiTypes = {
 					name = "diplomacy_prestige_icon"
 					position = { x = 428 y = 168 }
 					spriteType = "GFX_icon_prestige"
-					mercator_tooltip = "Prestige: not simulated yet."
+					mercator_tooltip = "Prestige: {diplomacy_prestige_text} (from -100 to 100). It decays each month toward 0 and changes with wars, peace deals and events."
 				}
 				instantTextBoxType = {
 					name = "diplomacy_prestige_value"

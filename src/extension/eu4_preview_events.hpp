@@ -6850,8 +6850,11 @@ inline double preview_strengthen_government_gain(preview_catalog const& catalog,
 inline double preview_strengthen_government_cost(preview_catalog const& catalog, preview_country const& c) {
 	return std::floor(catalog.defines.get("NCountry.PS_STRENGTHEN_GOVERNMENT", 100.0) * std::max(0.1, 1.0 + preview_country_modifier(c, "all_power_cost")));
 }
-// "" when allowed, else the refusal's key ("-" when the government has none of the values: no tooltip).
+// "" when allowed, else the refusal's key ("-" without Rights of Man or when the government has none of the values: no
+// tooltip). FUN_1403f78e0 first tests the Rights of Man flag (DAT_14233ff20; the "Disable All DLC" console toggle
+// DAT_14233fed6 also turns it off).
 inline char const* preview_strengthen_government_refusal(preview_catalog const& catalog, preview_country const& c) {
+	if(std::ranges::find(catalog.active_dlcs, std::string("Rights of Man")) == catalog.active_dlcs.end()) return "-";
 	const auto v = preview_strengthen_government_value(catalog, c);
 	if(v == preview_government_value::none) return "-";
 	if(*preview_government_value_of(const_cast<preview_country&>(c), v) >= 100.0) return preview_government_value_keys(v)[1];

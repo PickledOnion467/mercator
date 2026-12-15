@@ -247,7 +247,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   ahead, the same state as Mercator's strengtheners, and none strengthened or spent military power at all (ASK
   legitimacy 6, MAJ 50, KND 20). The prime suspect is the block's entry test, power - pool <= country +0x3f0 + 10
   (+0x3e8 / +0x3ec for the other two), with +0x3f0 taken as 0: a reserve larger than the power would skip the block
-  entirely. Its writer is not yet found (not saved; DispStores.java lists stores by displacement). Mercator's lower
+  entirely. But no instruction in eu4.exe stores to a country's +0x3e8..0x3f0 by displacement (DispStores.java, all
+  199 writers checked), so it is probably always 0. Also ruled out statically for these countries: FUN_1400a5480 (holy
+  orders: Christian only), the at-war bVar33 branch, the idea steps (no groups at the start), the predicate
+  FUN_1400bea40 (legitimacy +0x1090 via FUN_140362b70) and the command's validity (vtable 141c554c0 +0x40 ->
+  FUN_14094f250 case 0x23 -> FUN_1403f78e0, whose only extra test is Rights of Man, DAT_14233ff20, now ported). Open;
+  not chased further (playable campaign first). Mercator's lower
   legitimacy otherwise comes from successions during play (MAM: Jaqmaq dies ~day 180, Yalbay starts at 30); EU4's MAM
   sits at 90 from flavor_mam.111.b. MERCATOR_TRACE_TAG=TAG prints a country's legitimacy, its yearly modifier,
   prestige, stability, military power and ruler each month.
