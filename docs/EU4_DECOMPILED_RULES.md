@@ -2550,8 +2550,14 @@ Grouping and placement (FUN_1403763a0, not implemented):
 - Leftover regiments go into extra armies picked from the capital's list.
 - Regiments are then spread over the armies in proportion to their capacity (from line 350 of the decompile on).
 
-Unidentified: the +0x13d8 entries (taken to be the country's states or areas with their province counts),
-FUN_14019c850, the +0x1548 list, and the +0x338 list's order. Mercator still places start armies at the capital and
+Identified since: +0x13d8 is the country's list of controller areas. Its writer FUN_14019b340 logs
+"SetControllerArea" (province.cpp), so the entries are taken to be the contiguous blocks of provinces the country
+controls, each a province list. FUN_14019c850 returns true when a province of the block has a neighbour, or a unit
+location in the province's +0x350 list, belonging to another country other than REB. So the rule is: every
+controlled block that borders a foreign country, or has more than 5 provinces, gets count / 8 armies (at least one;
+one fewer for the capital's block, which +0x14b0 -> +0x338 is taken to be). Still unidentified: the +0x1548 list
+(foreign tags in it count even when special), province +0x3e4 and +0x2e0 (capacity), and how lines 350 onward
+divide the regiments. Mercator still places start armies at the capital and
 the next most developed provinces, and gives regiments homes in descending base manpower. So Anbennar's setup
 kill_units at I78's 5146 and 5134 finds no units there (Harbor #486).
 
