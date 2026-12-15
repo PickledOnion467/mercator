@@ -5771,6 +5771,13 @@ private:
 				owned_values.emplace_back("diplomacy_accepted_cultures", std::to_wstring(nation.accepted_cultures.empty() ? 0 : nation.accepted_cultures.size() - 1));
 				const long long stability = (long long)nation.stability;
 				owned_values.emplace_back("diplomacy_stability_text", (stability > 0 ? L"+" : L"") + std::to_wstring(stability));
+				{
+					// The icon's tooltip: DIPLO_STABILITY ("Stability of $WHO$: ") and the value.
+					const auto found = catalog.event_texts.find("DIPLO_STABILITY");
+					std::wstring tip = found != catalog.event_texts.end() && !found->second.empty() ? found->second : std::wstring(L"Stability of $WHO$: ");
+					if(const auto at = tip.find(L"$WHO$"); at != tip.npos) tip.replace(at, 5, nation.name);
+					owned_values.emplace_back("diplomacy_stability_tip", tip + (stability > 0 ? L"+" : L"") + std::to_wstring(stability));
+				}
 				owned_values.emplace_back("diplomacy_prestige_text", std::to_wstring((long long)nation.prestige));
 				// techgroup_icon: the technology group's frame (group +0x34), the strip's order being technology.txt's.
 				if(const auto group = std::ranges::find(catalog.tech_group_order, nation.technology_group_key); group != catalog.tech_group_order.end())

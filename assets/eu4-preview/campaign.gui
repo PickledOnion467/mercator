@@ -2475,7 +2475,7 @@ guiTypes = {
 					name = "diplomacy_stability_icon"
 					position = { x = 429 y = 138 }
 					spriteType = "GFX_icon_stability"
-					mercator_tooltip = "Stability: not simulated yet."
+					mercator_tooltip = "{diplomacy_stability_tip}"
 				}
 				instantTextBoxType = {
 					name = "diplomacy_stability_value"
