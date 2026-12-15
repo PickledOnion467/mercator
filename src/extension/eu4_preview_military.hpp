@@ -151,14 +151,17 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		const double infantry_cost = 10.0 * std::max(.2, 1.0 + start_modifier("infantry_cost") + start_modifier("global_regiment_cost"));
 		const double cavalry_cost = 25.0 * std::max(.2, 1.0 + start_modifier("cavalry_cost") + start_modifier("global_regiment_cost"));
 		const long cavalry_share_milli = long(std::floor(infantry_cost * 1000.0 / (infantry_cost + cavalry_cost)));
-		const unsigned cavalry_total = cavalry >= 0 ? unsigned(cavalry_share_milli * regiments_milli / 1000 / 1000) : 0;
+		// Without an infantry type the infantry share goes to cavalry (FUN_1403771b0: the cavalry share plus the infantry
+		// one), so every start regiment is cavalry (Anbennar's centaurs, Harbor #463).
+		const unsigned cavalry_total = cavalry < 0 ? 0 : infantry < 0 ? regiments : unsigned(cavalry_share_milli * regiments_milli / 1000 / 1000);
+		const bool raises = infantry >= 0 || cavalry >= 0;
 		country.military.manpower = country.economy.max_manpower;
 		country.military.sailors = country.economy.max_sailors;
 		// The start draw (FUN_1402e8ed0, applied through SetManpower FUN_14034ce80): the pool loses min(count x 500 / 1000,
 		// manpower / 2), the count being FUN_1403771b0's 400 for each start regiment it creates, so 200 men a regiment.
 		// The setup (FUN_140773b20) then runs the monthly update FUN_14075d690 twice; each runs CalcManpowerIncrease
 		// (FUN_14032a2a0: + the monthly increase, at most up to the maximum).
-		if(infantry >= 0) country.military.manpower -= std::min(200.0 * regiments, country.military.manpower / 2.0);
+		if(raises) country.military.manpower -= std::min(200.0 * regiments, country.military.manpower / 2.0);
 		country.setup_manpower = country.military.manpower;
 		for(int month = 0; month < 2; ++month)
 			country.military.manpower = std::max(country.military.manpower, std::min(country.economy.max_manpower, country.military.manpower + country.economy.monthly_manpower));
@@ -176,7 +179,7 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 			return std::ranges::any_of(other.subjects, [&](auto const& s) { return s.first < catalog.countries.size() && &catalog.countries[s.first] == &country; });
 		});
 		country.prestige = subject ? -5.0 : 5.0;
-		if(infantry >= 0 && regiments) {
+		if(raises && regiments) {
 			const unsigned armies = (regiments + rules.army_split - 1) / rules.army_split;
 			unsigned placed = 0;
 			for(unsigned a = 0, left = regiments; a < armies; ++a) {

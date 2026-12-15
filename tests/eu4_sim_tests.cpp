@@ -426,6 +426,24 @@ int main(int argc, char** argv) {
 			expect(catalog.countries[2].disaster_moving.size() == catalog.disasters.size(), "A progress-only disaster record was not given its moving flags");
 		}
 		{
+			// A country without an infantry type raises its whole start army as cavalry (FUN_1403771b0; Anbennar's centaurs).
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			auto& c = catalog.countries[1];
+			c.owned = 1;
+			c.capital = 1;
+			c.economy.known = true;
+			c.economy.land_force_limit = 4;
+			c.unit_keys[1] = "cav";
+			catalog.unit_types.push_back({"cav", "cavalry"});
+			catalog.owners = {0, 1};
+			catalog.province_profiles.resize(2);
+			generate_preview_armies(catalog);
+			expect(catalog.armies.size() == 1 && catalog.armies[0].units.size() == 3 &&
+				std::ranges::all_of(catalog.armies[0].units, [](auto const& u) { return u.type == 0; }),
+				"A country without infantry did not raise its start army as cavalry");
+		}
+		{
 			// capital_scope = { PREV = { cavalry = PREV } } (Anbennar's centaur.3): the country's cavalry in its capital.
 			preview_catalog catalog;
 			catalog.countries.resize(2);

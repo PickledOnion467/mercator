@@ -98,6 +98,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     infantry/cavalry/artillery = PREV there raises the country's regiment in that province: Anbennar's centaur.3 and
     centaur.200 give I72/I74 four cavalry in original EU4 (Harbor #452/#456, observed, not traced in eu4.exe).
   - Disaster progress and moving lists are sized independently (#447: a restored record may carry only progress).
+  - Start armies (FUN_1403771b0, lines 252-269 of the decompile): without an infantry type the infantry share goes to
+    cavalry, so a cavalry-only country (Anbennar's centaurs) raises its whole start army as cavalry (#463). Not done:
+    an artillery-only country, and the start army's home-province order (the country +0x14b0 +0x338 list).
+  - Performance: the alliance day holds a per-owner province index (preview_owner_index); claim / core_claim walk it.
   - Disaster slots (Harbor #405): the country reset FUN_1402e1a30 sizes and zeroes progress (+0xcb0) and moving
     (+0xcc8) to the disaster count, and the save reader keeps a missing vector empty. Mercator sizes every country's
     slots at the start, and add_disaster_progress changes nothing without a slot. Still differs: the monthly update
