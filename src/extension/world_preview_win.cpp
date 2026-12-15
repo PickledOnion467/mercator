@@ -1371,6 +1371,30 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::colonial_ok:
+			// NewColonialCountryPopup's OK: the typed name (the suggested one when left as it was) is the nation's.
+			if(const auto nation = frontend.colonial_popup_nation; nation && nation < data.catalog.countries.size()) {
+				auto name = frontend.colonial_name_edit;
+				while(!name.empty() && name.back() == L' ') name.pop_back();
+				while(!name.empty() && name.front() == L' ') name.erase(name.begin());
+				if(!name.empty()) {
+					auto& k = data.catalog.countries[nation];
+					k.name = k.label = k.adjective = name;
+				}
+				std::erase(data.catalog.new_colonial_popups, nation);
+				dirty_label_countries.assign(data.catalog.countries.size(), true);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::colonial_type:
+			// A subject_types checkbox: the new colonial nation's subject type (preview_change_colonial_type).
+			if(const auto nation = frontend.colonial_popup_nation; nation && target.argument >= 1 &&
+					size_t(target.argument) <= data.catalog.colonial_subject_types.size()) {
+				if(preview_change_colonial_type(data.catalog, nation, data.catalog.colonial_subject_types[size_t(target.argument) - 1]))
+					preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::event_choose:
 			// The player's choice in the event window: the event's immediate block and the chosen option run now. A
 			// secondary seat answers its seat event (preview_answer_seat_event checks the option is offered).
@@ -5822,7 +5846,25 @@ LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LP
 		view->choose_map_mode();
 		return 0;
 	}
+	case WM_CHAR:
+		// The new colonial nation's name (NewColonialCountryPopup Line2) takes typed characters while the popup is open.
+		if(view->frontend.colonial_popup_open()) {
+			const auto c = wchar_t(key);
+			if(c >= L' ' && c != 0x7f && view->frontend.colonial_name_edit.size() < 64) {
+				view->frontend.colonial_name_edit += c;
+				view->frontend.invalidate();
+			}
+			return 0;
+		}
+		break;
 	case WM_KEYDOWN:
+		// While NewColonialCountryPopup is open, keys edit its name: Backspace deletes, Enter (its AgreeButton's RETURN) and
+		// Escape confirm; other keys do nothing, so typing does not pan the map or pause.
+		if(view->frontend.colonial_popup_open()) {
+			if(key == VK_BACK && !view->frontend.colonial_name_edit.empty()) { view->frontend.colonial_name_edit.pop_back(); view->frontend.invalidate(); }
+			else if(key == VK_RETURN || key == VK_ESCAPE) view->activate_ui({preview_ui_action::colonial_ok});
+			return 0;
+		}
 		// EU4's main menu answers only its own buttons: no panning, zooming, map modes or debug keys.
 		if(view->frontend.in_main_menu() && key != VK_ESCAPE && key != VK_TAB && key != VK_RETURN && key != VK_F11) return 0;
 		switch(key) {
@@ -9225,6 +9267,27 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							view.data.catalog.colonies.pop_back();
 							view.frontend.invalidate();
 							break;
+						}
+						// NewColonialCountryPopup: a French colonial nation in Canada for a moment (the first dormant slot, named
+						// from colonial_canada's names), then the slot and the queue as they were.
+						if(auto& cat = view.data.catalog; !cat.colonial_nation_slots.empty()) {
+							const auto slot = cat.colonial_nation_slots.front();
+							const auto saved = cat.countries[slot];
+							auto& k = cat.countries[slot];
+							k.overlord = france;
+							k.subject_type = cat.subject_types.contains("crown_colony") ? "crown_colony" : "colony";
+							k.colonial_nation_region = "colonial_canada";
+							if(const auto name = preview_colonial_nation_name(cat, france, "colonial_canada"); !name.empty()) k.name = k.label = name;
+							cat.new_colonial_popups.push_back(slot);
+							view.frontend.invalidate();
+							view.draw();
+							require(view.frontend.colonial_popup_open() && view.frontend.colonial_name_edit == k.name,
+								"The new colonial nation popup did not open with the suggested name");
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-colonial-nation-popup.bmp"));
+							cat.new_colonial_popups.pop_back();
+							cat.countries[slot] = saved;
+							view.frontend.invalidate();
+							view.draw();
 						}
 						require(profiles[find_original(183)].fort_level >= 1 && catalog.owners[find_original(183)] == france,
 							"Paris should be a French-owned fortified capital at the 1444 start");

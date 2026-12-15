@@ -18408,6 +18408,157 @@ guiTypes = {
 				}
 			}
 		}
+		# EU4's NewColonialCountryPopup (new_colonial_country_message.gui, eu3dialogtype, CENTER at (-225, -160), 500 wide):
+		# shown when a colonial nation forms for the player. Line2 is the name, editable by typing (Backspace deletes,
+		# Enter or OK confirms), filled with the region's suggested name; subject_types lists the colonial subject types
+		# (buttonCheckbox_gold, the ticked one the nation's). The background reaches the buttons at y 470. Not drawn: the
+		# shields (the nation's generated flag is not modelled), the header's $MESSENGER$ and the Settings button.
+		containerWindowType = {
+			name = "new_colonial_country_popup"
+			position = { x = -225 y = -160 }
+			size = { x = 500 y = 520 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_when = "colonial_popup_shown"
+			iconType = {
+				name = "colonial_popup_background"
+				position = { x = 0 y = 0 }
+				size = { x = 500 y = 520 }
+				spriteType = "SandboxFloaterBackground"
+			}
+			iconType = {
+				name = "colonial_popup_band"
+				position = { x = -15 y = 23 }
+				spriteType = "GFX_message_band"
+			}
+			instantTextBoxType = {
+				name = "colonial_popup_line1"
+				position = { x = 59 y = 41 }
+				size = { x = 380 y = 24 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "colonial_popup_title"
+			}
+			guiButtonType = {
+				name = "colonial_popup_type_1_box"
+				position = { x = 106 y = 78 }
+				quadTextureSprite = "buttonCheckbox_gold"
+				mercator_frame_binding = "colonial_type_1_frame"
+				mercator_when = "colonial_type_1_name"
+				mercator_action = "colonial_type"
+				mercator_argument = "1"
+			}
+			instantTextBoxType = {
+				name = "colonial_popup_type_1_name"
+				position = { x = 146 y = 82 }
+				size = { x = 200 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "colonial_type_1_name"
+				mercator_when = "colonial_type_1_name"
+			}
+			guiButtonType = {
+				name = "colonial_popup_type_2_box"
+				position = { x = 106 y = 102 }
+				quadTextureSprite = "buttonCheckbox_gold"
+				mercator_frame_binding = "colonial_type_2_frame"
+				mercator_when = "colonial_type_2_name"
+				mercator_action = "colonial_type"
+				mercator_argument = "2"
+			}
+			instantTextBoxType = {
+				name = "colonial_popup_type_2_name"
+				position = { x = 146 y = 106 }
+				size = { x = 200 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "colonial_type_2_name"
+				mercator_when = "colonial_type_2_name"
+			}
+			guiButtonType = {
+				name = "colonial_popup_type_3_box"
+				position = { x = 106 y = 126 }
+				quadTextureSprite = "buttonCheckbox_gold"
+				mercator_frame_binding = "colonial_type_3_frame"
+				mercator_when = "colonial_type_3_name"
+				mercator_action = "colonial_type"
+				mercator_argument = "3"
+			}
+			instantTextBoxType = {
+				name = "colonial_popup_type_3_name"
+				position = { x = 146 y = 130 }
+				size = { x = 200 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "colonial_type_3_name"
+				mercator_when = "colonial_type_3_name"
+			}
+			guiButtonType = {
+				name = "colonial_popup_type_4_box"
+				position = { x = 106 y = 150 }
+				quadTextureSprite = "buttonCheckbox_gold"
+				mercator_frame_binding = "colonial_type_4_frame"
+				mercator_when = "colonial_type_4_name"
+				mercator_action = "colonial_type"
+				mercator_argument = "4"
+			}
+			instantTextBoxType = {
+				name = "colonial_popup_type_4_name"
+				position = { x = 146 y = 154 }
+				size = { x = 200 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "colonial_type_4_name"
+				mercator_when = "colonial_type_4_name"
+			}
+			iconType = {
+				name = "colonial_popup_edit_bg"
+				position = { x = 88 y = 178 }
+				spriteType = "GFX_popup_edittextbox_bg"
+			}
+			instantTextBoxType = {
+				name = "colonial_popup_line2"
+				position = { x = 96 y = 182 }
+				size = { x = 307 y = 24 }
+				font = "vic_22"
+				format = "left"
+				mercator_binding = "colonial_popup_name"
+			}
+			instantTextBoxType = {
+				name = "colonial_popup_line3"
+				position = { x = 59 y = 210 }
+				size = { x = 380 y = 20 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "colonial_popup_line3"
+			}
+			instantTextBoxType = {
+				name = "colonial_popup_line4"
+				position = { x = 19 y = 235 }
+				size = { x = 460 y = 20 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "colonial_popup_line4"
+			}
+			instantTextBoxType = {
+				name = "colonial_popup_line5"
+				position = { x = 19 y = 260 }
+				size = { x = 460 y = 60 }
+				font = "vic_18"
+				format = "center"
+				mercator_style = "body" # wrapped: EU4's line runs past Line5's 460 px
+				mercator_binding = "colonial_popup_line5"
+			}
+			guiButtonType = {
+				name = "colonial_popup_center_ok"
+				position = { x = 175 y = 470 }
+				quadTextureSprite = "largefloaterbutton"
+				buttonFont = "vic_18"
+				buttonText = "OK"
+				mercator_action = "colonial_ok"
+				mercator_tooltip = "Name the colonial nation (Enter)."
+			}
+		}
 		# EU4's colonisation panel (colonisationpanel.gui colonisationpanel, LOWER_LEFT at (0, -400)), opened in place of the
 		# province view for an uncolonised land province. Its children's (x, y) sit at (x + 9, y + 138) here, the background's
 		# own (-9, -138) offset. Not drawn: the strait indicator, the modifiers box, natives' icon rows (the numbers stand in for

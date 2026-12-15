@@ -60,6 +60,52 @@ inline bool preview_crown_colony_province(preview_catalog const& catalog, unsign
 	return p < catalog.in_colonial_region.size() && catalog.in_colonial_region[p] && catalog.owners[p] == c &&
 		p < catalog.controllers.size() && catalog.controllers[p] == c && preview_province_overseas(catalog, p, c);
 }
+// A new colonial nation's name (common/colonial_regions names): the first entry whose trigger holds for the overlord
+// (its culture, tag, owned provinces) with [Root.GetName] / [Root.GetAdjective] the overlord's, e.g. "New France" or
+// "French Canada". Empty when the region has none.
+inline std::wstring preview_colonial_nation_name(preview_catalog const& catalog, unsigned overlord, std::string const& region) {
+	const auto found = catalog.colonial_region_names.find(region);
+	if(found == catalog.colonial_region_names.end()) return {};
+	const int year = int((catalog.start_days + catalog.today) / 365);
+	for(auto const& entry : found->second) {
+		if(entry.trigger && entry.document < catalog.event_documents.size() &&
+				preview_eval_trigger(*catalog.event_documents[entry.document], entry.trigger, preview_trigger_scope{&catalog, overlord, year, 0, overlord}) != true)
+			continue;
+		return preview_event_text(catalog, entry.key, overlord);
+	}
+	return {};
+}
+// The overlord's modifiers for a subject type (modifier_overlord, e.g. crown_colony_overlord), added (sign 1) or taken away (-1).
+inline void preview_apply_overlord_modifiers(preview_catalog& catalog, unsigned overlord, std::string const& type, double sign) {
+	const auto names = catalog.subject_overlord_modifiers.find(type);
+	if(names == catalog.subject_overlord_modifiers.end()) return;
+	for(auto const& name : names->second)
+		if(const auto found = catalog.named_modifiers.find(name); found != catalog.named_modifiers.end())
+			for(auto const& [key, value] : found->second) catalog.countries[overlord].start_modifiers[key] += sign * value;
+}
+// A colonial nation's subject type changed (NewColonialCountryPopup's subject_types, change_colonial_type): the subject's
+// and the overlord's modifiers for the old type go and the new type's come, and the overlord's subject list shows it.
+inline bool preview_change_colonial_type(preview_catalog& catalog, unsigned nation, std::string const& type) {
+	if(nation >= catalog.countries.size() || std::ranges::find(catalog.colonial_subject_types, type) == catalog.colonial_subject_types.end()) return false;
+	auto& s = catalog.countries[nation];
+	const unsigned overlord = s.overlord;
+	if(!overlord || overlord >= catalog.countries.size() || s.subject_type == type) return false;
+	if(const auto old = catalog.subject_types.find(s.subject_type); old != catalog.subject_types.end())
+		for(auto const& [key, value] : old->second.modifiers) s.start_modifiers[key] -= value;
+	preview_apply_overlord_modifiers(catalog, overlord, s.subject_type, -1.0);
+	s.subject_type = type;
+	const auto info = catalog.subject_types.find(type);
+	if(info != catalog.subject_types.end())
+		for(auto const& [key, value] : info->second.modifiers) s.start_modifiers[key] += value;
+	preview_apply_overlord_modifiers(catalog, overlord, type, 1.0);
+	auto& o = catalog.countries[overlord];
+	for(size_t k = 0; k < o.subjects.size(); ++k)
+		if(o.subjects[k].first == nation) {
+			o.subjects[k].second = info == catalog.subject_types.end() ? preview_script_text(type) : info->second.title;
+			if(k < o.subject_sprites.size()) o.subject_sprites[k] = info == catalog.subject_types.end() ? std::string{} : info->second.sprite;
+		}
+	return true;
+}
 // Colonial nations (FUN_1403c8260, for each country whose capital is not in a colonial region): its provinces in
 // each colonial region go to its colonial nation there; with none, once it has more than MAX_CROWN_COLONIES (4) cored
 // ones a colonial nation is made of them (FUN_140483c70 -> FUN_140481050, type 1): the first dormant tag, a
@@ -140,9 +186,13 @@ inline std::vector<uint16_t> preview_colonial_nations_month(preview_catalog& cat
 			for(const auto p : provinces) if(development(p) > development(capital)) capital = p;
 			k.capital = capital;
 			k.start_capital.clear();
-			preview_make_subject(catalog, c, nation, catalog.subject_types.contains("crown_colony") ? "crown_colony" : "colony");
-			if(const auto found = catalog.named_modifiers.find("crown_colony_overlord"); found != catalog.named_modifiers.end())
+			const std::string type = catalog.subject_types.contains("crown_colony") ? "crown_colony" : "colony";
+			preview_make_subject(catalog, c, nation, type);
+			if(catalog.subject_overlord_modifiers.contains(type)) preview_apply_overlord_modifiers(catalog, c, type, 1.0);
+			else if(const auto found = catalog.named_modifiers.find("crown_colony_overlord"); found != catalog.named_modifiers.end())
 				for(auto const& [key, value] : found->second) catalog.countries[c].start_modifiers[key] += value;
+			if(const auto name = preview_colonial_nation_name(catalog, c, region); !name.empty()) k.name = k.label = k.adjective = name;
+			if(preview_human(catalog, c, catalog.player)) catalog.new_colonial_popups.push_back(nation);
 			for(const auto p : provinces) move(p, c, nation);
 			if(debug) std::fprintf(stderr, "ai colonial nation %s of %s in %s: %zu provinces\n", k.tag.c_str(), o.tag.c_str(), region.c_str(), provinces.size());
 		}

@@ -1122,6 +1122,16 @@ struct preview_catalog {
 	// Subject types (common/subject_types) for subjects made during play: localized title, sprite, static modifiers.
 	struct subject_type_info { std::wstring title; std::string sprite; std::vector<std::pair<std::string, double>> modifiers; };
 	std::unordered_map<std::string, subject_type_info> subject_types;
+	// Colonial subject types (is_colony_subtype = yes, in file order): NewColonialCountryPopup's subject_types list.
+	std::vector<std::string> colonial_subject_types;
+	// Each subject type's modifier_overlord names (copy_from and clear applied; conditional ones left out).
+	std::unordered_map<std::string, std::vector<std::string>> subject_overlord_modifiers;
+	// common/colonial_regions names = { trigger name }: a new colonial nation's name, the first whose trigger holds for
+	// the overlord (trigger 0: none) in event_documents[document].
+	struct colonial_name { uint32_t document = 0, trigger = 0; std::string key; };
+	std::unordered_map<std::string, std::vector<colonial_name>> colonial_region_names;
+	// Colonial nations formed for a human overlord, waiting for its NewColonialCountryPopup (name and subject type).
+	std::vector<unsigned> new_colonial_popups;
 	// Subject types' trade power transfer (common/subject_types, copy_from applied): transfer_trade_power, and
 	// transfer_trade_if_merchant_republic (the overlord a merchant republic).
 	std::unordered_map<std::string, std::pair<bool, bool>> subject_trade_transfer;

@@ -1964,6 +1964,61 @@ int main(int argc, char** argv) {
 			catalog.countries[2].owned = 5; // the province count, which the economy pass recounts after ownership changes
 			settle(7);
 			expect(preview_colonial_nations_month(catalog).size() == 1 && catalog.owners[7] == 2, "a later city in the region did not join the colonial nation");
+
+		}
+		// A new colonial nation is named by its region's first names entry whose trigger holds for the overlord, with
+		// [Root.GetAdjective] filled; a human overlord gets NewColonialCountryPopup; the popup's subject type checkboxes
+		// swap the subject and overlord modifiers (preview_change_colonial_type).
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.countries[1].owned = true;
+			catalog.countries[1].tag = "TST";
+			catalog.countries[1].name = L"Testland";
+			catalog.countries[1].adjective = L"Testish";
+			catalog.countries[1].capital = 1;
+			catalog.countries[2].tag = "C00";
+			catalog.colonial_nation_slots = {2};
+			catalog.player = 1;
+			const size_t n = 7;
+			catalog.owners.assign(n, 0);
+			catalog.controllers.assign(n, 0);
+			catalog.province_profiles.resize(n);
+			catalog.in_colonial_region.assign(n, false);
+			catalog.colonial_region_key.assign(n, "");
+			catalog.owners[1] = catalog.controllers[1] = 1;
+			catalog.province_profiles[1].continent = 1;
+			for(size_t p = 2; p < n; ++p) {
+				catalog.province_profiles[p].continent = 2;
+				catalog.in_colonial_region[p] = true;
+				catalog.colonial_region_key[p] = "colonial_test";
+				catalog.owners[p] = catalog.controllers[p] = 1;
+				catalog.province_profiles[p].core_countries = {1};
+			}
+			catalog.event_documents.push_back(std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"names = { trigger = { tag = OTH } name = COLONIAL_TEST_Other } names = { name = COLONIAL_TEST_Ours }")));
+			auto const& names = *catalog.event_documents[0];
+			const auto first = names.nodes[0].first_child, second = names.nodes[first].next_sibling;
+			catalog.colonial_region_names["colonial_test"] = {{0, names.nodes[first].first_child, "COLONIAL_TEST_Other"}, {0, 0, "COLONIAL_TEST_Ours"}};
+			catalog.event_texts["COLONIAL_TEST_Other"] = L"Wrong";
+			catalog.event_texts["COLONIAL_TEST_Ours"] = L"[Root.GetAdjective] Test";
+			(void)second;
+			catalog.colonial_subject_types = {"crown_colony", "private_enterprise"};
+			catalog.subject_types["crown_colony"].modifiers = {{"global_tariffs", 0.1}};
+			catalog.subject_types["private_enterprise"].modifiers = {{"global_trade_power", 0.2}};
+			catalog.subject_overlord_modifiers["crown_colony"] = {"crown_colony_overlord"};
+			catalog.subject_overlord_modifiers["private_enterprise"] = {"private_enterprise_overlord"};
+			catalog.named_modifiers["crown_colony_overlord"] = {{"land_forcelimit", 1.0}};
+			catalog.named_modifiers["private_enterprise_overlord"] = {{"naval_forcelimit", 2.0}};
+			preview_colonial_nations_month(catalog);
+			auto const& made = catalog.countries[2];
+			expect(made.name == L"Testish Test" && made.subject_type == "crown_colony", "the colonial nation was not named from its region's names");
+			expect(catalog.new_colonial_popups == std::vector<unsigned>{2}, "the player's new colonial nation did not queue its popup");
+			expect(preview_country_modifier(catalog.countries[1], "land_forcelimit") == 1.0, "the crown colony's overlord modifier was not applied");
+			expect(preview_change_colonial_type(catalog, 2, "private_enterprise") &&
+				preview_country_modifier(catalog.countries[1], "land_forcelimit") == 0.0 && preview_country_modifier(catalog.countries[1], "naval_forcelimit") == 2.0 &&
+				preview_country_modifier(made, "global_tariffs") == 0.0 && preview_country_modifier(made, "global_trade_power") == 0.2,
+				"changing the colonial type did not swap the subject and overlord modifiers");
 		}
 		// The player sends a colonist (preview_send_colonist): an unowned, known land province within the colonial range of
 		// the country's ports, with a free colonist; the travel takes 0.3 x (distance + 1) + 1 days.

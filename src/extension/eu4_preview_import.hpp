@@ -696,6 +696,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling)
 					if(!document.nodes[field].block && document.nodes[field].key == "sprite")
 						subject_type_sprites.insert_or_assign(document.nodes[top].key, document.nodes[field].value);
+					else if(!document.nodes[field].block && document.nodes[field].key == "is_colony_subtype" && document.nodes[field].value == "yes" &&
+							std::ranges::find(catalog.colonial_subject_types, document.nodes[top].key) == catalog.colonial_subject_types.end())
+						catalog.colonial_subject_types.push_back(document.nodes[top].key);
+				std::vector<std::string> overlord_modifiers;
 				std::vector<std::string> modifiers;
 				std::pair<bool, bool> transfer{false, false};
 				double forcelimit_share = 0, pays = 0, trust_on_start = 0;
@@ -763,6 +767,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					auto const& f = document.nodes[field];
 					if(!f.block && f.key == "copy_from") {
 						if(const auto base = subject_type_modifiers.find(f.value); base != subject_type_modifiers.end()) modifiers = base->second;
+						if(const auto base = catalog.subject_overlord_modifiers.find(f.value); base != catalog.subject_overlord_modifiers.end()) overlord_modifiers = base->second;
+					} else if(!f.block && f.key == "modifier_overlord" && f.value == "clear") overlord_modifiers.clear();
+					else if(f.block && f.key == "modifier_overlord") {
+						bool conditional = false;
+						std::string name;
+						for(auto part = f.first_child; part; part = document.nodes[part].next_sibling) {
+							if(document.nodes[part].key == "trigger") conditional = true;
+							else if(!document.nodes[part].block && document.nodes[part].key == "modifier") name = document.nodes[part].value;
+						}
+						if(!conditional && !name.empty()) overlord_modifiers.push_back(name);
 					} else if(!f.block && f.key == "modifier_subject" && f.value == "clear") modifiers.clear();
 					else if(f.block && f.key == "modifier_subject") {
 						bool conditional = false;
@@ -775,6 +789,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					}
 				}
 				subject_type_modifiers.insert_or_assign(document.nodes[top].key, std::move(modifiers));
+				catalog.subject_overlord_modifiers.insert_or_assign(document.nodes[top].key, std::move(overlord_modifiers));
 			}
 		}
 		for(auto const& entry : files.list("history/diplomacy", ".txt")) {
@@ -2362,7 +2377,32 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.in_colonial_region.assign(catalog.province_profiles.size(), false);
 			catalog.colonial_region_key.assign(catalog.province_profiles.size(), {});
 			for(auto const& entry : files.list("common/colonial_regions", ".txt")) {
-				const auto document = mercator::eu4::script::parse(read_pdx_asset(files.resolve(entry)), mercator::eu4::display_path(files.resolve(entry)));
+				auto shared = std::make_shared<mercator::eu4::script::Document>(
+					mercator::eu4::script::parse(read_pdx_asset(files.resolve(entry)), mercator::eu4::display_path(files.resolve(entry))));
+				auto const& document = *shared;
+				const auto document_index = uint32_t(catalog.event_documents.size());
+				bool named = false;
+				for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+					if(document.nodes[top].block) {
+						catalog.event_texts.try_emplace(document.nodes[top].key); // the region's name ($REGION$)
+						catalog.colonial_region_names.erase(document.nodes[top].key); // a later file's region replaces it
+					}
+					for(auto part = document.nodes[top].block ? document.nodes[top].first_child : 0; part; part = document.nodes[part].next_sibling)
+						if(document.nodes[part].block && document.nodes[part].key == "names") {
+							preview_catalog::colonial_name entry_name;
+							entry_name.document = document_index;
+							for(auto field = document.nodes[part].first_child; field; field = document.nodes[field].next_sibling) {
+								if(document.nodes[field].block && document.nodes[field].key == "trigger") entry_name.trigger = field;
+								else if(!document.nodes[field].block && document.nodes[field].key == "name") entry_name.key = document.nodes[field].value;
+							}
+							std::erase(entry_name.key, '"');
+							if(entry_name.key.empty()) continue;
+							catalog.event_texts.try_emplace(entry_name.key);
+							catalog.colonial_region_names[document.nodes[top].key].push_back(std::move(entry_name));
+							named = true;
+						}
+				}
+				if(named) catalog.event_documents.push_back(shared);
 				for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
 					for(auto part = document.nodes[top].block ? document.nodes[top].first_child : 0; part; part = document.nodes[part].next_sibling)
 						if(document.nodes[part].block && document.nodes[part].key == "provinces")
@@ -2457,7 +2497,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				"EXPENSE_GREAT_POWER", "TRADE_COMPANY_INVESTMENTS", "EXP_BLOCKADES", "EXP_LOOTING", "EXPENSEGREATPROJECTS",
 				"CENTRE_OF_TRADE_UPGRADE", "COLONY_CHANGES"}) catalog.event_texts.try_emplace(key);
 		// The main menu's and country selection's labels (interface/frontend.gui mainmenu_panel_bottom and lobby/left).
-		for(auto key : {"FE_SINGLE_PLAYER", "FE_MULTI_PLAYER", "FE_TUTORIAL", "FE_CREDITS", "FE_OPTIONS", "SM_SHADOWS", "PP_TIME", "PP_NATIVES", "PP_AGGRESSIVE", "PP_FEROCITY", "NO_COLONY_PRESENT", "LEDGER_POPULATION", "CULTURE", "SEND", "TRADE_MISSION_OFFICE", "TRADE_MISSION_TRANSIT", "RECALL", "CANCEL", "FE_EXIT", "FE_BACK", "FE_SELECT_NATION", "WORLD_YEAR",
+		for(auto key : {"FE_SINGLE_PLAYER", "FE_MULTI_PLAYER", "FE_TUTORIAL", "FE_CREDITS", "FE_OPTIONS", "SM_SHADOWS", "NEWCOLONIALCOUNTRY_1", "NEWCOLONIALCOUNTRY_3", "NEWCOLONIALCOUNTRY_4", "NEWCOLONIALCOUNTRY_5", "NEWCOLONIALCOUNTRY_HEADER", "OK", "PP_TIME", "PP_NATIVES", "PP_AGGRESSIVE", "PP_FEROCITY", "NO_COLONY_PRESENT", "LEDGER_POPULATION", "CULTURE", "SEND", "TRADE_MISSION_OFFICE", "TRADE_MISSION_TRANSIT", "RECALL", "CANCEL", "FE_EXIT", "FE_BACK", "FE_SELECT_NATION", "WORLD_YEAR",
 				"FE_NO_COUNTRY_SELECTED", "PLAY", "RANDOM_WORLD_START", "CUSTOM_NATION", "RANDOM_COUNTRY", "FE_STARTING_DATE", "MENU_BAR_GAME_OPTIONS", "FIND", "Options", "INDEPENDANT", "SUBJECT_OF", "HEADER_DIPLOMACY",
 			"FRONTEND_COUNTRY_PROVINCES", "FRONTEND_COUNTRY_PROVINCES_DESC", "FRONTEND_COUNTRY_ECONOMY", "FRONTEND_COUNTRY_ECONOMY_DESC",
 			"FRONTEND_COUNTRY_FORTS", "FRONTEND_COUNTRY_FORTS_DESC"})
@@ -3461,6 +3501,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		{
 			std::vector<std::string> types{"personal_union", "vassal", "march"};
 			for(auto const& relation : subject_relations) types.push_back(relation.type);
+			for(auto const& type : catalog.colonial_subject_types) types.push_back(type);
 			for(auto const& type : types) {
 				auto& info = catalog.subject_types[type];
 				info.title = term(type + "_title");

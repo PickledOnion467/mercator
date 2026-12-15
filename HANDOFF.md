@@ -262,6 +262,14 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   the country's.
 - **National ideas show as unlocked** in the ideas view (nation_idea_N_taken / _state, nation_ideas_progress_tip from
   national_ideas_unlocked; one per 3 ideas taken, preview_buy_idea), replacing "idea progress is not simulated".
+- **New colonial nation popup** (campaign.gui new_colonial_country_popup after EU4's NewColonialCountryPopup in
+  new_colonial_country_message.gui): when a colonial nation forms for a human overlord (catalog.new_colonial_popups),
+  the popup shows NEWCOLONIALCOUNTRY_1/3/4/5, the colonial subject types (is_colony_subtype) as checkboxes
+  (preview_change_colonial_type swaps the subject's and overlord's modifier_overlord modifiers), and the name in an
+  edit box filled with the suggested name: the region's first `names` entry whose trigger holds for the overlord
+  (preview_colonial_nation_name, e.g. "French Canada"). Typing edits it (WM_CHAR), Backspace deletes, Enter, Escape or
+  OK confirm. Captured as interface-*-colonial-nation-popup.bmp. Not drawn: the shields (no generated colonial flag),
+  the header's $MESSENGER$, the Settings button; the queue is not kept in campaign captures.
 - **Local seat selector** (world_preview_win.cpp, Harbor #336): MERCATOR_LOCAL_SEAT=TAG makes this client a secondary
   human seat. The country picked at campaign start stays the simulation's authoritative player (primary_seat,
   authoritative_player(): sim_player, captures and restores), the seat is marked in catalog.humans, and the interface
