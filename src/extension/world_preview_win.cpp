@@ -2674,6 +2674,9 @@ struct preview {
 			// three special tags (the ones the disaster update also skips: REB, PIR, NAT by their place in country_tags,
 			// inferred) plus countries with +0xd28 set (not identified). REB comes first, so it takes a fire_only_once
 			// startup event whose trigger holds for any country (Anbennar's centaur.3, Harbor #440).
+			// The setup's monthly updates (FUN_140773b20 runs two) have computed liberty desire by then: startup scripts read it
+			// (Anbennar's Rahen subjects export it, Harbor #489).
+			preview_update_liberty_desire(sim);
 			for(unsigned id = 1; id < sim.countries.size(); ++id)
 				if(sim.countries[id].owned || preview_special_startup_tag(sim.countries[id].tag)) {
 					const preview_clock_profile _p("fire_on_action");
@@ -8970,6 +8973,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					preview_start_validate_reforms(c);
 					preview_aggregate_economy(c);
+					preview_update_liberty_desire(c); // as the main start (Harbor #489)
 					for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].owned || preview_special_startup_tag(c.countries[id].tag)) preview_fire_on_action(c, "on_startup", id, &dice);
 				}
 				std::array<double, 3> part_ms{};

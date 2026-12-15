@@ -739,8 +739,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!f.block && f.key == "liberty_desire_same_dynasty") liberty.same_dynasty = std::atof(f.value.c_str());
 					if(!f.block && f.key == "liberty_desire_negative_prestige") liberty.negative_prestige = std::atof(f.value.c_str());
 					if(!f.block && f.key == "relative_power_class") liberty.power_class = std::atoi(f.value.c_str());
-					if(!f.block && f.key == "copy_from")
+					if(!f.block && f.key == "copy_from") {
+						catalog.subject_copy_from.insert_or_assign(document.nodes[top].key, f.value);
 						if(const auto base = catalog.subject_liberty.find(f.value); base != catalog.subject_liberty.end()) liberty = base->second;
+					}
 					if(!f.block && f.key == "copy_from")
 						if(const auto base = catalog.subject_pays_overlord.find(f.value); base != catalog.subject_pays_overlord.end()) pays = base->second;
 					if(!f.block && f.key == "copy_from")

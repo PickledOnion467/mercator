@@ -495,6 +495,20 @@ int main(int argc, char** argv) {
 			expect(catalog.armies[0].units.size() == 1 && ctx.unhandled == 0, "kill_units did not remove one cavalry regiment");
 			preview_run_effects(*kill, kill->nodes[kx].next_sibling, ctx);
 			expect(catalog.armies[0].units.empty() && ctx.unhandled == 0, "kill_units by unit key did not remove the rest");
+			{
+				catalog.countries[1].tag = "AAA";
+				catalog.tag_index["AAA"] = 1;
+				catalog.countries[1].military.manpower = 8000;
+				catalog.countries[1].military.sailors = 2000;
+				catalog.province_profiles[1].original_id = 77;
+				auto setup = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+					"x = { AAA = { capital_scope = { kill_units = { who = PREV type = cavalry amount = 3 } } 77 = { kill_units = { who = PREV type = cavalry amount = 9 } }"
+					" add_manpower = -10 add_sailors = -1000 } }"));
+				preview_effect_context sctx{&catalog, 1};
+				preview_run_effects(*setup, setup->nodes[0].first_child, sctx);
+				expect(catalog.countries[1].military.manpower == 0 && catalog.countries[1].military.sailors == 1000 && sctx.unhandled == 0,
+					"Anbennar's setup block (kill_units, add_manpower, add_sailors after province scopes) did not apply");
+			}
 			// export_to_variable liberty_desire (Harbor #467): a subject's value, 0 for a country that is no subject.
 			catalog.countries.resize(3);
 			catalog.countries[2].owned = 1;

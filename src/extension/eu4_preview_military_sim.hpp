@@ -1370,7 +1370,16 @@ inline void preview_update_liberty_desire(preview_catalog& catalog) {
 	static constexpr char const* computed[] = {"vassal", "march", "appanage", "daimyo_vassal", "personal_union"};
 	const auto params = [&](preview_country const& c) -> preview_catalog::subject_liberty_info const* {
 		if(!c.owned || !c.overlord || c.overlord >= n) return nullptr;
-		if(std::ranges::find(computed, c.subject_type) == std::end(computed)) return nullptr;
+		// A mod's type built on a computed one (copy_from, Anbennar's great_daimyo_vassal and vizier_vassal from vassal,
+		// Harbor #487) takes its terms the same way.
+		bool known = false;
+		std::string_view t = c.subject_type;
+		for(int depth = 0; depth < 8 && !known && !t.empty(); ++depth) {
+			known = std::ranges::find(computed, t) != std::end(computed);
+			const auto base = catalog.subject_copy_from.find(std::string(t));
+			t = base == catalog.subject_copy_from.end() ? std::string_view{} : std::string_view(base->second);
+		}
+		if(!known) return nullptr;
 		const auto found = catalog.subject_liberty.find(c.subject_type);
 		return found == catalog.subject_liberty.end() ? nullptr : &found->second;
 	};

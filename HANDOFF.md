@@ -103,6 +103,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     an artillery-only country, and the start army's home-province order (the country +0x14b0 +0x338 list).
   - kill_units = { who type amount } (province scope) removes up to amount of who's units whose kind or unit key is
     type in the province (Anbennar's setup event trims I78 and its vassals, #474). Removal order not traced.
+  - Liberty desire is computed once before on_startup (EU4's setup runs two monthly updates first; #489), and for
+    subject types whose copy_from chain reaches vassal / march / appanage / daimyo_vassal / personal_union (#487; vanilla's
+    client, pronoia, incorporated, soyurghal and union variants included, not checked against saves).
   - Performance: the alliance day holds a per-owner province index (preview_owner_index); claim / core_claim walk it.
   - Ruler and heir flags keep their set day (preview_country::ruler_flag_days / heir_flag_days, beside the flag lists,
     catalog.today's scale, negative for history, INT_MIN unknown; Harbor #460/#466). History repeats are kept. Cleared

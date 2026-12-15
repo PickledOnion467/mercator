@@ -1211,6 +1211,7 @@ struct preview_catalog {
 	// liberty_desire_development_ratio, liberty_desire_same_dynasty, liberty_desire_negative_prestige, relative_power_class.
 	struct subject_liberty_info { double base = 0, development_ratio = 0, same_dynasty = 0, negative_prestige = 0; int power_class = 1; };
 	std::unordered_map<std::string, subject_liberty_info> subject_liberty;
+	std::unordered_map<std::string, std::string> subject_copy_from; // each subject type's copy_from (mods' types built on vassal ...)
 	// common/subject_types can_fight / can_rival / can_ally / can_marry (copy_from applied): whom a subject of the type may
 	// fight, rival, ally or marry: independent nations (independent_nations = yes), subjects of its own overlord whose type
 	// is listed in same_overlord, and subjects of another overlord listed in other_overlord ("all" for any type).
