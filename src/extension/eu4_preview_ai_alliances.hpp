@@ -31,6 +31,7 @@
 // schools, leagues, dishonoured alliances. Schedule: each AI country's diplomacy tick (preview_ai_diplomacy_schedule), candidates its
 // befriend list and its land neighbours; the poster's random term (DIPLOMATIC_ACTION_RANDOM_FACTOR) is in the pick; breaking:
 // preview_ai_alliance_day.
+#include <string_view>
 #include "world_preview_catalog.hpp"
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_attitude.hpp"
@@ -55,6 +56,7 @@
 #include <unordered_map>
 
 namespace extension {
+using namespace std::string_view_literals;
 namespace {
 inline int preview_relations_used(preview_catalog const& catalog, unsigned c) {
 	auto const& k = catalog.countries[c];
@@ -114,7 +116,7 @@ inline bool preview_ai_friendly(preview_catalog const& catalog, preview_alliance
 }
 inline int preview_ai_alliance_attitude_term(preview_catalog const& catalog, preview_alliance_context const& x, unsigned a, unsigned b) {
 	const auto attitude = preview_ai_attitude(catalog, a, b);
-	if(attitude == "attitude_rivalry") return -1000;
+	if(attitude == "attitude_rivalry"sv) return -1000;
 	// An ally's attitude is allied (att_allied, +0x30): +50.
 	if(std::ranges::find(catalog.countries[a].allies, b) != catalog.countries[a].allies.end()) return 50;
 	if(attitude.empty() && std::ranges::find(catalog.countries[a].ai_friendly, b) != catalog.countries[a].ai_friendly.end()) return 50;
@@ -148,7 +150,7 @@ inline int preview_ai_alliance_acceptance(preview_catalog const& catalog, previe
 	{
 		const auto attitude = preview_ai_attitude(catalog, a, b);
 		const bool friendly = attitude.empty() && std::ranges::find(ca.allies, b) == ca.allies.end() && std::ranges::find(ca.ai_friendly, b) != ca.ai_friendly.end();
-		const bool doubled = attitude != "attitude_rivalry" && !friendly; // neutral (+0x48) or allied / overlord / subject (no +0x8)
+		const bool doubled = attitude != "attitude_rivalry"sv && !friendly; // neutral (+0x48) or allied / overlord / subject (no +0x8)
 		if(doubled && army < 0) army *= 2;
 		if(doubled && navy < 0) navy *= 2;
 	}
@@ -239,11 +241,11 @@ inline int preview_ai_alliance_acceptance(preview_catalog const& catalog, previe
 	return v;
 }
 inline int preview_ai_alliance_offer(preview_catalog const& catalog, preview_alliance_context const& x, unsigned a, unsigned b) {
-	if(preview_ai_attitude(catalog, a, b) == "attitude_rivalry") return 0; // the attitude's +0x18 test
+	if(preview_ai_attitude(catalog, a, b) == "attitude_rivalry"sv) return 0; // the attitude's +0x18 test
 	const int mult = int(std::lround(catalog.defines.get("NAI.DIPLOMATIC_ACTION_ALLIANCE_ACCEPTANCE_MULT", 3.0) * 1000.0));
 	int s = int(int64_t(preview_ai_alliance_acceptance(catalog, x, a, b)) * 1000 * mult / 1000 / 1000);
 	if(const int floor = int(catalog.defines.get("NAI.DIPLOMATIC_ACTION_BREAK_SCORE", 30.0)); s > 0 && s < floor) s = floor;
-	if(catalog.countries[a].ai_personality == "ai_diplomat") s = int(int64_t(s) * std::lround(catalog.defines.get("NAI.DIPLOMATIC_ACTION_PERSONALITY_MULT", 1.5) * 1000.0) / 1000);
+	if(catalog.countries[a].ai_personality == "ai_diplomat"sv) s = int(int64_t(s) * std::lround(catalog.defines.get("NAI.DIPLOMATIC_ACTION_PERSONALITY_MULT", 1.5) * 1000.0) / 1000);
 	return s;
 }
 // Whether p already has a relation with q that costs a relation slot (FUN_140a752b0): an alliance, a royal marriage or a
@@ -273,9 +275,9 @@ inline int preview_ai_marriage_acceptance(preview_catalog const& catalog, previe
 	int v = preview_ai_opinion_of(catalog, x, e, o) / 4;
 	int attitude = 0;
 	const auto kind = preview_ai_attitude(catalog, e, o);
-	if(kind == "attitude_rivalry") attitude -= 1000;
+	if(kind == "attitude_rivalry"sv) attitude -= 1000;
 	else if(std::ranges::find(ce.allies, o) != ce.allies.end() || (kind.empty() && std::ranges::find(ce.ai_friendly, o) != ce.ai_friendly.end())) attitude += 20;
-	else if(kind == "attitude_disloyal" || kind == "attitude_rebellious") attitude -= 1000;
+	else if(kind == "attitude_disloyal"sv || kind == "attitude_rebellious"sv) attitude -= 1000;
 	else if(kind.empty()) attitude -= 20;
 	v += std::max(-1000, attitude);
 	if(!ce.culture_group_key.empty() && ce.culture_group_key == co.culture_group_key) v += 20;
@@ -304,7 +306,7 @@ inline int preview_ai_marriage_score(preview_catalog const& catalog, preview_all
 	const auto mult = [&](char const* key, double fallback) { return int64_t(std::llround(catalog.defines.get(key, fallback) * 1000.0)); };
 	int64_t s = int64_t(acceptance) * 1000 * mult("NAI.DIPLOMATIC_ACTION_ROYAL_MARRIAGE_ACCEPTANCE_MULT", 2.0) / 1000;
 	if(!preview_ai_relation_held(catalog, a, b)) s = mult("NAI.DIPLOMATIC_ACTION_ROYAL_MARRIAGE_NO_POWER_COST_RELATION_MULT", 0.25) * s / 1000;
-	if(ca.ai_personality == "ai_diplomat") s = mult("NAI.DIPLOMATIC_ACTION_PERSONALITY_MULT", 1.5) * s / 1000;
+	if(ca.ai_personality == "ai_diplomat"sv) s = mult("NAI.DIPLOMATIC_ACTION_PERSONALITY_MULT", 1.5) * s / 1000;
 	s /= 1000;
 	if(const int floor = int(catalog.defines.get("NAI.DIPLOMATIC_ACTION_BREAK_SCORE", 30.0)); acceptance * 1000 > -25000 && s < floor) s = floor;
 	return int(s);
@@ -312,7 +314,7 @@ inline int preview_ai_marriage_score(preview_catalog const& catalog, preview_all
 // The improved_relation opinion o holds of a (o's opinion modifier from a's diplomat), and its cap: the modifier's max,
 // max_vassal when a is o's overlord (FUN_140a737f0 reads +0x60 / +0x64).
 inline double preview_improved_relation(preview_catalog const& catalog, unsigned o, unsigned a) {
-	for(auto const& op : catalog.countries[o].opinions) if(op.target == a && op.modifier == "improved_relation") return op.value;
+	for(auto const& op : catalog.countries[o].opinions) if(op.target == a && op.modifier == "improved_relation"sv) return op.value;
 	return 0;
 }
 inline double preview_improved_relation_cap(preview_catalog const& catalog, unsigned o, unsigned a) {
@@ -340,7 +342,7 @@ inline bool preview_improve_relation_step(preview_catalog& catalog, unsigned a, 
 	if(found == catalog.opinion_modifiers.end()) return true;
 	const auto entry = [&](unsigned holder, unsigned other) -> preview_country::opinion& {
 		auto& ops = catalog.countries[holder].opinions;
-		auto e = std::ranges::find_if(ops, [&](auto const& op) { return op.target == other && op.modifier == "improved_relation"; });
+		auto e = std::ranges::find_if(ops, [&](auto const& op) { return op.target == other && op.modifier == "improved_relation"sv; });
 		if(e != ops.end()) return *e;
 		return ops.emplace_back(preview_country::opinion{other, "improved_relation", 0.0, INT_MAX});
 	};
@@ -372,14 +374,14 @@ inline int preview_ai_improve_score(preview_catalog const& catalog, preview_alli
 	if(cb.overlord && cb.overlord != a) return 0;
 	const int their = preview_ai_opinion_of(catalog, x, b, a);
 	if(their >= 200) return 0;
-	if(preview_ai_attitude(catalog, a, b) == "attitude_rivalry") return 0;
+	if(preview_ai_attitude(catalog, a, b) == "attitude_rivalry"sv) return 0;
 	if(preview_improved_relation(catalog, b, a) >= (cb.overlord == a ? 175.0 : 75.0)) return 0;
 	const int ally = int(catalog.defines.get("NAI.DIPLOMATIC_ACTION_IMPROVE_RELATIONS_ALLY_FACTOR", 50.0));
 	int s = 0;
 	if(std::ranges::find(ca.allies, b) != ca.allies.end()) s += their < 25 ? 3 * ally : their < 50 ? 2 * ally : their < 100 ? ally : 0;
 	else if(std::ranges::find(ca.ai_friendly, b) != ca.ai_friendly.end())
 		s += their < 0 && preview_ai_opinion_of(catalog, x, a, b) > 0 ? 2 * ally : ally;
-	if(ca.ai_personality == "ai_diplomat") s = int(int64_t(s) * std::llround(catalog.defines.get("NAI.DIPLOMATIC_ACTION_PERSONALITY_MULT", 1.5) * 1000.0) / 1000);
+	if(ca.ai_personality == "ai_diplomat"sv) s = int(int64_t(s) * std::llround(catalog.defines.get("NAI.DIPLOMATIC_ACTION_PERSONALITY_MULT", 1.5) * 1000.0) / 1000);
 	return s;
 }
 // The diplomats a country has (envoys: base values, religion, traditions; the AI's ai_nation extra) and those free.
@@ -847,7 +849,7 @@ inline std::wstring preview_player_diplomatic_action(preview_catalog& catalog, u
 		cached ? &cache.befriend : &fallback_befriend, &owned_today, &navy, &used};
 	const bool envoy = preview_free_diplomats(catalog, player, player) >= 1;
 	const bool b_subject = b.overlord != 0;
-	if(key == "ALLIANCETITLE") {
+	if(key == "ALLIANCETITLE"sv) {
 		if(allied) return L"You are already allied with " + name + L".";
 		if(b_subject) return name + L" is a subject and cannot ally.";
 		if(preview_at_war(catalog, player, target)) return L"You are at war with " + name + L".";
@@ -860,19 +862,19 @@ inline std::wstring preview_player_diplomatic_action(preview_catalog& catalog, u
 		b.allies.push_back(player);
 		return name + L" accepts the alliance.";
 	}
-	if(key == "BREAKALLIANCETITLE") {
+	if(key == "BREAKALLIANCETITLE"sv) {
 		if(!allied) return L"You are not allied with " + name + L".";
 		std::erase(a.allies, target);
 		std::erase(b.allies, player);
 		return L"The alliance with " + name + L" is broken.";
 	}
-	if(key == "HINT_IMPROVERELATIONS_TITLE") {
+	if(key == "HINT_IMPROVERELATIONS_TITLE"sv) {
 		if(std::ranges::find(a.improving, target) != a.improving.end()) return L"A diplomat is already improving relations with " + name + L".";
 		if(!envoy) return L"No diplomat is free.";
 		preview_improve_relation_start(catalog, player, target);
 		return L"A diplomat goes to improve relations with " + name + L".";
 	}
-	if(key == "ROYALMARRIAGETITLE") {
+	if(key == "ROYALMARRIAGETITLE"sv) {
 		if(married) return L"You already have a royal marriage with " + name + L".";
 		if(!envoy) return L"No diplomat is free.";
 		if(cooling()) return L"A diplomat was sent to " + name + L" too recently.";
@@ -882,13 +884,13 @@ inline std::wstring preview_player_diplomatic_action(preview_catalog& catalog, u
 		preview_form_royal_marriage(catalog, player, target);
 		return name + L" accepts the royal marriage.";
 	}
-	if(key == "BREAKRMTITLE") {
+	if(key == "BREAKRMTITLE"sv) {
 		if(!married) return L"You have no royal marriage with " + name + L".";
 		std::erase(a.royal_marriages, target);
 		std::erase(b.royal_marriages, player);
 		return L"The royal marriage with " + name + L" is broken.";
 	}
-	if(key == "BUILDSPYNETWORKTITLE") {
+	if(key == "BUILDSPYNETWORKTITLE"sv) {
 		if(preview_spy_building(a, target)) return L"A spy network is already being built in " + name + L".";
 		if(!envoy) return L"No diplomat is free.";
 		preview_spy_start(catalog, player, target);

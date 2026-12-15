@@ -3,6 +3,9 @@
 #include <array>
 #include <random>
 #include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 #include <bit>
 #include <cassert>
 #include <charconv>
@@ -63,6 +66,8 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_vegetation.hpp"
 #include "world_preview_catalog.hpp"
 #include "world_preview_clock.hpp"
+#include "world_preview_snapshot.hpp"
+#include "world_preview_sampler.hpp"
 #include <map>
 #include "world_preview_visibility.hpp"
 #include "world_preview_controls_win.hpp"
@@ -1573,715 +1578,850 @@ struct preview {
 		default: break;
 		}
 	}
-	void update_calendar(preview_clock::duration delta) {
-		if(clock.update(delta, [&]() {
-			const preview_clock_profile _day("~day total");
-			// The day's player, read once: the day step never asks the interface (it will run off the UI thread).
-			const unsigned day_player = unsigned(frontend.playing_country());
-			if(!advance_module_day(state)) return false;
-			{
-				const auto month = state.current_date.to_ymd(state.start_date).month;
-				data.catalog.winter_season = month == 12 || month <= 2;
-			}
-			if(!data.catalog.start_tick_done) { data.catalog.player = day_player; preview_start_month_tick(data.catalog); } // the new game's monthly update
-			{ const preview_clock_profile _p("advance_military_day"); preview_advance_military_day(data.catalog, military_dice, map_size_texels()); }
-			// Merchants on their way arrive when their days run out; trade then counts them.
-			{
-				bool arrived = false;
-				for(auto& c : data.catalog.countries)
-					for(auto& m : c.merchants_placed)
-						if(m.days_left && --m.days_left == 0) arrived = true;
-				if(arrived) { const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(data.catalog); }
-			}
-			for(const auto [province, controller] : preview_advance_sieges(data.catalog, military_dice))
-				simulate_ownership(province, data.catalog.owners[province], controller);
-			{ const preview_clock_profile _p("expire_country_modifiers"); preview_expire_country_modifiers(data.catalog, state.current_date.value); } // timed country modifiers run out
-			data.catalog.today = preview_day(state.current_date.value);
-			{ const preview_clock_profile _p("place_historical_advisors"); preview_place_historical_advisors(data.catalog, int(state.current_date.value)); } // history/advisors join pools
-			{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(data.catalog, event_dice); } // natural deaths of rulers and heirs, heir births
-			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 12 && ymd.day == 31)
-				preview_refresh_tolerance_legitimacy(data.catalog); // before the day's marriages (inferred, see preview_religion_tolerance)
-			for(auto const& m : data.catalog.rolled_marriages)
-				if(m.day == int(data.catalog.today)) preview_form_royal_marriage(data.catalog, m.first, m.second);
-			preview_replay_hires(data.catalog);
-			preview_replay_recruits(data.catalog);
-			{ const preview_clock_profile _p("ai_budget_funds"); preview_ai_budget_funds(data.catalog, day_player, state.current_date.to_ymd(state.start_date).day == 1); }
-			for(auto& r : data.catalog.rolled_autonomy_cuts) { // comparison mode: the save's AI autonomy cuts, retried until allowed
-				if(!r.done && r.day <= int(data.catalog.today))
-					r.done = preview_change_autonomy(data.catalog, r.country, r.province, false, data.catalog.today);
-			}
-			for(auto& r : data.catalog.rolled_event_modifiers)
-				if(!r.done && r.country < data.catalog.countries.size() && data.catalog.countries[r.country].owned)
-					r.done = preview_add_country_modifier(data.catalog, r.country, r.name, data.catalog.today, r.until < 0 ? -1 : std::max(1, r.until - int(data.catalog.today)));
-			for(auto const& [id, level] : data.catalog.rolled_stability_loss) {
-				if(id >= data.catalog.countries.size() || !data.catalog.countries[id].owned || data.catalog.countries[id].stability <= level) continue;
-				if(std::ranges::any_of(data.catalog.rolled_deaths, [&](auto const& r) { return r.country == id && r.day >= int(data.catalog.today); })) continue;
-				preview_set_stability(data.catalog, id, level);
-			}
-			for(auto const& r : data.catalog.rolled_deaths) {
-				if(r.day != int(data.catalog.today)) continue;
-				auto& k = data.catalog.countries[r.country];
-				if(!k.owned) continue;
-				if(r.heirless) { k.heir.clear(); k.heir_birth = INT_MIN; k.heir_claim = 0; k.heir_personalities.clear(); }
-				preview_kill_ruler(data.catalog, r.country, &event_dice);
-				if(!k.ruler.empty() && !k.regency) {
-					if(r.skills[0] >= 0) k.ruler_skills = {r.skills[0], r.skills[1], r.skills[2]};
-					if(!r.personalities.empty()) { k.ruler_personalities = r.personalities; preview_sync_personality_modifiers(data.catalog); }
+	// MERCATOR_STATE_DUMP: each country's state after a run (treasury, stability, prestige, flags, modifiers, privileges,
+	// crown land, decisions taken), to check that a speed-up or the simulation thread leaves the results unchanged.
+	void write_state_dump(char const* state_path) {
+		std::ofstream dump(state_path);
+		dump.precision(17);
+		for(auto const& k : data.catalog.countries) {
+			if(!k.owned) continue;
+			std::vector<std::string> flags;
+			for(auto const& [f, day] : k.flag_dates) flags.push_back(f + "@" + std::to_string(day));
+			std::ranges::sort(flags);
+			dump << k.tag << ' ' << k.military.treasury << ' ' << k.stability << ' ' << k.prestige << ' ' << k.legitimacy << ' ' << k.crown_land;
+			for(auto const& f : flags) dump << ' ' << f;
+			for(auto const& m : k.timed_modifiers) dump << " m:" << m.name << '@' << m.until;
+			for(auto const& pk : k.privilege_keys) dump << " p:" << pk;
+			dump << '\n';
+		}
+		for(auto const& [who, which] : data.catalog.decisions_taken) dump << "decision " << who << ' ' << which << '\n';
+		dump << "pending " << data.catalog.pending_events.size() << " wars " << data.catalog.wars.size() << '\n';
+		{
+			size_t claims = 0, own = 0, dead = 0;
+			for(size_t p = 0; p < data.catalog.province_profiles.size(); ++p)
+				for(const auto c : data.catalog.province_profiles[p].claim_countries) {
+					++claims;
+					own += p < data.catalog.owners.size() && data.catalog.owners[p] == c;
+					dead += c < data.catalog.countries.size() && !data.catalog.countries[c].owned;
 				}
+			size_t missions = 0, mission_countries = 0;
+			for(auto const& k : data.catalog.countries) {
+				const auto done = size_t(std::ranges::count_if(k.missions, [](auto const& m) { return m.completed; }));
+				missions += done;
+				mission_countries += done > 0;
 			}
-			if(std::ranges::any_of(data.catalog.countries, [&](auto const& k) { return k.transfer_trade_to && k.transfer_trade_day == int(data.catalog.today); })) {
-				const preview_clock_profile _p("refresh_trade");
-				preview_refresh_trade(data.catalog);
+			dump << "claims " << claims << " fabricated " << data.catalog.fabricated_claims.size() << " fabricating " << data.catalog.fabrications.size()
+				<< " missions_completed " << missions << " countries " << mission_countries << " own " << own << " dead " << dead << '\n';
+			for(auto const& k : data.catalog.countries) {
+				if(!k.owned || k.allies.empty()) continue;
+				dump << "allies " << k.tag;
+				for(const auto ally : k.allies) if(ally < data.catalog.countries.size()) dump << ' ' << data.catalog.countries[ally].tag;
+				dump << '\n';
 			}
-			// The AI's crown land interactions, daily (FUN_1400a00e0's pass; the 1445 save: 453 seizures on 1444.11.12, the
-			// first day, and 6 heirless theocracies on 11.13-14, after theocracy.1 gave them an heir).
-			// Estate loyalty drifts on each country's own day of the month (preview_estate_loyalty_month), before the AI's crown
-			// land pass; the first day also runs the start day's countries (the start date itself is not a simulated day here).
 			{
-				const preview_clock_profile _p("estate_loyalty_month");
-				const auto ymd = state.current_date.to_ymd(state.start_date);
-				static bool first_day = true;
-				if(first_day && ymd.day > 1) preview_estate_loyalty_month(data.catalog, int(ymd.day) - 2);
-				first_day = false;
-				preview_estate_loyalty_month(data.catalog, int(ymd.day) - 1);
+				size_t entries = 0, over25 = 0, over50 = 0;
+				double sum = 0;
+				for(auto const& k : data.catalog.countries)
+					for(auto const& op : k.opinions)
+						if(op.modifier == "aggressive_expansion" && op.value != 0) { ++entries; over25 += op.value <= -25; over50 += op.value <= -50; sum += op.value; }
+				dump << "aggressive_expansion entries " << entries << " le25 " << over25 << " le50 " << over50 << " sum " << sum << '\n';
+				std::vector<std::pair<size_t, double>> by(data.catalog.countries.size());
+				for(auto const& k : data.catalog.countries)
+					for(auto const& op : k.opinions)
+						if(op.modifier == "aggressive_expansion" && op.value != 0 && op.target < by.size()) { ++by[op.target].first; by[op.target].second += op.value; }
+				for(size_t t = 0; t < by.size(); ++t)
+					if(by[t].first) dump << "aggressive_expansion_by " << data.catalog.countries[t].tag << ' ' << by[t].first << ' ' << by[t].second << '\n';
 			}
-			{ const preview_clock_profile _p("ai_crown_land_interactions"); preview_ai_crown_land_interactions(data.catalog, day_player); }
-			{ const preview_clock_profile _p("estate_agendas_day"); preview_estate_agendas_day(data.catalog, int(state.current_date.to_ymd(state.start_date).year), event_dice); }
-			// on_heir_needed_theocracy ("country : no heir in theocracy", common/on_actions): a theocracy without an heir. Fired
-			// daily here (its cadence in eu4.exe is not traced); theocracy.1's own trigger (in_theocracy_heir_selection, the
-			// 40-day theocracy_heir_counter) keeps it from repeating. The 1445 save: the 22 heirless theocracies with an heir
-			// attribute took theocracy.1 on 1444.11.12, the first day.
-			for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
-				auto const& k = data.catalog.countries[id];
-				if(k.owned && k.gov_known && k.gov_devotion && k.heir.empty()) preview_fire_on_action(data.catalog, "on_heir_needed_theocracy", id, &event_dice);
-			}
-			{ const preview_clock_profile _p("expire_opinions"); preview_expire_opinions(data.catalog); } // opinion modifiers whose months ran out
 			{
-				// Mean-time-to-happen events: each country rolls once a month, on day (its index mod 28) + 1 (the month's work
-				// spread over its days). The player's events go to the event window, the others' to the AI.
-				const auto ymd = state.current_date.to_ymd(state.start_date);
-				{
-					std::vector<unsigned> rolling;
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-						if(data.catalog.countries[id].owned && int(id % 28) + 1 == ymd.day) rolling.push_back(id);
-					const preview_clock_profile _p("roll_events");
-					preview_roll_events_for(data.catalog, rolling, ymd.year, event_dice);
+				size_t scores = 0, domineering = 0, subjects = 0, hostile = 0, claims_held = 0, forts_held = 0, marriages = 0, alliance_ends = 0, guarantees = 0, networks = 0, spying = 0, improving = 0, networks_20 = 0;
+				std::vector<int> building_sizes;
+				for(auto const& prof : data.catalog.province_profiles) claims_held += prof.claim_countries.size();
+				for(auto const& k : data.catalog.countries) {
+					if(!k.owned) continue;
+					hostile += k.ai_hostile.size();
+					forts_held += size_t(k.forts);
+					scores += k.ai_vassal_score.size();
+					domineering += k.ai_domineering.size();
+					subjects += k.overlord != 0;
+					marriages += k.royal_marriages.size();
+					alliance_ends += k.allies.size();
+					guarantees += k.guaranteed_by.size();
+					networks += k.spy_networks.size();
+					for(auto const& [t, v] : k.spy_networks) { networks_20 += v >= 2000; if(std::ranges::find(k.spying, t) != k.spying.end()) building_sizes.push_back(v); }
+					spying += k.spying.size();
+					improving += k.improving.size();
 				}
-				// The AI's strategy lists exist from the start for every AI: England1444_11_13, saved on the second day, holds
-				// conquer_prov for 593 AIs (docs/EU4_AI_TRACE.md), not only for those whose monthly day has come. So the first
-				// simulated day makes them all; afterwards each country's monthly turn below refreshes its own.
-				if(!data.catalog.ai_wants_started) {
-					data.catalog.ai_wants_started = true;
+				size_t scored_total = 0, scored_countries = 0, wanted_total = 0;
+				for(auto const& k : data.catalog.countries)
+					if(k.owned) { scored_total += k.ai_scored.size(); scored_countries += !k.ai_scored.empty(); wanted_total += k.ai_wanted.size(); }
+				// MERCATOR_CONQ_DUMP: each AI's wanted and scored provinces (EU4 ids) as `conq TAG id:value ...`, for the
+				// save's ai conquer_prov.
+				if(std::getenv("MERCATOR_CONQ_DUMP"))
+					for(auto const& k : data.catalog.countries) {
+						if(!k.owned || (k.ai_wanted.empty() && k.ai_scored.empty())) continue;
+						dump << "conq " << k.tag;
+						for(auto const& [p, v] : k.ai_wanted) dump << " " << data.catalog.province_profiles[p].original_id << ":" << v;
+						for(auto const& [p, v] : k.ai_scored) dump << " " << data.catalog.province_profiles[p].original_id << ":" << v;
+						dump << "\n";
+					}
+				dump << "conquer_prov " << scored_total << " countries " << scored_countries << " wanted " << wanted_total << ' ';
+				dump << "vassal_scores " << scores << " domineering " << domineering << " subjects " << subjects << " hostile " << hostile << " claims " << claims_held << " forts " << forts_held
+					<< " alliances " << alliance_ends / 2 << " royal_marriages " << marriages / 2 << " guarantees " << guarantees
+					 << " spy_networks " << networks << " at_20 " << networks_20 << " spying " << spying << " improving " << improving;
+				std::ranges::sort(building_sizes);
+				for(const int q : {1, 4, 7, 9}) if(!building_sizes.empty()) dump << " p" << q * 10 << ' ' << building_sizes[building_sizes.size() * q / 10];
+				dump << '\n';
+			}
+			// Coalitions: the members against each target, and each AI's preferred target and score (points).
+			for(auto const& k : data.catalog.countries) {
+				if(k.coalition_members.empty()) continue;
+				dump << "coalition " << k.tag;
+				for(const auto m : k.coalition_members) if(m < data.catalog.countries.size()) dump << ' ' << data.catalog.countries[m].tag;
+				dump << '\n';
+			}
+			for(auto const& k : data.catalog.countries)
+				if(k.owned && k.preferred_coalition_target && k.preferred_coalition_target < data.catalog.countries.size())
+					dump << "preferred_coalition " << k.tag << ' ' << data.catalog.countries[k.preferred_coalition_target].tag << ' ' << k.preferred_coalition_score / 1000.0 << '\n';
+		}
+	}
+	// One day of the simulation: the authoritative catalog (sim_catalog()) at sim_date, for sim_player. It touches no
+	// interface state; what the interface must redo is queued (ownership_view_queue, day_effects) and applied on the
+	// interface thread (apply_day_effects). It runs on the simulation thread when there is one (start_sim_worker), else
+	// from update_calendar; the same days give the same state either way.
+	bool simulate_day() {
+		auto& sim = sim_catalog();
+		preview_sampler::start_from_environment(int(sim.today));
+		const preview_clock_profile _day("~day total");
+		const unsigned day_player = sim_player; // the day's player, fixed for the day
+		if(!advance_sim_date()) return false;
+		{
+			const auto month = sim_date.to_ymd(state.start_date).month;
+			sim.winter_season = month == 12 || month <= 2;
+		}
+		if(!sim.start_tick_done) { sim.player = day_player; preview_start_month_tick(sim); } // the new game's monthly update
+		{ const preview_clock_profile _p("advance_military_day"); preview_advance_military_day(sim, military_dice, map_size_texels()); }
+		// Merchants on their way arrive when their days run out; trade then counts them.
+		{
+			bool arrived = false;
+			for(auto& c : sim.countries)
+				for(auto& m : c.merchants_placed)
+					if(m.days_left && --m.days_left == 0) arrived = true;
+			if(arrived) { const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(sim); }
+		}
+		for(const auto [province, controller] : preview_advance_sieges(sim, military_dice))
+			simulate_ownership(province, sim.owners[province], controller);
+		{ const preview_clock_profile _p("expire_country_modifiers"); preview_expire_country_modifiers(sim, sim_date.value); } // timed country modifiers run out
+		sim.today = preview_day(sim_date.value);
+		{ const preview_clock_profile _p("place_historical_advisors"); preview_place_historical_advisors(sim, int(sim_date.value)); } // history/advisors join pools
+		{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(sim, event_dice); } // natural deaths of rulers and heirs, heir births
+		if(const auto ymd = sim_date.to_ymd(state.start_date); ymd.month == 12 && ymd.day == 31)
+			preview_refresh_tolerance_legitimacy(sim); // before the day's marriages (inferred, see preview_religion_tolerance)
+		for(auto const& m : sim.rolled_marriages)
+			if(m.day == int(sim.today)) preview_form_royal_marriage(sim, m.first, m.second);
+		preview_replay_hires(sim);
+		preview_replay_recruits(sim);
+		{ const preview_clock_profile _p("ai_budget_funds"); preview_ai_budget_funds(sim, day_player, sim_date.to_ymd(state.start_date).day == 1); }
+		for(auto& r : sim.rolled_autonomy_cuts) { // comparison mode: the save's AI autonomy cuts, retried until allowed
+			if(!r.done && r.day <= int(sim.today))
+				r.done = preview_change_autonomy(sim, r.country, r.province, false, sim.today);
+		}
+		for(auto& r : sim.rolled_event_modifiers)
+			if(!r.done && r.country < sim.countries.size() && sim.countries[r.country].owned)
+				r.done = preview_add_country_modifier(sim, r.country, r.name, sim.today, r.until < 0 ? -1 : std::max(1, r.until - int(sim.today)));
+		for(auto const& [id, level] : sim.rolled_stability_loss) {
+			if(id >= sim.countries.size() || !sim.countries[id].owned || sim.countries[id].stability <= level) continue;
+			if(std::ranges::any_of(sim.rolled_deaths, [&](auto const& r) { return r.country == id && r.day >= int(sim.today); })) continue;
+			preview_set_stability(sim, id, level);
+		}
+		for(auto const& r : sim.rolled_deaths) {
+			if(r.day != int(sim.today)) continue;
+			auto& k = sim.countries[r.country];
+			if(!k.owned) continue;
+			if(r.heirless) { k.heir.clear(); k.heir_birth = INT_MIN; k.heir_claim = 0; k.heir_personalities.clear(); }
+			preview_kill_ruler(sim, r.country, &event_dice);
+			if(!k.ruler.empty() && !k.regency) {
+				if(r.skills[0] >= 0) k.ruler_skills = {r.skills[0], r.skills[1], r.skills[2]};
+				if(!r.personalities.empty()) { k.ruler_personalities = r.personalities; preview_sync_personality_modifiers(sim); }
+			}
+		}
+		if(std::ranges::any_of(sim.countries, [&](auto const& k) { return k.transfer_trade_to && k.transfer_trade_day == int(sim.today); })) {
+			const preview_clock_profile _p("refresh_trade");
+			preview_refresh_trade(sim);
+		}
+		// The AI's crown land interactions, daily (FUN_1400a00e0's pass; the 1445 save: 453 seizures on 1444.11.12, the
+		// first day, and 6 heirless theocracies on 11.13-14, after theocracy.1 gave them an heir).
+		// Estate loyalty drifts on each country's own day of the month (preview_estate_loyalty_month), before the AI's crown
+		// land pass; the first day also runs the start day's countries (the start date itself is not a simulated day here).
+		{
+			const preview_clock_profile _p("estate_loyalty_month");
+			const auto ymd = sim_date.to_ymd(state.start_date);
+			static bool first_day = true;
+			if(first_day && ymd.day > 1) preview_estate_loyalty_month(sim, int(ymd.day) - 2);
+			first_day = false;
+			preview_estate_loyalty_month(sim, int(ymd.day) - 1);
+		}
+		{ const preview_clock_profile _p("ai_crown_land_interactions"); preview_ai_crown_land_interactions(sim, day_player); }
+		{ const preview_clock_profile _p("estate_agendas_day"); preview_estate_agendas_day(sim, int(sim_date.to_ymd(state.start_date).year), event_dice); }
+		// on_heir_needed_theocracy ("country : no heir in theocracy", common/on_actions): a theocracy without an heir. Fired
+		// daily here (its cadence in eu4.exe is not traced); theocracy.1's own trigger (in_theocracy_heir_selection, the
+		// 40-day theocracy_heir_counter) keeps it from repeating. The 1445 save: the 22 heirless theocracies with an heir
+		// attribute took theocracy.1 on 1444.11.12, the first day.
+		for(unsigned id = 1; id < sim.countries.size(); ++id) {
+			auto const& k = sim.countries[id];
+			if(k.owned && k.gov_known && k.gov_devotion && k.heir.empty()) preview_fire_on_action(sim, "on_heir_needed_theocracy", id, &event_dice);
+		}
+		{ const preview_clock_profile _p("expire_opinions"); preview_expire_opinions(sim); } // opinion modifiers whose months ran out
+		{
+			// Mean-time-to-happen events: each country rolls once a month, on day (its index mod 28) + 1 (the month's work
+			// spread over its days). The player's events go to the event window, the others' to the AI.
+			const auto ymd = sim_date.to_ymd(state.start_date);
+			{
+				std::vector<unsigned> rolling;
+				for(unsigned id = 1; id < sim.countries.size(); ++id)
+					if(sim.countries[id].owned && int(id % 28) + 1 == ymd.day) rolling.push_back(id);
+				const preview_clock_profile _p("roll_events");
+				preview_roll_events_for(sim, rolling, ymd.year, event_dice);
+			}
+			// The AI's strategy lists exist from the start for every AI: England1444_11_13, saved on the second day, holds
+			// conquer_prov for 593 AIs (docs/EU4_AI_TRACE.md), not only for those whose monthly day has come. So the first
+			// simulated day makes them all; afterwards each country's monthly turn below refreshes its own.
+			if(!sim.ai_wants_started) {
+				sim.ai_wants_started = true;
+				const preview_clock_profile _w("ai_decisions: mission wants");
+				for(unsigned id = 1; id < sim.countries.size(); ++id)
+					if(int(id) != int(day_player) && sim.countries[id].owned) preview_ai_mission_wants(sim, id, int(ymd.year));
+			}
+			// AI decisions: once a month per country, on the day (its index mod the month's length) + 1 (FUN_1400b0fa0).
+			{
+				static constexpr int month_days[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+				const int days = month_days[std::clamp(int(ymd.month) - 1, 0, 11)];
+				const preview_clock_profile _p("ai_decisions");
+				// Each country: its decision, then its mission wants (the strategy update, monthly here; its cadence is not
+				// traced). The decisions are picked on all cores (preview_parallel_picks); the wants never change what a
+				// trigger reads, so they run in order between the applies, as in a plain loop. Countries that are not owned
+				// are skipped by both (checked when their turn comes, as before).
+				std::vector<unsigned> due;
+				for(unsigned id = 1; id < sim.countries.size(); ++id)
+					if(int(id) != int(day_player) && int(id % unsigned(days)) + 1 == int(ymd.day)) due.push_back(id);
+				size_t wants_next = 0;
+				const auto wants_until = [&](size_t upto) {
 					const preview_clock_profile _w("ai_decisions: mission wants");
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-						if(int(id) != int(day_player) && data.catalog.countries[id].owned) preview_ai_mission_wants(data.catalog, id, int(ymd.year));
+					for(; wants_next < upto; ++wants_next) preview_ai_mission_wants(sim, due[wants_next], int(ymd.year));
+				};
+				const auto today = preview_day(sim_date.value);
+				preview_parallel_picks<int>(due,
+					[&](unsigned id) { return preview_ai_pick_decision(sim, id, int(ymd.year)) + 1; },
+					[&](unsigned id, int pick) {
+						const size_t at = size_t(std::ranges::find(due, id) - due.begin());
+						wants_until(at);
+						preview_ai_take_decision(sim, id, size_t(pick - 1), today, int(ymd.year));
+						wants_until(at + 1);
+					});
+				wants_until(due.size());
+				// AI missions: on the days whose day of the month (from 0) is the country's index mod 15 (FUN_1400a32f0).
+				for(unsigned id = 1; id < sim.countries.size(); ++id) {
+					if(!sim.countries[id].owned || int(id) == int(day_player) || int(id % 15) != (int(ymd.day) - 1) % 15) continue;
+					const preview_clock_profile _m("ai_decisions: missions");
+					preview_ai_missions(sim, id, preview_day(sim_date.value), int(ymd.year));
 				}
-				// AI decisions: once a month per country, on the day (its index mod the month's length) + 1 (FUN_1400b0fa0).
-				{
-					static constexpr int month_days[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-					const int days = month_days[std::clamp(int(ymd.month) - 1, 0, 11)];
-					const preview_clock_profile _p("ai_decisions");
-					// Each country: its decision, then its mission wants (the strategy update, monthly here; its cadence is not
-					// traced). The decisions are picked on all cores (preview_parallel_picks); the wants never change what a
-					// trigger reads, so they run in order between the applies, as in a plain loop. Countries that are not owned
-					// are skipped by both (checked when their turn comes, as before).
-					std::vector<unsigned> due;
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-						if(int(id) != int(day_player) && int(id % unsigned(days)) + 1 == int(ymd.day)) due.push_back(id);
-					size_t wants_next = 0;
-					const auto wants_until = [&](size_t upto) {
-						const preview_clock_profile _w("ai_decisions: mission wants");
-						for(; wants_next < upto; ++wants_next) preview_ai_mission_wants(data.catalog, due[wants_next], int(ymd.year));
-					};
-					const auto today = preview_day(state.current_date.value);
-					preview_parallel_picks<int>(due,
-						[&](unsigned id) { return preview_ai_pick_decision(data.catalog, id, int(ymd.year)) + 1; },
-						[&](unsigned id, int pick) {
-							const size_t at = size_t(std::ranges::find(due, id) - due.begin());
-							wants_until(at);
-							preview_ai_take_decision(data.catalog, id, size_t(pick - 1), today, int(ymd.year));
-							wants_until(at + 1);
-						});
-					wants_until(due.size());
-					// AI missions: on the days whose day of the month (from 0) is the country's index mod 15 (FUN_1400a32f0).
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
-						if(!data.catalog.countries[id].owned || int(id) == int(day_player) || int(id % 15) != (int(ymd.day) - 1) % 15) continue;
-						const preview_clock_profile _m("ai_decisions: missions");
-						preview_ai_missions(data.catalog, id, preview_day(state.current_date.value), int(ymd.year));
-					}
-				// AI debasing: daily on 4 days in 5 (the country's index mod 5 differs from the day's; FUN_1400b0fa0).
-				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-					if(data.catalog.countries[id].owned && int(id) != int(day_player) && int(id % 5) != int(state.current_date.value % 5)) {
-						// Comparison runs: the save's stability buys, as soon as the power covers them (before the debase test).
-						if(const auto want = data.catalog.rolled_stability.find(id); want != data.catalog.rolled_stability.end()) {
-							auto& k = data.catalog.countries[id];
-							const double cost = preview_stability_cost(data.catalog.defines, k);
-							if(k.stability < want->second && k.military.power[0] >= cost) {
-								k.military.power[0] -= cost;
-								preview_set_stability(data.catalog, id, k.stability + 1.0);
-							}
+			// AI debasing: daily on 4 days in 5 (the country's index mod 5 differs from the day's; FUN_1400b0fa0).
+			for(unsigned id = 1; id < sim.countries.size(); ++id)
+				if(sim.countries[id].owned && int(id) != int(day_player) && int(id % 5) != int(sim_date.value % 5)) {
+					// Comparison runs: the save's stability buys, as soon as the power covers them (before the debase test).
+					if(const auto want = sim.rolled_stability.find(id); want != sim.rolled_stability.end()) {
+						auto& k = sim.countries[id];
+						const double cost = preview_stability_cost(sim.defines, k);
+						if(k.stability < want->second && k.military.power[0] >= cost) {
+							k.military.power[0] -= cost;
+							preview_set_stability(sim, id, k.stability + 1.0);
 						}
-						preview_ai_debase(data.catalog, id, int(state.current_date.value));
 					}
+					preview_ai_debase(sim, id, int(sim_date.value));
 				}
-				std::erase_if(data.catalog.pending_events, [&](auto const& p) { return !preview_find_event(data.catalog, p.id); });
-				if(!data.catalog.pending_events.empty()) day_effects.invalidate = true;
 			}
-			if(!data.catalog.startup_fired) {
-				// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
-				data.catalog.startup_fired = true;
-				// MERCATOR_UNDECIDED_DUMP=<file>: count the leaf conditions left undecided during the run (written with the economy dump).
-				if(std::getenv("MERCATOR_UNDECIDED_DUMP")) { static std::unordered_map<std::string, size_t> undecided; preview_undecided_keys = &undecided; }
-				assign_port_seas();
-				{ const preview_clock_profile _p("run_history_effects"); preview_run_history_effects(data.catalog); } // once: country history effects the record does not read
-				{ const preview_clock_profile _p("start_validate_reforms"); preview_start_validate_reforms(data.catalog); } // reforms whose potential fails at the start
-				{ const preview_clock_profile _p("start_ai_personalities"); preview_start_ai_personalities(data.catalog, day_player, event_dice); }
-				{ const preview_clock_profile _p("start_factions"); preview_start_factions(data.catalog); } // factions' start influence, the top one's modifier
-				{ const preview_clock_profile _p("sync_estate_modifiers"); preview_sync_estate_modifiers(data.catalog); } // estates' country modifiers by loyalty and influence
-				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
-				{ const preview_clock_profile _p("start_institutions"); preview_start_institutions(data.catalog); } // also registers the start's states (catalog.states)
-				{ const preview_clock_profile _p("rank_great_powers"); preview_rank_great_powers(data.catalog); }
-				{ const preview_clock_profile _p("trading_bonus_month"); preview_trading_bonus_month(data.catalog); }
-				{ const preview_clock_profile _p("start_cardinals"); preview_start_cardinals(data.catalog); } // FUN_140db6c40
-				// MERCATOR_ROLLS_FILE=<file>: comparison runs only. Lines "ruler TAG personality ..." give the rulers the personalities
-				// a reference save holds, in place of Mercator's own random roll, so a comparison measures the rules rather than
-				// one game's dice. Off by default.
-				if(const char* rolls = std::getenv("MERCATOR_ROLLS_FILE")) {
-					std::ifstream in(rolls);
-					for(std::string line; std::getline(in, line);) {
-						std::istringstream words(line);
-						std::string kind, tag;
-						words >> kind >> tag;
-						// "goods PROVINCE key": the save's good for a province whose history has trade_goods = unknown, in place of
-						// the start roll (preview_assign_unknown_goods).
-						if(kind == "goods") {
-							std::string key;
-							words >> key;
-							const auto id = std::atoi(tag.c_str()); // the EU4 province id (the profiles' original_id)
-							const auto g = std::ranges::find_if(data.catalog.goods_chances, [&](auto const& x) { return x.key == key; });
-							if(g != data.catalog.goods_chances.end())
-								for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p)
-									if(int(data.catalog.province_profiles[p].original_id) == id) { preview_set_rolled_goods(data.catalog, p, *g); break; }
-							continue;
-						}
-						// "eventsource --- name": a modifier events give; comparison runs give it only where the save holds it (eventmod).
-						if(kind == "eventsource") { std::string name; words >> name; data.catalog.event_source_modifiers.insert(name); continue; }
-						const auto found = data.catalog.tag_index.find(tag);
-						if(found == data.catalog.tag_index.end()) continue;
-						auto& k = data.catalog.countries[found->second];
-						// "advisor TAG type skill since female appear": the save's advisors (pools and seats) replace the
-						// country's rolled pool; each joins the pool on its appear date (preview_fill_advisor_pools).
-						if(kind == "advisor") {
-							std::string type, since, appear;
-							int skill = 1, female = 0;
-							words >> type >> skill >> since >> female >> appear;
-							const auto t = std::ranges::find_if(data.catalog.advisor_types, [&](auto const& x) { return x.key == type; });
-							if(t == data.catalog.advisor_types.end()) continue;
-							preview_catalog::rolled_advisor r;
-							r.country = found->second;
-							r.appear = preview_calendar_days(preview_history_date(appear)) - data.catalog.start_days;
-							r.a.type = type;
-							r.a.category = t->category;
-							r.a.skill = skill;
-							r.a.female = female != 0;
-							r.a.since = preview_calendar_days(preview_history_date(since)) - data.catalog.start_days;
-							r.a.name = L"-";
-							if(!k.pool_from_rolls) { k.pool_from_rolls = true; k.advisor_pool.clear(); }
-							data.catalog.rolled_advisors.push_back(std::move(r));
-							continue;
-						}
-						// "cult TAG key": the save's fetishist cult or dreamtime story (fetishist_cult); its modifiers apply from the start.
-						// The AI picks one in EU4 (by ai_will_do; the pick is not traced), Mercator's plain run picks none.
-						if(kind == "cult") {
-							std::string key;
-							words >> key;
-							if(const auto cult = data.catalog.cults.find(key); cult != data.catalog.cults.end() && k.cult.empty()) {
-								k.cult = key;
-								for(auto const& [m, v] : cult->second) k.start_modifiers[m] += v;
-							}
-							continue;
-						}
-						// "hire TAG type skill date": the save's AI hired that advisor that day (preview_replay_hires).
-						if(kind == "hire") {
-							preview_catalog::rolled_hire r;
-							std::string date;
-							words >> r.type >> r.skill >> date;
-							r.country = found->second;
-							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
-							data.catalog.rolled_hires.push_back(std::move(r));
-							continue;
-						}
-						// "autonomy TAG province date": the save's AI lowered that province's autonomy; date is the end date of the
-						// save's autonomy_decreased modifier, which lasts AUTONOMY_CHANGE_DURATION (10950 days; autonomy_change_time
-						// taken as 0, inferred) from the day of the command.
-						// "debase TAG": the save's AI debased its currency (preview_ai_debase; the non-embezzler path is not traced).
-						// "player TAG": the save's player country; the AI's privilege grants and maintenance cuts leave it alone.
-						// "mothball TAG province": a fort the save holds mothballed (preview_ai_mothball).
-						if(kind == "mothball") {
-							int province = 0;
-							words >> province;
-							for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p)
-								if(int(data.catalog.province_profiles[p].original_id) == province) { data.catalog.rolled_mothballed.insert(uint16_t(p)); break; }
-							continue;
-						}
-						// "eventmod TAG name date": an event's country or ruler modifier the save holds, until date (-1.1.1: none);
-						// given from the start (the day it was gained is not in the save; inferred).
-						if(kind == "eventmod") {
-							preview_catalog::rolled_event_modifier r;
-							std::string date;
-							words >> r.name >> date;
-							r.country = found->second;
-							if(!date.empty() && date[0] != '-') r.until = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
-							data.catalog.rolled_event_modifiers.push_back(std::move(r));
-							continue;
-						}
-						// "recruit TAG province date unittype": the save's AI began that unit that day (preview_replay_recruits).
-						if(kind == "recruit") {
-							preview_catalog::rolled_recruit r;
-							int province = 0;
-							std::string date;
-							words >> province >> date >> r.unit;
-							r.country = found->second;
-							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
-							for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p)
-								if(int(data.catalog.province_profiles[p].original_id) == province) { r.province = uint16_t(p); break; }
-							data.catalog.rolled_recruits.push_back(std::move(r));
-							continue;
-						}
-						if(kind == "player") { data.catalog.rolled_player = found->second; continue; }
-						if(kind == "debase") { data.catalog.rolled_debasers.insert(found->second); continue; }
-						// "liberty TAG date value": the subject's cached liberty desire in a reference save on that date.
-						if(kind == "liberty") {
-							preview_catalog::rolled_liberty_point r;
-							std::string date;
-							words >> date >> r.value;
-							r.country = found->second;
-							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
-							data.catalog.rolled_liberty.push_back(r);
-							continue;
-						}
-						if(kind == "autonomy") {
-							preview_catalog::rolled_autonomy r;
-							int province = 0;
-							std::string date;
-							words >> province >> date;
-							r.country = found->second;
-							for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p) // the EU4 province id (original_id)
-								if(int(data.catalog.province_profiles[p].original_id) == province) { r.province = uint16_t(p); break; }
-							if(!r.province) continue;
-							r.day = preview_calendar_days(preview_history_date(date)) - 10950 - data.catalog.start_days;
-							data.catalog.rolled_autonomy_cuts.push_back(r);
-							continue;
-						}
-						// "marriage A B date": a royal marriage the save's AI formed, replayed on that date (preview_form_royal_marriage).
-						if(kind == "marriage") {
-							std::string other, date;
-							words >> other >> date;
-							const auto second = data.catalog.tag_index.find(other);
-							if(second == data.catalog.tag_index.end()) continue;
-							data.catalog.rolled_marriages.push_back({found->second, second->second, preview_calendar_days(preview_history_date(date)) - data.catalog.start_days});
-							continue;
-						}
-						// "stability TAG level": the save's AI raised stability to level (a positive level the start's history does not
-						// give); bought when its administrative power covers the cost.
-						if(kind == "stability") { double level = 0; words >> level; data.catalog.rolled_stability[found->second] = level; continue; }
-						// "stabilityloss TAG level": the save holds a negative stability (no date: taken from the start, inferred; after a
-						// replayed ruler death, which costs its own MONARCH_DEATH_STABILITY_PENALTY).
-						if(kind == "stabilityloss") { double level = 0; words >> level; data.catalog.rolled_stability_loss[found->second] = level; continue; }
-						// "death TAG date adm dip mil heirless": the save's ruler died that day (a monarch entry in its history after the
-						// start, not a republic's election); the new ruler gets the save's skills; heirless 1: the heir died before (the
-						// new ruler is not the history's last heir). Natural ruler deaths are then drawn but not applied.
-						if(kind == "death") {
-							std::string date;
-							preview_catalog::rolled_death r;
-							int heirless = 0;
-							words >> date >> r.skills[0] >> r.skills[1] >> r.skills[2] >> heirless;
-							r.heirless = heirless != 0;
-							r.personalities = k.ruler_personalities; // the "ruler" line (read before) holds the new ruler's
-							r.country = found->second;
-							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
-							data.catalog.rolled_deaths.push_back(r);
-							data.catalog.replay_deaths = true;
-							continue;
-						}
-						// "transfer A B date": a transfer of trade power (0.5) the save's AI agreed after the start (diplomacy's
-						// transfer_trade_power blocks), applied from that date (preview_compute_trade).
-						if(kind == "transfer") {
-							std::string other, date;
-							words >> other >> date;
-							const auto second = data.catalog.tag_index.find(other);
-							if(second == data.catalog.tag_index.end()) continue;
-							k.transfer_trade_to = second->second;
-							k.transfer_trade_day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
-							continue;
-						}
-						// "aipersonality TAG key": the save's AI personality (ai={ personality }) in place of the start draw
-						// (preview_start_ai_personalities, which runs before this).
-						if(kind == "aipersonality") { std::string key; words >> key; k.ai_personality = key; continue; }
-						// "rival TAG OTHER date": a rival the save's AI chose (from its rival lists), from that date.
-						if(kind == "rival") {
-							std::string other, date;
-							words >> other >> date;
-							const auto second = data.catalog.tag_index.find(other);
-							if(second == data.catalog.tag_index.end()) continue;
-							k.rivals.emplace_back(second->second, preview_calendar_days(preview_history_date(date)) - data.catalog.start_days);
-							continue;
-						}
-						// "deity TAG key": the save's personal deity in place of the start roll (preview_start_deities).
-						if(kind == "deity") { std::string key; words >> key; data.catalog.rolled_deities[found->second] = key; continue; }
-						// "option TAG event k": the AI's option for that event (the save's choice, e.g. from theocracy.1's theo_*_flag).
-						if(kind == "option") {
-							std::string event;
-							size_t option = 0;
-							words >> event >> option;
-							data.catalog.rolled_event_options[{found->second, event}] = option;
-							continue;
-						}
-						// "agenda TAG key auto": the save's estate agenda from the diet (preview_generate_estate_agenda, summon_the_diet).
-						if(kind == "agenda") {
-							preview_catalog::rolled_agenda r;
-							int automatic = 1;
-							words >> r.key >> automatic;
-							r.auto_complete = automatic != 0;
-							data.catalog.rolled_agendas[found->second] = r;
-							continue;
-						}
-						if(kind != "ruler") continue;
-						k.ruler_personalities.clear();
-						for(std::string p; words >> p;) k.ruler_personalities.push_back(p);
+			std::erase_if(sim.pending_events, [&](auto const& p) { return !preview_find_event(sim, p.id); });
+			if(!sim.pending_events.empty()) day_effects.invalidate = true;
+		}
+		if(!sim.startup_fired) {
+			// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
+			sim.startup_fired = true;
+			// MERCATOR_UNDECIDED_DUMP=<file>: count the leaf conditions left undecided during the run (written with the economy dump).
+			if(std::getenv("MERCATOR_UNDECIDED_DUMP")) { static std::unordered_map<std::string, size_t> undecided; preview_undecided_keys = &undecided; }
+			assign_port_seas();
+			{ const preview_clock_profile _p("run_history_effects"); preview_run_history_effects(sim); } // once: country history effects the record does not read
+			{ const preview_clock_profile _p("start_validate_reforms"); preview_start_validate_reforms(sim); } // reforms whose potential fails at the start
+			{ const preview_clock_profile _p("start_ai_personalities"); preview_start_ai_personalities(sim, day_player, event_dice); }
+			{ const preview_clock_profile _p("start_factions"); preview_start_factions(sim); } // factions' start influence, the top one's modifier
+			{ const preview_clock_profile _p("sync_estate_modifiers"); preview_sync_estate_modifiers(sim); } // estates' country modifiers by loyalty and influence
+			{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); }
+			{ const preview_clock_profile _p("start_institutions"); preview_start_institutions(sim); } // also registers the start's states (catalog.states)
+			{ const preview_clock_profile _p("rank_great_powers"); preview_rank_great_powers(sim); }
+			{ const preview_clock_profile _p("trading_bonus_month"); preview_trading_bonus_month(sim); }
+			{ const preview_clock_profile _p("start_cardinals"); preview_start_cardinals(sim); } // FUN_140db6c40
+			// MERCATOR_ROLLS_FILE=<file>: comparison runs only. Lines "ruler TAG personality ..." give the rulers the personalities
+			// a reference save holds, in place of Mercator's own random roll, so a comparison measures the rules rather than
+			// one game's dice. Off by default.
+			if(const char* rolls = std::getenv("MERCATOR_ROLLS_FILE")) {
+				std::ifstream in(rolls);
+				for(std::string line; std::getline(in, line);) {
+					std::istringstream words(line);
+					std::string kind, tag;
+					words >> kind >> tag;
+					// "goods PROVINCE key": the save's good for a province whose history has trade_goods = unknown, in place of
+					// the start roll (preview_assign_unknown_goods).
+					if(kind == "goods") {
+						std::string key;
+						words >> key;
+						const auto id = std::atoi(tag.c_str()); // the EU4 province id (the profiles' original_id)
+						const auto g = std::ranges::find_if(sim.goods_chances, [&](auto const& x) { return x.key == key; });
+						if(g != sim.goods_chances.end())
+							for(size_t p = 1; p < sim.province_profiles.size(); ++p)
+								if(int(sim.province_profiles[p].original_id) == id) { preview_set_rolled_goods(sim, p, *g); break; }
+						continue;
 					}
-					// A save's rivals are its AIs' first picks (initialized_rivals): no country picks them again.
-					if(std::ranges::any_of(data.catalog.countries, [](auto const& k) { return !k.rivals.empty(); }))
-						for(auto& k : data.catalog.countries) k.rivals_initialized = true;
-				}
-				// The lucky nations, once the player (or a comparison run's save player) is known; the static modifier luck enters
-				// the economy at once. EU4's setup (FUN_140773b20) runs its two monthly updates with the lucky nations known; here
-				// they ran at import, so a lucky nation's pool gets what luck's recovery adds to them.
-				data.catalog.player = day_player;
-				{
-					std::vector<double> rate_before(data.catalog.countries.size());
-					for(size_t id = 0; id < data.catalog.countries.size(); ++id) rate_before[id] = data.catalog.countries[id].economy.monthly_manpower;
-					preview_choose_lucky_nations(data.catalog);
-					{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
-					for(size_t id = 1; id < data.catalog.countries.size(); ++id) {
-						auto& k = data.catalog.countries[id];
-						if(!k.lucky || !k.economy.known) continue;
-						const auto setup = [&](double rate) {
-							double pool = k.setup_manpower;
-							for(int month = 0; month < 2; ++month) pool = std::max(pool, std::min(k.economy.max_manpower, pool + rate));
-							return pool;
-						};
-						k.military.manpower = std::min(k.economy.max_manpower, k.military.manpower + setup(k.economy.monthly_manpower) - setup(rate_before[id]));
+					// "eventsource --- name": a modifier events give; comparison runs give it only where the save holds it (eventmod).
+					if(kind == "eventsource") { std::string name; words >> name; sim.event_source_modifiers.insert(name); continue; }
+					const auto found = sim.tag_index.find(tag);
+					if(found == sim.tag_index.end()) continue;
+					auto& k = sim.countries[found->second];
+					// "advisor TAG type skill since female appear": the save's advisors (pools and seats) replace the
+					// country's rolled pool; each joins the pool on its appear date (preview_fill_advisor_pools).
+					if(kind == "advisor") {
+						std::string type, since, appear;
+						int skill = 1, female = 0;
+						words >> type >> skill >> since >> female >> appear;
+						const auto t = std::ranges::find_if(sim.advisor_types, [&](auto const& x) { return x.key == type; });
+						if(t == sim.advisor_types.end()) continue;
+						preview_catalog::rolled_advisor r;
+						r.country = found->second;
+						r.appear = preview_calendar_days(preview_history_date(appear)) - sim.start_days;
+						r.a.type = type;
+						r.a.category = t->category;
+						r.a.skill = skill;
+						r.a.female = female != 0;
+						r.a.since = preview_calendar_days(preview_history_date(since)) - sim.start_days;
+						r.a.name = L"-";
+						if(!k.pool_from_rolls) { k.pool_from_rolls = true; k.advisor_pool.clear(); }
+						sim.rolled_advisors.push_back(std::move(r));
+						continue;
 					}
-				}
-				// A history regency council (monarch regent = yes: "Native Council", "Vijece") of a republic or a native government
-				// with no heir is a ruler by the start: the 1445 save holds a real monarch for all 143 of them (117 native clan
-				// councils, 22 republics, ...), with personalities, while the 20 monarchies and tribes keep the regency. The code that
-				// replaces them is not traced; their skills and age are drawn here as for a new monarch.
-				for(auto& k : data.catalog.countries) {
-					if(!k.owned || !k.regency || !k.heir.empty() || !(k.gov_republic || k.gov_native)) continue;
-					k.regency = false;
-					k.ruler_skills = preview_generate_skills(data.catalog, k, event_dice);
-					const int years = preview_monarch_age_years(k, int(event_dice() >> 1));
-					k.ruler_birth = int(data.catalog.today) - years * 365;
-					k.ruler_age = years;
-					k.ruler_inauguration = int(data.catalog.today);
-				}
-				{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(data.catalog, event_dice); }
-				{ const preview_clock_profile _p("start_deities"); preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice); }
-				{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); } // the start's pools
-				{ const preview_clock_profile _p("start_reform_progress"); preview_start_reform_progress(data.catalog); }
-				// Two monthly prestige updates before the first day (both saves' prestige: 5 -> 4.960 two days in, 4.900 after the three
-				// month ends to 1445.2.1; the setup's MonthlyUpdateSerial and one more, as the start month's booking), with the rivals'
-				// power projection.
-				preview_count_uncontested_cores(data.catalog);
-				for(int i = 0; i < 2; ++i) {
-					preview_rival_power_projection_month(data.catalog);
-					preview_apply_power_projection_static(data.catalog);
-					for(auto& k : data.catalog.countries) if(k.owned && k.economy.known) preview_prestige_month(k);
-				}
-				// EU4 books a month's income and upkeep at the start (both saves: the 1444 save's ledger holds 2x its monthly
-				// tables two days in, the 1445 save's tax, production and upkeep entries 4 months after 3 month ends).
-				// Here once: tax, production, gold and trade in, army, fleet, fort and state upkeep out (inferred from the
-				// ledgers; the call in eu4.exe is not traced). The start's trade is twice a month's: the 1444 save's monthly table
-				// two days in holds 2x Mercator's trade (5-95%: 1.80-2.17x) while its tax and production match (1.000, 1.003),
-				// and the 1445 save's 83-day trade then matches (inferred: the trade update runs twice before the first booking).
-				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // with the rulers' personalities
-				for(auto& k : data.catalog.countries) { k.military.income_start = k.military.income_book; k.military.expense_start = k.military.expense_book; } // before the start bookings
-				if(!std::getenv("MERCATOR_NO_START_MONTH"))
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
-						auto& k = data.catalog.countries[id];
-						if(!k.owned) continue;
-						auto& m = k.military;
-						const double trade = 2.0 * (id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : 0.0);
-						const double land = preview_land_upkeep(data.catalog, id), naval = preview_naval_upkeep(data.catalog, id),
-							forts = preview_fort_upkeep(data.catalog, id), upkeep = preview_state_upkeep(data.catalog, id, 5632.f, 0u);
-						m.treasury += k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - land - naval - forts - upkeep;
-						m.income_book[0] += k.economy.monthly_tax; m.income_book[1] += k.economy.monthly_production; m.income_book[3] += k.economy.monthly_gold; m.income_book[2] += trade;
-						m.expense_book[6] += land; m.expense_book[7] += naval; m.expense_book[8] += forts; m.expense_book[2] += upkeep;
+					// "cult TAG key": the save's fetishist cult or dreamtime story (fetishist_cult); its modifiers apply from the start.
+					// The AI picks one in EU4 (by ai_will_do; the pick is not traced), Mercator's plain run picks none.
+					if(kind == "cult") {
+						std::string key;
+						words >> key;
+						if(const auto cult = sim.cults.find(key); cult != sim.cults.end() && k.cult.empty()) {
+							k.cult = key;
+							for(auto const& [m, v] : cult->second) k.start_modifiers[m] += v;
+						}
+						continue;
 					}
-				if(!std::getenv("MERCATOR_NO_START_MONTH")) preview_pay_overlords(data.catalog);
-				for(auto& k : data.catalog.countries) { // the start bookings alone (the AI may already have spent today)
-					auto& m = k.military;
-					for(size_t i = 0; i < m.income_book.size(); ++i) m.income_start[i] = m.income_book[i] - m.income_start[i];
-					for(size_t i = 0; i < m.expense_book.size(); ++i) m.expense_start[i] = m.expense_book[i] - m.expense_start[i];
-					m.income_tick = m.income_book; m.expense_tick = m.expense_book;
-				}
-				// The start month is booked twice (the 1444 save two days in: every ledger slot holds 2x the monthly table). The
-				// second booking is credited to the treasury only: the 1445 save's rolling tables (lastyearincome / expense) hold
-				// both start bookings and December and January but not yet February, which Mercator's ledger holds instead, so
-				// the ledger comparison stays like for like. The 1445 save: the treasury less its tables is exactly one month's
-				// net more than Mercator's (median 1.000 x the last month's net, interquartile 1.000-1.000). Treasury within 1
-				// ducat with the save's ruler personalities: 171 -> 257 of 665 (222 with the second booking's trade at 1x).
-				if(!std::getenv("MERCATOR_NO_START_MONTH"))
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
-						auto& k = data.catalog.countries[id];
-						if(!k.owned) continue;
-						const double trade = 2.0 * (id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : 0.0);
-						k.military.treasury += k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - preview_land_upkeep(data.catalog, id) -
-							preview_naval_upkeep(data.catalog, id) - preview_fort_upkeep(data.catalog, id) - preview_state_upkeep(data.catalog, id, 5632.f, 0u);
+					// "hire TAG type skill date": the save's AI hired that advisor that day (preview_replay_hires).
+					if(kind == "hire") {
+						preview_catalog::rolled_hire r;
+						std::string date;
+						words >> r.type >> r.skill >> date;
+						r.country = found->second;
+						r.day = preview_calendar_days(preview_history_date(date)) - sim.start_days;
+						sim.rolled_hires.push_back(std::move(r));
+						continue;
 					}
-				// After both start bookings: the 1445 save's mothballing countries pay full fort upkeep in both (their 3.0 over the
-				// two start bookings, December and January is 1 + 1 + 0.5 + 0.5 a fort), half from December.
-				preview_ai_mothball(data.catalog, day_player);
-				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-					if(data.catalog.countries[id].owned) { const preview_clock_profile _p("fire_on_action"); preview_fire_on_action(data.catalog, "on_startup", id, &event_dice); }
+					// "autonomy TAG province date": the save's AI lowered that province's autonomy; date is the end date of the
+					// save's autonomy_decreased modifier, which lasts AUTONOMY_CHANGE_DURATION (10950 days; autonomy_change_time
+					// taken as 0, inferred) from the day of the command.
+					// "debase TAG": the save's AI debased its currency (preview_ai_debase; the non-embezzler path is not traced).
+					// "player TAG": the save's player country; the AI's privilege grants and maintenance cuts leave it alone.
+					// "mothball TAG province": a fort the save holds mothballed (preview_ai_mothball).
+					if(kind == "mothball") {
+						int province = 0;
+						words >> province;
+						for(size_t p = 1; p < sim.province_profiles.size(); ++p)
+							if(int(sim.province_profiles[p].original_id) == province) { sim.rolled_mothballed.insert(uint16_t(p)); break; }
+						continue;
+					}
+					// "eventmod TAG name date": an event's country or ruler modifier the save holds, until date (-1.1.1: none);
+					// given from the start (the day it was gained is not in the save; inferred).
+					if(kind == "eventmod") {
+						preview_catalog::rolled_event_modifier r;
+						std::string date;
+						words >> r.name >> date;
+						r.country = found->second;
+						if(!date.empty() && date[0] != '-') r.until = preview_calendar_days(preview_history_date(date)) - sim.start_days;
+						sim.rolled_event_modifiers.push_back(std::move(r));
+						continue;
+					}
+					// "recruit TAG province date unittype": the save's AI began that unit that day (preview_replay_recruits).
+					if(kind == "recruit") {
+						preview_catalog::rolled_recruit r;
+						int province = 0;
+						std::string date;
+						words >> province >> date >> r.unit;
+						r.country = found->second;
+						r.day = preview_calendar_days(preview_history_date(date)) - sim.start_days;
+						for(size_t p = 1; p < sim.province_profiles.size(); ++p)
+							if(int(sim.province_profiles[p].original_id) == province) { r.province = uint16_t(p); break; }
+						sim.rolled_recruits.push_back(std::move(r));
+						continue;
+					}
+					if(kind == "player") { sim.rolled_player = found->second; continue; }
+					if(kind == "debase") { sim.rolled_debasers.insert(found->second); continue; }
+					// "liberty TAG date value": the subject's cached liberty desire in a reference save on that date.
+					if(kind == "liberty") {
+						preview_catalog::rolled_liberty_point r;
+						std::string date;
+						words >> date >> r.value;
+						r.country = found->second;
+						r.day = preview_calendar_days(preview_history_date(date)) - sim.start_days;
+						sim.rolled_liberty.push_back(r);
+						continue;
+					}
+					if(kind == "autonomy") {
+						preview_catalog::rolled_autonomy r;
+						int province = 0;
+						std::string date;
+						words >> province >> date;
+						r.country = found->second;
+						for(size_t p = 1; p < sim.province_profiles.size(); ++p) // the EU4 province id (original_id)
+							if(int(sim.province_profiles[p].original_id) == province) { r.province = uint16_t(p); break; }
+						if(!r.province) continue;
+						r.day = preview_calendar_days(preview_history_date(date)) - 10950 - sim.start_days;
+						sim.rolled_autonomy_cuts.push_back(r);
+						continue;
+					}
+					// "marriage A B date": a royal marriage the save's AI formed, replayed on that date (preview_form_royal_marriage).
+					if(kind == "marriage") {
+						std::string other, date;
+						words >> other >> date;
+						const auto second = sim.tag_index.find(other);
+						if(second == sim.tag_index.end()) continue;
+						sim.rolled_marriages.push_back({found->second, second->second, preview_calendar_days(preview_history_date(date)) - sim.start_days});
+						continue;
+					}
+					// "stability TAG level": the save's AI raised stability to level (a positive level the start's history does not
+					// give); bought when its administrative power covers the cost.
+					if(kind == "stability") { double level = 0; words >> level; sim.rolled_stability[found->second] = level; continue; }
+					// "stabilityloss TAG level": the save holds a negative stability (no date: taken from the start, inferred; after a
+					// replayed ruler death, which costs its own MONARCH_DEATH_STABILITY_PENALTY).
+					if(kind == "stabilityloss") { double level = 0; words >> level; sim.rolled_stability_loss[found->second] = level; continue; }
+					// "death TAG date adm dip mil heirless": the save's ruler died that day (a monarch entry in its history after the
+					// start, not a republic's election); the new ruler gets the save's skills; heirless 1: the heir died before (the
+					// new ruler is not the history's last heir). Natural ruler deaths are then drawn but not applied.
+					if(kind == "death") {
+						std::string date;
+						preview_catalog::rolled_death r;
+						int heirless = 0;
+						words >> date >> r.skills[0] >> r.skills[1] >> r.skills[2] >> heirless;
+						r.heirless = heirless != 0;
+						r.personalities = k.ruler_personalities; // the "ruler" line (read before) holds the new ruler's
+						r.country = found->second;
+						r.day = preview_calendar_days(preview_history_date(date)) - sim.start_days;
+						sim.rolled_deaths.push_back(r);
+						sim.replay_deaths = true;
+						continue;
+					}
+					// "transfer A B date": a transfer of trade power (0.5) the save's AI agreed after the start (diplomacy's
+					// transfer_trade_power blocks), applied from that date (preview_compute_trade).
+					if(kind == "transfer") {
+						std::string other, date;
+						words >> other >> date;
+						const auto second = sim.tag_index.find(other);
+						if(second == sim.tag_index.end()) continue;
+						k.transfer_trade_to = second->second;
+						k.transfer_trade_day = preview_calendar_days(preview_history_date(date)) - sim.start_days;
+						continue;
+					}
+					// "aipersonality TAG key": the save's AI personality (ai={ personality }) in place of the start draw
+					// (preview_start_ai_personalities, which runs before this).
+					if(kind == "aipersonality") { std::string key; words >> key; k.ai_personality = key; continue; }
+					// "rival TAG OTHER date": a rival the save's AI chose (from its rival lists), from that date.
+					if(kind == "rival") {
+						std::string other, date;
+						words >> other >> date;
+						const auto second = sim.tag_index.find(other);
+						if(second == sim.tag_index.end()) continue;
+						k.rivals.emplace_back(second->second, preview_calendar_days(preview_history_date(date)) - sim.start_days);
+						continue;
+					}
+					// "deity TAG key": the save's personal deity in place of the start roll (preview_start_deities).
+					if(kind == "deity") { std::string key; words >> key; sim.rolled_deities[found->second] = key; continue; }
+					// "option TAG event k": the AI's option for that event (the save's choice, e.g. from theocracy.1's theo_*_flag).
+					if(kind == "option") {
+						std::string event;
+						size_t option = 0;
+						words >> event >> option;
+						sim.rolled_event_options[{found->second, event}] = option;
+						continue;
+					}
+					// "agenda TAG key auto": the save's estate agenda from the diet (preview_generate_estate_agenda, summon_the_diet).
+					if(kind == "agenda") {
+						preview_catalog::rolled_agenda r;
+						int automatic = 1;
+						words >> r.key >> automatic;
+						r.auto_complete = automatic != 0;
+						sim.rolled_agendas[found->second] = r;
+						continue;
+					}
+					if(kind != "ruler") continue;
+					k.ruler_personalities.clear();
+					for(std::string p; words >> p;) k.ruler_personalities.push_back(p);
+				}
+				// A save's rivals are its AIs' first picks (initialized_rivals): no country picks them again.
+				if(std::ranges::any_of(sim.countries, [](auto const& k) { return !k.rivals.empty(); }))
+					for(auto& k : sim.countries) k.rivals_initialized = true;
 			}
-			{ const preview_clock_profile _p("run_ai_events"); preview_run_ai_events(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); } // the AI's events that are due
-			if(!data.catalog.pending_cessions.empty()) {
-				for(auto const& [p, to] : data.catalog.pending_cessions) simulate_ownership(p, to, to);
-				data.catalog.pending_cessions.clear();
-				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
-			}
-			{ const preview_clock_profile _p("ai_reforms"); preview_ai_reforms(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); } // the AI enacts reforms
-			// The AI spends monarch power on technology and development (eu4_preview_ai_spending.hpp), each country on its
-			// 15-day slot (country index mod 15 = day mod 15, FUN_1400b0fa0). MERCATOR_NO_AI_SPENDING turns it off.
-			if(static const bool no_ai_spending = std::getenv("MERCATOR_NO_AI_SPENDING") != nullptr; !no_ai_spending) {
-				const preview_clock_profile _p("ai_spend_power");
-				const int year = state.current_date.to_ymd(state.start_date).year;
-				const unsigned player_id = day_player;
-				bool spent = false;
-				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-					if(id != player_id && int64_t(id % 15) == int64_t(data.catalog.today % 15))
-						spent |= preview_ai_spend_power(data.catalog, id, year, ai_spend_dice);
-				// Later in the same daily pass, every day: the idea-group choice (FUN_14009dcf0) for a free slot.
-				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-					if(id != player_id) preview_ai_choose_idea_group(data.catalog, id, year, ai_spend_dice);
-				// The AI building spender (eu4_preview_ai_buildings.hpp, FUN_140119320), every day on its schedule.
-				if(static const bool no_ai_buildings = std::getenv("MERCATOR_NO_AI_BUILDINGS") != nullptr; !no_ai_buildings)
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-						if(id != player_id) preview_ai_buildings_day(data.catalog, id, year, ai_build_dice);
-				if(spent) preview_aggregate_economy(data.catalog);
-			}
-			// The AI's diplomacy ticks of the day (eu4_preview_ai_threat.hpp preview_ai_diplomacy_schedule), for the alliance
-			// offers and the war decisions below.
-			preview_ai_diplomacy_schedule(data.catalog, day_player, ai_war_dice);
-			// The AI offers and accepts alliances (eu4_preview_ai_alliances.hpp, FUN_1405132b0 / FUN_14039d260);
-			// MERCATOR_NO_AI_ALLIANCES turns it off.
-			if(static const bool no_ai_alliances = std::getenv("MERCATOR_NO_AI_ALLIANCES") != nullptr; !no_ai_alliances)
-				{ const preview_clock_profile _p("ai_alliance_day"); preview_ai_alliance_day(data.catalog, day_player, map_size_texels(), ai_alliance_dice, ai_rival_dice); }
-			// The AI declares wars (eu4_preview_ai_threat.hpp preview_ai_war_day); MERCATOR_NO_AI_WARS turns it off.
-			if(static const bool no_ai_wars = std::getenv("MERCATOR_NO_AI_WARS") != nullptr; !no_ai_wars)
-				{ const preview_clock_profile _p("ai_war_day"); preview_ai_war_day(data.catalog, day_player, map_size_texels(), ai_war_dice); }
-			// The AI makes peace (eu4_preview_ai_threat.hpp preview_ai_peace_day); truces end like the player's (calendar months).
-			if(static const bool no_ai_wars = std::getenv("MERCATOR_NO_AI_WARS") != nullptr; !no_ai_wars) {
-				const preview_clock_profile _p("ai_peace_day");
-				const auto owners_before = data.catalog.owners, controllers_before = data.catalog.controllers;
-				const auto changed = preview_ai_peace_day(data.catalog, day_player, ai_war_dice, [&](int months) {
-					auto ymd = state.current_date.to_ymd(state.start_date);
-					const int total = int(ymd.month) - 1 + months;
-					ymd.year = uint16_t(ymd.year + total / 12);
-					ymd.month = uint16_t(total % 12 + 1);
-					return preview_day(sys::date(ymd, state.start_date).value);
-				});
-				// set_province_ownership redraws and recounts only from the former values, so they are put back first.
-				{
-					const preview_clock_profile _a("ai_peace_day: apply");
-					for(const auto p : changed) {
-						const unsigned owner = data.catalog.owners[p], controller = data.catalog.controllers[p];
-						data.catalog.owners[p] = owners_before[p]; data.catalog.controllers[p] = controllers_before[p];
-						simulate_ownership(p, owner, controller, true);
-					}
-				}
-				if(!changed.empty()) { const preview_clock_profile _a("ai_peace_day: aggregate"); preview_aggregate_economy(data.catalog); }
-			}
-			{ const preview_clock_profile _p("missionaries_day"); preview_missionaries_day(data.catalog); } // conversion progress
-			{ const preview_clock_profile _p("life_and_death_day"); preview_life_and_death_day(data.catalog, event_dice); } // rulers and heirs die, heirs are born
-			// The value-scaled statics (legitimacy, devotion, army tradition ...) follow their values daily (inferred: the 1445
-			// save's unrest reflects the current legitimacy, where a monthly refresh before the month's changes lagged a month).
-			{ const preview_clock_profile _p("apply_level_modifiers"); preview_apply_level_modifiers(data.catalog); }
-			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
+			// The lucky nations, once the player (or a comparison run's save player) is known; the static modifier luck enters
+			// the economy at once. EU4's setup (FUN_140773b20) runs its two monthly updates with the lucky nations known; here
+			// they ran at import, so a lucky nation's pool gets what luck's recovery adds to them.
+			sim.player = day_player;
 			{
-				{ const preview_clock_profile _p("opinion_year_tick"); preview_opinion_year_tick(data.catalog); } // yearly opinion decay at the year tick
-				{ const preview_clock_profile _p("power_projection_year_tick"); preview_power_projection_year_tick(data.catalog); }
-				{ const preview_clock_profile _p("republican_tradition_year"); preview_republican_tradition_year(data.catalog); } // FUN_1402f7e90
-				{ const preview_clock_profile _p("patriarch_year"); preview_patriarch_year(data.catalog); } // patriarch authority
-				{ const preview_clock_profile _p("cardinals_year"); preview_cardinals_year(data.catalog, event_dice); } // FUN_140db5a40 / FUN_140db5bf0
-				{ const preview_clock_profile _p("reform_desire_year"); preview_reform_desire_year(data.catalog); }
-				// MERCATOR_MEM_DEBUG: once a year, the sizes of the containers that can grow during a campaign.
-				if(static const bool mem_debug = std::getenv("MERCATOR_MEM_DEBUG") != nullptr; mem_debug) {
-					auto const& c = data.catalog;
-					size_t units = 0, paths = 0, empty_armies = 0;
-					for(auto const& a : c.armies) { units += a.units.size(); paths += a.path.size(); empty_armies += a.units.empty(); }
-					std::fprintf(stderr, "mem year %d armies %zu empty %zu units %zu paths %zu wars %zu truces %zu battles %zu sieges %zu recruitments %zu constructions %zu "
-						"pending_events %zu ai_events %zu decisions_taken %zu fired_once %zu diplomatic_actions %zu rolled_advisors %zu rolled_hires %zu rolled_recruits %zu "
-						"rolled_autonomy %zu rolled_liberty %zu rolled_event_modifiers %zu rolled_marriages %zu rolled_deaths %zu rolled_event_options %zu investments %zu "
-						"colonies %zu fabrications %zu fabricated %zu missionaries %zu trade_modifiers %zu documents %zu global_flags %zu event_targets %zu on_actions_fired %zu",
-						(c.start_days + int(c.today)) / 365, c.armies.size(), empty_armies, units, paths, c.wars.size(), c.truces.size(), c.battles.size(), c.sieges.size(),
-						c.recruitments.size(), c.constructions.size(), c.pending_events.size(), c.ai_events.size(), c.decisions_taken.size(), c.fired_once.size(),
-						c.diplomatic_actions.size(), c.rolled_advisors.size(), c.rolled_hires.size(), c.rolled_recruits.size(), c.rolled_autonomy_cuts.size(),
-						c.rolled_liberty.size(), c.rolled_event_modifiers.size(), c.rolled_marriages.size(), c.rolled_deaths.size(), c.rolled_event_options.size(),
-						c.investments_made.size(), c.colonies.size(), c.fabrications.size(), c.fabricated_claims.size(), c.missionaries.size(), c.trade_modifiers.size(),
-						c.event_documents.size(), c.global_flags.size(), c.event_targets.size(), c.on_actions_fired.size());
-					size_t opinions = 0, cbs = 0, timed = 0, flags = 0, flag_dates = 0, history = 0, loans = 0, monarchs = 0, uses = 0, favors = 0, coring = 0,
-						advisors = 0, influence = 0, scored = 0, wanted = 0, modifiers = 0, scale = 0, names = 0, cooldowns = 0, antagonism = 0;
-					for(auto const& k : c.countries) {
-						opinions += k.opinions.size(); cbs += k.casus_belli.size(); timed += k.timed_modifiers.size(); flags += k.flags.size();
-						flag_dates += k.flag_dates.size(); history += k.history_effects.size(); loans += k.military.loans.size(); monarchs += k.monarch_names.size();
-						uses += k.ai_action_uses.size(); favors += k.favor_relations.size(); coring += k.coring.size(); advisors += k.advisor_pool.size();
-						influence += k.estate_influence_modifiers.size(); scored += k.ai_scored.size(); wanted += k.ai_wanted.size(); modifiers += k.start_modifiers.size();
-						scale += k.static_scale_applied.size(); names += k.army_names.size() + k.fleet_names.size(); cooldowns += k.diplomat_cooldowns.size();
-						antagonism += k.ai_antagonism.size();
-					}
-					{
-						// The C++ heap (the process heaps' committed bytes) against all private memory, which also holds GPU driver allocations.
-						HANDLE heaps[64];
-						const DWORD heap_count = GetProcessHeaps(64, heaps);
-						size_t committed = 0, allocated = 0;
-						for(DWORD h = 0; h < heap_count && h < 64; ++h) {
-							HEAP_SUMMARY summary{};
-							summary.cb = sizeof(summary);
-							if(HeapSummary(heaps[h], 0, &summary)) { committed += summary.cbCommitted; allocated += summary.cbAllocated; }
-						}
-						PROCESS_MEMORY_COUNTERS_EX counters{};
-						K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters), sizeof(counters));
-						// Committed private regions by size: 64 KB, 1 MB, 16 MB and larger.
-						size_t region_count[4]{}, region_mb[4]{};
-						MEMORY_BASIC_INFORMATION info{};
-						for(auto at = static_cast<char const*>(nullptr); VirtualQuery(at, &info, sizeof(info)) == sizeof(info); at = static_cast<char const*>(info.BaseAddress) + info.RegionSize) {
-							if(info.State == MEM_COMMIT && info.Type == MEM_PRIVATE) {
-								const int bucket = info.RegionSize < (64u << 10) ? 0 : info.RegionSize < (1u << 20) ? 1 : info.RegionSize < (16u << 20) ? 2 : 3;
-								++region_count[bucket]; region_mb[bucket] += info.RegionSize;
-							}
-							if(static_cast<char const*>(info.BaseAddress) + info.RegionSize <= at) break;
-						}
-						std::fprintf(stderr, " | regions <64k %zu/%zumb <1m %zu/%zumb <16m %zu/%zumb big %zu/%zumb", region_count[0], region_mb[0] >> 20, region_count[1], region_mb[1] >> 20,
-							region_count[2], region_mb[2] >> 20, region_count[3], region_mb[3] >> 20);
-						std::fprintf(stderr, " | heaps %lu heap_mb %zu allocated_mb %zu private_mb %zu", heap_count, committed >> 20, allocated >> 20, size_t(counters.PrivateUsage) >> 20);
-					}
-					std::fprintf(stderr, " | countries %zu opinions %zu cbs %zu timed %zu flags %zu flag_dates %zu history %zu loans %zu monarchs %zu uses %zu favors %zu coring %zu "
-						"advisors %zu influence %zu scored %zu wanted %zu modifiers %zu scale %zu names %zu cooldowns %zu antagonism %zu\n", c.countries.size(), opinions, cbs, timed,
-						flags, flag_dates, history, loans, monarchs, uses, favors, coring, advisors, influence, scored, wanted, modifiers, scale, names, cooldowns, antagonism);
+				std::vector<double> rate_before(sim.countries.size());
+				for(size_t id = 0; id < sim.countries.size(); ++id) rate_before[id] = sim.countries[id].economy.monthly_manpower;
+				preview_choose_lucky_nations(sim);
+				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); }
+				for(size_t id = 1; id < sim.countries.size(); ++id) {
+					auto& k = sim.countries[id];
+					if(!k.lucky || !k.economy.known) continue;
+					const auto setup = [&](double rate) {
+						double pool = k.setup_manpower;
+						for(int month = 0; month < 2; ++month) pool = std::max(pool, std::min(k.economy.max_manpower, pool + rate));
+						return pool;
+					};
+					k.military.manpower = std::min(k.economy.max_manpower, k.military.manpower + setup(k.economy.monthly_manpower) - setup(rate_before[id]));
 				}
 			}
-			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
-				{ const preview_clock_profile _p("institutions_year"); preview_institutions_year(data.catalog, event_dice); } // institutions spawn at the year tick
-			{ const preview_clock_profile _p("war_direction"); preview_war_direction_day(data.catalog); } // FUN_140d91a10
-			{ const preview_clock_profile _p("expire_province_modifiers"); preview_expire_province_modifiers(data.catalog, preview_day(state.current_date.value)); } // timed province modifiers run out
-			for(auto& country : data.catalog.countries) // timed estate influence modifiers run out
-				std::erase_if(country.estate_influence_modifiers, [&](auto const& m) { return m.until && m.until <= state.current_date.value; });
-			data.catalog.player = day_player;
-			if(state.current_date.to_ymd(state.start_date).day == 1) {
-				// Economies from the provinces owned and controlled now (occupied provinces pay their owner no tax).
-				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
-				{ const preview_clock_profile _p("rival_power_projection"); preview_rival_power_projection_month(data.catalog); preview_apply_power_projection_static(data.catalog); }
-				{ const preview_clock_profile _p("advance_military_month"); preview_advance_military_month(data.catalog); }
-				{ const preview_clock_profile _p("tick_war_goals"); preview_tick_war_goals(data.catalog); }
-				// Diplomats improving relations add their monthly gain (eu4_preview_ai_alliances.hpp, FUN_140a73ec0).
-				{ const preview_clock_profile _p("improve_relations_month"); preview_improve_relations_month(data.catalog); }
-				// Spy networks grow where diplomats build them and decay elsewhere (eu4_preview_spy_networks.hpp).
-				{ const preview_clock_profile _p("spy_networks_month"); preview_spy_networks_month(data.catalog); }
-				// The AI annexes subjects diplomatically (eu4_preview_ai_annex.hpp, the annexation action FUN_140a716d0 / FUN_140a71f30);
-				// MERCATOR_NO_AI_ANNEX turns it off.
-				// Colonisation (eu4_preview_colonies.hpp); MERCATOR_NO_AI_COLONIES turns it off.
-				if(static const bool no_ai_colonies = std::getenv("MERCATOR_NO_AI_COLONIES") != nullptr; !no_ai_colonies) {
-					const preview_clock_profile _p("ai_colonies_month");
-					const auto owners_before = data.catalog.owners, controllers_before = data.catalog.controllers;
-					auto changed = preview_ai_colonies_month(data.catalog, day_player, map_size_texels(), colony_dice);
-					for(const auto p : preview_colonial_nations_month(data.catalog)) changed.push_back(p);
-					for(const auto p : changed) {
-						const unsigned owner = data.catalog.owners[p], controller = data.catalog.controllers[p];
-						data.catalog.owners[p] = owners_before[p]; data.catalog.controllers[p] = controllers_before[p];
-						simulate_ownership(p, owner, controller);
-					}
-					if(!changed.empty()) preview_aggregate_economy(data.catalog);
-				}
-				if(static const bool no_ai_annex = std::getenv("MERCATOR_NO_AI_ANNEX") != nullptr; !no_ai_annex) {
-					const preview_clock_profile _p("ai_annex_month");
-					const auto owners_before = data.catalog.owners, controllers_before = data.catalog.controllers;
-					const auto changed = preview_ai_annex_month(data.catalog, day_player);
-					for(const auto p : changed) {
-						const unsigned owner = data.catalog.owners[p], controller = data.catalog.controllers[p];
-						data.catalog.owners[p] = owners_before[p]; data.catalog.controllers[p] = controllers_before[p];
-						simulate_ownership(p, owner, controller);
-					}
-					if(!changed.empty()) preview_aggregate_economy(data.catalog);
-				}
-				{ const preview_clock_profile _p("favors_month"); preview_favors_month(data.catalog, day_player); }
-				{
-					// The AI embraces institutions (eu4_preview_ai_institutions.hpp, FUN_14009d370 from the monthly update).
-					const preview_clock_profile _p("ai_embrace_month");
-					const unsigned player = day_player;
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-						if(id != player && id != data.catalog.rolled_player) preview_ai_embrace_month(data.catalog, id, &event_dice);
-				}
-				if(static const bool no_ai_claims = std::getenv("MERCATOR_NO_AI_CLAIMS") != nullptr; !no_ai_claims) {
-					const preview_clock_profile _p("ai_fabricate_month");
-					preview_ai_fabricate_month(data.catalog, day_player);
-				}
-				// Trade: each country's monthly income from its home node (eu4_preview_trade.hpp).
-				{ const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(data.catalog); }
-				for(size_t c = 1; c < data.catalog.countries.size() && c < data.catalog.country_trade_income.size(); ++c)
-				{ data.catalog.countries[c].military.treasury += data.catalog.country_trade_income[c]; data.catalog.countries[c].military.income_book[2] += data.catalog.country_trade_income[c]; }
-				{ const preview_clock_profile _p("advance_loans"); preview_advance_loans(data.catalog); } // interest, loans due, loans for a negative treasury
-				if(preview_advance_coring(data.catalog)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // cores finished: less overextension
-				if(preview_advance_construction(data.catalog)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // buildings finished
-				{ const preview_clock_profile _p("pay_advisors"); preview_pay_advisors(data.catalog, state.current_date.to_ymd(state.start_date).year); } // advisor salaries
-				{ const preview_clock_profile _p("advisors_month"); preview_advisors_month(data.catalog, int(data.catalog.today), event_dice); } // advisors die
-				{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); } // new advisors appear
-				{ const preview_clock_profile _p("advance_ai"); preview_advance_ai(data.catalog, day_player, map_size_texels()); }
-				{ const preview_clock_profile _p("institutions_month"); preview_institutions_month(data.catalog); } // institution presence grows in provinces
-				{ const preview_clock_profile _p("update_blockades"); preview_update_blockades(data.catalog); } // ports blockaded by hostile fleets
-				{ const preview_clock_profile _p("trade_companies_month"); preview_trade_companies_month(data.catalog); } // strong companies, trade company bonus
-				{ const preview_clock_profile _p("missionaries_month"); preview_missionaries_month(data.catalog); } // missionary maintenance
-				{ const preview_clock_profile _p("ai_mothball"); preview_ai_mothball(data.catalog, day_player); }
-				{ const preview_clock_profile _p("ai_missionaries"); preview_ai_missionaries(data.catalog, day_player); }
-				{ const preview_clock_profile _p("devastation_month"); preview_devastation_month(data.catalog); } // devastation from occupation, sieges and blockades
-				{ const preview_clock_profile _p("revanchism_month"); preview_revanchism_month(data.catalog); }
-				{ const preview_clock_profile _p("corruption_month"); preview_corruption_month(data.catalog); } // yearly_corruption / 12, its static modifier
-				{ const preview_clock_profile _p("government_values_month"); preview_government_values_month(data.catalog); } // legitimacy, horde unity; prestige and marriage modifiers
-				{ const preview_clock_profile _p("sync_estate_modifiers"); preview_sync_estate_modifiers(data.catalog); } // estates' country modifiers by loyalty and influence
-				{ const preview_clock_profile _p("absolutism_month"); preview_absolutism_month(data.catalog); }
-				{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(data.catalog, event_dice); } // FUN_140312c50
-				{ const preview_clock_profile _p("triggered_modifiers_month"); preview_triggered_modifiers_month(data.catalog); } // province triggered modifiers' values
-				{ const preview_clock_profile _p("rank_great_powers"); preview_rank_great_powers(data.catalog); } // FUN_1407cdf50
-				{ const preview_clock_profile _p("trading_bonus_month"); preview_trading_bonus_month(data.catalog); } // an approximation
-				{ const preview_clock_profile _p("ages_month"); preview_ages_month(data.catalog, state.current_date.to_ymd(state.start_date).year, &event_dice); } // progress towards the next age
-				{ const preview_clock_profile _p("base_unrest_month"); preview_base_unrest_month(data.catalog); } // add_unrest's base unrest decays
-				{ const preview_clock_profile _p("gov_powers_month"); preview_gov_powers_month(data.catalog); } // government mechanic powers and their scaled modifiers
-				{ const preview_clock_profile _p("imperial_authority_tick"); preview_imperial_authority_tick(data.catalog); } // the HRE's imperial authority
-				{ const preview_clock_profile _p("loot_month"); preview_loot_month(data.catalog, int(data.catalog.today)); } // hostile armies loot
-				{ const preview_clock_profile _p("war_exhaustion_month"); preview_war_exhaustion_month(data.catalog); }
-				{ const preview_clock_profile _p("autonomy_month"); preview_autonomy_month(data.catalog); } // autonomy falls by global_autonomy and peace's -0.1
-				{ const preview_clock_profile _p("reform_progress_monthly"); preview_reform_progress_monthly(data.catalog); }
-				{ const preview_clock_profile _p("splendor_month"); preview_splendor_month(data.catalog); } // ages' splendor
-				// The on_actions pulses for every country (eu4_preview_events.hpp). The player's events go to the event
-				// window; other countries' are chosen by the AI (preview_run_ai_events).
-				{
-					const int year = state.current_date.to_ymd(state.start_date).year;
-					day_effects.event_year = year;
-					++event_months;
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-						if(data.catalog.countries[id].owned) { const preview_clock_profile _p("run_pulses"); preview_run_pulses(data.catalog, id, event_months, year, event_dice); }
-				}
-				// The rolling ledger: the table at the end of the tick before last is the closed one (military_values::income_closed).
-				for(auto& k : data.catalog.countries) {
+			// A history regency council (monarch regent = yes: "Native Council", "Vijece") of a republic or a native government
+			// with no heir is a ruler by the start: the 1445 save holds a real monarch for all 143 of them (117 native clan
+			// councils, 22 republics, ...), with personalities, while the 20 monarchies and tribes keep the regency. The code that
+			// replaces them is not traced; their skills and age are drawn here as for a new monarch.
+			for(auto& k : sim.countries) {
+				if(!k.owned || !k.regency || !k.heir.empty() || !(k.gov_republic || k.gov_native)) continue;
+				k.regency = false;
+				k.ruler_skills = preview_generate_skills(sim, k, event_dice);
+				const int years = preview_monarch_age_years(k, int(event_dice() >> 1));
+				k.ruler_birth = int(sim.today) - years * 365;
+				k.ruler_age = years;
+				k.ruler_inauguration = int(sim.today);
+			}
+			{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(sim, event_dice); }
+			{ const preview_clock_profile _p("start_deities"); preview_start_deities(sim, preview_calendar_year(sim), event_dice); }
+			{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(sim, int(sim.today), event_dice); } // the start's pools
+			{ const preview_clock_profile _p("start_reform_progress"); preview_start_reform_progress(sim); }
+			// Two monthly prestige updates before the first day (both saves' prestige: 5 -> 4.960 two days in, 4.900 after the three
+			// month ends to 1445.2.1; the setup's MonthlyUpdateSerial and one more, as the start month's booking), with the rivals'
+			// power projection.
+			preview_count_uncontested_cores(sim);
+			for(int i = 0; i < 2; ++i) {
+				preview_rival_power_projection_month(sim);
+				preview_apply_power_projection_static(sim);
+				for(auto& k : sim.countries) if(k.owned && k.economy.known) preview_prestige_month(k);
+			}
+			// EU4 books a month's income and upkeep at the start (both saves: the 1444 save's ledger holds 2x its monthly
+			// tables two days in, the 1445 save's tax, production and upkeep entries 4 months after 3 month ends).
+			// Here once: tax, production, gold and trade in, army, fleet, fort and state upkeep out (inferred from the
+			// ledgers; the call in eu4.exe is not traced). The start's trade is twice a month's: the 1444 save's monthly table
+			// two days in holds 2x Mercator's trade (5-95%: 1.80-2.17x) while its tax and production match (1.000, 1.003),
+			// and the 1445 save's 83-day trade then matches (inferred: the trade update runs twice before the first booking).
+			{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); } // with the rulers' personalities
+			for(auto& k : sim.countries) { k.military.income_start = k.military.income_book; k.military.expense_start = k.military.expense_book; } // before the start bookings
+			if(!std::getenv("MERCATOR_NO_START_MONTH"))
+				for(unsigned id = 1; id < sim.countries.size(); ++id) {
+					auto& k = sim.countries[id];
+					if(!k.owned) continue;
 					auto& m = k.military;
-					m.income_closed = m.income_tick; m.income_tick = m.income_book;
-					m.expense_closed = m.expense_tick; m.expense_tick = m.expense_book;
+					const double trade = 2.0 * (id < sim.country_trade_income.size() ? sim.country_trade_income[id] : 0.0);
+					const double land = preview_land_upkeep(sim, id), naval = preview_naval_upkeep(sim, id),
+						forts = preview_fort_upkeep(sim, id), upkeep = preview_state_upkeep(sim, id, 5632.f, 0u);
+					m.treasury += k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - land - naval - forts - upkeep;
+					m.income_book[0] += k.economy.monthly_tax; m.income_book[1] += k.economy.monthly_production; m.income_book[3] += k.economy.monthly_gold; m.income_book[2] += trade;
+					m.expense_book[6] += land; m.expense_book[7] += naval; m.expense_book[8] += forts; m.expense_book[2] += upkeep;
+				}
+			if(!std::getenv("MERCATOR_NO_START_MONTH")) preview_pay_overlords(sim);
+			for(auto& k : sim.countries) { // the start bookings alone (the AI may already have spent today)
+				auto& m = k.military;
+				for(size_t i = 0; i < m.income_book.size(); ++i) m.income_start[i] = m.income_book[i] - m.income_start[i];
+				for(size_t i = 0; i < m.expense_book.size(); ++i) m.expense_start[i] = m.expense_book[i] - m.expense_start[i];
+				m.income_tick = m.income_book; m.expense_tick = m.expense_book;
+			}
+			// The start month is booked twice (the 1444 save two days in: every ledger slot holds 2x the monthly table). The
+			// second booking is credited to the treasury only: the 1445 save's rolling tables (lastyearincome / expense) hold
+			// both start bookings and December and January but not yet February, which Mercator's ledger holds instead, so
+			// the ledger comparison stays like for like. The 1445 save: the treasury less its tables is exactly one month's
+			// net more than Mercator's (median 1.000 x the last month's net, interquartile 1.000-1.000). Treasury within 1
+			// ducat with the save's ruler personalities: 171 -> 257 of 665 (222 with the second booking's trade at 1x).
+			if(!std::getenv("MERCATOR_NO_START_MONTH"))
+				for(unsigned id = 1; id < sim.countries.size(); ++id) {
+					auto& k = sim.countries[id];
+					if(!k.owned) continue;
+					const double trade = 2.0 * (id < sim.country_trade_income.size() ? sim.country_trade_income[id] : 0.0);
+					k.military.treasury += k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - preview_land_upkeep(sim, id) -
+						preview_naval_upkeep(sim, id) - preview_fort_upkeep(sim, id) - preview_state_upkeep(sim, id, 5632.f, 0u);
+				}
+			// After both start bookings: the 1445 save's mothballing countries pay full fort upkeep in both (their 3.0 over the
+			// two start bookings, December and January is 1 + 1 + 0.5 + 0.5 a fort), half from December.
+			preview_ai_mothball(sim, day_player);
+			for(unsigned id = 1; id < sim.countries.size(); ++id)
+				if(sim.countries[id].owned) { const preview_clock_profile _p("fire_on_action"); preview_fire_on_action(sim, "on_startup", id, &event_dice); }
+		}
+		{ const preview_clock_profile _p("run_ai_events"); preview_run_ai_events(sim, sim_date.to_ymd(state.start_date).year, event_dice); } // the AI's events that are due
+		if(!sim.pending_cessions.empty()) {
+			for(auto const& [p, to] : sim.pending_cessions) simulate_ownership(p, to, to);
+			sim.pending_cessions.clear();
+			{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); }
+		}
+		{ const preview_clock_profile _p("ai_reforms"); preview_ai_reforms(sim, sim_date.to_ymd(state.start_date).year, event_dice); } // the AI enacts reforms
+		// The AI spends monarch power on technology and development (eu4_preview_ai_spending.hpp), each country on its
+		// 15-day slot (country index mod 15 = day mod 15, FUN_1400b0fa0). MERCATOR_NO_AI_SPENDING turns it off.
+		if(static const bool no_ai_spending = std::getenv("MERCATOR_NO_AI_SPENDING") != nullptr; !no_ai_spending) {
+			const preview_clock_profile _p("ai_spend_power");
+			const int year = sim_date.to_ymd(state.start_date).year;
+			const unsigned player_id = day_player;
+			bool spent = false;
+			for(unsigned id = 1; id < sim.countries.size(); ++id)
+				if(id != player_id && int64_t(id % 15) == int64_t(sim.today % 15))
+					spent |= preview_ai_spend_power(sim, id, year, ai_spend_dice);
+			// Later in the same daily pass, every day: the idea-group choice (FUN_14009dcf0) for a free slot.
+			for(unsigned id = 1; id < sim.countries.size(); ++id)
+				if(id != player_id) preview_ai_choose_idea_group(sim, id, year, ai_spend_dice);
+			// The AI building spender (eu4_preview_ai_buildings.hpp, FUN_140119320), every day on its schedule.
+			if(static const bool no_ai_buildings = std::getenv("MERCATOR_NO_AI_BUILDINGS") != nullptr; !no_ai_buildings)
+				for(unsigned id = 1; id < sim.countries.size(); ++id)
+					if(id != player_id) preview_ai_buildings_day(sim, id, year, ai_build_dice);
+			if(spent) preview_aggregate_economy(sim);
+		}
+		// The AI's diplomacy ticks of the day (eu4_preview_ai_threat.hpp preview_ai_diplomacy_schedule), for the alliance
+		// offers and the war decisions below.
+		preview_ai_diplomacy_schedule(sim, day_player, ai_war_dice);
+		// The AI offers and accepts alliances (eu4_preview_ai_alliances.hpp, FUN_1405132b0 / FUN_14039d260);
+		// MERCATOR_NO_AI_ALLIANCES turns it off.
+		if(static const bool no_ai_alliances = std::getenv("MERCATOR_NO_AI_ALLIANCES") != nullptr; !no_ai_alliances)
+			{ const preview_clock_profile _p("ai_alliance_day"); preview_ai_alliance_day(sim, day_player, map_size_texels(), ai_alliance_dice, ai_rival_dice); }
+		// The AI declares wars (eu4_preview_ai_threat.hpp preview_ai_war_day); MERCATOR_NO_AI_WARS turns it off.
+		if(static const bool no_ai_wars = std::getenv("MERCATOR_NO_AI_WARS") != nullptr; !no_ai_wars)
+			{ const preview_clock_profile _p("ai_war_day"); preview_ai_war_day(sim, day_player, map_size_texels(), ai_war_dice); }
+		// The AI makes peace (eu4_preview_ai_threat.hpp preview_ai_peace_day); truces end like the player's (calendar months).
+		if(static const bool no_ai_wars = std::getenv("MERCATOR_NO_AI_WARS") != nullptr; !no_ai_wars) {
+			const preview_clock_profile _p("ai_peace_day");
+			const auto owners_before = sim.owners, controllers_before = sim.controllers;
+			const auto changed = preview_ai_peace_day(sim, day_player, ai_war_dice, [&](int months) {
+				auto ymd = sim_date.to_ymd(state.start_date);
+				const int total = int(ymd.month) - 1 + months;
+				ymd.year = uint16_t(ymd.year + total / 12);
+				ymd.month = uint16_t(total % 12 + 1);
+				return preview_day(sys::date(ymd, state.start_date).value);
+			});
+			// set_province_ownership redraws and recounts only from the former values, so they are put back first.
+			{
+				const preview_clock_profile _a("ai_peace_day: apply");
+				for(const auto p : changed) {
+					const unsigned owner = sim.owners[p], controller = sim.controllers[p];
+					sim.owners[p] = owners_before[p]; sim.controllers[p] = controllers_before[p];
+					simulate_ownership(p, owner, controller, true);
 				}
 			}
+			if(!changed.empty()) { const preview_clock_profile _a("ai_peace_day: aggregate"); preview_aggregate_economy(sim); }
+		}
+		{ const preview_clock_profile _p("missionaries_day"); preview_missionaries_day(sim); } // conversion progress
+		{ const preview_clock_profile _p("life_and_death_day"); preview_life_and_death_day(sim, event_dice); } // rulers and heirs die, heirs are born
+		// The value-scaled statics (legitimacy, devotion, army tradition ...) follow their values daily (inferred: the 1445
+		// save's unrest reflects the current legitimacy, where a monthly refresh before the month's changes lagged a month).
+		{ const preview_clock_profile _p("apply_level_modifiers"); preview_apply_level_modifiers(sim); }
+		if(const auto ymd = sim_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
+		{
+			{ const preview_clock_profile _p("opinion_year_tick"); preview_opinion_year_tick(sim); } // yearly opinion decay at the year tick
+			{ const preview_clock_profile _p("power_projection_year_tick"); preview_power_projection_year_tick(sim); }
+			{ const preview_clock_profile _p("republican_tradition_year"); preview_republican_tradition_year(sim); } // FUN_1402f7e90
+			{ const preview_clock_profile _p("patriarch_year"); preview_patriarch_year(sim); } // patriarch authority
+			{ const preview_clock_profile _p("cardinals_year"); preview_cardinals_year(sim, event_dice); } // FUN_140db5a40 / FUN_140db5bf0
+			{ const preview_clock_profile _p("reform_desire_year"); preview_reform_desire_year(sim); }
+			// MERCATOR_MEM_DEBUG: once a year, the sizes of the containers that can grow during a campaign.
+			if(static const bool mem_debug = std::getenv("MERCATOR_MEM_DEBUG") != nullptr; mem_debug) {
+				auto const& c = sim;
+				size_t units = 0, paths = 0, empty_armies = 0;
+				for(auto const& a : c.armies) { units += a.units.size(); paths += a.path.size(); empty_armies += a.units.empty(); }
+				std::fprintf(stderr, "mem year %d armies %zu empty %zu units %zu paths %zu wars %zu truces %zu battles %zu sieges %zu recruitments %zu constructions %zu "
+					"pending_events %zu ai_events %zu decisions_taken %zu fired_once %zu diplomatic_actions %zu rolled_advisors %zu rolled_hires %zu rolled_recruits %zu "
+					"rolled_autonomy %zu rolled_liberty %zu rolled_event_modifiers %zu rolled_marriages %zu rolled_deaths %zu rolled_event_options %zu investments %zu "
+					"colonies %zu fabrications %zu fabricated %zu missionaries %zu trade_modifiers %zu documents %zu global_flags %zu event_targets %zu on_actions_fired %zu",
+					(c.start_days + int(c.today)) / 365, c.armies.size(), empty_armies, units, paths, c.wars.size(), c.truces.size(), c.battles.size(), c.sieges.size(),
+					c.recruitments.size(), c.constructions.size(), c.pending_events.size(), c.ai_events.size(), c.decisions_taken.size(), c.fired_once.size(),
+					c.diplomatic_actions.size(), c.rolled_advisors.size(), c.rolled_hires.size(), c.rolled_recruits.size(), c.rolled_autonomy_cuts.size(),
+					c.rolled_liberty.size(), c.rolled_event_modifiers.size(), c.rolled_marriages.size(), c.rolled_deaths.size(), c.rolled_event_options.size(),
+					c.investments_made.size(), c.colonies.size(), c.fabrications.size(), c.fabricated_claims.size(), c.missionaries.size(), c.trade_modifiers.size(),
+					c.event_documents.size(), c.global_flags.size(), c.event_targets.size(), c.on_actions_fired.size());
+				size_t opinions = 0, cbs = 0, timed = 0, flags = 0, flag_dates = 0, history = 0, loans = 0, monarchs = 0, uses = 0, favors = 0, coring = 0,
+					advisors = 0, influence = 0, scored = 0, wanted = 0, modifiers = 0, scale = 0, names = 0, cooldowns = 0, antagonism = 0;
+				for(auto const& k : c.countries) {
+					opinions += k.opinions.size(); cbs += k.casus_belli.size(); timed += k.timed_modifiers.size(); flags += k.flags.size();
+					flag_dates += k.flag_dates.size(); history += k.history_effects.size(); loans += k.military.loans.size(); monarchs += k.monarch_names.size();
+					uses += k.ai_action_uses.size(); favors += k.favor_relations.size(); coring += k.coring.size(); advisors += k.advisor_pool.size();
+					influence += k.estate_influence_modifiers.size(); scored += k.ai_scored.size(); wanted += k.ai_wanted.size(); modifiers += k.start_modifiers.size();
+					scale += k.static_scale_applied.size(); names += k.army_names.size() + k.fleet_names.size(); cooldowns += k.diplomat_cooldowns.size();
+					antagonism += k.ai_antagonism.size();
+				}
+				{
+					// The C++ heap (the process heaps' committed bytes) against all private memory, which also holds GPU driver allocations.
+					HANDLE heaps[64];
+					const DWORD heap_count = GetProcessHeaps(64, heaps);
+					size_t committed = 0, allocated = 0;
+					for(DWORD h = 0; h < heap_count && h < 64; ++h) {
+						HEAP_SUMMARY summary{};
+						summary.cb = sizeof(summary);
+						if(HeapSummary(heaps[h], 0, &summary)) { committed += summary.cbCommitted; allocated += summary.cbAllocated; }
+					}
+					PROCESS_MEMORY_COUNTERS_EX counters{};
+					K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters), sizeof(counters));
+					// Committed private regions by size: 64 KB, 1 MB, 16 MB and larger.
+					size_t region_count[4]{}, region_mb[4]{};
+					MEMORY_BASIC_INFORMATION info{};
+					for(auto at = static_cast<char const*>(nullptr); VirtualQuery(at, &info, sizeof(info)) == sizeof(info); at = static_cast<char const*>(info.BaseAddress) + info.RegionSize) {
+						if(info.State == MEM_COMMIT && info.Type == MEM_PRIVATE) {
+							const int bucket = info.RegionSize < (64u << 10) ? 0 : info.RegionSize < (1u << 20) ? 1 : info.RegionSize < (16u << 20) ? 2 : 3;
+							++region_count[bucket]; region_mb[bucket] += info.RegionSize;
+						}
+						if(static_cast<char const*>(info.BaseAddress) + info.RegionSize <= at) break;
+					}
+					std::fprintf(stderr, " | regions <64k %zu/%zumb <1m %zu/%zumb <16m %zu/%zumb big %zu/%zumb", region_count[0], region_mb[0] >> 20, region_count[1], region_mb[1] >> 20,
+						region_count[2], region_mb[2] >> 20, region_count[3], region_mb[3] >> 20);
+					std::fprintf(stderr, " | heaps %lu heap_mb %zu allocated_mb %zu private_mb %zu", heap_count, committed >> 20, allocated >> 20, size_t(counters.PrivateUsage) >> 20);
+				}
+				std::fprintf(stderr, " | countries %zu opinions %zu cbs %zu timed %zu flags %zu flag_dates %zu history %zu loans %zu monarchs %zu uses %zu favors %zu coring %zu "
+					"advisors %zu influence %zu scored %zu wanted %zu modifiers %zu scale %zu names %zu cooldowns %zu antagonism %zu\n", c.countries.size(), opinions, cbs, timed,
+					flags, flag_dates, history, loans, monarchs, uses, favors, coring, advisors, influence, scored, wanted, modifiers, scale, names, cooldowns, antagonism);
+			}
+		}
+		if(const auto ymd = sim_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
+			{ const preview_clock_profile _p("institutions_year"); preview_institutions_year(sim, event_dice); } // institutions spawn at the year tick
+		{ const preview_clock_profile _p("war_direction"); preview_war_direction_day(sim); } // FUN_140d91a10
+		{ const preview_clock_profile _p("expire_province_modifiers"); preview_expire_province_modifiers(sim, preview_day(sim_date.value)); } // timed province modifiers run out
+		for(auto& entry : sim.countries) // timed estate influence modifiers run out
+			std::erase_if(entry.estate_influence_modifiers, [&](auto const& m) { return m.until && m.until <= sim_date.value; });
+		sim.player = day_player;
+		if(sim_date.to_ymd(state.start_date).day == 1) {
+			// Economies from the provinces owned and controlled now (occupied provinces pay their owner no tax).
+			{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); }
+			{ const preview_clock_profile _p("rival_power_projection"); preview_rival_power_projection_month(sim); preview_apply_power_projection_static(sim); }
+			{ const preview_clock_profile _p("advance_military_month"); preview_advance_military_month(sim); }
+			{ const preview_clock_profile _p("tick_war_goals"); preview_tick_war_goals(sim); }
+			// Diplomats improving relations add their monthly gain (eu4_preview_ai_alliances.hpp, FUN_140a73ec0).
+			{ const preview_clock_profile _p("improve_relations_month"); preview_improve_relations_month(sim); }
+			// Spy networks grow where diplomats build them and decay elsewhere (eu4_preview_spy_networks.hpp).
+			{ const preview_clock_profile _p("spy_networks_month"); preview_spy_networks_month(sim); }
+			// The AI annexes subjects diplomatically (eu4_preview_ai_annex.hpp, the annexation action FUN_140a716d0 / FUN_140a71f30);
+			// MERCATOR_NO_AI_ANNEX turns it off.
+			// Colonisation (eu4_preview_colonies.hpp); MERCATOR_NO_AI_COLONIES turns it off.
+			if(static const bool no_ai_colonies = std::getenv("MERCATOR_NO_AI_COLONIES") != nullptr; !no_ai_colonies) {
+				const preview_clock_profile _p("ai_colonies_month");
+				const auto owners_before = sim.owners, controllers_before = sim.controllers;
+				auto changed = preview_ai_colonies_month(sim, day_player, map_size_texels(), colony_dice);
+				for(const auto p : preview_colonial_nations_month(sim)) changed.push_back(p);
+				for(const auto p : changed) {
+					const unsigned owner = sim.owners[p], controller = sim.controllers[p];
+					sim.owners[p] = owners_before[p]; sim.controllers[p] = controllers_before[p];
+					simulate_ownership(p, owner, controller);
+				}
+				if(!changed.empty()) preview_aggregate_economy(sim);
+			}
+			if(static const bool no_ai_annex = std::getenv("MERCATOR_NO_AI_ANNEX") != nullptr; !no_ai_annex) {
+				const preview_clock_profile _p("ai_annex_month");
+				const auto owners_before = sim.owners, controllers_before = sim.controllers;
+				const auto changed = preview_ai_annex_month(sim, day_player);
+				for(const auto p : changed) {
+					const unsigned owner = sim.owners[p], controller = sim.controllers[p];
+					sim.owners[p] = owners_before[p]; sim.controllers[p] = controllers_before[p];
+					simulate_ownership(p, owner, controller);
+				}
+				if(!changed.empty()) preview_aggregate_economy(sim);
+			}
+			{ const preview_clock_profile _p("favors_month"); preview_favors_month(sim, day_player); }
+			{
+				// The AI embraces institutions (eu4_preview_ai_institutions.hpp, FUN_14009d370 from the monthly update).
+				const preview_clock_profile _p("ai_embrace_month");
+				const unsigned player = day_player;
+				for(unsigned id = 1; id < sim.countries.size(); ++id)
+					if(id != player && id != sim.rolled_player) preview_ai_embrace_month(sim, id, &event_dice);
+			}
+			if(static const bool no_ai_claims = std::getenv("MERCATOR_NO_AI_CLAIMS") != nullptr; !no_ai_claims) {
+				const preview_clock_profile _p("ai_fabricate_month");
+				preview_ai_fabricate_month(sim, day_player);
+			}
+			// Trade: each country's monthly income from its home node (eu4_preview_trade.hpp).
+			{ const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(sim); }
+			for(size_t c = 1; c < sim.countries.size() && c < sim.country_trade_income.size(); ++c)
+			{ sim.countries[c].military.treasury += sim.country_trade_income[c]; sim.countries[c].military.income_book[2] += sim.country_trade_income[c]; }
+			{ const preview_clock_profile _p("advance_loans"); preview_advance_loans(sim); } // interest, loans due, loans for a negative treasury
+			if(preview_advance_coring(sim)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); } // cores finished: less overextension
+			if(preview_advance_construction(sim)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); } // buildings finished
+			{ const preview_clock_profile _p("pay_advisors"); preview_pay_advisors(sim, sim_date.to_ymd(state.start_date).year); } // advisor salaries
+			{ const preview_clock_profile _p("advisors_month"); preview_advisors_month(sim, int(sim.today), event_dice); } // advisors die
+			{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(sim, int(sim.today), event_dice); } // new advisors appear
+			{ const preview_clock_profile _p("advance_ai"); preview_advance_ai(sim, day_player, map_size_texels()); }
+			{ const preview_clock_profile _p("institutions_month"); preview_institutions_month(sim); } // institution presence grows in provinces
+			{ const preview_clock_profile _p("update_blockades"); preview_update_blockades(sim); } // ports blockaded by hostile fleets
+			{ const preview_clock_profile _p("trade_companies_month"); preview_trade_companies_month(sim); } // strong companies, trade company bonus
+			{ const preview_clock_profile _p("missionaries_month"); preview_missionaries_month(sim); } // missionary maintenance
+			{ const preview_clock_profile _p("ai_mothball"); preview_ai_mothball(sim, day_player); }
+			{ const preview_clock_profile _p("ai_missionaries"); preview_ai_missionaries(sim, day_player); }
+			{ const preview_clock_profile _p("devastation_month"); preview_devastation_month(sim); } // devastation from occupation, sieges and blockades
+			{ const preview_clock_profile _p("revanchism_month"); preview_revanchism_month(sim); }
+			{ const preview_clock_profile _p("corruption_month"); preview_corruption_month(sim); } // yearly_corruption / 12, its static modifier
+			{ const preview_clock_profile _p("government_values_month"); preview_government_values_month(sim); } // legitimacy, horde unity; prestige and marriage modifiers
+			{ const preview_clock_profile _p("sync_estate_modifiers"); preview_sync_estate_modifiers(sim); } // estates' country modifiers by loyalty and influence
+			{ const preview_clock_profile _p("absolutism_month"); preview_absolutism_month(sim); }
+			{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(sim, event_dice); } // FUN_140312c50
+			{ const preview_clock_profile _p("triggered_modifiers_month"); preview_triggered_modifiers_month(sim); } // province triggered modifiers' values
+			{ const preview_clock_profile _p("rank_great_powers"); preview_rank_great_powers(sim); } // FUN_1407cdf50
+			{ const preview_clock_profile _p("trading_bonus_month"); preview_trading_bonus_month(sim); } // an approximation
+			{ const preview_clock_profile _p("ages_month"); preview_ages_month(sim, sim_date.to_ymd(state.start_date).year, &event_dice); } // progress towards the next age
+			{ const preview_clock_profile _p("base_unrest_month"); preview_base_unrest_month(sim); } // add_unrest's base unrest decays
+			{ const preview_clock_profile _p("gov_powers_month"); preview_gov_powers_month(sim); } // government mechanic powers and their scaled modifiers
+			{ const preview_clock_profile _p("imperial_authority_tick"); preview_imperial_authority_tick(sim); } // the HRE's imperial authority
+			{ const preview_clock_profile _p("loot_month"); preview_loot_month(sim, int(sim.today)); } // hostile armies loot
+			{ const preview_clock_profile _p("war_exhaustion_month"); preview_war_exhaustion_month(sim); }
+			{ const preview_clock_profile _p("autonomy_month"); preview_autonomy_month(sim); } // autonomy falls by global_autonomy and peace's -0.1
+			{ const preview_clock_profile _p("reform_progress_monthly"); preview_reform_progress_monthly(sim); }
+			{ const preview_clock_profile _p("splendor_month"); preview_splendor_month(sim); } // ages' splendor
+			// The on_actions pulses for every country (eu4_preview_events.hpp). The player's events go to the event
+			// window; other countries' are chosen by the AI (preview_run_ai_events).
+			{
+				const int year = sim_date.to_ymd(state.start_date).year;
+				day_effects.event_year = year;
+				++event_months;
+				for(unsigned id = 1; id < sim.countries.size(); ++id)
+					if(sim.countries[id].owned) { const preview_clock_profile _p("run_pulses"); preview_run_pulses(sim, id, event_months, year, event_dice); }
+			}
+			// The rolling ledger: the table at the end of the tick before last is the closed one (military_values::income_closed).
+			for(auto& k : sim.countries) {
+				auto& m = k.military;
+				m.income_closed = m.income_tick; m.income_tick = m.income_book;
+				m.expense_closed = m.expense_tick; m.expense_tick = m.expense_book;
+			}
+		}
+		return true;
+	}
+	// The next day, or false at the end of the module's period. On the interface thread this is the module's own day
+	// advance with its tick hooks; the simulation thread is only started without hooks (start_sim_worker).
+	bool advance_sim_date() {
+		if(!sim_threaded) {
+			state.current_date = sim_date;
+			if(!advance_module_day(state)) return false;
+			sim_date = state.current_date;
 			return true;
+		}
+		const auto next = sim_date + 1;
+		if(!sys::is_playable_date(next, state.start_date, state.end_date)) return false;
+		sim_date = next;
+		return true;
+	}
+	// Days on the interface thread at the clock's pace (tests, headless runs, MERCATOR_SIM_THREAD=0).
+	void update_calendar(preview_clock::duration delta) {
+		if(sim_threaded) throw std::logic_error("update_calendar while the simulation thread runs the days");
+		if(clock.update(delta, [&]() {
+			sim_date = state.current_date;
+			sim_player = unsigned(frontend.playing_country());
+			if(sim_stop_reached()) return false;
+			const bool advanced = simulate_day();
+			state.current_date = sim_date;
+			return advanced;
 		})) {
 			apply_day_effects();
 			update_label();
@@ -2296,6 +2436,198 @@ struct preview {
 		if(day_effects.invalidate) frontend.invalidate();
 		day_effects = {};
 	}
+
+	// The simulation thread (Mercator's threading, not an EU4 rule; MERCATOR_SIM_THREAD=0 keeps the days on the
+	// interface thread). It owns the authoritative catalog, worker_catalog, and runs simulate_day at the clock's pace;
+	// the interface draws data.catalog, a snapshot published between days (publish_snapshot, world_preview_snapshot.hpp).
+	// Whatever the interface does that may change the game (a click, a key, a menu command) runs as a transaction
+	// between two days (sim_transaction): the authoritative state is swapped in for it, so player commands apply to it
+	// at a day boundary, in the order given, exactly as when the days ran on the interface thread. The days themselves
+	// are the same function either way, so a seed and the same commands on the same days give the same game.
+	struct preview_sim_worker {
+		std::thread thread;
+		std::mutex mutex;
+		std::condition_variable wake;
+		std::atomic<bool> ui_waiting{false}; // the interface wants the lock: the simulation stops at the next day boundary
+		std::atomic<uint64_t> serial{0};     // days run (and other changes to publish)
+		// Guarded by mutex.
+		bool quit = false, running = false, ended = false, reschedule = false;
+		unsigned speed = 1;
+		std::exception_ptr failure;
+	};
+	preview_sim_worker sim_worker;
+	preview_catalog worker_catalog;
+	preview_catalog* sim_target = &data.catalog; // the catalog simulate_day and simulate_ownership change
+	bool sim_threaded = false;
+	bool in_sim_transaction = false;
+	sys::date sim_date;
+	unsigned sim_player = 0;
+	uint64_t published_serial = 0;
+	std::chrono::steady_clock::time_point last_publish{};
+	// At speed 5 the snapshot is published at most this often, so the simulation does not wait on every frame.
+	static constexpr std::chrono::milliseconds fast_publish_interval{100};
+	// The day the clock stops at (MERCATOR_FRAME_PROFILE_UNTIL_DAY), so runs on either thread end on the same date; -1: none.
+	int sim_stop_day = -1;
+	bool sim_stop_reached() const { return sim_stop_day >= 0 && int(sim_date.value) >= sim_stop_day; }
+	preview_catalog& sim_catalog() { return *sim_target; }
+
+	bool start_sim_worker() {
+		if(sim_threaded) return true;
+		// Tick hooks run with sys::state, whose date is the interface's: with hooks the days stay on this thread.
+		if(state.tick_hooks.size(extension::tick_phase::before_update) || state.tick_hooks.size(extension::tick_phase::after_update))
+			return false;
+		apply_day_effects();
+		worker_catalog = data.catalog;
+		sim_target = &worker_catalog;
+		sim_date = state.current_date;
+		sim_player = unsigned(frontend.playing_country());
+		sim_worker.running = clock.running;
+		sim_worker.speed = clock.speed;
+		sim_worker.reschedule = true;
+		published_serial = sim_worker.serial;
+		sim_threaded = true;
+		boundaries.async_strips = true; // the border strips are rebuilt off this thread too (preview_boundaries::flush_strips)
+		sim_worker.thread = std::thread([this] { sim_thread_main(); });
+		return true;
+	}
+	void stop_sim_worker() {
+		if(!sim_threaded) return;
+		// At speed 5 the simulation keeps the lock from day to day and lets it go only when asked (ui_waiting).
+		sim_worker.ui_waiting = true;
+		{
+			std::lock_guard lock(sim_worker.mutex);
+			sim_worker.quit = true;
+		}
+		sim_worker.wake.notify_all();
+		sim_worker.thread.join();
+		// The authoritative state becomes the interface's again.
+		preview_catalog_publish(data.catalog, worker_catalog);
+		state.current_date = sim_date;
+		sim_target = &data.catalog;
+		sim_threaded = false;
+		boundaries.async_strips = false;
+		boundaries.collect_strips(true);
+		worker_catalog = preview_catalog{};
+		apply_day_effects();
+	}
+	void sim_thread_main() {
+		using steady = std::chrono::steady_clock;
+		std::unique_lock lock(sim_worker.mutex);
+		auto due = steady::now();
+		const auto period = [&] { return std::chrono::microseconds(preview_clock::periods.at(std::min(sim_worker.speed, preview_clock::max_speed - 1) - 1)); };
+		while(!sim_worker.quit) {
+			if(sim_worker.ui_waiting || !sim_worker.running) {
+				sim_worker.wake.wait(lock, [&] { return sim_worker.quit || (!sim_worker.ui_waiting && sim_worker.running); });
+				continue;
+			}
+			const bool fast = sim_worker.speed >= preview_clock::max_speed;
+			// A change of speed or an unpause starts the period afresh (preview_clock::set_speed, pause).
+			if(sim_worker.reschedule) {
+				sim_worker.reschedule = false;
+				due = steady::now() + (fast ? steady::duration::zero() : steady::duration(period()));
+			}
+			if(!fast && steady::now() < due) {
+				sim_worker.wake.wait_until(lock, due, [&] { return sim_worker.quit || sim_worker.ui_waiting || !sim_worker.running || sim_worker.reschedule; });
+				continue;
+			}
+			const auto began = steady::now();
+			bool advanced = false;
+			if(sim_stop_reached()) {
+				sim_worker.running = false;
+				sim_worker.ended = true;
+				sim_worker.serial.fetch_add(1);
+				continue;
+			}
+			try {
+				advanced = simulate_day();
+			} catch(...) {
+				sim_worker.failure = std::current_exception();
+			}
+			if(!advanced) {
+				sim_worker.running = false;
+				sim_worker.ended = true;
+			}
+			sim_worker.serial.fetch_add(1);
+			// Speeds 1–4: one day per period, a late day not caught up (preview_clock::update).
+			if(!fast) due = std::max(due + period(), began);
+		}
+	}
+	// Called with the lock held: the interface's catalog and date become the simulation's.
+	void publish_snapshot() {
+		{
+			const preview_clock_profile _p("~publish snapshot");
+			preview_catalog_publish(data.catalog, worker_catalog);
+		}
+		state.current_date = sim_date;
+		published_serial = sim_worker.serial;
+		last_publish = std::chrono::steady_clock::now();
+		if(sim_worker.ended) {
+			sim_worker.ended = false;
+			clock.pause(true);
+		}
+		apply_day_effects();
+		update_label();
+		if(auto failure = std::exchange(sim_worker.failure, nullptr)) std::rethrow_exception(failure);
+	}
+	// Called with the lock held after the interface acted: the simulation takes its date, player and clock.
+	void push_sim_inputs() {
+		sim_date = state.current_date;
+		sim_player = unsigned(frontend.playing_country());
+		if(sim_worker.running != clock.running || sim_worker.speed != clock.speed) sim_worker.reschedule = true;
+		sim_worker.running = clock.running;
+		sim_worker.speed = clock.speed;
+	}
+	// Each frame: publish the newest days if the simulation is between days; never waits for a day to finish.
+	void sim_sync_frame() {
+		if(!sim_threaded) return;
+		if(sim_worker.serial == published_serial) return;
+		if(clock.running && clock.speed >= preview_clock::max_speed && std::chrono::steady_clock::now() - last_publish < fast_publish_interval)
+			return;
+		std::unique_lock lock(sim_worker.mutex, std::try_to_lock);
+		if(!lock) {
+			sim_worker.ui_waiting = true; // the simulation stops after its day; the next frame publishes
+			return;
+		}
+		publish_snapshot();
+		sim_worker.ui_waiting = false;
+		lock.unlock();
+		sim_worker.wake.notify_all();
+	}
+	// Runs f between two days on the authoritative state (see preview_sim_worker), then publishes it. Without the
+	// simulation thread, or inside a transaction, f simply runs.
+	template<class F>
+	void sim_transaction(F&& f) {
+		if(!sim_threaded || in_sim_transaction) {
+			f();
+			return;
+		}
+		sim_worker.ui_waiting = true;
+		std::unique_lock lock(sim_worker.mutex);
+		preview_catalog_swap(data.catalog, worker_catalog);
+		sim_target = &data.catalog;
+		in_sim_transaction = true;
+		state.current_date = sim_date;
+		std::exception_ptr failure;
+		try {
+			apply_day_effects();
+			f();
+		} catch(...) {
+			failure = std::current_exception();
+		}
+		push_sim_inputs();
+		in_sim_transaction = false;
+		sim_target = &worker_catalog;
+		preview_catalog_swap(data.catalog, worker_catalog);
+		try {
+			publish_snapshot();
+		} catch(...) {
+			if(!failure) failure = std::current_exception();
+		}
+		sim_worker.ui_waiting = false;
+		lock.unlock();
+		sim_worker.wake.notify_all();
+		if(failure) std::rethrow_exception(failure);
+	}
 	// Applied on the render thread by a caller supplying compact preview identifiers.
 	// A change of owner or controller as the simulation makes it (owners, controllers, the countries' owned counts),
 	// with the view's part (palette, border textures, boundaries, labels) queued for the interface thread: the day step
@@ -2303,7 +2635,7 @@ struct preview {
 	struct pending_ownership { uint16_t id; unsigned former; bool owner_changed; bool defer_strips; };
 	std::vector<pending_ownership> ownership_view_queue;
 	bool simulate_ownership(uint16_t id, unsigned owner, unsigned controller, bool defer_strips = false) {
-		auto& catalog = data.catalog;
+		auto& catalog = sim_catalog();
 		if(!id || id >= catalog.paintable_land.size() || !catalog.paintable_land[id] ||
 				owner >= catalog.countries.size() || controller >= catalog.countries.size() || (!owner && controller))
 			throw std::invalid_argument("Invalid preview province, owner or controller");
@@ -2432,7 +2764,8 @@ struct preview {
 	}
 
 	void refresh_territory_labels() {
-		if(dirty_label_countries.empty()) return;
+		// Inside a transaction the catalog's countries are the simulation's; the labels are laid out on the snapshot.
+		if(dirty_label_countries.empty() || in_sim_transaction) return;
 		auto& catalog = data.catalog;
 		const auto& raster = state.map_state.map_data;
 		std::vector<uint16_t> territory(catalog.owners.size());
@@ -4712,6 +5045,22 @@ void verify_vanilla_ownership(preview& view, imported_eu4 const& imported, std::
 }
 #endif
 
+LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LPARAM value);
+// Messages that can carry a player's command (clicks, keys, menu and control commands) run as transactions between
+// two days of the simulation thread (preview::sim_transaction). The rest only move the camera, hover or lay out the
+// view, which reads the interface's snapshot, so they never wait for a day.
+inline bool preview_command_message(UINT message) {
+	switch(message) {
+	case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK:
+	case WM_RBUTTONDOWN: case WM_RBUTTONUP: case WM_RBUTTONDBLCLK:
+	case WM_MBUTTONDOWN: case WM_MBUTTONUP:
+	case WM_KEYDOWN: case WM_KEYUP: case WM_SYSKEYDOWN: case WM_SYSKEYUP: case WM_CHAR:
+	case WM_COMMAND: case WM_CONTEXTMENU: case WM_HSCROLL: case WM_VSCROLL: case WM_NOTIFY:
+		return true;
+	default:
+		return false;
+	}
+}
 LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value) {
 	if(message == WM_NCCREATE) {
 		auto const* create = reinterpret_cast<CREATESTRUCTW*>(value);
@@ -4719,6 +5068,14 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 	}
 	auto* view = reinterpret_cast<preview*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
 	if(!view) return DefWindowProcW(hwnd, message, key, value);
+	if(view->sim_threaded && !view->in_sim_transaction && preview_command_message(message)) {
+		LRESULT result = 0;
+		view->sim_transaction([&] { result = preview_proc_body(view, hwnd, message, key, value); });
+		return result;
+	}
+	return preview_proc_body(view, hwnd, message, key, value);
+}
+LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LPARAM value) {
 	const int x = GET_X_LPARAM(value), y = GET_Y_LPARAM(value);
 	switch(message) {
 	case WM_SIZE:
@@ -4942,6 +5299,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 }
 
 int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
+	preview_sampler::install_crash_report();
 	const auto command = std::wstring_view(argv[1]);
 	const bool parity = command == L"--eu4-map-parity";
 	const bool modded = command == L"--eu4-map-mod";
@@ -5457,108 +5815,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				// MERCATOR_STATE_DUMP=<file>: each country's state after the run (treasury, stability, prestige, flags, modifiers,
 				// privileges, crown land, decisions taken), to check that a speed-up leaves the results unchanged.
 				if(char state_path[512] = {}; GetEnvironmentVariableA("MERCATOR_STATE_DUMP", state_path, sizeof(state_path))) {
-					std::ofstream dump(state_path);
-					dump.precision(17);
-					for(auto const& k : data.catalog.countries) {
-						if(!k.owned) continue;
-						std::vector<std::string> flags;
-						for(auto const& [f, day] : k.flag_dates) flags.push_back(f + "@" + std::to_string(day));
-						std::ranges::sort(flags);
-						dump << k.tag << ' ' << k.military.treasury << ' ' << k.stability << ' ' << k.prestige << ' ' << k.legitimacy << ' ' << k.crown_land;
-						for(auto const& f : flags) dump << ' ' << f;
-						for(auto const& m : k.timed_modifiers) dump << " m:" << m.name << '@' << m.until;
-						for(auto const& pk : k.privilege_keys) dump << " p:" << pk;
-						dump << '\n';
-					}
-					for(auto const& [who, which] : data.catalog.decisions_taken) dump << "decision " << who << ' ' << which << '\n';
-					dump << "pending " << data.catalog.pending_events.size() << " wars " << data.catalog.wars.size() << '\n';
-					{
-						size_t claims = 0, own = 0, dead = 0;
-						for(size_t p = 0; p < data.catalog.province_profiles.size(); ++p)
-							for(const auto c : data.catalog.province_profiles[p].claim_countries) {
-								++claims;
-								own += p < data.catalog.owners.size() && data.catalog.owners[p] == c;
-								dead += c < data.catalog.countries.size() && !data.catalog.countries[c].owned;
-							}
-						size_t missions = 0, mission_countries = 0;
-						for(auto const& k : data.catalog.countries) {
-							const auto done = size_t(std::ranges::count_if(k.missions, [](auto const& m) { return m.completed; }));
-							missions += done;
-							mission_countries += done > 0;
-						}
-						dump << "claims " << claims << " fabricated " << data.catalog.fabricated_claims.size() << " fabricating " << data.catalog.fabrications.size()
-							<< " missions_completed " << missions << " countries " << mission_countries << " own " << own << " dead " << dead << '\n';
-						for(auto const& k : data.catalog.countries) {
-							if(!k.owned || k.allies.empty()) continue;
-							dump << "allies " << k.tag;
-							for(const auto ally : k.allies) if(ally < data.catalog.countries.size()) dump << ' ' << data.catalog.countries[ally].tag;
-							dump << '\n';
-						}
-						{
-							size_t entries = 0, over25 = 0, over50 = 0;
-							double sum = 0;
-							for(auto const& k : data.catalog.countries)
-								for(auto const& op : k.opinions)
-									if(op.modifier == "aggressive_expansion" && op.value != 0) { ++entries; over25 += op.value <= -25; over50 += op.value <= -50; sum += op.value; }
-							dump << "aggressive_expansion entries " << entries << " le25 " << over25 << " le50 " << over50 << " sum " << sum << '\n';
-							std::vector<std::pair<size_t, double>> by(data.catalog.countries.size());
-							for(auto const& k : data.catalog.countries)
-								for(auto const& op : k.opinions)
-									if(op.modifier == "aggressive_expansion" && op.value != 0 && op.target < by.size()) { ++by[op.target].first; by[op.target].second += op.value; }
-							for(size_t t = 0; t < by.size(); ++t)
-								if(by[t].first) dump << "aggressive_expansion_by " << data.catalog.countries[t].tag << ' ' << by[t].first << ' ' << by[t].second << '\n';
-						}
-						{
-							size_t scores = 0, domineering = 0, subjects = 0, hostile = 0, claims_held = 0, forts_held = 0, marriages = 0, alliance_ends = 0, guarantees = 0, networks = 0, spying = 0, improving = 0, networks_20 = 0;
-							std::vector<int> building_sizes;
-							for(auto const& prof : data.catalog.province_profiles) claims_held += prof.claim_countries.size();
-							for(auto const& k : data.catalog.countries) {
-								if(!k.owned) continue;
-								hostile += k.ai_hostile.size();
-								forts_held += size_t(k.forts);
-								scores += k.ai_vassal_score.size();
-								domineering += k.ai_domineering.size();
-								subjects += k.overlord != 0;
-								marriages += k.royal_marriages.size();
-								alliance_ends += k.allies.size();
-								guarantees += k.guaranteed_by.size();
-								networks += k.spy_networks.size();
-								for(auto const& [t, v] : k.spy_networks) { networks_20 += v >= 2000; if(std::ranges::find(k.spying, t) != k.spying.end()) building_sizes.push_back(v); }
-								spying += k.spying.size();
-								improving += k.improving.size();
-							}
-							size_t scored_total = 0, scored_countries = 0, wanted_total = 0;
-							for(auto const& k : data.catalog.countries)
-								if(k.owned) { scored_total += k.ai_scored.size(); scored_countries += !k.ai_scored.empty(); wanted_total += k.ai_wanted.size(); }
-							// MERCATOR_CONQ_DUMP: each AI's wanted and scored provinces (EU4 ids) as `conq TAG id:value ...`, for the
-							// save's ai conquer_prov.
-							if(std::getenv("MERCATOR_CONQ_DUMP"))
-								for(auto const& k : data.catalog.countries) {
-									if(!k.owned || (k.ai_wanted.empty() && k.ai_scored.empty())) continue;
-									dump << "conq " << k.tag;
-									for(auto const& [p, v] : k.ai_wanted) dump << " " << data.catalog.province_profiles[p].original_id << ":" << v;
-									for(auto const& [p, v] : k.ai_scored) dump << " " << data.catalog.province_profiles[p].original_id << ":" << v;
-									dump << "\n";
-								}
-							dump << "conquer_prov " << scored_total << " countries " << scored_countries << " wanted " << wanted_total << ' ';
-							dump << "vassal_scores " << scores << " domineering " << domineering << " subjects " << subjects << " hostile " << hostile << " claims " << claims_held << " forts " << forts_held
-								<< " alliances " << alliance_ends / 2 << " royal_marriages " << marriages / 2 << " guarantees " << guarantees
-								 << " spy_networks " << networks << " at_20 " << networks_20 << " spying " << spying << " improving " << improving;
-							std::ranges::sort(building_sizes);
-							for(const int q : {1, 4, 7, 9}) if(!building_sizes.empty()) dump << " p" << q * 10 << ' ' << building_sizes[building_sizes.size() * q / 10];
-							dump << '\n';
-						}
-						// Coalitions: the members against each target, and each AI's preferred target and score (points).
-						for(auto const& k : data.catalog.countries) {
-							if(k.coalition_members.empty()) continue;
-							dump << "coalition " << k.tag;
-							for(const auto m : k.coalition_members) if(m < data.catalog.countries.size()) dump << ' ' << data.catalog.countries[m].tag;
-							dump << '\n';
-						}
-						for(auto const& k : data.catalog.countries)
-							if(k.owned && k.preferred_coalition_target && k.preferred_coalition_target < data.catalog.countries.size())
-								dump << "preferred_coalition " << k.tag << ' ' << data.catalog.countries[k.preferred_coalition_target].tag << ' ' << k.preferred_coalition_score / 1000.0 << '\n';
-					}
+					view.write_state_dump(state_path);
 				}
 				std::vector<std::tuple<double, uint64_t, std::string>> keys;
 				for(auto const& [key, entry] : preview_trigger_profile) keys.emplace_back(entry.first, entry.second, key);
@@ -10204,6 +10461,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		// and present times (ms) and the date, then exit. For finding where an unpaused game's frame time goes.
 		std::ofstream frame_profile;
 		int profile_frames = 0;
+		int profile_until_day = -1, profile_command_day = -1;
 		const auto env_text = [](wchar_t const* name) { wchar_t text[512] = {}; const auto n = GetEnvironmentVariableW(name, text, 512); return n > 0 && n < 512 ? std::wstring(text) : std::wstring(); };
 		if(const auto file = env_text(L"MERCATOR_FRAME_PROFILE"); eu4 && !file.empty()) {
 			frame_profile.open(std::filesystem::path(file));
@@ -10224,22 +10482,25 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				while(state.current_date.value < until && view.clock.running) view.update_calendar(preview_clock::duration::zero());
 				frame_profile << "# after_days " << _wtoi(after.c_str()) << " reached_day " << state.current_date.value << '\n';
 			}
-			if(GetEnvironmentVariableW(L"MERCATOR_COPY_BENCH_TMP", nullptr, 0) > 1) {
-				for(int i = 0; i < 5; ++i) {
-					const auto t0 = std::chrono::steady_clock::now();
-					preview_catalog copy = view.data.catalog;
-					const auto t1 = std::chrono::steady_clock::now();
-					copy = view.data.catalog;
-					const auto t2 = std::chrono::steady_clock::now();
-					frame_profile << "# copy_ms " << std::chrono::duration<double, std::milli>(t1 - t0).count() << " assign_ms "
-						<< std::chrono::duration<double, std::milli>(t2 - t1).count() << " armies " << copy.armies.size() << '\n';
-				}
-			}
+			if(const auto until = env_text(L"MERCATOR_FRAME_PROFILE_UNTIL_DAY"); !until.empty()) view.sim_stop_day = profile_until_day = _wtoi(until.c_str());
+			if(const auto at = env_text(L"MERCATOR_FRAME_PROFILE_COMMAND_DAY"); !at.empty()) view.sim_stop_day = profile_command_day = _wtoi(at.c_str());
 			view.clock.set_speed(unsigned(std::clamp(speed_text.empty() ? 3 : _wtoi(speed_text.c_str()), 1, int(preview_clock::max_speed))));
 			view.clock.pause(false);
 			preview_clock_profile::on = true;
 			frame_profile << "frame\tcalendar_ms\tvisuals_ms\tdraw_ms\tpresent_ms\tday\n";
 		}
+		// The simulation thread (preview::start_sim_worker) for the interactive game; MERCATOR_SIM_THREAD=0 keeps the days
+		// on this thread. It is stopped before the view goes, whichever way the loop ends.
+		struct sim_worker_guard {
+			preview& view;
+			~sim_worker_guard() { try { view.stop_sim_worker(); } catch(...) {} }
+		} sim_guard{view};
+		if(eu4 && env_text(L"MERCATOR_SIM_THREAD") != L"0"
+#ifdef MERCATOR_EU4_PREVIEW
+				&& !water_capture
+#endif
+				) view.start_sim_worker();
+		if(frame_profile.is_open()) frame_profile << "# sim_thread " << (view.sim_threaded ? 1 : 0) << '\n';
 		while(!view.exit) {
 			MSG message{};
 			while(PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
@@ -10252,7 +10513,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			if(eu4) {
 				const auto delta = std::min(std::chrono::duration_cast<preview_clock::duration>(now - previous_frame),
 					preview_clock::duration(std::chrono::milliseconds(250)));
-				view.update_calendar(delta);
+				if(view.sim_threaded) view.sim_sync_frame();
+				else view.update_calendar(delta);
 				calendar_ms = ms_since(now);
 				const auto visuals_began = std::chrono::steady_clock::now();
 				view.advance_visuals(delta);
@@ -10269,7 +10531,27 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				SwapBuffers(state.win_ptr->opengl_window_dc);
 				frame_profile << profile_frames << '\t' << calendar_ms << '\t' << visuals_ms << '\t' << draw_ms << '\t' << ms_since(present_began)
 					<< '\t' << state.current_date.value << '\n';
-				if(--profile_frames > 0) continue;
+				// MERCATOR_FRAME_PROFILE_COMMAND_DAY=<day>: the clock first stops at that day; a player command (a loan) then
+				// runs as a transaction and the clock goes on to MERCATOR_FRAME_PROFILE_UNTIL_DAY, so a run with the simulation
+				// thread and one without compare with a command in them.
+				if(profile_command_day >= 0 && !view.clock.running && int(state.current_date.value) == profile_command_day) {
+					profile_command_day = -1;
+					view.sim_transaction([&] {
+						view.activate_ui({preview_ui_action::take_loan});
+						view.sim_stop_day = profile_until_day;
+						view.clock.pause(false);
+					});
+					frame_profile << "# command_at " << state.current_date.value << '\n';
+					continue;
+				}
+				// MERCATOR_FRAME_PROFILE_UNTIL_DAY=<day>: profile until the clock stops at that day instead of a number of frames.
+				if(view.sim_stop_day >= 0 ? view.clock.running || int(state.current_date.value) < view.sim_stop_day : --profile_frames > 0)
+					continue;
+				view.stop_sim_worker(); // its last days are in the date written below and in the profile
+				frame_profile << "# end_day " << state.current_date.value << '\n';
+				preview_sampler::instance().finish();
+				if(char state_path[512] = {}; GetEnvironmentVariableA("MERCATOR_STATE_DUMP", state_path, sizeof(state_path)))
+					view.write_state_dump(state_path);
 				std::vector<std::pair<double, std::string>> parts;
 				for(auto const& [name, ms] : preview_clock_profile::ms) parts.emplace_back(ms, name);
 				std::ranges::sort(parts, std::greater{});

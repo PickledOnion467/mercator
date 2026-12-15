@@ -32,6 +32,7 @@
 #include "world_preview_vegetation.hpp"
 #include "world_preview_catalog.hpp"
 #include "world_preview_clock.hpp"
+#include "world_preview_snapshot.hpp"
 #include "eu4_preview_definitions.hpp"
 #include "eu4_preview_ai_favors.hpp"
 #include "eu4_preview_ai_claims.hpp"
@@ -77,6 +78,44 @@ int main(int argc, char** argv) {
 	try {
 		expect(argc == 2, "Expected the synthetic simulation fixture directory");
 		const std::filesystem::path sim(argv[1]);
+		// The simulation thread's snapshot (world_preview_snapshot.hpp): publishing copies what the simulation changes and
+		// leaves the interface its palettes, label paths and label placement; a command's swap exchanges only the former.
+		{
+			preview_catalog view, authoritative;
+			for(auto* c : {&view, &authoritative}) {
+				c->countries.resize(3);
+				c->owners = {0, 1, 2};
+				c->political_colors = {0, 0, 0};
+				c->label_paths.resize(1);
+			}
+			authoritative.owners[2] = 1;
+			authoritative.countries[1].military.treasury = 250;
+			authoritative.countries.resize(4); // a country released since the last publish
+			authoritative.countries[1].first_path = 7;
+			authoritative.political_colors[2] = 0xff0000ffu; // the simulation never writes these; a stale value must not arrive
+			view.political_colors[2] = 0xff00ff00u;
+			view.label_paths.resize(5);
+			view.countries[1].first_path = 2;
+			view.countries[1].last_path = 5;
+			view.countries[1].has_label_anchor = true;
+			preview_catalog_publish(view, authoritative);
+			expect(view.owners[2] == 1 && view.countries.size() == 4 && view.countries[1].military.treasury == 250,
+				"Publishing did not copy the simulation's state to the interface");
+			expect(view.political_colors[2] == 0xff00ff00u && view.label_paths.size() == 5 && view.countries[1].first_path == 2 &&
+				view.countries[1].last_path == 5 && view.countries[1].has_label_anchor,
+				"Publishing overwrote the interface's palettes or label layout");
+			expect(authoritative.political_colors[2] == 0xff0000ffu && authoritative.label_paths.size() == 1 && authoritative.owners[2] == 1,
+				"Publishing changed the authoritative catalog");
+			// A command runs on the authoritative state with the interface's own members in place, then swaps back.
+			preview_catalog_swap(view, authoritative);
+			expect(view.countries.size() == 4 && view.label_paths.size() == 5 && view.political_colors[2] == 0xff00ff00u &&
+				authoritative.label_paths.size() == 1, "A command's swap moved the interface's own members");
+			view.owners[1] = 2;
+			view.political_colors[1] = 0xffabcdefu;
+			preview_catalog_swap(view, authoritative);
+			expect(authoritative.owners[1] == 2 && view.owners[1] == 1 && view.political_colors[1] == 0xffabcdefu,
+				"A command's change did not reach the authoritative state, or the interface lost its palette change");
+		}
 		// Gameplay defines through the mod overlay, and simulation behaviour that follows them.
 		const DataFiles base_game(sim / "base");
 		const DataFiles modded(sim / "base", {read_mounted_mod(sim / "mod" / "descriptor.mod", sim / "mod")});

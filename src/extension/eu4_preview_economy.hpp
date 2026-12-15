@@ -17,7 +17,7 @@ struct preview_economy_inputs {
 	double manufactory_goods_factor = 2.0; // measured on a modded 1577 save (fit 1.998); not confirmed on vanilla
 };
 
-inline double preview_country_modifier(preview_country const& country, std::string const& key) {
+inline double preview_country_modifier(preview_country const& country, std::string_view key) {
 	const auto found = country.start_modifiers.find(key);
 	return found == country.start_modifiers.end() ? 0.0 : found->second;
 }

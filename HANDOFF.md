@@ -59,7 +59,7 @@ Order of work as the owner set it before that:
 
 Questions the owner hasn't answered yet:
 1. When every merchant is busy, should clicking a trade node move one there?
-2. Move the simulation to a worker thread to end the monthly freeze?
+2. Answered 2026-12-14: yes. The simulation runs on its own thread (section 3, "Simulation worker thread").
 3. Answered 2026-12-14: shadows stay on by default, are a graphics setting (in-game menu, Options, Shadows; saved
    as `shadows=yes/no` in mercator_settings.txt, in MERCATOR_DATA_DIR or the user's settings folder), and
    `MERCATOR_MODEL_SHADOWS=0` turns them off for a run without saving, for comparisons with EU4 captures taken with
@@ -68,6 +68,45 @@ Questions the owner hasn't answered yet:
 ## 3. State now
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
+- **Simulation worker thread** (owner: keep rendering and input responsive whatever the speed; snapshots, authoritative
+  commands, determinism, benchmarks before and after). `simulate_day()` in world_preview_win.cpp is the one day step:
+  headless runs, tests and probes call it on the interface thread through `update_calendar`; the interactive map runs
+  it on `sim_thread_main` against `worker_catalog`, the authoritative state. The interface draws `data.catalog`, a
+  snapshot copied between days by `preview_catalog_publish` (world_preview_snapshot.hpp). Members a snapshot never
+  copies (static assets and the interface's own colours and labels) are listed once in `preview_for_kept_members`:
+  a new catalog member that only loaders write belongs there, anything the day step writes must not. Every window
+  message that can carry a command runs inside `sim_transaction`: the simulation stops at the next day boundary, the
+  authoritative state is swapped in, the command runs on it, and a snapshot is published, so commands apply between
+  days in the order given, as before. Day effects for the view (ownership views, event year, invalidate) are queued by
+  the day step and applied on the interface thread. At speed 5 a snapshot is published at most every 100 ms. The
+  worker stays off with tick hooks registered or `MERCATOR_SIM_THREAD=0`. Commands are interface actions run as
+  transactions, not yet serialisable command objects: those are the next step for multiplayer replay.
+  Test switches: `MERCATOR_FRAME_PROFILE_UNTIL_DAY` (both threads stop on the same day),
+  `MERCATOR_FRAME_PROFILE_COMMAND_DAY` (a loan taken as a transaction on that day), `MERCATOR_FRAME_PROFILE_AFTER_DAYS`.
+  Checked: threaded and synchronous state dumps identical at day 400 with and without the command; the seeded
+  1100-day run and the s44/s45 exactness dumps identical to before the thread.
+  Benchmarks on an idle machine (600 frames, seed 7, hidden window), before -> after:
+  speed 3: 3.2 -> 3.4 days/s, 69 -> 71 fps, worst frame 1939 -> 69 ms;
+  speed 5: 6.7 -> 8.0 days/s, 6.7 -> 60 fps, worst frame 1971 -> 84 ms;
+  speed 5 at day 18250 (about 1494): 5.7 -> 14.3 days/s, 5.7 -> 15 fps. The late game's remaining stalls were the
+  whole-map border strips rebuilt on the frame after an owner or controller change (about 600 ms):
+  `preview_boundaries::flush_strips` now builds its five strip sets in parallel and, while the worker runs
+  (`async_strips`), off the drawing thread from copies of the owners and controllers; the map draws the previous
+  strips until the build is uploaded. Headless and test runs build them at once, as before. Not yet re-measured
+  late with the background builds (that profiling run was cut off).
+- **Simulation speed-ups, same results** (sampling profile of the late game: about 40% of the day in string compares and
+  hashing, a third of the day under the trigger evaluator): literal key compares are `string_view` compares (no strlen
+  per compare); `preview_eval_trigger_node_impl` keeps the commonest leaves and AND/OR/NOT and calls the long chain,
+  `preview_eval_trigger_node_slow`, out of line (frame 128 bytes instead of 31 KB, so nesting no longer probes the
+  stack); defines and scripted triggers use `preview_fast_hash`; `start_modifiers` takes `string_view` lookups with a
+  hash equal to std::hash<std::string> (same buckets, same iteration order). All threads have a 16 MB stack
+  (CMakeLists, /STACK): the 31 KB frame once overflowed 1 MB on a deep script, and mods may nest deeper. Wall times of
+  the 1100-day check run vary with machine load (28 s a year in one run, 36-41 s in another, against 31-33 s before):
+  the speed-up of the day itself is not yet measured cleanly; profile a late game with MERCATOR_SAMPLE_PROFILE first. Determinism checked as above.
+- **Profiling tools**: `MERCATOR_SAMPLE_PROFILE=<file>` samples the simulation thread's stack about every millisecond and
+  writes self and inclusive counts with inlined functions resolved from the PDB (world_preview_sampler.hpp; keep the
+  .pdb next to the .exe); `MERCATOR_SAMPLE_FROM_DAY` starts it later. `MERCATOR_CRASH_STACK=1` prints a crash's stack.
+  `tools/eu4_parity/run_game.ps1` now always runs with a hidden window.
 - **Merchants as EU4 sends them** (owner: match EU4, never silently move a merchant): the trade page's Send opens
   `send_merchant_window` (countrytradeview.gui geometry): Collect from Trade (office), Transfer Trade Power toward each
   outgoing link (transit), Cancel, Recall. `preview_merchant_command_refusal` (eu4_preview_trade.hpp) mirrors
@@ -229,9 +268,12 @@ Scripted triggers and effects already substitute `$param$`, so `value = $amount$
 
 ## 4. Running processes
 
-- A full seeded campaign (1444-1821, seed 1) runs from `D:\mercator_runs\full_s1` (exe Mercator_5259aa5.exe, outputs
-  g-years.txt, wars.txt, ledger.txt), started 2026-12-14. It reached 1550 at about 24 s a game year (above the
-  17 s target). Let it finish. If an EU4 observer study and its `tools/eu4_study/resume_archive.ps1`
+- None of this session's. The full seeded campaign in `D:\mercator_runs\full_s1` (1444-1821, seed 1, exe
+  Mercator_5259aa5.exe; g-years.txt, wars.txt, ledger.txt) finished: 137300 days in 10766 s, a mean of 28.6 s a game
+  year (target 17 s), slowest 1663 at 78.5 s. 1821: 22 wars, 417 countries with land (665 at the start), 448
+  alliances, total treasury about 2.83 million ducats (the AI hoards), force limit 10073, 26 countries over their
+  limit. Its exit code 1 is the interface check after the campaign: "A panel click reached the map" on the late-game
+  state (g.bmp.txt), an open bug. If an EU4 observer study and its `tools/eu4_study/resume_archive.ps1`
   watcher are running, leave them alone.
 - Start long jobs from Bash as `powershell -NoProfile -ExecutionPolicy Bypass -File ...` in the background, never as a
   PowerShell-tool background task: stopping one of those once killed the study watcher. Never stop a task you didn't

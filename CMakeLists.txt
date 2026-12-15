@@ -115,6 +115,11 @@ add_subdirectory(ParserGenerator)
 add_subdirectory(FifInterfaceGenerator)
 
 add_library(AliceCommon INTERFACE)
+# Script triggers and effects nest (scopes, scripted triggers, AND/OR/NOT), and mods may nest them deeper than the base
+# game: every thread (the simulation, the parallel AI passes) gets 16 MB of stack address space instead of 1 MB.
+if(MSVC)
+	target_link_options(AliceCommon INTERFACE /STACK:16777216)
+endif()
 target_compile_definitions(AliceCommon INTERFACE "PROJECT_ROOT=\"${PROJECT_SOURCE_DIR}\"")
 if(WIN32)
 	# string(REPLACE "/GR" "" CMAKE_CXX_FLAGS ${CMAKE_CXX_FLAGS})

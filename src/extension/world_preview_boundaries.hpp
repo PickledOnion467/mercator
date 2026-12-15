@@ -1,5 +1,11 @@
 #pragma once
 #include <unordered_set>
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <execution>
+#include <future>
+#include <memory>
 
 #include <queue>
 #include <unordered_map>
@@ -162,14 +168,6 @@ public:
 		if(!defer_strips) flush_strips(owners);
 		return result;
 	}
-	void flush_strips(std::span<const unsigned> owners) {
-		if(ribbon_dirty && ribbon_vao) ribbon_vertices = upload_strips(ribbon_vbo, build_strips(owners, false, ribbon_half));
-		if(state_dirty && state_vao) state_vertices = upload_strips(state_vbo, build_strips(owners, true, state_half));
-		// EU4's kind 1, 6 and 7 strips follow the same changes (FUN_1412dd0c0 re-kinds every border).
-		if(ribbon_dirty || state_dirty)
-			for(const int set : {int(plain_strips), int(state_strips), int(occupied_strips)}) build_eu4_strips(set, owners);
-		ribbon_dirty = state_dirty = false;
-	}
 	bool ribbon_dirty = false, state_dirty = false;
 
 	size_t land_index_bytes() const {
@@ -180,6 +178,7 @@ public:
 	preview_river_material river_material;
 
 	void release() {
+		if(strip_job.valid()) strip_job.wait();
 		river_material.release();
 		glDeleteProgram(program);
 		glDeleteBuffers(1, &indirect);
@@ -211,6 +210,7 @@ public:
 			std::vector<unsigned> const& owners, std::vector<uint8_t> const& lakes,
 			unsigned first_water, std::vector<unsigned char> const* rivers, preview_lighting const& lighting,
 			std::vector<uint8_t> const* heightmap = nullptr, float sea_level = 94.7f) {
+		if(strip_job.valid()) strip_job.wait(); // a strip build reads the segments rebuilt here
 		if(width >= UINT16_MAX / 2 || height >= UINT16_MAX / 2)
 			throw std::runtime_error("Preview boundary coordinates exceed the supported raster size");
 		using batches = std::array<std::vector<segment>, kinds>;
@@ -619,8 +619,8 @@ public:
 			}
 			for(auto& batch : tiles)
 				if(batch.land.count) partition_land(batch, owners, std::span(lines[province_line]).subspan(batch.land.first));
-			ribbon_mesh = build_strips(owners, false, ribbon_half);
-			state_mesh = build_strips(owners, true, state_half);
+			ribbon_mesh = build_strips(owners, false, ribbon_half, 0, -1, province_controllers);
+			state_mesh = build_strips(owners, true, state_half, 0, -1, province_controllers);
 		}
 		std::partial_sum(province_tile_offsets.begin(), province_tile_offsets.end(), province_tile_offsets.begin());
 		auto next = province_tile_offsets;
@@ -1013,27 +1013,30 @@ void main() {
 		return GLsizei(mesh.size());
 	}
 	// The province's controller (its owner where none is recorded).
-	unsigned controller(unsigned id, std::span<const unsigned> owners) const {
-		return id < province_controllers.size() ? province_controllers[id] : owners[id];
+	static unsigned controller(unsigned id, std::span<const unsigned> owners, std::span<const unsigned> controllers) {
+		return id < controllers.size() ? controllers[id] : owners[id];
 	}
+	unsigned controller(unsigned id, std::span<const unsigned> owners) const { return controller(id, owners, province_controllers); }
 	// FUN_1412dbfc0: an edge whose sides differ in owner or controller is kind 7 when either side's controller is set
 	// (occupied), and kind 4/5 (the country ribbon) otherwise.
-	bool occupied_edge(segment const& edge, std::span<const unsigned> owners) const {
+	static bool occupied_edge(segment const& edge, std::span<const unsigned> owners, std::span<const unsigned> controllers) {
 		const auto [a, b] = edge.attributes;
 		if(std::max(a, b) >= owners.size()) return false;
-		if(owners[a] == owners[b] && controller(a, owners) == controller(b, owners)) return false;
-		const auto occupied = [&](unsigned id) { return owners[id] && controller(id, owners) != owners[id]; };
+		if(owners[a] == owners[b] && controller(a, owners, controllers) == controller(b, owners, controllers)) return false;
+		const auto occupied = [&](unsigned id) { return owners[id] && controller(id, owners, controllers) != owners[id]; };
 		return occupied(a) || occupied(b);
 	}
-	bool state_edge(segment const& edge, std::span<const unsigned> owners) const {
+	bool occupied_edge(segment const& edge, std::span<const unsigned> owners) const { return occupied_edge(edge, owners, province_controllers); }
+	bool state_edge(segment const& edge, std::span<const unsigned> owners, std::span<const unsigned> controllers) const {
 		const auto [a, b] = edge.attributes;
 		if(std::max(a, b) >= province_areas.size() || !owners[a] || owners[a] != owners[b]) return false;
-		if(occupied_edge(edge, owners)) return false;
+		if(occupied_edge(edge, owners, controllers)) return false;
 		return province_areas[a] && province_areas[b] && province_areas[a] != province_areas[b];
 	}
+	bool state_edge(segment const& edge, std::span<const unsigned> owners) const { return state_edge(edge, owners, province_controllers); }
 	// eu4_set: the strips run along one of EU4's untinted border kinds instead (see eu4_strip_set).
-	std::vector<ribbon_vertex> build_strips(std::span<const unsigned> owners, bool state, float half, uint16_t selection = 0,
-			int eu4_set = -1) const {
+	std::vector<ribbon_vertex> build_strips(std::span<const unsigned> owners, bool state, float half, uint16_t selection,
+			int eu4_set, std::span<const unsigned> controllers) const {
 		const bool sea_zones = eu4_set == sea_strips;
 		std::vector<ribbon_vertex> mesh;
 		const auto key = [](point p) { return (uint32_t(p.x) << 16) | p.y; };
@@ -1044,7 +1047,7 @@ void main() {
 		const auto edge_key = [](uint32_t a, uint32_t b) { return a < b ? (uint64_t(a) << 32) | b : (uint64_t(b) << 32) | a; };
 		const auto wanted = [&](segment const& edge) {
 			if(selection) return edge.attributes[0] == selection || edge.attributes[1] == selection;
-			return state ? state_edge(edge, owners) : international(edge, owners) && !occupied_edge(edge, owners);
+			return state ? state_edge(edge, owners, controllers) : international(edge, owners) && !occupied_edge(edge, owners, controllers);
 		};
 		for(auto const& edge : selection ? std::span(shore_segments) : std::span<const segment>()) {
 			if(!wanted(edge) || key(edge.a) == key(edge.b)) continue;
@@ -1061,11 +1064,11 @@ void main() {
 		}
 		for(auto const& edge : sea_zones ? std::span(sea_segments) : std::span(land_segments)) {
 			if(eu4_set == plain_strips) {
-				if(international(edge, owners) || state_edge(edge, owners) || occupied_edge(edge, owners)) continue;
+				if(international(edge, owners) || state_edge(edge, owners, controllers) || occupied_edge(edge, owners, controllers)) continue;
 			} else if(eu4_set == occupied_strips) {
-				if(!occupied_edge(edge, owners)) continue;
+				if(!occupied_edge(edge, owners, controllers)) continue;
 			} else if(eu4_set == state_strips) {
-				if(!state_edge(edge, owners)) continue;
+				if(!state_edge(edge, owners, controllers)) continue;
 			} else if(!sea_zones && !wanted(edge)) continue;
 			if(key(edge.a) == key(edge.b)) continue;
 			next[key(edge.a)].push_back(key(edge.b));
@@ -1187,7 +1190,7 @@ public:
 	void build_eu4_strips(int set, std::span<const unsigned> owners) {
 		auto& strips = eu4_strips[set];
 		strips.vertices = strips.material[0] && strips.material[1] && strips.vao
-			? upload_strips(strips.vbo, build_strips(owners, false, eu4_half, 0, set)) : 0;
+			? upload_strips(strips.vbo, build_strips(owners, false, eu4_half, 0, set, province_controllers)) : 0;
 	}
 	// Sets the texture pairs (diffuse, data) and half width after initialize, and builds the strips.
 	void set_eu4_borders(std::array<std::array<GLuint, 2>, eu4_strip_sets> const& materials, float half) {
@@ -1196,6 +1199,69 @@ public:
 			eu4_strips[set].material = materials[set];
 			build_eu4_strips(set, selection_owners);
 		}
+	}
+	// The ribbon, the state strips and EU4's kind 1, 6 and 7 strips (FUN_1412dd0c0 re-kinds every border) are each
+	// rebuilt whole after an owner or controller change. A build reads its own copy of the owners and controllers and
+	// the segments (fixed after initialize), so its five strip sets are built side by side and, with async_strips, off
+	// the drawing thread: the frame keeps drawing the previous strips until the build is uploaded (collect_strips).
+	struct strip_build {
+		std::vector<unsigned> owners, controllers;
+		std::array<bool, 5> wanted{};
+		bool rebuild = false;
+		std::array<std::vector<ribbon_vertex>, 5> built;
+	};
+	static constexpr std::array<int, 3> strip_build_eu4_sets{int(plain_strips), int(state_strips), int(occupied_strips)};
+	std::future<std::unique_ptr<strip_build>> strip_job;
+	bool async_strips = false; // set by the interface while the simulation runs on its own thread
+	void run_strip_build(strip_build& b) const {
+		std::array<size_t, 5> jobs{0, 1, 2, 3, 4};
+		std::for_each(std::execution::par, jobs.begin(), jobs.end(), [&](size_t job) {
+			if(!b.wanted[job]) return;
+			if(job == 0) b.built[job] = build_strips(b.owners, false, ribbon_half, 0, -1, b.controllers);
+			else if(job == 1) b.built[job] = build_strips(b.owners, true, state_half, 0, -1, b.controllers);
+			else b.built[job] = build_strips(b.owners, false, eu4_half, 0, strip_build_eu4_sets[job - 2], b.controllers);
+		});
+	}
+	void upload_strip_build(strip_build const& b) {
+		if(b.wanted[0]) ribbon_vertices = upload_strips(ribbon_vbo, b.built[0]);
+		if(b.wanted[1]) state_vertices = upload_strips(state_vbo, b.built[1]);
+		if(b.rebuild)
+			for(size_t i = 0; i < strip_build_eu4_sets.size(); ++i) {
+				auto& strips = eu4_strips[strip_build_eu4_sets[i]];
+				strips.vertices = b.wanted[2 + i] ? upload_strips(strips.vbo, b.built[2 + i]) : 0;
+			}
+	}
+	// Uploads a finished background build; wait: also one still running.
+	void collect_strips(bool wait) {
+		if(!strip_job.valid()) return;
+		if(!wait && strip_job.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+		const auto b = strip_job.get();
+		upload_strip_build(*b);
+	}
+	void flush_strips(std::span<const unsigned> owners) {
+		collect_strips(!async_strips);
+		if(!ribbon_dirty && !state_dirty) return;
+		// One build at a time: with one still running the flags stay set, and the next flush builds the newest owners.
+		if(strip_job.valid()) return;
+		auto b = std::make_unique<strip_build>();
+		b->rebuild = true;
+		b->wanted = {ribbon_dirty && ribbon_vao != 0, state_dirty && state_vao != 0};
+		for(size_t i = 0; i < strip_build_eu4_sets.size(); ++i) {
+			auto const& strips = eu4_strips[strip_build_eu4_sets[i]];
+			b->wanted[2 + i] = strips.material[0] && strips.material[1] && strips.vao;
+		}
+		b->owners.assign(owners.begin(), owners.end());
+		b->controllers = province_controllers;
+		ribbon_dirty = state_dirty = false;
+		if(!async_strips) {
+			run_strip_build(*b);
+			upload_strip_build(*b);
+			return;
+		}
+		strip_job = std::async(std::launch::async, [this, b = std::move(b)]() mutable {
+			run_strip_build(*b);
+			return std::move(b);
+		});
 	}
 	bool eu4_strips_drawn(int set) const { return eu4_strips[set].vertices != 0; }
 	// Each province's controller (compact ids), and the controller colour the occupied strips are tinted with.
@@ -1567,7 +1633,7 @@ public:
 			glUniform1i(strait_loc, 0);
 		}
 		if(selection_vao && selected != selection_built) {
-			selection_vertices = selected ? upload_strips(selection_vbo, build_strips(selection_owners, false, selection_half, selected)) : 0;
+			selection_vertices = selected ? upload_strips(selection_vbo, build_strips(selection_owners, false, selection_half, selected, -1, province_controllers)) : 0;
 			selection_built = selected;
 		}
 		if(selection_program && selected && selection_vertices) {

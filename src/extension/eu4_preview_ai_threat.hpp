@@ -1,4 +1,5 @@
 #pragma once
+#include <string_view>
 #include "eu4_preview_cores.hpp"
 #include <climits>
 #include "eu4_preview_events.hpp"
@@ -9,6 +10,7 @@
 // units) as the save's `ai = { threat = { id value } }`. All arithmetic in the exe's integers (thousandths) and 17.15
 // fixed point.
 namespace extension {
+using namespace std::string_view_literals;
 namespace {
 struct preview_threat_map {
 	std::vector<int> provinces, ports;                     // +0x1344, +0x1c74 (cored coastal provinces)
@@ -46,7 +48,7 @@ inline preview_threat_map preview_threat_inputs(preview_catalog const& catalog) 
 // common/subject_types counts_for_borders: default yes; no for tributary_state, trade_protectorate and
 // cultural_sphere_of_influence_subject (nahuatl_tributary copies tributary_state but sets yes).
 inline bool preview_subject_counts_for_borders(std::string const& type) {
-	return type != "tributary_state" && type != "trade_protectorate" && type != "cultural_sphere_of_influence_subject";
+	return type != "tributary_state"sv && type != "trade_protectorate"sv && type != "cultural_sphere_of_influence_subject"sv;
 }
 // FUN_1402d0b30's province set for one country: its own provinces (+0x2338) and those of each subject (+0x1a18) whose
 // subject type counts for borders (+0x151).
@@ -163,7 +165,7 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 	for(unsigned b = 1; b < catalog.countries.size(); ++b) {
 		if(b == a || m.provinces[b] == 0) continue;
 		auto const& cb = catalog.countries[b];
-		if(cb.tag == "REB" || cb.tag == "PIR" || cb.tag == "NAT") continue;
+		if(cb.tag == "REB"sv || cb.tag == "PIR"sv || cb.tag == "NAT"sv) continue;
 		// B being A's subject skips B: the test reads A's own relation record about B (A +0x1510, indexed by B) with
 		// FUN_140a6ade0, which holds the link on the overlord's side, so a subject still lists its overlord (the
 		// England1444 save: subjects list their overlord in 63 of 63 vassal pairs, overlords list a subject once). The
@@ -201,7 +203,7 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 		// + n_B x 1000 when B is a human player: the gamestate table +0x1d48 is non-zero for players (the threat test is
 		// "table empty or B's entry non-zero"; the maintenance floor of 0.75 for entries of 0 is the AI's).
 		double ae = 0;
-		for(auto const& o : ca.opinions) if(o.target == b && o.modifier == "aggressive_expansion") ae += o.value;
+		for(auto const& o : ca.opinions) if(o.target == b && o.modifier == "aggressive_expansion"sv) ae += o.value;
 		int term = int(int64_t(int(ae) * 1000) * -(cb.is_emperor ? 5000 : 1000) / 1000);
 		const bool human = b == catalog.player || b == catalog.rolled_player;
 		if(human) term = term * 2 + n_b * 1000;
@@ -302,7 +304,7 @@ inline std::vector<std::pair<unsigned, int>> preview_ai_befriend_list(preview_ca
 	for(unsigned b = 1; b < catalog.countries.size(); ++b) {
 		if(b == a || m.provinces[b] == 0) continue;
 		auto const& cb = catalog.countries[b];
-		if(cb.tag == "REB" || cb.tag == "PIR" || cb.tag == "NAT" || cb.overlord == a) continue;
+		if(cb.tag == "REB"sv || cb.tag == "PIR"sv || cb.tag == "NAT"sv || cb.overlord == a) continue;
 		// B in A's historical rivals (+0x2178, FUN_1403c4e40) is skipped.
 		if(std::ranges::find(ca.historical_rivals, cb.tag) != ca.historical_rivals.end()) continue;
 		double opinion = 0;
@@ -320,7 +322,7 @@ inline std::vector<std::pair<unsigned, int>> preview_ai_befriend_list(preview_ca
 			value += int64_t(mine) * 1000 * milli / 1000;
 		}
 		const int own = threat_of(a, b);
-		value += int64_t(ca.ai_personality == "ai_diplomat" ? own / 2 : own / 4) * 1000;
+		value += int64_t(ca.ai_personality == "ai_diplomat"sv ? own / 2 : own / 4) * 1000;
 		if(ca.overlord && ca.overlord == cb.overlord) value += 1000000;
 		const auto listed = [&](std::vector<std::string> const& l) { return std::ranges::find(l, cb.tag) != l.end(); };
 		if(listed(ca.historical_friends)) value += 400000;
@@ -524,9 +526,9 @@ inline preview_war_feasibility preview_ai_war_feasibility(preview_catalog const&
 	if(f.L < 0.2) return f;
 	f.r = (f.N * 4.0 + f.L) / 5.0;
 	double threshold = weak ? 0.45 : 0.6;
-	if(ca.ai_personality == "ai_militarist") threshold -= 0.03;
-	else if(ca.ai_personality == "ai_capitalist") threshold += 0.05;
-	else if(ca.ai_personality == "ai_diplomat") threshold += 0.1;
+	if(ca.ai_personality == "ai_militarist"sv) threshold -= 0.03;
+	else if(ca.ai_personality == "ai_capitalist"sv) threshold += 0.05;
+	else if(ca.ai_personality == "ai_diplomat"sv) threshold += 0.1;
 	f.possible = f.r >= threshold;
 	f.easy = f.possible && f.r >= 0.8 && f.L >= 0.7;
 	return f;
@@ -632,7 +634,7 @@ inline bool preview_ai_can_declare(preview_catalog const& catalog, unsigned a, u
 		if(rules == catalog.subject_relations_allowed.end()) return false;
 		auto const& fight = rules->second.fight;
 		const auto listed = [&](std::vector<std::string> const& list) {
-			return std::ranges::any_of(list, [&](auto const& type) { return type == "all" || type == ct.subject_type; });
+			return std::ranges::any_of(list, [&](auto const& type) { return type == "all"sv || type == ct.subject_type; });
 		};
 		if(!ct.overlord ? !fight.independent : ct.overlord == ca.overlord ? !listed(fight.same) : !listed(fight.other)) return false;
 	}
@@ -695,9 +697,9 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 		}
 		const unsigned roll = dice() % 10000;
 		double war = catalog.defines.get("NAI.AGGRESSIVENESS", 200.0), bonus = catalog.defines.get("NAI.AGGRESSIVENESS_BONUS_EASY_WAR", 300.0);
-		if(ca.ai_personality == "ai_diplomat") { war *= 0.5; bonus *= 0.5; }
-		else if(ca.ai_personality == "ai_capitalist") { war /= 1.5; bonus /= 1.25; }
-		else if(ca.ai_personality == "ai_militarist") { war *= 1.5; bonus *= 1.5; }
+		if(ca.ai_personality == "ai_diplomat"sv) { war *= 0.5; bonus *= 0.5; }
+		else if(ca.ai_personality == "ai_capitalist"sv) { war /= 1.5; bonus /= 1.25; }
+		else if(ca.ai_personality == "ai_militarist"sv) { war *= 1.5; bonus *= 1.5; }
 		// The treasury factor (FUN_14012e160, literals DAT_141dc1938 1000, DAT_141dc17f4 5, DAT_141dc18d0 120, cap
 		// DAT_141d99d90 3): f = min(3, treasury / ((monthly income + 5) x 120) + 1), the income being the ledger's slots
 		// without 7, 9 - 14 and 17 (one-off income: loans, events, spoils); here tax, production, gold and trade. The roll
@@ -763,7 +765,7 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 			if(std::ranges::find(ca.allies, t) != ca.allies.end()) continue;
 			// FUN_14012e160's first test: when actor and target both have an overlord and the two differ, only an
 			// ai_militarist actor goes on (the strategy's personality, strcmp "ai_militarist").
-			if(ca.overlord && ct.overlord && ca.overlord != ct.overlord && ca.ai_personality != "ai_militarist") continue;
+			if(ca.overlord && ct.overlord && ca.overlord != ct.overlord && ca.ai_personality != "ai_militarist"sv) continue;
 			// The war evaluation builds the declaration and checks it (FUN_140500480, FUN_14050a0a0 -> FUN_140508db0).
 			if(!preview_ai_can_declare(catalog, a, t)) { ++count[9]; continue; }
 			if(short_of_men && with_allies >= preview_ai_manpower_strength(ct) * 40960 / 32768) continue;
@@ -798,7 +800,7 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 					if(!army.navy) (army.owner == a ? regiments_a : regiments_t) += int(army.units.size());
 					else if(army.owner == a)
 						for(auto const& ship : army.units)
-							transports += ship.type < catalog.unit_types.size() && catalog.unit_types[ship.type].kind == "transport";
+							transports += ship.type < catalog.unit_types.size() && catalog.unit_types[ship.type].kind == "transport"sv;
 				}
 				if(transports < std::clamp(std::min(regiments_a, regiments_t) / 5, 5, 15)) continue;
 			}
@@ -806,8 +808,8 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 			if(distance > catalog.defines.get_int("NAI.DIPLOMATIC_INTEREST_DISTANCE", 150)) s = double(int(s) / 8);
 			if(ct.religion_key == ca.religion_key) s *= 0.75;
 			else if(catalog.religion_group_of(ct.religion_key) != catalog.religion_group_of(ca.religion_key)) s *= 2.0;
-			if(ca.ai_personality == "ai_militarist") s *= 1.3;
-			else if(ca.ai_personality == "ai_diplomat") s *= 0.5;
+			if(ca.ai_personality == "ai_militarist"sv) s *= 1.3;
+			else if(ca.ai_personality == "ai_diplomat"sv) s *= 0.5;
 			if(s > 0) { targets.push_back({s, t}); ++count[4]; }
 		}
 		std::ranges::sort(targets, [](auto const& l, auto const& r) { return l.first != r.first ? l.first > r.first : l.second < r.second; });

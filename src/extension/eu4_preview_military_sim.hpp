@@ -1,4 +1,5 @@
 #pragma once
+#include <string_view>
 #include <unordered_map>
 #include <execution>
 #include <queue>
@@ -7,6 +8,7 @@
 // Daily army movement and land battles on the EU4 model. Rules from the installed defines are cited; the constants EU4
 // compiles into the game are approximations and say so.
 namespace extension {
+using namespace std::string_view_literals;
 namespace {
 // War exhaustion from a battle (FUN_1402209c0, called for both sides as the battle ends, FUN_140237d50): each country
 // with armies on a side gains 0.2 x the side's losses (land: in thousands of men; naval: ships), divided by its force
@@ -119,7 +121,7 @@ inline int64_t preview_ai_regiment_damage(preview_country const& c, preview_unit
 	};
 	const int64_t fire_part = preview_ai_damage_poly(ratio("fire_damage", "fire_damage_received")) * fire_phase / 1000;
 	const int64_t shock_poly = preview_ai_damage_poly(ratio("shock_damage", "shock_damage_received"));
-	const size_t kind = t.kind == "cavalry" ? 1 : t.kind == "artillery" ? 2 : 0;
+	const size_t kind = t.kind == "cavalry"sv ? 1 : t.kind == "artillery"sv ? 2 : 0;
 	static constexpr std::array<char const*, 3> fire_keys{"infantry_fire", "cavalry_fire", "artillery_fire"};
 	static constexpr std::array<char const*, 3> shock_keys{"infantry_shock", "cavalry_shock", "artillery_shock"};
 	static constexpr std::array<char const*, 3> power_keys{"infantry_power", "cavalry_power", "artillery_power"};
@@ -237,7 +239,7 @@ inline float preview_step_days(preview_catalog const& catalog, uint16_t from, ui
 inline bool preview_allied(preview_catalog const& catalog, unsigned a, unsigned b) {
 	if(!a || !b || a == b || a >= catalog.management.size()) return false;
 	for(auto const& row : catalog.management[a].diplomacy)
-		if(row.sprite == "GFX_diplomacy_alliances") return std::ranges::find(row.countries, b) != row.countries.end();
+		if(row.sprite == "GFX_diplomacy_alliances"sv) return std::ranges::find(row.countries, b) != row.countries.end();
 	return false;
 }
 inline double preview_supply_limit(preview_catalog const& catalog, uint16_t province, unsigned owner) {
@@ -325,7 +327,7 @@ inline void preview_order_move(preview_catalog& catalog, unsigned army_index, ui
 struct preview_hit { double men = 0, morale = 0; };
 inline preview_hit preview_regiment_hit(preview_unit_type const& attacker, preview_regiment const& from, preview_country const& attacker_country,
 		preview_unit_type const& defender, preview_country const& defender_country, bool shock, int die) {
-	const size_t kind = attacker.kind == "cavalry" ? 1 : attacker.kind == "artillery" ? 2 : 0;
+	const size_t kind = attacker.kind == "cavalry"sv ? 1 : attacker.kind == "artillery"sv ? 2 : 0;
 	const int offensive = int(shock ? attacker.pips[5] : attacker.pips[3]);
 	const int defensive = int(shock ? defender.pips[6] : defender.pips[4]);
 	const auto roll = [](int x) { return 25.0 + 25.0 * std::clamp(x + 2, 0, 21); };
@@ -333,7 +335,7 @@ inline preview_hit preview_regiment_hit(preview_unit_type const& attacker, previ
 	const double tactics = std::max(.05, defender_country.military.military_tactics);
 	const double common = attacker_country.military.discipline * from.strength * multiplier / tactics;
 	preview_hit hit;
-	hit.men = .2 * roll(die + offensive - defensive) * common * (defender.kind == "artillery" ? 2.0 : 1.0);
+	hit.men = .2 * roll(die + offensive - defensive) * common * (defender.kind == "artillery"sv ? 2.0 : 1.0);
 	hit.morale = roll(die + offensive - defensive + int(attacker.pips[1]) - int(defender.pips[2])) * common *
 		(attacker_country.military.land_morale / 2.7) / 1000.0;
 	return hit;
@@ -353,7 +355,7 @@ inline void preview_naval_battle_day(preview_catalog& catalog, preview_catalog::
 		for(const auto a : side.armies)
 			for(unsigned s = 0; s < catalog.armies[a].units.size(); ++s)
 				if(catalog.armies[a].units[s].strength > 0.f) ships.emplace_back(a, s);
-		const auto heavy = [&](auto const& ref) { return catalog.unit_types[catalog.armies[ref.first].units[ref.second].type].kind == "heavy_ship"; };
+		const auto heavy = [&](auto const& ref) { return catalog.unit_types[catalog.armies[ref.first].units[ref.second].type].kind == "heavy_ship"sv; };
 		std::ranges::stable_partition(ships, heavy);
 		std::vector<std::pair<unsigned, unsigned>> line;
 		unsigned width = 0;
@@ -469,7 +471,7 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 					// EU4 takes a regiment out of the battle once it has under 1 man or under 0.01 morale (combat.cpp).
 					if(catalog.armies[a].units[r].strength >= .001f && catalog.armies[a].units[r].morale >= .01f) line.emplace_back(a, r);
 			std::ranges::stable_sort(line, {}, [&](auto const& u) {
-				return catalog.unit_types[catalog.armies[u.first].units[u.second].type].kind == "artillery";
+				return catalog.unit_types[catalog.armies[u.first].units[u.second].type].kind == "artillery"sv;
 			});
 			if(line.size() > width) line.resize(width);
 			return line;
@@ -610,12 +612,12 @@ inline bool preview_lucky_trigger(preview_catalog const& catalog, uint32_t paren
 	for(auto n = nodes[parent].first_child; n; n = nodes[n].next_sibling) {
 		auto const& node = nodes[n];
 		bool holds = false;
-		if(node.block && node.key == "NOT") holds = !preview_lucky_trigger(catalog, n, true);
-		else if(node.block && node.key == "AND") holds = preview_lucky_trigger(catalog, n, false);
-		else if(node.block && node.key == "OR") holds = preview_lucky_trigger(catalog, n, true);
-		else if(!node.block && node.key == "always") holds = node.value == "yes";
-		else if(!node.block && node.key == "exists") holds = node.value == "yes" || node.value == "no" ? false : exists(node.value);
-		else if(!node.block && node.key == "is_year") holds = catalog.start_year >= std::atoi(node.value.c_str());
+		if(node.block && node.key == "NOT"sv) holds = !preview_lucky_trigger(catalog, n, true);
+		else if(node.block && node.key == "AND"sv) holds = preview_lucky_trigger(catalog, n, false);
+		else if(node.block && node.key == "OR"sv) holds = preview_lucky_trigger(catalog, n, true);
+		else if(!node.block && node.key == "always"sv) holds = node.value == "yes"sv;
+		else if(!node.block && node.key == "exists"sv) holds = node.value == "yes"sv || node.value == "no"sv ? false : exists(node.value);
+		else if(!node.block && node.key == "is_year"sv) holds = catalog.start_year >= std::atoi(node.value.c_str());
 		else std::fprintf(stderr, "historial_lucky.txt: trigger %s is not read (counts as false)\n", node.key.c_str());
 		if(any && holds) return true;
 		if(!any && !holds) return false;
@@ -954,10 +956,10 @@ inline unsigned preview_siege_phase_days(preview_catalog const& catalog, preview
 	auto const& b = catalog.countries[besieger];
 	auto const& h = catalog.countries[holder];
 	const auto fp = [](double v) { return int64_t(std::llround(v * 1000.0)); };
-	const bool rebels = b.tag == "REB";
+	const bool rebels = b.tag == "REB"sv;
 	const int64_t ability = rebels ? 0 : fp(preview_siege_modifier(b, "siege_ability"));
 	int64_t tactics = 0;
-	if(!rebels && h.tag != "REB")
+	if(!rebels && h.tag != "REB"sv)
 		tactics = std::clamp<int64_t>((fp(preview_siege_modifier(b, "military_tactics")) - fp(preview_siege_modifier(h, "military_tactics"))) * 250 / 1000, -500, 500);
 	const int64_t defence = fp(preview_siege_modifier(h, "defensiveness")) + fp(preview_siege_local(catalog, province, "local_defensiveness"));
 	const int64_t factor = std::max<int64_t>(100, defence + 1000 - ability - tactics);
@@ -1033,7 +1035,7 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 				if(a.location != province || a.navy || (a.owner != s.besieger && !(std::ranges::find(besieger.allies, a.owner) != besieger.allies.end() && preview_at_war(catalog, a.owner, holder)))) continue;
 				if(a.owner == s.besieger) leader = std::max(leader, a.general_pips[3]);
 				for(auto const& unit : a.units)
-					if(unit.type < catalog.unit_types.size() && catalog.unit_types[unit.type].kind == "artillery") artillery += unit.strength;
+					if(unit.type < catalog.unit_types.size() && catalog.unit_types[unit.type].kind == "artillery"sv) artillery += unit.strength;
 			}
 			const int64_t art_fp = int64_t(std::llround(artillery * 1000.0)) * (1000 + int64_t(std::llround(preview_siege_modifier(besieger, "artillery_level_modifier") * 1000.0))) / 1000;
 			const int64_t art_scaled = art_fp * 1000 / (int64_t(level / 2 + 1) * 1000);
@@ -1042,7 +1044,7 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 			// The coastal term.
 			// The coastal term applies when the controller is the rebels or can have ships (FUN_14036d0b0, eu4.exe's
 			// NOCOLONISE_NO_SHIPS test), taken as owning a coastal province.
-			bool shipping = holder < catalog.countries.size() && catalog.countries[holder].tag == "REB";
+			bool shipping = holder < catalog.countries.size() && catalog.countries[holder].tag == "REB"sv;
 			for(size_t q = 1; !shipping && q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
 				shipping = catalog.owners[q] == holder && catalog.province_profiles[q].coastal;
 			int coastal = 0;
@@ -1052,7 +1054,7 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 					for(auto const& fleet : catalog.armies)
 						if(fleet.navy && fleet.owner == s.besieger && std::ranges::find(catalog.neighbors[province], fleet.location) != catalog.neighbors[province].end())
 							coastal += std::max(0, fleet.general_pips[3]);
-				} else coastal = besieger.tag == "REB" ? -1 : -2;
+				} else coastal = besieger.tag == "REB"sv ? -1 : -2;
 			}
 			const int obsolete = std::max(0, (best_fort - std::max(2, level)) / 2);
 			const int bonus = s.bonus + leader + s.breaches + art_bonus + coastal - level + obsolete + (s.garrison < garrison_full / 2.0 ? 1 : 0);
@@ -1128,14 +1130,14 @@ inline double preview_start_modifier(preview_country const& country, char const*
 // modifier + the global regiment or ship cost modifier), at least 20% of the base.
 inline double preview_unit_cost(preview_country const& country, std::string const& kind) {
 	double base = 10.0, modifier = 0.0;
-	if(kind == "cavalry") { base = 25.0; modifier = preview_start_modifier(country, "cavalry_cost"); }
-	else if(kind == "artillery") { base = 30.0; modifier = preview_start_modifier(country, "artillery_cost"); }
-	else if(kind == "heavy_ship") { base = 50.0; modifier = preview_start_modifier(country, "heavy_ship_cost"); }
-	else if(kind == "light_ship") { base = 20.0; modifier = preview_start_modifier(country, "light_ship_cost"); }
-	else if(kind == "galley") { base = 10.0; modifier = preview_start_modifier(country, "galley_cost"); }
-	else if(kind == "transport") { base = 12.0; modifier = preview_start_modifier(country, "transport_cost"); }
+	if(kind == "cavalry"sv) { base = 25.0; modifier = preview_start_modifier(country, "cavalry_cost"); }
+	else if(kind == "artillery"sv) { base = 30.0; modifier = preview_start_modifier(country, "artillery_cost"); }
+	else if(kind == "heavy_ship"sv) { base = 50.0; modifier = preview_start_modifier(country, "heavy_ship_cost"); }
+	else if(kind == "light_ship"sv) { base = 20.0; modifier = preview_start_modifier(country, "light_ship_cost"); }
+	else if(kind == "galley"sv) { base = 10.0; modifier = preview_start_modifier(country, "galley_cost"); }
+	else if(kind == "transport"sv) { base = 12.0; modifier = preview_start_modifier(country, "transport_cost"); }
 	else modifier = preview_start_modifier(country, "infantry_cost");
-	const bool ship = kind == "heavy_ship" || kind == "light_ship" || kind == "galley" || kind == "transport";
+	const bool ship = kind == "heavy_ship"sv || kind == "light_ship"sv || kind == "galley"sv || kind == "transport"sv;
 	modifier += preview_start_modifier(country, ship ? "global_ship_cost" : "global_regiment_cost");
 	return base * std::max(.2, 1.0 + modifier);
 }
@@ -1174,7 +1176,7 @@ inline double preview_land_upkeep(preview_catalog const& catalog, unsigned owner
 // +0xe10). Against the saves' last-month fleet ledger: 253 of 280 navies exact in the 1444 save (the float formula
 // before: none; it ran 5-13% high). The technology level used is Mercator's military level; all start at the same.
 inline int64_t preview_ship_upkeep_fixed(preview_country const& country, std::string const& kind) {
-	const int64_t factor = kind == "heavy_ship" ? 100 * 1000 / 12000 : kind == "light_ship" ? 30 * 1000 / 12000 : 40 * 1000 / 12000;
+	const int64_t factor = kind == "heavy_ship"sv ? 100 * 1000 / 12000 : kind == "light_ship"sv ? 30 * 1000 / 12000 : 40 * 1000 / 12000;
 	const int64_t cost = int64_t(std::llround(preview_unit_cost(country, kind) * 1000.0));
 	int64_t m = cost * factor / 1000;
 	m = m * (1000 + std::llround(preview_start_modifier(country, "naval_maintenance") * 1000.0)) / 1000;
@@ -1248,10 +1250,10 @@ inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner
 		if(catalog.owners[p] != owner) continue;
 		double fort = 0;
 		for(auto const& building : catalog.province_profiles[p].buildings)
-			if(building == "fort_15th") fort += 1;
-			else if(building == "fort_16th") fort += 2;
-			else if(building == "fort_17th") fort += 3;
-			else if(building == "fort_18th") fort += 4;
+			if(building == "fort_15th"sv) fort += 1;
+			else if(building == "fort_16th"sv) fort += 2;
+			else if(building == "fort_17th"sv) fort += 3;
+			else if(building == "fort_18th"sv) fort += 4;
 		// A mothballed fort costs half (eu4.exe FUN_140157890: x 500 / 1000 for mothball status 2).
 		cost += p < catalog.fort_mothballed.size() && catalog.fort_mothballed[p] ? fort / 2.0 : fort;
 	}
@@ -1283,8 +1285,8 @@ inline void preview_ai_mothball(preview_catalog& catalog, unsigned player) {
 		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold +
 			(id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0);
 		auto const& d = catalog.defines;
-		const double fraction = d.get("NAI.FORT_BUDGET_FRACTION", .3) * (c.ai_personality == "ai_militarist" ? d.get("NAIEconomy.FORT_FRACTION_MILITARIST", 1.25) :
-			c.ai_personality == "ai_capitalist" ? d.get("NAIEconomy.FORT_FRACTION_CAPITALIST", .8) : 1.0);
+		const double fraction = d.get("NAI.FORT_BUDGET_FRACTION", .3) * (c.ai_personality == "ai_militarist"sv ? d.get("NAIEconomy.FORT_FRACTION_MILITARIST", 1.25) :
+			c.ai_personality == "ai_capitalist"sv ? d.get("NAIEconomy.FORT_FRACTION_CAPITALIST", .8) : 1.0);
 		while(preview_fort_upkeep(catalog, id) > fraction * income) {
 			size_t best = 0;
 			for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p)
@@ -1330,9 +1332,9 @@ inline void preview_replay_recruits(preview_catalog& catalog) {
 	static constexpr std::array<char const*, 7> kinds{"infantry", "cavalry", "artillery", "heavy_ship", "light_ship", "galley", "transport"};
 	for(auto& r : catalog.rolled_recruits) {
 		if(r.done || r.day > int(catalog.today) || r.country >= catalog.countries.size() || !catalog.countries[r.country].owned) continue;
-		size_t kind = r.unit == "-ship" ? 5 : 0;
+		size_t kind = r.unit == "-ship"sv ? 5 : 0;
 		std::string const* unit = nullptr;
-		if(r.unit != "-" && r.unit != "-ship") {
+		if(r.unit != "-"sv && r.unit != "-ship"sv) {
 			const auto t = std::ranges::find(catalog.unit_types, r.unit, &preview_unit_type::key);
 			if(t == catalog.unit_types.end()) { r.done = true; continue; }
 			kind = size_t(std::ranges::find(kinds, t->kind) - kinds.begin());
@@ -1383,8 +1385,8 @@ inline int preview_ai_cavalry_share(preview_catalog const& catalog, unsigned id,
 	double width = 0, supply = 0;
 	for(unsigned level = 0; level <= k.tech[2] && level < catalog.technologies[2].size(); ++level)
 		for(auto const& [key, value] : catalog.technologies[2][level].modifiers) {
-			if(key == "combat_width") width += value;
-			else if(key == "supply_limit") supply += value;
+			if(key == "combat_width"sv) width += value;
+			else if(key == "supply_limit"sv) supply += value;
 		}
 	const int64_t n = int64_t(std::min<size_t>(regiments, 50)) * 10;
 	const int64_t s = (fixed(supply) + 1000) * ((n + 1000) * 15) / 1000 / 1000;
@@ -1577,7 +1579,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 			auto& in = inputs[id];
 			const auto count_kind = [&](uint16_t type) {
 				auto const& kind = catalog.unit_types[type].kind;
-				if(kind == "infantry") ++in.kinds[0]; else if(kind == "cavalry") ++in.kinds[1]; else if(kind == "artillery") ++in.kinds[2];
+				if(kind == "infantry"sv) ++in.kinds[0]; else if(kind == "cavalry"sv) ++in.kinds[1]; else if(kind == "artillery"sv) ++in.kinds[2];
 			};
 			for(auto const& army : catalog.armies)
 				if(army.owner == id && !army.navy) { in.fielded += army.units.size(); for(auto const& u : army.units) count_kind(u.type); }
@@ -1674,9 +1676,9 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 					}
 				} else {
 					double sp = .35, sl = .35, sn = .30;
-					if(k.ai_personality == "ai_diplomat") { sl = .30; sn = .35; }
-					else if(k.ai_personality == "ai_militarist") { sp = .30; sl = .40; }
-					else if(k.ai_personality == "ai_colonialist") { sp = .30; sl = .30; sn = .40; }
+					if(k.ai_personality == "ai_diplomat"sv) { sl = .30; sn = .35; }
+					else if(k.ai_personality == "ai_militarist"sv) { sp = .30; sl = .40; }
+					else if(k.ai_personality == "ai_colonialist"sv) { sp = .30; sl = .30; sn = .40; }
 					if(has_loans || saver) {
 						if(!needs_army) { sp += sl / 2; sl /= 2; }
 						sp += sn / 2; sn /= 2;
@@ -1774,7 +1776,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 		auto const& d = catalog.defines;
 		const double army_budget = d.get("NAI.ARMY_BUDGET_FRACTION", .6);
 		const double fraction = m.militarise ? std::min(1.0, army_budget * d.get("NAIEconomy.ARMY_FRACTION_MILITARIZE", 1.5) + d.get("NAIEconomy.FORT_FRACTION_MILITARIZE", 1.33))
-			: army_budget / std::max(1.0, builder) * (k.ai_personality == "ai_militarist" ? d.get("NAIEconomy.ARMY_FRACTION_MILITARIST", 1.25) : 1.0);
+			: army_budget / std::max(1.0, builder) * (k.ai_personality == "ai_militarist"sv ? d.get("NAIEconomy.ARMY_FRACTION_MILITARIST", 1.25) : 1.0);
 		const double low = std::min(fraction / 2, m.militarise ? .75 : .5) * available, high = fraction * available;
 		double army_post = m.militarise ? std::min(post, available)
 			: std::min(high, std::max(std::clamp(land_full, low, high), post - m.budget_saved));
@@ -1794,7 +1796,7 @@ inline void preview_ai_budget_funds(preview_catalog& catalog, unsigned player, b
 			const double regiment_share = k.economy.land_force_limit > 0 ? double(regiments) / k.economy.land_force_limit : 1.0;
 			const double fort_upkeep = fort_post;
 			const double fort_fraction = std::min(1.0, d.get("NAI.FORT_BUDGET_FRACTION", .3) * (m.militarise ? d.get("NAIEconomy.FORT_FRACTION_MILITARIZE", 1.33) :
-				k.ai_personality == "ai_militarist" ? d.get("NAIEconomy.FORT_FRACTION_MILITARIST", 1.25) : k.ai_personality == "ai_capitalist" ? d.get("NAIEconomy.FORT_FRACTION_CAPITALIST", .8) : 1.0));
+				k.ai_personality == "ai_militarist"sv ? d.get("NAIEconomy.FORT_FRACTION_MILITARIST", 1.25) : k.ai_personality == "ai_capitalist"sv ? d.get("NAIEconomy.FORT_FRACTION_CAPITALIST", .8) : 1.0));
 			std::array<post_record, 6> r{};
 			r[0] = {.15 * available, .35 * available, 10.0 / (1.0 + .25 * loans), 0, false};
 			r[0].spending = std::clamp(salaries, r[0].low, r[0].high);
@@ -1954,7 +1956,7 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 		std::array<size_t, 3> kinds{};
 		const auto count_kind = [&](uint16_t type) {
 			auto const& kind = catalog.unit_types[type].kind;
-			if(kind == "infantry") ++kinds[0]; else if(kind == "cavalry") ++kinds[1]; else if(kind == "artillery") ++kinds[2];
+			if(kind == "infantry"sv) ++kinds[0]; else if(kind == "cavalry"sv) ++kinds[1]; else if(kind == "artillery"sv) ++kinds[2];
 		};
 		for(auto const& army : catalog.armies)
 			if(army.owner == id && !army.navy) { regiments += army.units.size(); for(auto const& u : army.units) count_kind(u.type); }
@@ -1993,7 +1995,7 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 	for(auto const& fleet : catalog.armies)
 		if(fleet.navy && fleet.owner < transports.size())
 			for(auto const& ship : fleet.units)
-				transports[fleet.owner] += ship.type < catalog.unit_types.size() && catalog.unit_types[ship.type].kind == "transport";
+				transports[fleet.owner] += ship.type < catalog.unit_types.size() && catalog.unit_types[ship.type].kind == "transport"sv;
 	const auto on_water = [&](uint16_t p) { return p < catalog.water_province.size() && catalog.water_province[p]; };
 	for(auto const& army : catalog.armies)
 		if(!army.navy && !army.units.empty() && army.owner < transports.size() && (on_water(army.location) || std::ranges::any_of(army.path, on_water)))

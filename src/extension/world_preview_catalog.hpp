@@ -375,7 +375,7 @@ struct preview_country {
 	uint32_t first_path = 0, last_path = 0;
 	// Start-date country modifiers (base_values, national traditions, government reforms, technology) summed by key,
 	// and the monthly economy and military values derived from them (eu4_preview_economy.hpp).
-	std::unordered_map<std::string, double> start_modifiers;
+	std::unordered_map<std::string, double, preview_string_hash, std::equal_to<>> start_modifiers;
 	std::array<glm::vec3, 3> unit_colors{glm::vec3(1.f), glm::vec3(1.f), glm::vec3(1.f)}; // common/country_colors color1-3
 	std::array<std::string, 7> unit_keys;        // the unit type keys behind `units` (common/units file stems)
 	std::string unit_type_key;                   // the land units' unit type (history unit_type, else the technology group)
@@ -835,7 +835,7 @@ struct preview_catalog {
 	// file order; fired by preview_fire_on_action.
 	std::unordered_map<std::string, std::vector<std::pair<uint32_t, uint32_t>>> on_actions;
 	std::unordered_map<std::string, unsigned> on_actions_fired; // times each on_action fired (studies)
-	std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> scripted_triggers; // common/scripted_triggers, the same way
+	std::unordered_map<std::string, std::pair<uint32_t, uint32_t>, preview_fast_hash, std::equal_to<>> scripted_triggers; // common/scripted_triggers, the same way
 	std::unordered_map<std::string, std::wstring> event_texts;
 	// common/ideas groups with a category (the idea groups a country chooses): power category 0 adm, 1 dip, 2 mil.
 	struct idea_group_def {
