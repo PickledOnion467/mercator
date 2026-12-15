@@ -1479,6 +1479,14 @@ struct preview {
 			frontend.leader_select_army = -1;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::army_consolidate:
+			// The troop panel's consolidate regiments button (preview_consolidate).
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				preview_consolidate(data.catalog, size_t(selected_army));
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::army_force_march:
 			// The troop panel's forced march toggle (preview_toggle_force_march).
 			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&

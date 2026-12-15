@@ -966,6 +966,26 @@ int main(int argc, char** argv) {
 			a.units.push_back(preview_regiment{uint16_t(1)});
 			expect(same_speed(preview_army_speed_factor(catalog, a, rules), 0.5), "artillery did not set the army's speed");
 		}
+		// Consolidate regiments (FUN_1401a5610 check, FUN_140d691f0 merge, FUN_140adde10 morale by men).
+		{
+			preview_catalog catalog;
+			catalog.unit_types.resize(2);
+			catalog.unit_types[0].kind = "infantry";
+			catalog.unit_types[1].kind = "cavalry";
+			preview_army a;
+			a.owner = 1;
+			a.units = {{0, .6f, 2.f}, {1, .5f, 1.f}, {0, .7f, 1.f}, {0, 1.f, 3.f}, {0, .5f, 3.f}};
+			catalog.armies.push_back(a);
+			expect(preview_consolidate_refusal(catalog, 0).empty() && preview_consolidate(catalog, 0), "two under-strength infantry could not consolidate");
+			auto const& u = catalog.armies[0].units;
+			// 600 + 400 of the 700 (morale (600 x 2 + 400 x 1) / 1000 = 1.6); the 300 left + 500 make 800 (morale 2.25).
+			expect(u.size() == 4 && std::lround(u[0].strength * 1000) == 1000 && std::abs(u[0].morale - 1.6f) < 1e-4f &&
+				std::lround(u[2].strength * 1000) == 800 && std::abs(u[2].morale - 2.25f) < 1e-4f && u[1].type == 1 && u[3].strength == 1.f,
+				"consolidation did not move men in order and average morale by men");
+			expect(preview_consolidate_refusal(catalog, 0) == "CANNOT_CONSOLIDATE_FULL_STRENGTH", "one under-strength regiment per kind could still consolidate");
+			catalog.armies[0].state = preview_army::activity::fighting;
+			expect(preview_consolidate_refusal(catalog, 0) == "EStopMissionReason_InCombat", "an army in combat could consolidate");
+		}
 		// Leader death (FUN_140868e80, daily from FUN_1402ee280): no roll under 5 working years; the chance grows with
 		// (years - 20) / LEADER_WORK_YEARS_DEATH_FACTOR; a recorded death date removes the general from its army.
 		{

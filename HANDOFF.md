@@ -199,6 +199,11 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - At day 30 no country pays (probe `MERCATOR_FRAME_PROFILE_LEADER_UPKEEP`; FRA land 2/2). A third recruited
     general costs France 1 military power a month.
   - The military view's ARMY/NAVY_LEADER_LABEL uses the same counts and pools.
+- **Consolidate regiments** (`preview_consolidate`, troop panel button): check FUN_1401a5610 (not in combat; a 0-man
+  regiment or two under-strength regiments of a kind; else CANNOT_CONSOLIDATE_FULL_STRENGTH); merge FUN_140d691f0 in
+  army order within a unit type, morale averaged by men (FUN_140adde10), empty donors removed. Not ported: the
+  unidentified +0x64 key and Shift-click. The AI never uses it, so AI runs are unchanged.
+- **Detach damaged** is naval (UNIT_DETACH_DAMAGED / UNIT_AUTO_REPAIR_DAMAGED); its command is not yet located.
 - **Army speed** (`preview_army_speed_factor`, FUN_1401a6800 "vSpeed"): daily progress x (1 + movement_speed + maneuver
   x 0.05 + FORCE_MARCH_FACTOR + HOSTILE_TERRITORY_SPEED_MODIFIER when hostile) x (ARTILLERY/INFANTRY/CAVALRY_SPEED of the
   slowest kind / INFANTRY_SPEED). Not ported: shattered retreat, province local_*_movement_speed, attached armies.

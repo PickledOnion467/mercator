@@ -17845,8 +17845,9 @@ guiTypes = {
 				mercator_when = "!lower_window_shown"
 				position = { x = 444 y = 418 }
 				quadTextureSprite = "GFX_unitpanel_button_consolidate"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Consolidate regiments: not simulated yet."
+				mercator_action = "army_consolidate"
+				mercator_enabled_when = "army_can_consolidate"
+				mercator_tooltip = "{army_consolidate_tooltip}"
 			}
 			guiButtonType = {
 				name = "army_button_force_march"

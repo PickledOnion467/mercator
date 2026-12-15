@@ -1342,6 +1342,50 @@ inline int preview_siege_force_thousands(preview_catalog const& catalog, preview
 // (preview_siege_force_thousands x 1,000 men; DETSIEG_NOTENOUGH). Regiment men are whole men as the exe keeps them.
 // Not ported: condottieri, mercenary companies and the province flags at +0x468 / +0x3f8.
 inline int preview_regiment_men(preview_regiment const& r) { return int(std::lround(r.strength * 1000.0)); }
+// Consolidate regiments (the unit panel's consolidate_button; CONSOLIDATE_BUTTON / CONSOLIDATE_BUTTON2).
+//  - Allowed (FUN_1401a5610, unit vfunc +0x148) unless the unit is in combat (EStopMissionReason_InCombat), when a
+//    regiment has no men, or two regiments below full strength share a kind (unit type +0x10) and key (+0x64);
+//    otherwise CANNOT_CONSOLIDATE_FULL_STRENGTH.
+//  - The merge (command vtable 0x141d1d350, execute FUN_140d691f0): each regiment below full strength, in the army's
+//    order, takes men from the later regiments of the same unit type and key that are below full, until full. Moving
+//    men (FUN_140adde10) averages morale by men: (old men x old morale + added x donor morale) / new men. A donor left
+//    with no men is removed.
+// Not ported: the +0x64 key (unidentified; all Mercator regiments share it), and Shift-click, which keeps
+// 0-strength regiments for later reinforcement.
+inline std::string_view preview_consolidate_refusal(preview_catalog const& catalog, size_t index) {
+	if(index >= catalog.armies.size() || catalog.armies[index].units.empty()) return "NO_UNIT";
+	auto const& army = catalog.armies[index];
+	if(army.battle != UINT_MAX || army.state == preview_army::activity::fighting) return "EStopMissionReason_InCombat";
+	std::vector<std::string_view> seen;
+	for(auto const& r : army.units) {
+		const int men = int(std::lround(r.strength * 1000.0));
+		if(men == 0) return {};
+		if(men >= 1000) continue;
+		const std::string_view kind = r.type < catalog.unit_types.size() ? std::string_view(catalog.unit_types[r.type].kind) : std::string_view{};
+		if(std::ranges::find(seen, kind) != seen.end()) return {};
+		seen.push_back(kind);
+	}
+	return "CANNOT_CONSOLIDATE_FULL_STRENGTH";
+}
+inline bool preview_consolidate(preview_catalog& catalog, size_t index) {
+	if(!preview_consolidate_refusal(catalog, index).empty()) return false;
+	auto& units = catalog.armies[index].units;
+	const auto men = [](preview_regiment const& r) { return int(std::lround(r.strength * 1000.0)); };
+	for(size_t i = 0; i < units.size(); ++i) {
+		if(men(units[i]) >= 1000) continue;
+		for(size_t j = i + 1; j < units.size() && men(units[i]) < 1000;) {
+			if(units[j].type != units[i].type || men(units[j]) >= 1000) { ++j; continue; }
+			const int old = men(units[i]), moved = std::min(1000 - old, men(units[j]));
+			const int now = old + moved;
+			units[i].morale = now > 0 ? float((double(old) * units[i].morale + double(moved) * units[j].morale) / now) : 0.f;
+			units[i].strength = float(now / 1000.0);
+			units[j].strength = float((men(units[j]) - moved) / 1000.0);
+			if(men(units[j]) < 1) units.erase(units.begin() + std::ptrdiff_t(j));
+			else ++j;
+		}
+	}
+	return true;
+}
 inline std::string_view preview_detach_siege_refusal(preview_catalog const& catalog, size_t index) {
 	if(index >= catalog.armies.size()) return "NO_UNIT";
 	auto const& army = catalog.armies[index];
