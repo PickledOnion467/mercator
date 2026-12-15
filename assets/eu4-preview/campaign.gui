@@ -1801,7 +1801,9 @@ guiTypes = {
 							quadTextureSprite = "GFX_select_button"
 							mercator_when = "row_can_select"
 							mercator_enabled_when = "row_select_enabled"
-							mercator_tooltip = "Select Culture\\nChanging the primary culture is not simulated yet."
+							mercator_action = "culture_select"
+							mercator_argument = "row"
+							mercator_tooltip = "{row_select_tooltip}"
 						}
 						guiButtonType = {
 							name = "government_accepted_row_promote"
@@ -1910,7 +1912,9 @@ guiTypes = {
 							quadTextureSprite = "GFX_select_button"
 							mercator_when = "row_can_select"
 							mercator_enabled_when = "row_select_enabled"
-							mercator_tooltip = "Select Culture\\nChanging the primary culture is not simulated yet."
+							mercator_action = "culture_select"
+							mercator_argument = "row"
+							mercator_tooltip = "{row_select_tooltip}"
 						}
 						guiButtonType = {
 							name = "government_other_row_promote"

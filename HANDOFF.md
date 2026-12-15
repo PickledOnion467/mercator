@@ -205,8 +205,11 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   demote gives the culture's provinces accepted_culture_demoted for PS_REMOVE_ACCEPTED_CULTURE_UNREST_DURATION x 360 days.
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
-  identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots. Not done: the
-  primary-culture Select button.
+  identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Primary culture** (`preview_set_primary_culture`, the accepted rows' Select button, action culture_select): check
+  FUN_1402fa1f0 (accepted or same group; >= 500 thousandths of state development; PS_SET_PRIMARY_CULTURE diplomatic
+  power), effect case 0x20 (new primary leaves the accepted list, the old primary is accepted). Not ported:
+  CHANGE_CULTURE_CANNOT_GOV_REFORMS. Live (TUR): Turkish 54%, Bulgarian 22.5% / Greek 20.3% refused TOO_WEAK.
 - **Recruit admiral / conquistador / explorer** (`preview_recruit_leader`, military view buttons, action recruit_leader
   1-3): CCreateLeaderCommand FUN_14086c1a0. Cost types 4-6 (PS_BUY_ADMIRAL x (1 + leader_cost + admiral_cost);
   conquistador and explorer x (1 + leader_cost)); admiral and explorer paid in diplomatic power. Pips FUN_140863420:

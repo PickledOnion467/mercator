@@ -1249,6 +1249,37 @@ int main(int argc, char** argv) {
 			preview_set_culture_accepted(catalog, 1, "cornish", false);
 			expect(!preview_culture_accepted(k, "cornish"), "remove_accepted_culture did not remove the culture");
 		}
+		// Changing the primary culture (FUN_1402fa1f0 check, FUN_14094fcb0 case 0x20 effect).
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(2);
+			catalog.culture_groups = {{"english", "british"}, {"welsh", "british"}, {"breton", "french"}};
+			auto& k = catalog.countries[1];
+			k.owned = true;
+			k.culture_key = "english";
+			k.culture_group_key = "british";
+			k.accepted_culture_keys = {};
+			k.military.power[1] = 150;
+			catalog.owners = {0, 1, 1, 1};
+			catalog.province_profiles.resize(4);
+			const std::array<std::string, 4> cultures{"", "welsh", "english", "breton"};
+			for(size_t q = 1; q < 4; ++q) {
+				catalog.province_profiles[q].kind = preview_province_kind::land;
+				catalog.province_profiles[q].culture_key = cultures[q];
+				catalog.province_profiles[q].area_key = "a";
+				catalog.province_profiles[q].development = {3, 3, 3};
+			}
+			catalog.states["a|1"] = true;
+			expect(preview_primary_culture_refusal(catalog, 1, "breton") == "SET_PRIMARY_CULTURE_WRONG_TYPE", "a culture of another group could become primary");
+			expect(preview_primary_culture_refusal(catalog, 1, "welsh") == "SET_PRIMARY_CULTURE_TOO_WEAK", "a third of the development was enough for a primary culture");
+			catalog.province_profiles[1].development = {10, 10, 10};
+			expect(preview_set_primary_culture(catalog, 1, "welsh") && k.culture_key == "welsh" && k.military.power[1] == 50 &&
+				preview_culture_accepted(k, "english") && std::ranges::find(k.accepted_culture_keys, std::string("welsh")) == k.accepted_culture_keys.end(),
+				"the primary culture change did not cost 100, make welsh primary and accept english");
+			catalog.defines.values["NCountry.PS_SET_PRIMARY_CULTURE"] = 30; // a mod's cost
+			expect(preview_primary_culture_cost(catalog, k) == 30, "a mod's primary culture cost was not used");
+		}
 		// Admirals, conquistadors and explorers (FUN_14086c1a0 cost types 4-6 and power kind, FUN_140863420 naval pips).
 		{
 			preview_catalog catalog;

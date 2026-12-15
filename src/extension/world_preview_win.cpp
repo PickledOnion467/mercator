@@ -1454,6 +1454,14 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::culture_select:
+			// The government view's select button on an accepted culture's row: make it the primary culture.
+			if(const auto player = frontend.playing_country(); player) {
+				const auto key = frontend.culture_row_key(0, size_t(target.argument));
+				if(!key.empty() && preview_set_primary_culture(data.catalog, unsigned(player), key)) preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::culture_promote:
 		case preview_ui_action::culture_demote:
 			// The government view's promote (other cultures' rows) / demote (accepted rows) buttons; the argument is the row.
@@ -11055,6 +11063,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							auto& c = cat.countries[player];
 							const auto accepted = [&] { std::string out; for(auto const& k : c.accepted_culture_keys) out += k + ","; return out; };
 							frame_profile << "# culture start dip " << c.military.power[1] << " accepted [" << accepted() << "]\n";
+							for(size_t row = 0; !view.frontend.culture_row_key(0, row).empty(); ++row) {
+								const auto key = view.frontend.culture_row_key(0, row);
+								frame_profile << "# culture select " << row << " " << key << " share " << preview_culture_state_share(cat, player, key)
+									<< " refusal '" << preview_primary_culture_refusal(cat, player, key) << "'\n";
+							}
 							for(size_t row = 0; !view.frontend.culture_row_key(1, row).empty(); ++row) {
 								const auto key = view.frontend.culture_row_key(1, row);
 								const auto refusal = preview_promote_culture_refusal(cat, player, key);

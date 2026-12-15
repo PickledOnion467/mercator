@@ -4258,6 +4258,67 @@ inline void preview_set_culture_accepted(preview_catalog& catalog, unsigned coun
 		to.push_back({label != catalog.culture_labels.end() ? label->second : simple_fs::utf8_to_native(culture), 0, 0, culture});
 	}
 }
+// Changing the primary culture (the government view's select button; check FUN_1402fa1f0):
+//  - not the primary already; accepted or of the primary culture's group (SET_PRIMARY_CULTURE_WRONG_TYPE);
+//  - at least half (the exe's literal 500 thousandths) of the development of the country's state provinces
+//    (FUN_1402fcfa0: provinces with a state, +0x2e0) is of that culture (SET_PRIMARY_CULTURE_TOO_WEAK, $NEED$ 50);
+//  - diplomatic power for the cost (FUN_1409526d0 type 0x20: NCountry.PS_SET_PRIMARY_CULTURE, no modifier term,
+//    finished with all_power_cost; SET_PRIMARY_CULTURE_NO_POINTS).
+// The effect (FUN_14094fcb0 case 0x20): FUN_1402fbf00 sets the primary culture and takes it off the accepted list,
+// then the old primary is accepted (FUN_1402fc110) unless it already is (FUN_1402fc440).
+// Not ported: CHANGE_CULTURE_CANNOT_GOV_REFORMS (a government mechanic's culture setting, not identified).
+inline int preview_culture_state_share(preview_catalog const& catalog, unsigned country, std::string_view culture) {
+	int64_t total = 0, own = 0;
+	for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q) {
+		auto const& profile = catalog.province_profiles[q];
+		if(catalog.owners[q] != country || profile.kind != preview_province_kind::land) continue;
+		if(!catalog.states.contains(profile.area_key + "|" + std::to_string(country))) continue;
+		const int64_t d = profile.development[0] + profile.development[1] + profile.development[2];
+		total += d;
+		if(profile.culture_key == culture) own += d;
+	}
+	return total ? int(own * 1000 / total) : 0;
+}
+inline double preview_primary_culture_cost(preview_catalog const& catalog, preview_country const& c) {
+	return std::floor(catalog.defines.get("NCountry.PS_SET_PRIMARY_CULTURE", 100.0) * std::max(0.1, 1.0 + preview_country_modifier(c, "all_power_cost")));
+}
+inline std::string_view preview_primary_culture_refusal(preview_catalog const& catalog, unsigned country, std::string const& culture) {
+	if(!country || country >= catalog.countries.size() || culture.empty()) return "NO_COUNTRY";
+	auto const& c = catalog.countries[country];
+	if(culture == c.culture_key) return "NO_COUNTRY";
+	if(std::ranges::find(c.accepted_culture_keys, culture) == c.accepted_culture_keys.end() && catalog.culture_group_of(culture) != catalog.culture_group_of(c.culture_key))
+		return "SET_PRIMARY_CULTURE_WRONG_TYPE";
+	if(preview_culture_state_share(catalog, country, culture) < 500) return "SET_PRIMARY_CULTURE_TOO_WEAK";
+	if(std::floor(c.military.power[1]) < preview_primary_culture_cost(catalog, c)) return "SET_PRIMARY_CULTURE_NO_POINTS";
+	return {};
+}
+inline bool preview_set_primary_culture(preview_catalog& catalog, unsigned country, std::string const& culture) {
+	if(!preview_primary_culture_refusal(catalog, country, culture).empty()) return false;
+	auto& c = catalog.countries[country];
+	c.military.power[1] -= preview_primary_culture_cost(catalog, c);
+	const std::string old = c.culture_key;
+	std::erase(c.accepted_culture_keys, culture);
+	c.culture_key = culture;
+	c.culture_group_key = catalog.culture_group_of(culture);
+	if(std::ranges::find(c.accepted_culture_keys, old) == c.accepted_culture_keys.end()) c.accepted_culture_keys.push_back(old);
+	const auto label = [&](std::string const& key) {
+		const auto f = catalog.culture_labels.find(key);
+		return f != catalog.culture_labels.end() ? f->second : simple_fs::utf8_to_native(key);
+	};
+	c.culture = label(culture);
+	c.culture_group = label(c.culture_group_key);
+	// The government view's rows: the new primary first among the accepted, the old one after it.
+	preview_country::culture_share row{c.culture, 0, 0, culture};
+	if(const auto at = std::ranges::find(c.accepted_cultures, culture, &preview_country::culture_share::key); at != c.accepted_cultures.end()) {
+		row = *at;
+		c.accepted_cultures.erase(at);
+	} else if(const auto other = std::ranges::find(c.other_cultures, culture, &preview_country::culture_share::key); other != c.other_cultures.end()) {
+		row = *other;
+		c.other_cultures.erase(other);
+	}
+	c.accepted_cultures.insert(c.accepted_cultures.begin(), row);
+	return true;
+}
 inline bool preview_promote_culture(preview_catalog& catalog, unsigned country, std::string const& culture) {
 	if(!preview_promote_culture_refusal(catalog, country, culture).empty()) return false;
 	auto& c = catalog.countries[country];
