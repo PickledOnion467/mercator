@@ -1027,7 +1027,8 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return undecided ? std::nullopt : std::optional<bool>(false);
 		}
 		// had_country_flag = { flag = X days = N }: set at least N days ago.
-		if(node.key == "had_country_flag"sv || node.key == "had_province_flag"sv || node.key == "had_global_flag"sv) {
+		if(node.key == "had_country_flag"sv || node.key == "had_province_flag"sv || node.key == "had_global_flag"sv ||
+				((node.key == "had_ruler_flag"sv || node.key == "had_heir_flag"sv) && !scope.province)) {
 			std::string flag;
 			double days = 0;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
@@ -1035,6 +1036,18 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 				else if(doc.nodes[part].key == "days"sv) days = std::atof(doc.nodes[part].value.c_str());
 				else if(doc.nodes[part].key == "years"sv) days = 365.0 * std::atof(doc.nodes[part].value.c_str());
 				else if(doc.nodes[part].key == "months"sv) days = 30.0 * std::atof(doc.nodes[part].value.c_str());
+			}
+			// A ruler's or heir's flag: its day beside it (preview_set_person_flag); a day not known leaves it undecided.
+			if(node.key == "had_ruler_flag"sv || node.key == "had_heir_flag"sv) {
+				const bool heir = node.key == "had_heir_flag"sv;
+				if(heir && (c.heir.empty() || c.heir != c.heir_flags_of || c.heir_birth != c.heir_flags_birth)) return false;
+				auto const& names = heir ? c.heir_flags : c.ruler_flags;
+				auto const& set_days = heir ? c.heir_flag_days : c.ruler_flag_days;
+				const auto at = std::ranges::find(names, flag);
+				if(at == names.end()) return false;
+				const size_t i = size_t(at - names.begin());
+				if(i >= set_days.size() || set_days[i] == INT_MIN) return std::nullopt;
+				return double(catalog.today) - double(set_days[i]) >= days;
 			}
 			std::unordered_map<std::string, preview_day> const* flags = node.key == "had_country_flag"sv ? &c.flag_dates :
 				node.key == "had_global_flag"sv ? &catalog.global_flags : scope.province ? &catalog.province_profiles[scope.province].flags : nullptr;

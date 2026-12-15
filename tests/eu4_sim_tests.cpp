@@ -444,6 +444,13 @@ int main(int argc, char** argv) {
 			expect(c.ruler_flags == std::vector<std::string>{"r2"} && c.ruler_flag_days == std::vector<int>{25} &&
 				c.heir_flags == std::vector<std::string>{"h1"} && c.heir_flag_days == std::vector<int>{10},
 				"Ruler and heir flags did not keep the days they were set");
+			auto t = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"x = { had_ruler_flag = { flag = r2 days = 5 } } y = { had_heir_flag = { flag = h1 days = 20 } } z = { had_ruler_flag = { flag = r2 days = 6 } }"));
+			const preview_trigger_scope scope{&catalog, 1, 1444, 0, 1};
+			catalog.today = 30;
+			const auto x = t->nodes[0].first_child, y = t->nodes[x].next_sibling, z = t->nodes[y].next_sibling;
+			expect(preview_eval_trigger(*t, x, scope) == true && preview_eval_trigger(*t, y, scope) == true && preview_eval_trigger(*t, z, scope) == false,
+				"had_ruler_flag / had_heir_flag did not read the flags' days");
 		}
 		{
 			// A country without an infantry type raises its whole start army as cavalry (FUN_1403771b0; Anbennar's centaurs).
