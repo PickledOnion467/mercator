@@ -49,6 +49,10 @@ regiments; wars; both event queues; the fired set; the dice; tick and day).
 Results (seed 7, vanilla): capture at 200 of 400 days, and at 900 of 1100: identical digest every day and identical
 state dumps. Before `ai_lists` moved into the catalog the 400-day test diverged on the first replayed day.
 
+`MERCATOR_CAMPAIGN_DUMP_AFTER_REPLACE=<file>`: right after a successful `replace_campaign`, writes the date, player,
+sequence, pulse month and `preview_campaign_digest_text` to `<file>` and the state dump to `<file>.state`. Use it on a
+cold install and on an in-memory replace at the same tick, then diff the two.
+
 ## Who owns what
 
 | Piece | Owner | Status |

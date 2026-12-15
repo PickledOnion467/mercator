@@ -2703,6 +2703,15 @@ struct preview {
 				dirty_label_countries.assign(current.countries.size(), true);
 				apply_ownership_views();
 				frontend.invalidate();
+				// MERCATOR_CAMPAIGN_DUMP_AFTER_REPLACE=<file>: the installed state as the digest reads it (<file>) and the
+				// state dump (<file>.state), so a cold install and an in-memory capture can be compared at the same tick.
+				if(char path[512] = {}; GetEnvironmentVariableA("MERCATOR_CAMPAIGN_DUMP_AFTER_REPLACE", path, sizeof(path))) {
+					std::array<std::mt19937, 8> installed;
+					for(size_t k = 0; k < dice.size(); ++k) installed[k] = *dice[k];
+					std::ofstream(path) << "date " << state.current_date.value << " player " << current.player << " sequence " << command_sequence
+						<< " event_months " << event_months << preview_campaign_digest_text(current, installed) << '\n';
+					write_state_dump((std::string(path) + ".state").c_str());
+				}
 			} catch(std::exception const& e) {
 				error = std::string("replacement failed, previous state kept: ") + e.what();
 				install(previous);
