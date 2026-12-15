@@ -262,6 +262,29 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   the country's.
 - **National ideas show as unlocked** in the ideas view (nation_idea_N_taken / _state, nation_ideas_progress_tip from
   national_ideas_unlocked; one per 3 ideas taken, preview_buy_idea), replacing "idea progress is not simulated".
+- **Nation formation and the decision audit** (eu4_preview_events.hpp preview_change_tag, preview_audit_decisions).
+  `change_tag = TAG` gives the country the dormant tag's identity in its own slot (provinces, armies, player seat stay):
+  tag, name, adjective, flag, colour, national ideas (traditions/unlocked ideas/ambition swapped on its modifiers, as
+  many ideas unlocked), monarch/army/fleet/leader names, historical idea groups, the tag's province name set; the
+  dormant slot keeps the old identity (formed_from). Also: swap_non_generic_missions, override/restore_country_name,
+  restore_country_color, set_government_rank, set_capital (PREV from move_capital_effect; province-scope scripted
+  effects, prev_scope_province), change_primary_culture, change_technology_group,
+  change_unit_type, country-scope add_permanent_claim = <id>, complete_mission, every/random_subject_country,
+  change_province_name (catalog.province_name_overrides), rename_capital, and [[param] blocks in parameterised
+  scripted effects. The map repaints countries whose colour changed (apply_color_changes); the flag cache reloads on
+  a path change. MERCATOR_DECISION_AUDIT=<file> on a hidden UI run checks every decision on a copy of the start
+  (one shared copy, so earlier decisions affect later ones): 106 of the 123 decisions potential in 1444 run clean.
+  Left: add_imperial_influence, elector, mil_power_cost, superregion scopes, apply_sprite_pack,
+  add_accepted_culture_or_dip_power; ~390 decisions not potential at the start are not exercised. Saves must carry
+  slot->tag changes and the name overrides.
+- **Ruler and heir religion and culture** (preview_country ruler_religion_key, heir_religion_key, heir_culture_key,
+  with ruler_culture_key; empty = the state religion / primary culture; preview_ruler_religion etc.). Read from history
+  monarch/heir `religion`/`culture`, define_ruler/define_heir culture and religion (keys or scopes), and
+  set_ruler/heir_religion and set_ruler/heir_culture (keys or scopes, `overlord` included). The ruler_religion,
+  heir_religion, ruler_culture and new heir_culture triggers read them; the coronation passes the heir's to the ruler;
+  new rulers and heirs start with the country's; personal unions copy them; change_religion converts ruler and heir
+  (HussiteFaith.txt runs set_ruler_religion = overlord after change_religion for junior partners). The ruler's
+  religion does not yet feed anything else (e.g. opinion or legitimacy terms).
 - **New colonial nation popup** (campaign.gui new_colonial_country_popup after EU4's NewColonialCountryPopup in
   new_colonial_country_message.gui): when a colonial nation forms for a human overlord (catalog.new_colonial_popups),
   the popup shows NEWCOLONIALCOUNTRY_1/3/4/5, the colonial subject types (is_colony_subtype) as checkboxes

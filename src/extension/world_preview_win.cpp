@@ -1151,8 +1151,10 @@ struct preview {
 		case preview_ui_action::take_decision:
 			// The decisions page's execute button (preview_player_take_decision), for the player's own country only.
 			if(const auto player = frontend.playing_country(); player && target.argument) {
-				if(preview_player_take_decision(data.catalog, unsigned(player), target.argument - 1, preview_day(data.catalog.today), frontend.event_year))
+				if(preview_player_take_decision(data.catalog, unsigned(player), target.argument - 1, preview_day(data.catalog.today), frontend.event_year)) {
 					dirty_label_countries.assign(data.catalog.countries.size(), true);
+					apply_ownership_views(); // a formed nation's colour (apply_color_changes)
+				}
 				frontend.invalidate();
 			}
 			break;
@@ -3274,7 +3276,29 @@ struct preview {
 	}
 	// Changes to one province since the last drain are applied as one, from its first former owner to its owner now (the
 	// boundaries are rebuilt from the former owner against the current owners).
+	// Countries whose colour changed since the map was painted (change_tag gives a country its new tag's colour): their
+	// provinces are repainted and their names relabelled.
+	std::vector<uint32_t> painted_colors;
+	void apply_color_changes() {
+		auto& catalog = data.catalog;
+		if(painted_colors.size() != catalog.countries.size()) {
+			const bool first = painted_colors.empty();
+			painted_colors.resize(catalog.countries.size());
+			if(first) { for(size_t i = 0; i < catalog.countries.size(); ++i) painted_colors[i] = catalog.countries[i].color; return; }
+		}
+		bool changed = false;
+		for(size_t i = 1; i < catalog.countries.size(); ++i) {
+			if(painted_colors[i] == catalog.countries[i].color) continue;
+			painted_colors[i] = catalog.countries[i].color;
+			changed = true;
+			if(i < dirty_label_countries.size()) dirty_label_countries[i] = true;
+			for(size_t id = 1; id < catalog.owners.size() && id < catalog.paintable_land.size(); ++id)
+				if(catalog.paintable_land[id] && (catalog.owners[id] == i || catalog.controllers[id] == i)) update_province_palette(uint16_t(id));
+		}
+		if(changed) upload_border_controllers();
+	}
 	void apply_ownership_views() {
+		if(hwnd) apply_color_changes();
 		if(!hwnd) { ownership_view_queue.clear(); return; } // MERCATOR_HEADLESS: no map to update
 		auto queue = std::move(ownership_view_queue);
 		ownership_view_queue.clear();
@@ -8809,6 +8833,41 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			return 0;
 		}
 		if(frontend_ui && verify) {
+			// MERCATOR_DECISION_AUDIT=<file>: every decision checked on a copy of the start (preview_audit_decisions): where
+			// it is potential, whether allow holds, and the conditions left undecided and effects not handled.
+			if(char path[512] = {}; GetEnvironmentVariableA("MERCATOR_DECISION_AUDIT", path, sizeof(path))) {
+				auto copy = data.catalog;
+				const auto rows = preview_audit_decisions(copy, int((copy.start_days + copy.today) / 365));
+				std::map<std::string, std::pair<size_t, std::string>> undecided_by, unhandled_by; // key -> decisions, an example
+				size_t applicable = 0, clean = 0, unknown = 0;
+				std::ofstream audit(path);
+				for(auto const& r : rows) {
+					if(r.potential == true) ++applicable;
+					if(!r.potential && r.country) ++unknown;
+					if(r.country && r.undecided.empty() && r.unhandled.empty()) ++clean;
+					for(auto const& [k, n] : r.undecided) { auto& e = undecided_by[k]; if(!e.first++) e.second = r.key; }
+					for(auto const& [k, n] : r.unhandled) { auto& e = unhandled_by[k]; if(!e.first++) e.second = r.key; }
+				}
+				audit << "decisions " << rows.size() << " potential_somewhere " << applicable << " potential_unknown " << unknown
+					<< " checked_clean " << clean << "\n";
+				const auto ranked = [&](char const* title, auto const& by) {
+					std::vector<std::tuple<size_t, std::string, std::string>> list;
+					for(auto const& [k, e] : by) list.emplace_back(e.first, k, e.second);
+					std::ranges::sort(list, std::greater{});
+					audit << title << " " << list.size() << "\n";
+					for(auto const& [n, k, example] : list) audit << "  " << k << " decisions=" << n << " e.g. " << example << "\n";
+				};
+				ranked("unhandled_effects", unhandled_by);
+				ranked("undecided_conditions", undecided_by);
+				audit << "per_decision\n";
+				for(auto const& r : rows) {
+					audit << r.key << " country=" << (r.country && r.country < copy.countries.size() ? copy.countries[r.country].tag : std::string("-"))
+						<< " potential=" << (r.potential ? (*r.potential ? "yes" : "no") : "unknown") << " allow=" << (r.allow ? (*r.allow ? "yes" : "no") : "unknown");
+					for(auto const& [k, n] : r.unhandled) audit << " !effect:" << k;
+					for(auto const& [k, n] : r.undecided) audit << " ?cond:" << k;
+					audit << "\n";
+				}
+			}
 			std::ofstream out(report);
 			const auto& catalog = data.catalog;
 			const auto nation_id = [&](std::string_view tag) {

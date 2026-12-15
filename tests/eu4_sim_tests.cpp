@@ -2020,6 +2020,97 @@ int main(int argc, char** argv) {
 				preview_country_modifier(made, "global_tariffs") == 0.0 && preview_country_modifier(made, "global_trade_power") == 0.2,
 				"changing the colonial type did not swap the subject and overlord modifiers");
 		}
+		// Forming a nation (change_tag): the country takes the dormant tag's name, flag and national ideas (the old traditions
+		// and unlocked ideas come off its modifiers, the new ones go on, as many ideas unlocked), the dormant slot keeps the
+		// old identity, and change_tag to an existing tag is refused. set_government_rank, set_capital = PREV from a province's
+		// ROOT scope, swap_non_generic_missions, change_primary_culture and override/restore_country_name follow it.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			auto& c = catalog.countries[1];
+			c.owned = 2; c.tag = "CAS"; c.name = c.label = L"Castile"; c.adjective = L"Castilian"; c.flag = "gfx/flags/CAS.tga";
+			c.national_traditions = {{"infantry_power", 0.1}};
+			c.national_idea_modifiers = {{{"global_tax_modifier", 0.1}}, {{"discipline", 0.05}}};
+			c.national_ideas_unlocked = 1;
+			c.start_modifiers = {{"infantry_power", 0.1}, {"global_tax_modifier", 0.1}};
+			c.missions.push_back({}); c.missions.back().key = "cas_mission";
+			c.capital = 1; c.culture_key = "castillian";
+			auto& d = catalog.countries[2];
+			d.tag = "SPA"; d.name = d.label = L"Spain"; d.adjective = L"Spanish"; d.flag = "gfx/flags/SPA.tga";
+			d.national_traditions = {{"morale", 0.15}};
+			d.national_idea_modifiers = {{{"colonists", 1.0}}, {{"global_trade_power", 0.1}}};
+			d.missions.push_back({}); d.missions.back().key = "spa_mission";
+			catalog.tag_index = {{"CAS", 1u}, {"SPA", 2u}};
+			catalog.owners = {0, 1, 1};
+			catalog.province_profiles.resize(3);
+			catalog.province_profiles[1].original_id = 214; catalog.province_profiles[2].original_id = 217;
+			catalog.culture_groups["castillian"] = "iberian"; catalog.culture_groups["andalucian"] = "iberian";
+			catalog.event_texts["SPA_ALT"] = L"Hispania";
+			catalog.event_documents.push_back(std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"move_capital_effect = { ROOT = { set_capital = PREV } }")));
+			catalog.scripted_effects["move_capital_effect"] = {0u, catalog.event_documents[0]->nodes[0].first_child};
+			const auto run = [&](std::string const& script, unsigned country = 1) {
+				const auto doc = mercator::eu4::script::parse("e = { " + script + " }");
+				preview_effect_context ctx;
+				ctx.catalog = &catalog; ctx.country = country;
+				preview_run_effects(doc, doc.nodes[0].first_child, ctx);
+				return ctx.unhandled;
+			};
+			expect(run("change_tag = SPA swap_non_generic_missions = yes set_government_rank = 3 217 = { move_capital_effect = yes }"
+				" change_primary_culture = andalucian") == 0, "forming Spain left effects unhandled");
+			expect(c.tag == "SPA" && c.name == L"Spain" && c.adjective == L"Spanish" && c.flag == "gfx/flags/SPA.tga" &&
+				catalog.tag_index.at("SPA") == 1 && catalog.tag_index.at("CAS") == 2 && d.tag == "CAS" && d.name == L"Castile",
+				"change_tag did not give the country the new tag's identity and park the old one in the dormant slot");
+			expect(preview_country_modifier(c, "infantry_power") == 0.0 && preview_country_modifier(c, "global_tax_modifier") == 0.0 &&
+				preview_country_modifier(c, "morale") == 0.15 && preview_country_modifier(c, "colonists") == 1.0 &&
+				preview_country_modifier(c, "global_trade_power") == 0.0 && c.national_ideas_unlocked == 1,
+				"change_tag did not swap the national traditions and unlocked ideas");
+			expect(c.missions.size() == 1 && c.missions[0].key == "spa_mission" && c.rank == 3 && c.capital == 2 &&
+				c.culture_key == "andalucian" && c.culture_group_key == "iberian",
+				"the formation's missions, rank, capital or culture were not applied");
+			expect(run("override_country_name = SPA_ALT") == 0 && c.name == L"Hispania" && run("restore_country_name = yes") == 0 &&
+				c.name == L"Spain", "override_country_name or restore_country_name did not change the name");
+			expect(run("change_tag = CAS", 1) == 0 && c.tag == "CAS" && run("change_tag = SPA", 2) == 1,
+				"change_tag to an existing tag was not refused");
+		}
+		// Ruler and heir religion and culture: kept where they differ from the state religion / primary culture. set_ruler_religion
+		// (a key or a scope such as overlord), set_heir_religion, set_heir_culture and define_heir's culture/religion set them; the
+		// triggers read them; the heir's pass to the ruler at the coronation; change_religion converts ruler and heir.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			auto& c = catalog.countries[1];
+			c.owned = 1; c.tag = "LFN"; c.religion_key = "confucianism"; c.culture_key = "hakka"; c.heir = L"Heir"; c.ruler = L"Ruler";
+			c.overlord = 2;
+			auto& o = catalog.countries[2];
+			o.owned = 1; o.tag = "OVL"; o.religion_key = "sunni"; o.culture_key = "manchu";
+			catalog.tag_index = {{"LFN", 1u}, {"OVL", 2u}};
+			for(auto const* r : {"confucianism", "sunni", "catholic"}) catalog.religion_country_modifiers[r] = {};
+			catalog.culture_groups = {{"hakka", "chinese"}, {"manchu", "tungusic"}, {"manchu_new", "tungusic"}};
+			const auto run = [&](std::string const& script) {
+				const auto doc = mercator::eu4::script::parse("e = { " + script + " }");
+				preview_effect_context ctx;
+				ctx.catalog = &catalog; ctx.country = 1;
+				preview_run_effects(doc, doc.nodes[0].first_child, ctx);
+				return ctx.unhandled;
+			};
+			const auto holds = [&](std::string const& script) {
+				const auto doc = mercator::eu4::script::parse("t = { " + script + " }");
+				return preview_eval_trigger(doc, doc.nodes[0].first_child, preview_trigger_scope{&catalog, 1, 1444});
+			};
+			expect(run("set_ruler_religion = catholic set_heir_religion = overlord set_heir_culture = manchu_new") == 0,
+				"setting the ruler's and heir's religion or culture was unhandled");
+			expect(holds("ruler_religion = catholic") == true && holds("religion = confucianism") == true && holds("NOT = { ruler_religion = ROOT }") == true &&
+				holds("heir_religion = sunni") == true && holds("heir_culture = manchu_new") == true && holds("ruler_culture = hakka") == true,
+				"the ruler's and heir's religion and culture triggers did not read the set values");
+			preview_crown_heir(catalog, 1);
+			expect(preview_ruler_religion(c) == "sunni" && preview_ruler_culture(c) == "manchu_new" && c.heir_religion_key.empty(),
+				"the heir's religion and culture did not pass to the ruler at the coronation");
+			expect(run("define_heir = { name = Next culture = OVL religion = catholic }") == 0 && preview_heir_culture(c) == "manchu" &&
+				preview_heir_religion(c) == "catholic", "define_heir's culture and religion were not kept");
+			expect(run("change_religion = catholic") == 0 && preview_ruler_religion(c) == "catholic" && preview_heir_religion(c) == "catholic" &&
+				c.ruler_religion_key.empty(), "change_religion did not convert the ruler and heir");
+		}
 		// The player sends a colonist (preview_send_colonist): an unowned, known land province within the colonial range of
 		// the country's ports, with a free colonist; the travel takes 0.3 x (distance + 1) + 1 days.
 		{

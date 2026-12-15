@@ -245,12 +245,21 @@ struct preview_country {
 	std::vector<std::string> institutions; // embraced institutions (common/institutions keys)
 	std::vector<std::string> accepted_culture_keys; // the history's accepted cultures (keys)
 	std::string ruler_culture_key; // the ruler's culture when it is not the primary culture (history `monarch` culture)
+	// The ruler's and heir's religions when not the state religion, and the heir's culture when not the primary culture
+	// (history monarch/heir religion and culture, define_ruler/define_heir, set_ruler_religion, set_heir_religion,
+	// set_heir_culture); empty: they follow the state religion / primary culture. change_religion converts both.
+	std::string ruler_religion_key, heir_religion_key, heir_culture_key;
 	// Idea groups chosen (catalog.idea_groups index) with the ideas taken, in slot order (eu4_preview_ideas.hpp), and the
 	// national ideas' modifiers, unlocked one per 3 ideas taken.
 	struct idea_choice { uint16_t group = 0; uint8_t taken = 0; };
 	std::vector<idea_choice> idea_choices;
 	std::vector<std::vector<std::pair<std::string, double>>> national_idea_modifiers;
 	std::vector<std::pair<std::string, double>> national_ambition;
+	std::vector<std::pair<std::string, double>> national_traditions; // the national ideas' traditions (in start_modifiers)
+	// Nation formation (change_tag): the slot that now holds the tag this country had (for swap_non_generic_missions),
+	// and the tag's own name kept while override_country_name shows another (restore_country_name).
+	unsigned formed_from = 0;
+	std::wstring default_name;
 	unsigned national_ideas_unlocked = 0;
 	// Overextension as a fraction (0.496 = 49.6%), and the share of the over_extension static modifier now in
 	// start_modifiers (eu4_preview_economy.hpp, preview_update_overextension).
@@ -1479,7 +1488,9 @@ struct preview_catalog {
 	std::vector<glm::vec2> province_centroids;
 	// The province's name as its owner calls it (EU4: the owner's tag file, then its primary culture's, then its
 	// culture group's), or its localized name.
+	std::vector<std::wstring> province_name_overrides; // change_province_name (compact id; empty: none)
 	std::wstring const& province_name(size_t id) const {
+		if(id < province_name_overrides.size() && !province_name_overrides[id].empty()) return province_name_overrides[id];
 		if(id < owners.size() && id < source_ids.size() && owners[id] < countries.size())
 			for(const auto set : countries[owners[id]].province_name_sets)
 				if(set < province_name_sets.size())

@@ -2835,6 +2835,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				start_country_modifiers = record.country_modifiers;
 				entry.ruler_female = record.ruler_female;
 				entry.ruler_culture_key = record.ruler_culture;
+				entry.ruler_religion_key = record.ruler_religion;
+				entry.heir_culture_key = record.heir_culture;
+				entry.heir_religion_key = record.heir_religion;
 				entry.ruler_personalities = record.ruler_personalities;
 				entry.ruler_flags = record.ruler_flags;
 				entry.is_elector = record.elector;
@@ -3333,6 +3336,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 				auto group = *chosen_ideas;
 				for(auto const& [key, value] : group.traditions) entry.start_modifiers[key] += value; // no ideas unlocked at the start
+				entry.national_traditions = group.traditions;
 				preview_sort_modifiers(group.traditions, modifier_order);
 				for(auto& idea : group.ideas) preview_sort_modifiers(idea.second, modifier_order);
 				entry.national_ideas = term(group.key);

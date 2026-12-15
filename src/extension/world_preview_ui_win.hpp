@@ -549,11 +549,14 @@ private:
 		return nullptr;
 	}
 	std::unordered_map<unsigned, image> flag_cache;
+	std::unordered_map<unsigned, std::filesystem::path> flag_cache_paths; // the flag each cached slot was loaded from (change_tag swaps them)
 	image const* country_flag(preview_catalog const& catalog, unsigned id) {
 		if(!id || id >= catalog.countries.size()) return nullptr;
 		auto found = flag_cache.find(id);
+		if(found != flag_cache.end() && flag_cache_paths[id] != catalog.countries[id].flag) { flag_cache.erase(found); found = flag_cache.end(); }
 		if(found == flag_cache.end()) {
 			auto const& path = catalog.countries[id].flag;
+			flag_cache_paths[id] = path;
 			found = flag_cache.emplace(id, path.empty() ? image{} : load_tga(catalog.asset(path))).first;
 		}
 		return found->second.rgba.empty() ? nullptr : &found->second;
