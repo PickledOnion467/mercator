@@ -44,6 +44,7 @@
 #include "eu4_preview_military_sim.hpp"
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_spending.hpp"
+#include "eu4_preview_colonies.hpp"
 #include "eu4_preview_ai_buildings.hpp"
 #include "eu4_preview_rulers.hpp"
 #include "eu4_preview_ai_institutions.hpp"
@@ -1906,6 +1907,59 @@ int main(int argc, char** argv) {
 				catalog.defines.values["NCountry.PS_REDUCE_WAREXHAUSTION"] = 40; catalog.defines.values["NCountry.WAREXHAUSTION_REDUCTION"] = 5;
 				expect(preview_reduce_war_exhaustion(catalog, catalog.countries[1]) && catalog.countries[1].military.power[1] == 60 &&
 					catalog.countries[1].war_exhaustion == 4, "a mod's PS_REDUCE_WAREXHAUSTION and WAREXHAUSTION_REDUCTION were not used"); }
+		}
+		// define_advisor's religion = event_target:<name> takes the saved province's religion (Harbor #332:
+		// CultureandReligionEvents' rising_star_advisor stored the literal target).
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = true;
+			catalog.countries[1].religion_key = "catholic";
+			catalog.countries[1].culture_key = "french";
+			catalog.province_profiles.resize(3);
+			catalog.owners.assign(3, 0);
+			catalog.province_profiles[2].religion_key = "sunni";
+			catalog.advisor_types.push_back({"trader", 1});
+			catalog.event_targets["wrong_religion_province"] = {0u, uint16_t(2)};
+			catalog.event_documents.push_back(std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"e = { define_advisor = { type = trader skill = 2 religion = event_target:wrong_religion_province } }")));
+			preview_effect_context ctx{&catalog, 1, 0, 1444, &catalog.pending_events};
+			preview_run_effects(*catalog.event_documents[0], catalog.event_documents[0]->nodes[0].first_child, ctx);
+			auto const& pool = catalog.countries[1].advisor_pool;
+			expect(pool.size() == 1 && pool[0].religion == "sunni" && pool[0].culture == "french",
+				"define_advisor did not resolve event_target:wrong_religion_province to the province's religion");
+		}
+		// The player sends a colonist (preview_send_colonist): an unowned, known land province within the colonial range of
+		// the country's ports, with a free colonist; the travel takes 0.3 x (distance + 1) + 1 days.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			auto& k = catalog.countries[1];
+			k.owned = true;
+			k.tag = "TST";
+			k.start_modifiers["colonists"] = 1;
+			k.start_modifiers["range"] = 100;
+			catalog.technologies[1].resize(1);
+			catalog.technologies[1][0].modifiers.push_back({"range", 100.0});
+			catalog.owners = {0, 1, 0, 0};
+			catalog.controllers = {0, 1, 0, 0};
+			catalog.water_province.assign(4, false);
+			catalog.impassable.assign(4, false);
+			catalog.province_profiles.resize(4);
+			catalog.province_profiles[1].coastal = true;
+			catalog.province_profiles[1].core_countries = {1};
+			for(auto& profile : catalog.province_profiles) profile.discovered_by = {"TST"};
+			catalog.army_positions = {glm::vec2{0.f}, glm::vec2{0.f, 0.f}, glm::vec2{.5f, 0.f}, glm::vec2{1.f, 1.f}};
+			const glm::vec2 map{100.f, 100.f};
+			expect(preview_send_colonist_refusal(catalog, 1, 3, map) == "COLONIAL_RANGE", "a province 141 away was in a range of 100");
+			expect(preview_send_colonist_refusal(catalog, 1, 1, map) == "[not colonisable]", "an owned province could be colonised");
+			expect(preview_send_colonist(catalog, 1, 2, map) && catalog.colonies.size() == 1 && catalog.colonies[0].travel_days == int(0.3 * 51.0) + 1,
+				"the colonist was not sent to a province 50 away, or its travel time is wrong");
+			expect(preview_send_colonist_refusal(catalog, 1, 2, map) == "NOSF_ALREADY_COLONISED", "a second colonist could go to a colony under way");
+			catalog.owners.push_back(0); catalog.controllers.push_back(0); catalog.water_province.push_back(false); catalog.impassable.push_back(false);
+			catalog.province_profiles.emplace_back().discovered_by = {"TST"};
+			catalog.army_positions.push_back({.3f, 0.f});
+			expect(preview_send_colonist_refusal(catalog, 1, 4, map) == "NOCOLONISTS", "a second colonist went out with one colonist");
 		}
 		// Missions: one completes when its required missions are completed and its trigger holds, once; the effect runs.
 		{

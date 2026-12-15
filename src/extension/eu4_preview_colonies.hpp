@@ -209,6 +209,64 @@ inline void preview_discovery_month(preview_catalog& catalog) {
 		}
 	}
 }
+// The ports a country's colonial range counts from (FUN_1403518f0): coastal provinces it owns, controls and cores, not
+// blockaded, and those of its colonial subjects (+0x1a18 with the colonial flag +0x145).
+inline std::vector<uint16_t> preview_colony_ports(preview_catalog const& catalog, unsigned c) {
+	const size_t n = std::min({catalog.owners.size(), catalog.province_profiles.size(), catalog.water_province.size(), catalog.impassable.size()});
+	std::vector<uint16_t> ports;
+	for(size_t p = 1; p < n; ++p) {
+		const unsigned o = catalog.owners[p];
+		if(!o || o >= catalog.countries.size()) continue;
+		auto const& owner = catalog.countries[o];
+		const bool colonial_subject = owner.overlord == c && (owner.subject_type == "colony" || owner.subject_type == "crown_colony" ||
+			owner.subject_type == "private_enterprise" || owner.subject_type == "self_governing_colony");
+		if((o == c || colonial_subject) && p < catalog.controllers.size() && catalog.controllers[p] == o && catalog.province_profiles[p].coastal &&
+				std::ranges::find(catalog.province_profiles[p].core_countries, o) != catalog.province_profiles[p].core_countries.end() &&
+				!(p < catalog.province_blockaded.size() && catalog.province_blockaded[p]))
+			ports.push_back(uint16_t(p));
+	}
+	return ports;
+}
+// FUN_140350150: the technology's range (the dip levels' `range`, which add up) x (1 + modifier 0x79, the percentage
+// `range` of ideas and policies, which start_modifiers holds together with the technology's).
+inline double preview_colonial_range(preview_catalog const& catalog, preview_country const& k) {
+	double tech_range = 0;
+	for(size_t i = 0; i <= size_t(k.tech[1]) && i < catalog.technologies[1].size(); ++i)
+		for(auto const& [name, value] : catalog.technologies[1][i].modifiers) if(name == "range") tech_range += value;
+	return int(tech_range) * (1000 + int(std::lround((preview_country_modifier(k, "range") - tech_range) * 1000.0))) / 1000;
+}
+inline int preview_free_colonists(preview_catalog const& catalog, unsigned c) {
+	const int colonists = int(std::floor(preview_country_modifier(catalog.countries[c], "colonists") + 1e-9));
+	return colonists - int(std::ranges::count_if(catalog.colonies, [&](auto const& col) { return col.owner == c; }));
+}
+// Why the country may not send a colonist to province p ("" when it may; EU4's key, or Mercator's text in brackets):
+// an unowned land province with no colony under way, known to the country, a free colonist, and within the colonial
+// range of its ports (the distance in `distance`). The rule that the province must be coastal or next to one of the
+// country's own (NOCOLONISENONCITYADJACENT) is not applied, as in the AI's choice.
+inline std::string preview_send_colonist_refusal(preview_catalog const& catalog, unsigned c, uint16_t p, glm::vec2 map_size, double* distance = nullptr) {
+	if(!c || c >= catalog.countries.size() || !catalog.countries[c].owned) return "[no country]";
+	if(p == 0 || p >= catalog.owners.size() || p >= catalog.water_province.size() || p >= catalog.impassable.size() || catalog.owners[p] ||
+			catalog.water_province[p] || catalog.impassable[p])
+		return "[not colonisable]";
+	if(std::ranges::any_of(catalog.colonies, [&](auto const& col) { return col.province == p && col.owner; })) return "NOSF_ALREADY_COLONISED";
+	if(!preview_knows_province(catalog, c, p)) return "[not discovered]";
+	if(preview_free_colonists(catalog, c) < 1) return "NOCOLONISTS";
+	const auto ports = preview_colony_ports(catalog, c);
+	double d = 1e30;
+	for(const auto q : ports) d = std::min(d, double(preview_province_distance(catalog, q, p, map_size)));
+	if(distance) *distance = d;
+	if(ports.empty() || d > preview_colonial_range(catalog, catalog.countries[c])) return "COLONIAL_RANGE";
+	return {};
+}
+// Sends a colonist (the colonist's travel, FUN_140352c10: COLONIST_TIME (0.3) x (distance + 1) x max(0.1, 1 +
+// envoy_travel_time) + 1 days); the monthly update founds and grows the colony as the AI's.
+inline bool preview_send_colonist(preview_catalog& catalog, unsigned c, uint16_t p, glm::vec2 map_size) {
+	double distance = 0;
+	if(!preview_send_colonist_refusal(catalog, c, p, map_size, &distance).empty()) return false;
+	const double speed = std::max(0.1, 1.0 + preview_country_modifier(catalog.countries[c], "envoy_travel_time"));
+	catalog.colonies.push_back({p, c, int(0.3 * (distance + 1.0) * speed) + 1, 0});
+	return true;
+}
 inline std::vector<uint16_t> preview_ai_colonies_month(preview_catalog& catalog, unsigned player, glm::vec2 map_size, std::mt19937& dice) {
 	static const bool debug = std::getenv("MERCATOR_AI_COLONY_DEBUG") != nullptr;
 	std::vector<uint16_t> changed;
@@ -273,27 +331,10 @@ inline std::vector<uint16_t> preview_ai_colonies_month(preview_catalog& catalog,
 				continue;
 			}
 		}
-		// The range counts from the country's ports and from its colonial subjects' (FUN_1403518f0: the subjects of
-		// +0x1a18 with the colonial flag +0x145).
-		std::vector<uint16_t> ports;
-		for(size_t p = 1; p < n; ++p) {
-			const unsigned o = catalog.owners[p];
-			if(!o || o >= catalog.countries.size()) continue;
-			auto const& owner = catalog.countries[o];
-			const bool colonial_subject = owner.overlord == c && (owner.subject_type == "colony" || owner.subject_type == "crown_colony" ||
-				owner.subject_type == "private_enterprise" || owner.subject_type == "self_governing_colony");
-			if((o == c || colonial_subject) && p < catalog.controllers.size() && catalog.controllers[p] == o && catalog.province_profiles[p].coastal &&
-					std::ranges::find(catalog.province_profiles[p].core_countries, o) != catalog.province_profiles[p].core_countries.end() &&
-					!(p < catalog.province_blockaded.size() && catalog.province_blockaded[p]))
-				ports.push_back(uint16_t(p));
-		}
+		// The range counts from the country's ports and from its colonial subjects' (preview_colony_ports).
+		const auto ports = preview_colony_ports(catalog, c);
 		if(ports.empty()) continue;
-		// FUN_140350150: the technology's range (the dip levels' `range`, which add up) x (1 + modifier 0x79, the
-		// percentage `range` of ideas and policies, which start_modifiers holds together with the technology's).
-		double tech_range = 0;
-		for(size_t i = 0; i <= size_t(k.tech[1]) && i < catalog.technologies[1].size(); ++i)
-			for(auto const& [name, value] : catalog.technologies[1][i].modifiers) if(name == "range") tech_range += value;
-		const double range = int(tech_range) * (1000 + int(std::lround((preview_country_modifier(k, "range") - tech_range) * 1000.0))) / 1000;
+		const double range = preview_colonial_range(catalog, k);
 		uint16_t best = 0;
 		double best_distance = 0;
 		for(size_t p = 1; p < n; ++p) {

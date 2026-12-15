@@ -256,6 +256,16 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   legitimacy otherwise comes from successions during play (MAM: Jaqmaq dies ~day 180, Yalbay starts at 30); EU4's MAM
   sits at 90 from flavor_mam.111.b. MERCATOR_TRACE_TAG=TAG prints a country's legitimacy, its yearly modifier,
   prestige, stability, military power and ruler each month.
+- **Advisors from events take scoped cultures and religions** (define_advisor in eu4_preview_events.hpp):
+  `religion` / `culture` = event_target:<name>, FROM, PREV or THIS resolve to that province's or country's own value
+  (Harbor #332: rising_star_advisor stored the literal event_target:wrong_religion_province). Unresolvable scopes keep
+  the country's.
+- **The player colonises** (province view's Colonize button, colonisationpanel.gui send_colonist_button; preview_send_colonist
+  and preview_send_colonist_refusal in eu4_preview_colonies.hpp): an unowned, known land province with no colony under
+  way, a free colonist, and within the colonial range of the country's ports (preview_colony_ports /
+  preview_colonial_range, now shared with the AI's choice). The colony grows and is founded by the same monthly update
+  as the AI's. Not modelled: EU4's colonisation panel itself, recalling a colonist, the coastal-or-adjacent rule
+  (NOCOLONISENONCITYADJACENT), natives and colonial-nation range.
 - **The player completes missions** (mission view; preview_mission_ready / preview_complete_mission /
   preview_mission_tooltip in eu4_preview_events.hpp): EU4's mission_entry_button (GFX_mission_icons_frame_complete)
   shows over a mission whose required missions are completed and whose trigger holds (FUN_1408d4fc0, as the AI's pass);

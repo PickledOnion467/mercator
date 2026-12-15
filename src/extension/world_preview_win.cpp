@@ -1708,6 +1708,11 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::send_colonist:
+			// The province view's colonist button (colonisationpanel.gui send_colonist_button): preview_send_colonist.
+			if(const auto player = frontend.playing_country(); player && selected > 0)
+				if(preview_send_colonist(data.catalog, unsigned(player), uint16_t(selected), map_size_texels())) frontend.invalidate();
+			break;
 		case preview_ui_action::complete_mission:
 			// The mission view's complete button (countrymissionsview.gui mission_entry_button): the argument is the row x 8
 			// plus the slot. Completes the player's mission when preview_mission_ready holds.
@@ -5186,6 +5191,7 @@ struct preview {
 		draw_selection_box();
 		begin_section("draw: interface");
 		if(frontend.active) {
+			frontend.set_map_texels(map_size_texels()); // colonial range in the province view's colonist button
 			frontend.draw(width, height, data.catalog, country, selected, ui_date, terrain, terrain_available(), clock.running, clock.speed, map_mode,
 				state.map_state.pos);
 			++draw_calls;

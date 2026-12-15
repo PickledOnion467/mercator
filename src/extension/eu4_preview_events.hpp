@@ -5494,8 +5494,28 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			else if(p.key == "name"sv) a.name = preview_script_text(v);
 			else if(p.key == "female"sv) a.female = v == "yes"sv;
 			else if(p.key == "discount"sv) a.discount = v == "yes"sv;
-			else if(p.key == "culture"sv && v != "ROOT"sv && v != "owner"sv) a.culture = v;
-			else if(p.key == "religion"sv && v != "ROOT"sv && v != "owner"sv) a.religion = v;
+			else if((p.key == "culture"sv || p.key == "religion"sv) && v != "ROOT"sv && v != "owner"sv) {
+				const bool religion = p.key == "religion"sv;
+				// A scope (event_target:name, saved by save_event_target_as) stands for its province's or country's own
+				// culture or religion (CultureandReligionEvents' rising_star_advisor: event_target:wrong_religion_province).
+				if(v.starts_with("event_target:")) {
+					const auto found = catalog.event_targets.find(v.substr(13));
+					if(found == catalog.event_targets.end()) continue;
+					if(const auto province = found->second.second; province && province < catalog.province_profiles.size())
+						v = religion ? catalog.province_profiles[province].religion_key : catalog.province_profiles[province].culture_key;
+					else if(const auto country = found->second.first; country && country < catalog.countries.size())
+						v = religion ? catalog.countries[country].religion_key : catalog.countries[country].culture_key;
+					else continue;
+				} else if(v == "FROM"sv || v == "PREV"sv || v == "THIS"sv) {
+					const auto target = v == "FROM"sv ? ctx.from : v == "PREV"sv ? ctx.prev_here() : 0u;
+					if(v == "THIS"sv && ctx.province && ctx.province < catalog.province_profiles.size())
+						v = religion ? catalog.province_profiles[ctx.province].religion_key : catalog.province_profiles[ctx.province].culture_key;
+					else if(target && target < catalog.countries.size())
+						v = religion ? catalog.countries[target].religion_key : catalog.countries[target].culture_key;
+					else continue;
+				}
+				(religion ? a.religion : a.culture) = v;
+			}
 		}
 		bool known = false;
 		for(auto const& t : catalog.advisor_types) if(t.key == a.type) { a.category = t.category; known = true; }

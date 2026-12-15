@@ -349,7 +349,7 @@ guiTypes = {
 				name = "colonists_icon"
 				position = { x = 780 y = 9 }
 				spriteType = "GFX_icon_settler"
-				mercator_tooltip = "Colonists: {nation_colonists} (from religion and national traditions). Colonising is not simulated yet."
+				mercator_tooltip = "Colonists: {nation_colonists} (from religion and national traditions). Send one with the Colonize button of an unowned province in range."
 			}
 			instantTextBoxType = {
 				name = "colonists_value"
@@ -361,7 +361,7 @@ guiTypes = {
 				format = "center"
 				font = "vic_18"
 				mercator_binding = "topbar_colonists"
-				mercator_tooltip = "Colonists: {nation_colonists} (from religion and national traditions). Colonising is not simulated yet."
+				mercator_tooltip = "Colonists: {nation_colonists} (from religion and national traditions). Send one with the Colonize button of an unowned province in range."
 			}
 			iconType = {
 				name = "diplomats_icon"
@@ -18914,6 +18914,19 @@ guiTypes = {
 					mercator_action = "change_autonomy"
 					mercator_argument = "1"
 					mercator_tooltip = "{province_autonomy_raise_tip}"
+				}
+				# colonisationpanel.gui send_colonist_button (SEND_COLONIST), in the autonomy buttons' place, which an unowned
+				# province lacks: sends a colonist (preview_send_colonist); its tooltip gives the range or the colony under way.
+				guiButtonType = {
+					name = "send_colonist_button"
+					position = { x = 20 y = 404 }
+					quadTextureSprite = "GFX_button_straight_87_32"
+					buttonFont = "vic_18"
+					buttonText = "Colonize"
+					mercator_when = "province_colonisable"
+					mercator_enabled_when = "province_colonist_can"
+					mercator_action = "send_colonist"
+					mercator_tooltip = "{province_colonist_tip}"
 				}
 				instantTextBoxType = {
 					name = "demographics_header"
