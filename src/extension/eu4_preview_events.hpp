@@ -8738,25 +8738,6 @@ inline void preview_run_ai_events(preview_catalog& catalog, int year, std::mt199
 		std::fprintf(stderr, "\n");
 	}
 }
-// Another human seat answers one of its due events (multiplayer; the host's command for that seat): the event's option
-// `option` (in file order) runs as an AI event does, the immediate block first. The checks of
-// preview_run_ai_events apply: an event whose country no longer exists, a fired fire_only_once event or one whose trigger
-// fails is dropped. Returns false when the index is not a due event of that country.
-inline bool preview_answer_seat_event(preview_catalog& catalog, unsigned country, size_t index, size_t option, int year) {
-	if(index >= catalog.seat_events.size()) return false;
-	const auto event = catalog.seat_events[index];
-	if(event.country != country || event.day > catalog.today) return false;
-	catalog.seat_events.erase(catalog.seat_events.begin() + std::ptrdiff_t(index));
-	if(event.country >= catalog.countries.size() || !catalog.countries[event.country].owned) return true;
-	const auto* e = preview_find_event(catalog, event.id);
-	if(!e || (e->once && std::ranges::find(catalog.fired_once, e->id) != catalog.fired_once.end())) return true;
-	if(e->trigger && e->document < catalog.event_documents.size()) {
-		const preview_trigger_scope scope{&catalog, event.country, year, 0, event.country, event.from};
-		if(preview_eval_trigger(*catalog.event_documents[e->document], e->trigger, scope) == false) return true;
-	}
-	preview_apply_event_option(catalog, event.country, *e, option, catalog.today, year, event.from, event.province);
-	return true;
-}
 // The tag an event's trigger requires at its top level (`tag = X` directly in the trigger block), empty when none.
 inline std::string const& preview_event_required_tag(preview_catalog& catalog, size_t index) {
 	if(catalog.event_required_tags.size() != catalog.country_events.size()) {
@@ -9307,5 +9288,38 @@ inline preview_event_presentation preview_present_event(preview_catalog const& c
 	shown.desc = preview_event_text(catalog, chosen_desc.empty() ? plain_desc : chosen_desc, country);
 	return shown;
 }
+}
+// Another human seat's due event (multiplayer; the host's command for that seat). preview_seat_event_options gives the
+// options its player may pick, as the player's event window offers them (preview_present_event: options whose trigger
+// does not fail, in file order; an event without options offers 0, its OK). preview_answer_seat_event checks the choice
+// before anything is consumed: it returns false, and keeps the event, when the index is not a due event of that country
+// or the option is not offered. Otherwise the event leaves the queue and, unless preview_run_ai_events would drop it (the
+// country gone, a fired fire_only_once event, a failing trigger), its immediate block and the option run.
+inline std::vector<size_t> preview_seat_event_options(preview_catalog const& catalog, unsigned country, size_t index, int year) {
+	if(index >= catalog.seat_events.size()) return {};
+	auto const& event = catalog.seat_events[index];
+	if(event.country != country) return {};
+	const auto* e = preview_find_event(catalog, event.id);
+	if(!e) return {};
+	auto options = preview_present_event(catalog, *e, country, year, true, event.from, event.province).options;
+	if(options.empty() && !preview_event_option(catalog, *e, 0)) options.push_back(0);
+	return options;
+}
+inline bool preview_answer_seat_event(preview_catalog& catalog, unsigned country, size_t index, size_t option, int year) {
+	if(index >= catalog.seat_events.size()) return false;
+	const auto event = catalog.seat_events[index];
+	if(event.country != country || event.day > catalog.today) return false;
+	const auto* e = preview_find_event(catalog, event.id);
+	const bool runnable = e && event.country < catalog.countries.size() && catalog.countries[event.country].owned &&
+		!(e->once && std::ranges::find(catalog.fired_once, e->id) != catalog.fired_once.end()) &&
+		!(e->trigger && e->document < catalog.event_documents.size() &&
+			preview_eval_trigger(*catalog.event_documents[e->document], e->trigger, preview_trigger_scope{&catalog, event.country, year, 0, event.country, event.from}) == false);
+	if(runnable) {
+		const auto offered = preview_seat_event_options(catalog, country, index, year);
+		if(std::ranges::find(offered, option) == offered.end()) return false;
+	}
+	catalog.seat_events.erase(catalog.seat_events.begin() + std::ptrdiff_t(index));
+	if(runnable) preview_apply_event_option(catalog, event.country, *e, option, catalog.today, year, event.from, event.province);
+	return true;
 }
 }

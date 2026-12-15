@@ -527,6 +527,10 @@ int main(int argc, char** argv) {
 					expect(catalog.seat_events.size() == 2 && catalog.ai_events.empty() && catalog.countries[2].military.treasury == before,
 						"A human seat's event went to the AI, or a once-only event waiting for a seat was queued again");
 					expect(!preview_answer_seat_event(catalog, 1, 0, 0, 1444), "A seat answered another country's event");
+					// Harbor #295: an option the event does not offer is refused before anything runs or is consumed.
+					expect(!preview_answer_seat_event(catalog, 2, 1, 1, 1444) && catalog.seat_events.size() == 2 && catalog.fired_once.empty(),
+						"An out-of-range option consumed a seat's event or spent a once-only event");
+					expect(preview_seat_event_options(catalog, 2, 1, 1444) == std::vector<size_t>{0}, "A seat's event did not offer its one option");
 					expect(preview_answer_seat_event(catalog, 2, 0, 0, 1444) && catalog.countries[2].military.treasury == before + 1 && catalog.seat_events.size() == 1,
 						"A seat's answer did not run its option");
 				}
