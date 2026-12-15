@@ -158,6 +158,16 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   DirectShow `sound::audio_instance` at asset volume x master x interface volume. Hidden-window runs are silent.
   Open: eu4.exe's own `default_clicksound` (string 141ff5fac, no direct code reference found) is untraced; event,
   war, peace, tab and unit sounds (declarewar, peace_accepted, tab_*, army_click...) are not wired yet; no music.
+- **Troop panel: disband, go to, next, previous.** `preview_disband_refusal` / `preview_disband_army`
+  (eu4_preview_military_sim.hpp, eu4.exe FUN_1403428c0): refused in battle, in a province an enemy controls
+  (IN_ENEMY_TERRITORY), or with an enemy land army in or next to the province (DISBAND_UNIT_CANT). Men return only
+  with may_return_manpower_on_disband (modifier 0xf4, FUN_140ae6ec0), up to the maximum (FUN_14147fd60). The units are
+  cleared, as merged armies are. The tooltip is the game's own DISBAND_UNIT and DRO text, or the refusal's. Go to
+  centres on the army's province; next and previous cycle the player's armies (or fleets) in Mercator's order.
+  Verified live with `MERCATOR_FRAME_PROFILE_ARMY=1` (FRA, TUR on day 30, simulation thread). Not ported:
+  - fleets' sailor refund (the naval gate in FUN_140ae35f0 is not decoded);
+  - condottieri, regiments aboard ships, rebels as the enemy;
+  - EU4's confirmation dialog (CONFIRM_DISBAND_TITLE).
 - **Reduce war exhaustion** (stability page): `preview_reduce_war_exhaustion` (eu4_preview_events.hpp), traced from
   eu4.exe power spending type 0x16. Cost: PS_REDUCE_WAREXHAUSTION x (1 + war_exhaustion_cost) x all_power_cost, floored,
   in diplomatic power (FUN_1409526d0, precondition FUN_14038d270). The executor takes off WAREXHAUSTION_REDUCTION,

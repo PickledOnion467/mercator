@@ -1370,6 +1370,51 @@ struct preview {
 			refresh_peace_map();
 			frontend.invalidate();
 			break;
+		case preview_ui_action::army_goto:
+			// The troop panel's Go to: the camera centres on the army's province (its centroid), zoom kept.
+			if(selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size()) {
+				const auto at = data.catalog.armies[size_t(selected_army)].location;
+				auto const& centroids = data.catalog.province_centroids;
+				auto const& raster = state.map_state.map_data;
+				if(at < centroids.size() && centroids[at].x >= 0.f && raster.size_x && raster.size_y)
+					state.map_state.pos = centroids[at] / glm::vec2{float(raster.size_x), float(raster.size_y)};
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::army_next:
+		case preview_ui_action::army_prev:
+			// The troop panel's next / previous: the player's next army (or fleet, as the one shown) in Mercator's army order,
+			// wrapping around; the camera follows it.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size()) {
+				auto const& armies = data.catalog.armies;
+				const bool navy = armies[size_t(selected_army)].navy;
+				const int n = int(armies.size()), step = target.action == preview_ui_action::army_next ? 1 : n - 1;
+				for(int i = (selected_army + step) % n; i != selected_army; i = (i + step) % n) {
+					auto const& a = armies[size_t(i)];
+					if(a.owner != unsigned(player) || a.navy != navy || a.units.empty()) continue;
+					selected_army = i;
+					selected_armies = {i};
+					frontend.selected_army = i;
+					frontend.selected_count = 1;
+					activate_ui({preview_ui_action::army_goto});
+					break;
+				}
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::army_disband:
+			// The troop panel's disband button (preview_disband_army): the player's own army, when eu4.exe's check allows it.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				if(preview_disband_army(data.catalog, size_t(selected_army))) {
+					selected_army = -1;
+					selected_armies.clear();
+					frontend.selected_army = -1;
+					frontend.selected_count = 0;
+				}
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::reduce_war_exhaustion:
 			// The stability page's Reduce button (preview_reduce_war_exhaustion).
 			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
@@ -10697,6 +10742,27 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					// MERCATOR_FRAME_PROFILE_DECISION=1: also press the decisions page's execute button on the first decision the
 					// player can take, as a click sends it.
+					// MERCATOR_FRAME_PROFILE_ARMY=1: select the player's first army, press next, go to and disband, as clicks do.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_ARMY").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						const unsigned player = unsigned(view.frontend.playing_country());
+						int first = -1, armies = 0;
+						for(size_t i = 0; i < cat.armies.size(); ++i)
+							if(cat.armies[i].owner == player && !cat.armies[i].navy && !cat.armies[i].units.empty()) { if(first < 0) first = int(i); ++armies; }
+						frame_profile << "# army armies " << armies << " first " << first;
+						if(first < 0) { frame_profile << '\n'; return; }
+						view.selected_army = first; view.selected_armies = {first}; view.frontend.selected_army = first; view.frontend.selected_count = 1;
+						view.activate_ui({preview_ui_action::army_next});
+						const int after_next = view.selected_army;
+						const auto camera = view.state.map_state.pos;
+						const auto regiments = cat.armies[size_t(after_next)].units.size();
+						const double manpower = cat.countries[player].military.manpower;
+						const auto refusal = preview_disband_refusal(cat, size_t(after_next));
+						view.activate_ui({preview_ui_action::army_disband});
+						frame_profile << " next " << after_next << " camera " << camera.x << ',' << camera.y << " regiments " << regiments
+							<< " refusal '" << refusal << "' after_disband " << cat.armies[size_t(after_next)].units.size()
+							<< " manpower " << manpower << "->" << cat.countries[player].military.manpower << " selected " << view.selected_army << '\n';
+					});
 					if(!env_text(L"MERCATOR_FRAME_PROFILE_DECISION").empty()) view.sim_transaction([&] {
 						auto& cat = view.data.catalog;
 						const unsigned player = unsigned(view.frontend.playing_country());

@@ -802,6 +802,44 @@ int main(int argc, char** argv) {
 			{ preview_catalog catalog; setup(catalog, 1.0, 100, "factor = 12 modifier = { factor = 3 always = yes }"); preview_ai_embrace_month(catalog, 1, nullptr);
 				expect(embraced(catalog), "a holding modifier multiplies the weight (12 x 3 x 1.0 >= 25)"); }
 		}
+		// Disbanding (FUN_1403428c0): refused in battle, in a province an enemy controls, or with an enemy land army in the
+		// province or next to it; men return only with may_return_manpower_on_disband, up to the maximum.
+		{
+			const auto setup = [](preview_catalog& catalog) {
+				catalog.countries.resize(3);
+				catalog.countries[1].owned = catalog.countries[2].owned = true;
+				catalog.province_profiles.resize(4);
+				for(auto& p : catalog.province_profiles) p.kind = preview_province_kind::land;
+				catalog.owners = catalog.controllers = {0, 1, 1, 2};
+				catalog.neighbors = {{}, {2}, {1, 3}, {2}};
+				preview_army army; army.owner = 1; army.location = 1;
+				army.units = {preview_regiment{}, preview_regiment{}};
+				army.units[1].strength = 0.5f;
+				catalog.armies = {army};
+				catalog.countries[1].military.manpower = 1000;
+				catalog.countries[1].economy.max_manpower = 10000;
+			};
+			const auto at_war = [](preview_catalog& catalog) { preview_catalog::war w; w.attackers = {1}; w.defenders = {2}; catalog.wars = {w}; };
+			const auto enemy_at = [](preview_catalog& catalog, uint16_t p) { preview_army e; e.owner = 2; e.location = p; e.units = {preview_regiment{}}; catalog.armies.push_back(e); };
+			{ preview_catalog catalog; setup(catalog);
+				expect(preview_disband_army(catalog, 0) && catalog.armies[0].units.empty() && catalog.countries[1].military.manpower == 1000,
+					"a plain disband removes the units and returns no men"); }
+			{ preview_catalog catalog; setup(catalog); catalog.countries[1].start_modifiers["may_return_manpower_on_disband"] = 1;
+				expect(preview_disband_army(catalog, 0) && catalog.countries[1].military.manpower == 2500, "may_return_manpower_on_disband returns 1,500 men"); }
+			{ preview_catalog catalog; setup(catalog); catalog.countries[1].start_modifiers["may_return_manpower_on_disband"] = 1;
+				catalog.countries[1].economy.max_manpower = 1800; preview_disband_army(catalog, 0);
+				expect(catalog.countries[1].military.manpower == 1800, "the returned men stop at the maximum manpower"); }
+			{ preview_catalog catalog; setup(catalog); catalog.armies[0].battle = 0;
+				expect(!preview_disband_army(catalog, 0) && catalog.armies[0].units.size() == 2, "an army in battle was disbanded"); }
+			{ preview_catalog catalog; setup(catalog); at_war(catalog); catalog.controllers[1] = 2;
+				expect(preview_disband_refusal(catalog, 0) == "IN_ENEMY_TERRITORY", "an army in enemy-controlled land was not refused"); }
+			{ preview_catalog catalog; setup(catalog); at_war(catalog); enemy_at(catalog, 2);
+				expect(preview_disband_refusal(catalog, 0) == "DISBAND_UNIT_CANT", "an enemy army next door did not block the disband"); }
+			{ preview_catalog catalog; setup(catalog); at_war(catalog); enemy_at(catalog, 3);
+				expect(preview_disband_refusal(catalog, 0).empty(), "an enemy army two provinces away blocked the disband"); }
+			{ preview_catalog catalog; setup(catalog); enemy_at(catalog, 2);
+				expect(preview_disband_refusal(catalog, 0).empty(), "a neighbouring army not at war blocked the disband"); }
+		}
 		// Reducing war exhaustion (power spending 0x16): PS_REDUCE_WAREXHAUSTION x (1 + war_exhaustion_cost) x all_power_cost in
 		// diplomatic power, WAREXHAUSTION_REDUCTION off, not below 0; refused without war exhaustion or power. Mod defines apply.
 		{

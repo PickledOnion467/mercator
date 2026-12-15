@@ -1905,6 +1905,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			catalog.event_documents.push_back(std::move(document));
 		}
+		// The troop panel's disband button: its title, description and preview_disband_refusal's reasons.
+		for(const char* key : {"DISBAND_UNIT", "DISBAND_UNIT_DRO", "DISBAND_NAVY_DRO", "DISBAND_UNIT_CANT", "IN_ENEMY_TERRITORY", "EStopMissionReason_InCombat"})
+			catalog.event_texts.try_emplace(key);
 		catalog.event_texts.try_emplace("HEADER_DECISIONS"); // the decisions page title ("Decisions and Policies")
 		catalog.event_texts.try_emplace("ARMY_LEADER_LABEL"); // the military view's "Army: $CURR$/$FREE$$MISSION$"
 		catalog.event_texts.try_emplace("NAVY_LEADER_LABEL");

@@ -181,6 +181,53 @@ inline bool preview_at_war(preview_catalog const& catalog, unsigned a, unsigned 
 	return false;
 }
 
+// Disbanding an army or fleet (eu4.exe FUN_1403428c0, the check; localisation DISBAND_UNIT_CANT). Refused while it
+// fights (EStopMissionReason_InCombat); a land army also in a province whose controller is at war with its owner
+// (IN_ENEMY_TERRITORY), or with an enemy land army in its province or a neighbouring land province (DISBAND_UNIT_CANT).
+// Not ported, as Mercator has none of them: condottieri, regiments aboard ships, foreign units aboard, rebels as the
+// enemy, and the extra gate FUN_1400cfff0 on the territory test (taken as holding). Returns the refusal, or empty.
+inline std::string_view preview_disband_refusal(preview_catalog const& catalog, size_t index) {
+	if(index >= catalog.armies.size()) return "NO_UNIT";
+	auto const& army = catalog.armies[index];
+	if(army.battle != UINT_MAX || army.state == preview_army::activity::fighting) return "EStopMissionReason_InCombat";
+	if(army.navy) return {};
+	const auto p = army.location;
+	if(p < catalog.controllers.size() && preview_at_war(catalog, army.owner, catalog.controllers[p])) return "IN_ENEMY_TERRITORY";
+	const auto enemy_in = [&](uint16_t q) {
+		for(auto const& other : catalog.armies)
+			if(!other.navy && !other.units.empty() && other.location == q && preview_at_war(catalog, army.owner, other.owner)) return true;
+		return false;
+	};
+	if(enemy_in(p)) return "DISBAND_UNIT_CANT";
+	if(p < catalog.neighbors.size())
+		for(const auto q : catalog.neighbors[p])
+			if(q < catalog.province_profiles.size() && catalog.province_profiles[q].kind == preview_province_kind::land && enemy_in(q)) return "DISBAND_UNIT_CANT";
+	return {};
+}
+// The disbanding itself: the units leave the game (the army stays as an empty entry, as merged armies do). A land
+// army's men go back to the manpower pool only when the owner has may_return_manpower_on_disband (modifier 0xf4,
+// FUN_140ae6ec0), each regiment its current men (FUN_140ae3660), together no further than the maximum manpower
+// (FUN_14147fd60: min(sum, max - current), not below 0). Fleets' sailors are not returned here: eu4.exe's gate for them
+// (FUN_140ae35f0's naval branch, a condition on the fleet's location) is not decoded, and unit types carry no sailors.
+inline bool preview_disband_army(preview_catalog& catalog, size_t index) {
+	if(!preview_disband_refusal(catalog, index).empty()) return false;
+	auto& army = catalog.armies[index];
+	if(!army.navy && army.owner < catalog.countries.size()) {
+		auto& k = catalog.countries[army.owner];
+		if(const auto may = k.start_modifiers.find("may_return_manpower_on_disband"); may != k.start_modifiers.end() && may->second > 0.0) {
+			double men = 0;
+			for(auto const& u : army.units) men += double(u.strength) * 1000.0;
+			k.military.manpower += std::max(0.0, std::min(men, k.economy.max_manpower - k.military.manpower));
+		}
+	}
+	army.units.clear();
+	army.path.clear();
+	army.general.clear();
+	army.general_pips = {};
+	army.state = preview_army::activity::idle;
+	army.protect_trade = false;
+	return true;
+}
 inline float preview_province_distance(preview_catalog const& catalog, uint16_t a, uint16_t b, glm::vec2 map_size) {
 	if(a >= catalog.army_positions.size() || b >= catalog.army_positions.size()) return 1.f;
 	return glm::distance(catalog.army_positions[a] * map_size, catalog.army_positions[b] * map_size);

@@ -17144,8 +17144,9 @@ guiTypes = {
 				name = "army_card_disband"
 				position = { x = 380 y = 238 }
 				quadTextureSprite = "GFX_disband_unit_button"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Disband: not simulated yet."
+				mercator_action = "army_disband"
+				mercator_enabled_when = "army_can_disband"
+				mercator_tooltip = "{army_disband_tooltip}"
 			}
 			guiButtonType = {
 				name = "army_card_goto"
@@ -17153,8 +17154,9 @@ guiTypes = {
 				quadTextureSprite = "GFX_select_army_button"
 				buttonText = "Go to"
 				buttonFont = "vic_18"
+				mercator_action = "army_goto"
 				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Go to the army: not available yet."
+				mercator_tooltip = "Go to the army."
 			}
 			guiButtonType = {
 				name = "army_card_close"
@@ -17571,16 +17573,18 @@ guiTypes = {
 				mercator_when = "!lower_window_shown"
 				position = { x = 376 y = 346 }
 				quadTextureSprite = "GFX_button_next"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Next army: not available yet."
+				mercator_action = "army_next"
+				mercator_enabled_when = "army_own"
+				mercator_tooltip = "Next army."
 			}
 			guiButtonType = {
 				name = "army_prev"
 				mercator_when = "!lower_window_shown"
 				position = { x = 376 y = 370 }
 				quadTextureSprite = "GFX_button_prev"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Previous army: not available yet."
+				mercator_action = "army_prev"
+				mercator_enabled_when = "army_own"
+				mercator_tooltip = "Previous army."
 			}
 			guiButtonType = {
 				name = "army_button_allow_attach"
