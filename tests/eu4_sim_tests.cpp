@@ -416,6 +416,56 @@ int main(int argc, char** argv) {
 			expect(c.active_disasters.empty(), "end_disaster");
 		}
 		{
+			// Rebels (eu4_preview_rebels.hpp): spawn_rebels' size (FUN_140a86f50), its faction and army, `win`, hostility
+			// without a war, the rebel triggers, and a non-resilient army disbanding on retreat.
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			auto& c = catalog.countries[1];
+			c.owned = 1;
+			c.tag = "AAA";
+			c.tech = {10, 10, 10};
+			c.military.land_morale = 4.0;
+			c.economy.land_force_limit = 20;
+			c.unit_keys[0] = "inf_a";
+			catalog.countries[2].tag = "REB";
+			catalog.unit_types.push_back({"inf_a", "infantry"});
+			catalog.province_profiles.resize(3);
+			for(auto& pr : catalog.province_profiles) pr.development = {3, 3, 3};
+			catalog.owners = {0, 1, 1};
+			catalog.controllers = {0, 1, 1};
+			catalog.neighbors = {{}, {2}, {1}};
+			catalog.water_province = {0, 0, 0};
+			catalog.impassable = {0, 0, 0};
+			auto doc = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"test_rebels = { infantry = 0.5 cavalry = 0.5 artillery = 0 morale = 0.8 resilient = no }"
+				" s1 = { spawn_rebels = { type = test_rebels size = 1 win = yes } }"
+				" t1 = { num_of_rebel_armies = 1 } t2 = { num_of_rebel_controlled_provinces = 1 } t3 = { has_spawned_rebels = test_rebels }"));
+			catalog.event_documents.push_back(doc);
+			const auto block = [&](char const* key) { for(auto n = doc->nodes[0].first_child; n; n = doc->nodes[n].next_sibling) if(doc->nodes[n].key == key) return n; return 0u; };
+			preview_catalog::rebel_type_entry type{"test_rebels", 0};
+			preview_read_rebel_type(*doc, block("test_rebels"), type);
+			catalog.rebel_types.push_back(type);
+			expect(!catalog.rebel_types[0].resilient && std::abs(catalog.rebel_types[0].cavalry - .5) < 1e-9, "Rebel type was not read");
+			// 0.1 x 9 development + 5, x (1 + 10 x 0.03) = 7.67 -> 8 regiments (under the supply cap, over 2 x 3).
+			expect(preview_rebel_size(catalog, 1, 1000, false) == 8, "spawn_rebels size");
+			expect(preview_rebel_size(catalog, 1, 1000, true) == 1, "spawn_rebels size with as_if_faction");
+			preview_effect_context ctx{&catalog, 1};
+			ctx.province = 1;
+			preview_run_effects(*doc, block("s1"), ctx);
+			expect(catalog.armies.size() == 1 && catalog.armies[0].owner == 2 && catalog.armies[0].units.size() == 8 && catalog.armies[0].rebel_faction != 0,
+				"spawn_rebels did not raise its army");
+			expect(std::abs(catalog.armies[0].units[0].morale - 3.2f) < 1e-4, "Rebel morale is the country's land morale x the type's");
+			expect(catalog.controllers[1] == 2, "spawn_rebels with win = yes did not hand the province to REB");
+			expect(preview_armies_hostile(catalog, 1, 2) && !preview_at_war(catalog, 1, 2), "Rebels must be hostile to their country without a war");
+			const preview_trigger_scope scope{&catalog, 1, 1444, 0, 1};
+			expect(preview_eval_trigger(*doc, block("t1"), scope) == true && preview_eval_trigger(*doc, block("t2"), scope) == true &&
+				preview_eval_trigger(*doc, block("t3"), scope) == true, "Rebel triggers");
+			catalog.armies[0].state = preview_army::activity::retreating;
+			preview_rebels_day(catalog, glm::vec2(100.f, 100.f));
+			expect(catalog.armies[0].units.empty() && catalog.rebel_factions.empty(), "Non-resilient rebels did not disband on retreat");
+			expect(preview_eval_trigger(*doc, block("t1"), scope) == false && catalog.rebel_target[1] == 1, "REB still holding a province keeps the country hostile");
+		}
+		{
 			// Alerts (eu4_preview_alerts.hpp): common/alerts.txt categories and banners (a mod's override, unknown and
 			// unlisted names), and the conditions: an empty advisor seat, an idle merchant with a node it has power in, the
 			// output sorted by id.

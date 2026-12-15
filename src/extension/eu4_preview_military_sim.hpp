@@ -180,6 +180,34 @@ inline bool preview_at_war(preview_catalog const& catalog, unsigned a, unsigned 
 	}
 	return false;
 }
+// Whether the armies of two countries fight (battles, sieges, retreats, the AI's targets): at war, or one is the REB
+// country and the other a country rebels rise in (preview_catalog::rebel_target). Rebels are not a war: no war score,
+// no war participants, and preview_at_war stays false for them.
+inline bool preview_armies_hostile(preview_catalog const& catalog, unsigned a, unsigned b) {
+	if(!a || !b || a == b) return false;
+	if(const unsigned reb = catalog.rebel_country; reb && (a == reb || b == reb)) {
+		const unsigned other = a == reb ? b : a;
+		return other < catalog.rebel_target.size() && catalog.rebel_target[other];
+	}
+	return preview_at_war(catalog, a, b);
+}
+// The country whose military values an army fights with: its owner, or for a rebel army the country it rises in (the REB
+// country has none of its own; Mercator's stand-in, EU4's rebel combat values are not traced beyond REVOLT_TECH_MORALE).
+inline preview_country const& preview_army_country(preview_catalog const& catalog, preview_army const& army) {
+	if(army.rebel_faction)
+		for(auto const& f : catalog.rebel_factions)
+			if(f.id == army.rebel_faction && f.country < catalog.countries.size()) return catalog.countries[f.country];
+	return catalog.countries[army.owner];
+}
+// An army's maximum land morale: its owner's (preview_max_morale), or for rebels their type's `morale` times their
+// country's land morale, which that country's maintenance slider does not cut.
+inline double preview_army_max_morale(preview_catalog const& catalog, preview_army const& army) {
+	if(army.rebel_faction)
+		for(auto const& f : catalog.rebel_factions)
+			if(f.id == army.rebel_faction && f.type < catalog.rebel_types.size() && f.country < catalog.countries.size())
+				return catalog.countries[f.country].military.land_morale * catalog.rebel_types[f.type].morale;
+	return preview_max_morale(catalog.countries[army.owner], false);
+}
 // War losses (preview_catalog::war::participants, Harbor #206 layout): a unit kind's first slot, + 0 battle, + 1
 // attrition, + 2 captured.
 inline void preview_war_sync_participants(preview_catalog::war& war) {
@@ -395,10 +423,10 @@ inline std::string_view preview_disband_refusal(preview_catalog const& catalog, 
 	if(army.battle != UINT_MAX || army.state == preview_army::activity::fighting) return "EStopMissionReason_InCombat";
 	if(army.navy) return {};
 	const auto p = army.location;
-	if(p < catalog.controllers.size() && preview_at_war(catalog, army.owner, catalog.controllers[p])) return "IN_ENEMY_TERRITORY";
+	if(p < catalog.controllers.size() && preview_armies_hostile(catalog, army.owner, catalog.controllers[p])) return "IN_ENEMY_TERRITORY";
 	const auto enemy_in = [&](uint16_t q) {
 		for(auto const& other : catalog.armies)
-			if(!other.navy && !other.units.empty() && other.location == q && preview_at_war(catalog, army.owner, other.owner)) return true;
+			if(!other.navy && !other.units.empty() && other.location == q && preview_armies_hostile(catalog, army.owner, other.owner)) return true;
 		return false;
 	};
 	if(enemy_in(p)) return "DISBAND_UNIT_CANT";
@@ -1002,7 +1030,7 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 			return line;
 		};
 		const auto width_of = [&](preview_catalog::battle_side const& side) {
-			return side.armies.empty() ? 15u : unsigned(std::max(1.0, catalog.countries[catalog.armies[side.armies.front()].owner].military.combat_width));
+			return side.armies.empty() ? 15u : unsigned(std::max(1.0, preview_army_country(catalog, catalog.armies[side.armies.front()]).military.combat_width));
 		};
 		if(b.naval) {
 			preview_naval_battle_day(catalog, b, dice, rules, attacker_die, defender_die);
@@ -1026,8 +1054,8 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 					auto const& target_ref = to_line[i % to_line.size()];
 					auto& target_army = catalog.armies[target_ref.first];
 					auto& target = target_army.units[target_ref.second];
-					const auto hit = preview_regiment_hit(catalog.unit_types[from.type], from, catalog.countries[from_army.owner],
-						catalog.unit_types[target.type], catalog.countries[target_army.owner], shock, die);
+					const auto hit = preview_regiment_hit(catalog.unit_types[from.type], from, preview_army_country(catalog, from_army),
+						catalog.unit_types[target.type], preview_army_country(catalog, target_army), shock, die);
 					const double lengthening = 1.0 + rules.war_length_damage * b.days;
 					const float lost = float(std::min<double>(target.strength, hit.men * lengthening / 1000.0));
 					target.strength -= lost;
@@ -1051,7 +1079,7 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 				auto const& line = side == &b.attacker ? attackers : defenders;
 				for(const auto a : side->armies) {
 					auto& army = catalog.armies[a];
-					const auto max_morale = preview_max_morale(catalog.countries[army.owner], false);
+					const auto max_morale = preview_army_max_morale(catalog, army);
 					for(unsigned r = 0; r < army.units.size(); ++r) {
 						const bool fighting = std::ranges::find(line, std::pair<unsigned, unsigned>{a, r}) != line.end();
 						auto& unit = army.units[r];
@@ -1101,14 +1129,23 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 			uint16_t refuge = 0;
 			for(const auto q : catalog.neighbors[army.location])
 				if(!catalog.water_province[q] && !catalog.impassable[q] && (q >= catalog.owners.size() ||
-						!preview_at_war(catalog, army.owner, catalog.owners[q]))) { refuge = q; break; }
+						!preview_armies_hostile(catalog, army.owner, catalog.owners[q]))) { refuge = q; break; }
+			// Rebels stand in the land of those they fight: they fall back to a neighbour with no hostile army, and are
+			// destroyed with none (Mercator's stand-in; EU4's rebel retreat is not traced).
+			if(!refuge && army.rebel_faction)
+				for(const auto q : catalog.neighbors[army.location])
+					if(!catalog.water_province[q] && !catalog.impassable[q] && !std::ranges::any_of(catalog.armies, [&](auto const& other) {
+							return !other.navy && !other.units.empty() && other.location == q && preview_armies_hostile(catalog, army.owner, other.owner); })) { refuge = q; break; }
 			army.path.clear();
 			if(refuge) {
 				army.path.push_back(refuge);
 				army.progress = 0;
 				army.travel_days = 4.f;
 				army.state = preview_army::activity::retreating;
-			} else army.state = preview_army::activity::idle;
+			} else {
+				army.state = preview_army::activity::idle;
+				if(army.rebel_faction) army.units.clear();
+			}
 		}
 	}
 	// Destroyed armies keep their slot (battles and the selection refer to armies by index); they have no units.
@@ -1485,7 +1522,7 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		double hostile = 0;
 		const unsigned controller = p < catalog.controllers.size() ? catalog.controllers[p] : 0u;
 		const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
-		if(controller && controller != army.owner && controller == owner && preview_at_war(catalog, army.owner, controller)) {
+		if(controller && controller != army.owner && controller == owner && preview_armies_hostile(catalog, army.owner, controller)) {
 			static constexpr std::array<double, 4> climate{0, 2, 1, 1};
 			if(p < catalog.climate_zones.size()) hostile += climate[std::min<size_t>(3, catalog.climate_zones[p])];
 			if(catalog.winter_season && p < catalog.winter_zones.size()) hostile += std::min<int>(3, catalog.winter_zones[p]);
@@ -1503,7 +1540,7 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		auto& owner = catalog.countries[army.owner];
 		const bool marching = army.forced_march && !army.path.empty(); // NO_MORALE_WHILE_FORCE_MARCH
 		const bool home = army.location < catalog.controllers.size() && catalog.controllers[army.location] == army.owner;
-		const double max_morale = preview_max_morale(owner, false);
+		const double max_morale = preview_army_max_morale(catalog, army);
 		const double recovery = (rules.morale_recovery + (home ? rules.morale_recovery_home : 0.0)) * max_morale;
 		for(auto& unit : army.units) {
 			if(!marching) unit.morale = float(std::min(max_morale, unit.morale + recovery));
@@ -1764,12 +1801,12 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 	for(auto const& army : catalog.armies) {
 		if(army.navy || army.units.empty() || army.state != preview_army::activity::idle) continue;
 		const auto p = army.location;
-		if(p >= catalog.controllers.size() || !catalog.controllers[p] || !preview_at_war(catalog, army.owner, catalog.controllers[p])) continue;
+		if(p >= catalog.controllers.size() || !catalog.controllers[p] || !preview_armies_hostile(catalog, army.owner, catalog.controllers[p])) continue;
 		double men = 0;
 		for(auto const& unit : army.units) men += unit.strength * 1000.0;
 		auto& entry = besiegers[p];
 		if(!entry.first) entry.first = army.owner;
-		if(entry.first == army.owner || !preview_at_war(catalog, entry.first, army.owner)) entry.second += men;
+		if(entry.first == army.owner || !preview_armies_hostile(catalog, entry.first, army.owner)) entry.second += men;
 	}
 	// Lift sieges nobody holds any more.
 	std::erase_if(catalog.sieges, [&](auto const& s) { return !besiegers.contains(s.province); });
@@ -2686,7 +2723,7 @@ inline void preview_advance_recruitment(preview_catalog& catalog) {
 	std::erase_if(catalog.recruitments, [](auto const& r) { return !r.days_left; });
 }
 
-// Basic AI, monthly: an idle army of a country at war (not the player's) attacks the nearest enemy army it outnumbers
+// Basic AI, monthly (and at peace, see "At peace" below): an idle army of a country at war (not the player's) attacks the nearest enemy army it outnumbers
 // within `reach` provinces, otherwise marches on the nearest province an enemy controls, so wars progress. Armies already
 // besieging stay. EU4's AI weighs much more (forts, allies, supply, war goals); this is a placeholder for it.
 // The AI's army and navy maintenance sliders (eu4.exe FUN_1400b5700, ai.cpp, run on each AI tick from FUN_1400b0fa0; it
@@ -2695,8 +2732,9 @@ inline void preview_advance_recruitment(preview_catalog& catalog) {
 //  - at war (+0x289b): 1.0 / 1.0;
 //  - otherwise, armies under 0.9 average regiment strength (FUN_140d73790): 0.5 / 0.5, to reinforce;
 //  - otherwise 0 / 0 (the constants at 0x141c32df0).
+//  - rebels rising in the country (preview_catalog::rebel_target): land at least 0.5.
 // Not modelled: the threat count FUN_140359e20 (country +0x1988, with the overlord's) and the date at +0x2728, which also
-// give 1.0 / 1.0; small debt-free countries (0.5 / 0.5); rebels or foreign armies (land 0.5); the 0.1 variants
+// give 1.0 / 1.0; small debt-free countries (0.5 / 0.5); foreign armies (land 0.5); the 0.1 variants
 // (0x141c32de8). The 1445 save: 610 of 665 countries at 0 / 0, 24 at 1 / 1. Upkeep is x (0.5 + slider / 2).
 inline void preview_ai_maintenance(preview_catalog& catalog, unsigned player) {
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
@@ -2714,6 +2752,8 @@ inline void preview_ai_maintenance(preview_catalog& catalog, unsigned player) {
 				if(army.owner == id && !army.navy)
 					for(auto const& unit : army.units) { strength += unit.strength; ++regiments; }
 			if(regiments && strength / double(regiments) < 0.9) land = naval = 0.5;
+			// Rebels rising in the country: land 0.5 (the exe's rebels-or-foreign-armies case; foreign armies not modelled).
+			if(id < catalog.rebel_target.size() && catalog.rebel_target[id]) land = std::max(land, 0.5);
 		}
 		k.land_maintenance = land;
 		k.naval_maintenance = naval;
@@ -2784,7 +2824,7 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 		std::unordered_map<uint64_t, size_t> first;
 		for(size_t i = 0; i < catalog.armies.size(); ++i) {
 			auto& army = catalog.armies[i];
-			if(army.navy || army.units.empty() || preview_human(catalog, army.owner, player) || army.state != preview_army::activity::idle) continue;
+			if(army.navy || army.units.empty() || army.rebel_faction || preview_human(catalog, army.owner, player) || army.state != preview_army::activity::idle) continue;
 			const uint64_t key = (uint64_t(army.owner) << 16) | army.location;
 			const auto [it, fresh] = first.try_emplace(key, i);
 			if(fresh) continue;
@@ -2820,7 +2860,7 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 		}
 	for(size_t i = 0; i < catalog.armies.size(); ++i) {
 		auto& army = catalog.armies[i];
-		if(army.navy || army.units.empty() || preview_human(catalog, army.owner, player) || army.state != preview_army::activity::idle) continue;
+		if(army.navy || army.units.empty() || army.rebel_faction || preview_human(catalog, army.owner, player) || army.state != preview_army::activity::idle) continue;
 		const bool at_sea = army.location < catalog.water_province.size() && catalog.water_province[army.location];
 		// A worn army (under half strength) waits in its own land to reinforce.
 		if(men(army) < 500.0 * army.units.size() && army.location < catalog.controllers.size() && catalog.controllers[army.location] == army.owner)
@@ -2830,8 +2870,21 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 		for(auto const& war : catalog.wars)
 			at_war = at_war || std::ranges::find(war.attackers, army.owner) != war.attackers.end() ||
 				std::ranges::find(war.defenders, army.owner) != war.defenders.end();
-		if(!at_war) continue;
+		// At peace (a stand-in for EU4's peacetime army planner, FUN_14014acc0, not ported): with rebels rising in the country
+		// its armies hunt them and retake what they hold, in its own provinces only; otherwise an army outside the country's
+		// land marches back to its nearest province.
+		const bool rebels = army.owner < catalog.rebel_target.size() && catalog.rebel_target[army.owner];
+		const auto owned = [&](uint16_t p) { return p < catalog.owners.size() && catalog.owners[p] == army.owner; };
+		if(!at_war && !rebels && (owned(army.location) || at_sea)) continue;
+		const auto allowed = [&](uint16_t p) { return at_war || owned(p); };
 		double strength = men(army);
+		// Rebels first, at war or at peace: the country's land armies together are weighed against them, and they converge on
+		// the nearest rebel army of the country's own factions (wherever it stands), then on the provinces REB holds of it.
+		const auto own_rebels = [&](preview_army const& other) {
+			return other.rebel_faction && std::ranges::any_of(catalog.rebel_factions, [&](auto const& f) { return f.id == other.rebel_faction && f.country == army.owner; });
+		};
+		double total = 0;
+		if(rebels) for(auto const& other : catalog.armies) if(other.owner == army.owner && !other.navy && !other.rebel_faction) total += men(other);
 		// One shortest-path search from the army over land, by steps, out to `reach`.
 		std::vector<uint16_t> steps(catalog.neighbors.size(), UINT16_MAX);
 		std::vector<uint16_t> frontier{army.location};
@@ -2845,20 +2898,61 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 		}
 		uint16_t target = 0;
 		unsigned best = UINT16_MAX;
+		if(!at_war && !rebels) {
+			for(size_t p = 1; p < steps.size(); ++p)
+				if(steps[p] < best && owned(uint16_t(p))) { best = steps[p]; target = uint16_t(p); }
+			if(target) preview_order_move(catalog, unsigned(i), target, map_size);
+			continue;
+		}
+		if(rebels) {
+			double foe = 0;
+			for(auto const& other : catalog.armies)
+				if(!other.navy && !other.units.empty() && other.location < steps.size() && steps[other.location] < best && own_rebels(other) && men(other) < total)
+					{ best = steps[other.location]; target = other.location; foe = men(other); }
+			// Too weak alone: join the country's largest idle land army first (idle armies in one province merge), or, being
+			// the largest, wait for the others.
+			if(target && strength <= foe) {
+				size_t largest = SIZE_MAX;
+				for(size_t j = 0; j < catalog.armies.size(); ++j) {
+					auto const& other = catalog.armies[j];
+					if(j == i || other.owner != army.owner || other.navy || other.units.empty() || other.rebel_faction || other.state != preview_army::activity::idle) continue;
+					if(other.location < catalog.water_province.size() && catalog.water_province[other.location]) continue;
+					if(other.location >= steps.size() || steps[other.location] == UINT16_MAX) continue; // over land only
+					if(largest == SIZE_MAX || men(other) > men(catalog.armies[largest])) largest = j;
+				}
+				if(largest != SIZE_MAX && men(catalog.armies[largest]) >= strength) {
+					if(catalog.armies[largest].location != army.location) preview_order_move(catalog, unsigned(i), catalog.armies[largest].location, map_size);
+					continue;
+				}
+				if(largest != SIZE_MAX) continue;
+			}
+			if(!target)
+				for(size_t p = 1; p < catalog.controllers.size() && p < steps.size(); ++p)
+					if(steps[p] < best && steps[p] && owned(uint16_t(p)) && catalog.controllers[p] && catalog.controllers[p] == catalog.rebel_country) { best = steps[p]; target = uint16_t(p); }
+			if(target == army.location) target = 0; // a battle there starts in preview_rebels_day
+			if(target) {
+				if(static const bool trace = std::getenv("MERCATOR_TRACE_REBELS") != nullptr; trace)
+					std::fprintf(stderr, "rebels hunt day=%d %s at %u target %u\n", int(catalog.today), catalog.countries[army.owner].tag.c_str(), unsigned(army.location), unsigned(target));
+				preview_order_move(catalog, unsigned(i), target, map_size);
+				continue;
+			}
+			best = UINT16_MAX;
+			if(!at_war) continue;
+		}
 		for(auto const& other : catalog.armies)
-			if(!other.navy && !other.units.empty() && other.location < steps.size() && steps[other.location] < best &&
-					preview_at_war(catalog, army.owner, other.owner) && men(other) < strength) { best = steps[other.location]; target = other.location; }
+			if(!other.navy && !other.units.empty() && other.location < steps.size() && steps[other.location] < best && allowed(other.location) &&
+					preview_armies_hostile(catalog, army.owner, other.owner) && men(other) < strength) { best = steps[other.location]; target = other.location; }
 		// Siege targets next to a stronger enemy army are skipped.
 		const auto threatened = [&](uint16_t p) {
 			for(auto const& other : catalog.armies) {
-				if(other.navy || other.units.empty() || !preview_at_war(catalog, army.owner, other.owner) || men(other) <= strength) continue;
+				if(other.navy || other.units.empty() || !preview_armies_hostile(catalog, army.owner, other.owner) || men(other) <= strength) continue;
 				if(other.location == p || std::ranges::find(catalog.neighbors[p], other.location) != catalog.neighbors[p].end()) return true;
 			}
 			return false;
 		};
 		if(!target)
 			for(size_t p = 1; p < catalog.controllers.size() && p < steps.size(); ++p)
-				if(steps[p] < best && steps[p] && catalog.controllers[p] && preview_at_war(catalog, army.owner, catalog.controllers[p]) &&
+				if(steps[p] < best && steps[p] && catalog.controllers[p] && allowed(uint16_t(p)) && preview_armies_hostile(catalog, army.owner, catalog.controllers[p]) &&
 						!threatened(uint16_t(p))) {
 					best = steps[p];
 					target = uint16_t(p);
@@ -2885,7 +2979,7 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 					for(const auto q : catalog.neighbors[p]) {
 						if(sea_steps[q] != UINT16_MAX || catalog.impassable[q]) continue;
 						sea_steps[q] = uint16_t(depth + 1);
-						if(!catalog.water_province[q] && q < catalog.controllers.size() && catalog.controllers[q] && preview_at_war(catalog, army.owner, catalog.controllers[q]) &&
+						if(!catalog.water_province[q] && q < catalog.controllers.size() && catalog.controllers[q] && allowed(q) && preview_armies_hostile(catalog, army.owner, catalog.controllers[q]) &&
 								!threatened(q) && (!target || q < target)) target = q;
 						next.push_back(q);
 					}
@@ -2967,7 +3061,7 @@ inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937&
 		for(size_t j = 0; j < catalog.armies.size(); ++j) {
 			auto const& other = catalog.armies[j];
 			if(j != i && other.navy == army.navy && !other.units.empty() && other.location == army.location && other.state != preview_army::activity::retreating &&
-					preview_at_war(catalog, army.owner, other.owner)) enemies.push_back(unsigned(j));
+					preview_armies_hostile(catalog, army.owner, other.owner)) enemies.push_back(unsigned(j));
 		}
 		if(enemies.empty()) continue;
 		// A battle already fought here takes the arrival in as a reinforcement on the side opposite its enemies, rather than
@@ -2978,7 +3072,7 @@ inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937&
 				return !existing.over && existing.province == army.location && existing.naval == army.navy; });
 			if(ongoing != catalog.battles.end()) {
 				const auto hostile = [&](preview_catalog::battle_side const& side) {
-					return std::ranges::any_of(side.armies, [&](unsigned a) { return a < catalog.armies.size() && preview_at_war(catalog, army.owner, catalog.armies[a].owner); }); };
+					return std::ranges::any_of(side.armies, [&](unsigned a) { return a < catalog.armies.size() && preview_armies_hostile(catalog, army.owner, catalog.armies[a].owner); }); };
 				auto* side = hostile(ongoing->defender) ? &ongoing->attacker : hostile(ongoing->attacker) ? &ongoing->defender : nullptr;
 				if(!side) continue;
 				const unsigned index = unsigned(ongoing - catalog.battles.begin());

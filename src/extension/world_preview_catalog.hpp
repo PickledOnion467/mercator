@@ -590,6 +590,7 @@ struct preview_army {
 	bool protect_trade = false;     // a fleet on EU4's protect-trade mission in the node of its sea zone
 	unsigned attached_to = UINT_MAX; // the army it follows (EU4's attach, eu4_preview_military_sim.hpp), UINT_MAX when none
 	bool allow_attach = false;      // other countries' units may attach to it (the unit panel's allow-attach toggle)
+	int rebel_faction = 0;          // a rebel army's faction id (preview_catalog::rebel_factions), 0 for a country's army
 };
 enum class preview_site_type : unsigned { city = 2, port, fort, sprawl, flag, crown };
 struct preview_site {
@@ -936,6 +937,24 @@ struct preview_catalog {
 		std::string on_start, on_end;
 	};
 	std::vector<disaster_entry> disasters;
+	// common/rebel_types (eu4_preview_rebels.hpp): the unit mix, morale and the script blocks of each rebel type.
+	struct rebel_type_entry {
+		std::string key;
+		uint32_t document = 0, movement_evaluation = 0, siege_won_trigger = 0, siege_won_effect = 0, demands_enforced_effect = 0, can_enforce_trigger = 0;
+		double infantry = 1, cavalry = 0, artillery = 0, morale = 1;
+		std::string area = "nation";
+		bool resilient = true, general = true, will_relocate = false;
+	};
+	std::vector<rebel_type_entry> rebel_types;
+	// A rebel faction raised by spawn_rebels: its type, the country it rises in, the province it rose in, its culture
+	// and religion. It lasts while it has an army.
+	struct rebel_faction_entry { int id = 0; uint16_t type = 0; unsigned country = 0; uint16_t province = 0; std::string culture, religion; bool alive = true; };
+	std::vector<rebel_faction_entry> rebel_factions;
+	int next_rebel_faction = 1;
+	unsigned rebel_country = 0; // the REB country (controller of rebel-held provinces, owner of rebel armies); 0 when missing
+	// Per country, 1 while rebels rise in it (a rebel army of its faction, or a province of its held by REB): its armies
+	// and the rebels' are hostile (preview_armies_hostile) without a war between them.
+	std::vector<uint8_t> rebel_target;
 	std::vector<std::pair<unsigned, size_t>> decisions_taken; // (country, decision index), in order, for MERCATOR_PROVINCE_DUMP
 	// Per country event (same order), the tag its trigger requires at the top level (`tag = X`), empty when none: a
 	// filter that skips the trigger for every other country (filled on first use).

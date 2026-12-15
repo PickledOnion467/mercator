@@ -100,6 +100,8 @@ inline void preview_remove_country_modifier(preview_catalog& catalog, unsigned c
 	if(const auto definition = catalog.named_modifiers.find(found->name); definition != catalog.named_modifiers.end())
 		for(auto const& [key, value] : definition->second) c.start_modifiers[key] -= value;
 	c.timed_modifiers.erase(found);
+	// A modifier bound to a disaster (add_disaster_modifier) that goes early leaves no binding behind.
+	std::erase_if(c.disaster_modifiers, [&](auto const& m) { return m.second == name; });
 }
 // Daily: modifiers whose time is up are removed.
 inline void preview_expire_country_modifiers(preview_catalog& catalog, preview_day today) {
@@ -1613,7 +1615,14 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	// Embargoes and rebels are not modelled: no embargo, no rebel army.
 	if(node.key == "trade_embargo_by"sv || node.key == "trade_embargoing"sv) return false;
-	if(node.key == "num_of_rebel_armies"sv && !node.block) return 0.0 >= number();
+	// num_of_rebel_armies = N: the armies of the rebel factions rising in the country.
+	if(node.key == "num_of_rebel_armies"sv && !node.block) {
+		int armies = 0;
+		for(auto const& army : catalog.armies)
+			if(army.rebel_faction && !army.units.empty())
+				for(auto const& f : catalog.rebel_factions) armies += f.id == army.rebel_faction && f.country == scope.country;
+		return double(armies) >= number();
+	}
 	// is_papal_controller: the Curia controller. The 1444 save has the religion's papal_tag (common/religions, vanilla PAP)
 	// as controller; control changes through invested papal influence, which is not modelled, so it stays there.
 	if(node.key == "is_papal_controller"sv && (yes || no))
@@ -2388,10 +2397,26 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	// Mechanics with no state in the preview, as at the start where none is set: rebels, revolutions, federations,
 	// explorers and conquistadors (leaders the player or the AI recruits).
-	if(node.key == "has_spawned_rebels"sv || node.key == "is_revolution_target"sv || node.key == "is_revolutionary"sv ||
+	// has_spawned_rebels = <type>: a faction of that type has risen in the country (a province scope reads its owner).
+	if(node.key == "has_spawned_rebels"sv && !node.block) {
+		const unsigned who = scope.province && scope.province < catalog.owners.size() ? catalog.owners[scope.province] : scope.country;
+		return std::ranges::any_of(catalog.rebel_factions, [&](auto const& f) { return f.alive && f.country == who && catalog.rebel_types[f.type].key == value; });
+	}
+	// has_rebel_faction = REB | <type> (province scope): a faction rose in the province.
+	if(node.key == "has_rebel_faction"sv && !node.block && scope.province)
+		return std::ranges::any_of(catalog.rebel_factions, [&](auto const& f) { return f.alive && f.province == scope.province && (value == "REB"sv || catalog.rebel_types[f.type].key == value); });
+	// num_of_rebel_controlled_provinces = N: the country's provinces REB holds.
+	if(node.key == "num_of_rebel_controlled_provinces"sv && !node.block) {
+		int held = 0;
+		if(catalog.rebel_country)
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
+				held += catalog.owners[p] == scope.country && catalog.controllers[p] == catalog.rebel_country;
+		return double(held) >= number();
+	}
+	if(node.key == "is_revolution_target"sv || node.key == "is_revolutionary"sv ||
 			node.key == "is_federation_nation"sv || node.key == "is_federation_leader"sv)
 		return yes || no ? std::optional<bool>(no) : std::optional<bool>(false);
-	if(node.key == "num_of_rebel_controlled_provinces"sv || node.key == "num_federation_advancements"sv || node.key == "num_of_explorers"sv ||
+	if(node.key == "num_federation_advancements"sv || node.key == "num_of_explorers"sv ||
 			node.key == "num_of_conquistadors"sv)
 		return number() <= 0;
 	if(node.key == "has_idea_group"sv || node.key == "full_idea_group"sv) {
@@ -4561,6 +4586,7 @@ inline void preview_estate_agendas_day(preview_catalog& catalog, int year, std::
 		}
 	}
 }
+inline void preview_spawn_rebels(preview_effect_context& ctx, mercator::eu4::script::Document const& doc, uint32_t node); // eu4_preview_rebels.hpp
 inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint32_t index, preview_effect_context& ctx, bool& previous_branch_taken) {
 	auto const& node = doc.nodes[index];
 	auto& catalog = *ctx.catalog;
@@ -4588,6 +4614,17 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		return;
 	}
 	previous_branch_taken = false;
+	// spawn_rebels (province scope, eu4_preview_rebels.hpp).
+	if(node.block && key == "spawn_rebels"sv) { preview_spawn_rebels(ctx, doc, index); return; }
+	// clear_rebels = yes (country scope): its rebel armies disband and their factions end (the exe's CLEAR_REBELS effect
+	// is not decompiled; its provinces held by REB stay held until retaken).
+	if(key == "clear_rebels"sv) {
+		for(auto& army : catalog.armies)
+			if(army.rebel_faction)
+				for(auto const& f : catalog.rebel_factions)
+					if(f.id == army.rebel_faction && f.country == ctx.country) { army.units.clear(); army.path.clear(); army.state = preview_army::activity::idle; }
+		return;
+	}
 	// export_to_variable = { which|variable_name = A value = V [who = <country>] }: a game value into this scope's variable A.
 	// Handled values: trigger_value:always (1), trigger_value:is_year (the year), development / base_tax / base_production
 	// / base_manpower (province, also as trigger_value:), total_development, treasury, ADM / DIP / MIL (the ruler's skills).
@@ -9853,3 +9890,4 @@ inline bool preview_answer_seat_event(preview_catalog& catalog, unsigned country
 	return true;
 }
 }
+#include "eu4_preview_rebels.hpp"

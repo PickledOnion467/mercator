@@ -2209,8 +2209,11 @@ struct preview {
 		}
 		preview_colonists_day(sim); // colonists arrive on their day
 
-		for(const auto [province, controller] : preview_advance_sieges(sim, military_dice))
+		for(const auto [province, controller] : preview_advance_sieges(sim, military_dice)) {
 			simulate_ownership(province, sim.owners[province], controller);
+			if(controller && controller == sim.rebel_country) preview_rebels_siege_won(sim, province, &event_dice); // siege_won_effect
+		}
+		{ const preview_clock_profile _p("rebels_day"); preview_rebels_day(sim, map_size_texels()); } // rebel factions and armies
 		{ const preview_clock_profile _p("expire_country_modifiers"); preview_expire_country_modifiers(sim, sim_date.value); } // timed country modifiers run out
 		sim.today = preview_day(sim_date.value);
 		{ const preview_clock_profile _p("place_historical_advisors"); preview_place_historical_advisors(sim, int(sim_date.value)); } // history/advisors join pools

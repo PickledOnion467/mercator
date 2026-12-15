@@ -1909,6 +1909,23 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			catalog.event_documents.push_back(std::move(document));
 		}
+		// Rebel types (common/rebel_types/*.txt; eu4_preview_rebels.hpp), and their army names for the units.
+		for(auto const& entry : files.list("common/rebel_types", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto t = document->nodes[0].first_child; t; t = document->nodes[t].next_sibling) {
+				if(!document->nodes[t].block) continue;
+				preview_catalog::rebel_type_entry type{document->nodes[t].key, index};
+				preview_read_rebel_type(*document, t, type);
+				catalog.event_texts.try_emplace(type.key + "_army");
+				catalog.event_texts.try_emplace(type.key + "_title");
+				catalog.rebel_types.push_back(std::move(type));
+			}
+			catalog.event_documents.push_back(std::move(document));
+		}
 		// Country events (events/*.txt) for the event engine (eu4_preview_events.hpp).
 		for(auto const& entry : files.list("events", ".txt")) {
 			const auto path = files.resolve(entry);

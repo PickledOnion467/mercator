@@ -79,6 +79,32 @@ Questions the owner hasn't answered yet:
 ## 3. State now
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
+- **Rebels and peacetime army movement** (the disasters' remaining prerequisite; owner: "the ai should be able to
+  move armies around when at peace", and rebels are not to be treated as a war). eu4_preview_rebels.hpp.
+  Traced:
+  - spawn_rebels (FUN_1406158a0, province scope only): type, size, culture, religion, win, as_if_faction, estate.
+  - Size (FUN_140a86f50): REVOLT_SIZE_DEVELOPMENT_MULTIPLIER x development; without as_if_faction + REVOLT_SIZE_BASE
+    and x (1 + military tech x REVOLT_TECH_IMPACT); x the overextension factor; x size (x estate influence); capped
+    by force limit and supply limit, floored by the siege need and 2 x SIEGE_FORCE_NEEDED_MULTIPLIER; rounded up.
+    Two halvings in the function are not identified and not applied.
+  - The army (FUN_140a9c530): the type's infantry/cavalry/artillery shares and the country's unit types.
+  - `win` hands the province to REB (FUN_140a015c0).
+  - common/rebel_types: shares, morale, resilient, movement_evaluation, siege_won_trigger/effect.
+  Triggers and effects: num_of_rebel_armies, has_spawned_rebels, has_rebel_faction,
+  num_of_rebel_controlled_provinces, clear_rebels.
+  Stand-ins (not traced):
+  - Hostility: `preview_armies_hostile` makes REB and a country with its rebels (or REB-held land) fight, siege and
+    take attrition without a war; preview_at_war is unchanged.
+  - Rebel armies fight with the stats of the country they rise in; their maximum morale is its land morale x the
+    type's morale (its maintenance slider does not cut it). They move by movement_evaluation, retreat to a neighbour
+    with no hostile army and are destroyed with none; non-resilient ones disband on retreat; a faction with no army ends.
+  - The AI's peacetime moves (a stand-in for FUN_14014acc0): armies outside their land return home; with rebels it
+    gathers against stronger rebel armies, then attacks them and retakes REB-held provinces. Rebels raise the AI's
+    land maintenance to at least 0.5 (part of FUN_1400b5700's rebels-or-foreign-armies case).
+  Not done: unrest-driven factions, demands enforced, leaders, relocation, rebels breaking a country.
+  1100 days from 1444: 14 risings, 10 ended; CAS infantes_of_aragon ends on day 476. The run took 122 s (87 s for
+  the run before the last fixes); the extra time is in AI alliances, decisions and crown land, not rebels (41 ms).
+  MERCATOR_TRACE_REBELS=1 prints spawns, sieges won, ends, AI hunts and a 90-day status per country.
 - **Disasters** (owner: "add disasters and all required prerequisites", and the disaster alert).
   eu4_preview_disasters.hpp, monthly `preview_disasters_month`, traced from FUN_1403e0c30 (country.cpp):
   - potential, can_start, can_stop, progress and down_progress, in thousandths as eu4.exe keeps them;
