@@ -1350,7 +1350,8 @@ struct preview_catalog {
 	// Separatism: the calendar year a province changed owner in a peace (INT_MIN: never), and the nationalism static
 	// modifier's local_unrest a year of separatism (eu4_preview_events.hpp preview_separatism_years).
 	// Missionaries at work (eu4_preview_events.hpp preview_send_missionary) and each province's conversion progress, %.
-	struct missionary { uint16_t province = 0; unsigned country = 0; };
+	// sent: the day it was dispatched, on catalog.today's scale (days since the start), for native saves.
+	struct missionary { uint16_t province = 0; unsigned country = 0; preview_day sent = 0; };
 	std::vector<missionary> missionaries;
 	std::vector<double> province_conversion_progress;
 	// Devastation (eu4_preview_events.hpp preview_devastation_month): per province 0..100, the share of the devastation

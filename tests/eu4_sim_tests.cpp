@@ -884,6 +884,20 @@ int main(int argc, char** argv) {
 			catalog.defines.values["NMilitary.LEADER_MAINTENANCE_COST"] = 3; // a mod's cost
 			expect(preview_leader_upkeep(catalog, 2, 1) == 3 && preview_leader_upkeep(catalog, 2, 2) == 3, "a mod's leader cost was not used");
 		}
+		// A missionary records the day it was sent (for native saves, Harbor #121).
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = true;
+			catalog.countries[1].religion_key = "catholic";
+			catalog.countries[1].start_modifiers["missionaries"] = 1;
+			catalog.owners.assign(3, 1);
+			catalog.province_profiles.resize(3);
+			catalog.province_profiles[2].religion_key = "orthodox";
+			catalog.today = 77;
+			expect(preview_send_missionary(catalog, 1, 2, false) && catalog.missionaries.size() == 1 && catalog.missionaries[0].sent == 77,
+				"a missionary did not record the day it was sent");
+		}
 		// Split in half (FUN_14147fa70, FUN_140d63920, FUN_140d63700): ceil(n / 2) leave, shared per kind (floor of the
 		// ratio, the shortfall to infantry first), the first of each kind in army order; refused in combat or retreating.
 		{

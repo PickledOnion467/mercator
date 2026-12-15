@@ -3313,14 +3313,15 @@ inline bool preview_can_send_missionary(preview_catalog const& catalog, unsigned
 }
 inline bool preview_send_missionary(preview_catalog& catalog, unsigned country, uint16_t p, bool need_strength = true) {
 	if(!preview_can_send_missionary(catalog, country, p, need_strength)) return false;
-	catalog.missionaries.push_back({p, country});
+	catalog.missionaries.push_back({p, country, catalog.today});
 	if(catalog.province_conversion_progress.size() < catalog.owners.size()) catalog.province_conversion_progress.resize(catalog.owners.size(), 0.0);
 	return true;
 }
 inline void preview_missionaries_day(preview_catalog& catalog) {
 	if(catalog.province_conversion_progress.size() < catalog.owners.size()) catalog.province_conversion_progress.resize(catalog.owners.size(), 0.0);
 	for(size_t i = 0; i < catalog.missionaries.size();) {
-		const auto [p, country] = catalog.missionaries[i];
+		const auto p = catalog.missionaries[i].province;
+		const auto country = catalog.missionaries[i].country;
 		auto const& c = catalog.countries[country];
 		bool done = p >= catalog.owners.size() || catalog.owners[p] != country || catalog.province_profiles[p].religion_key == c.religion_key;
 		if(!done && p < catalog.controllers.size() && (catalog.controllers[p] == country || !catalog.controllers[p])) {
