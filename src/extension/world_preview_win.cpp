@@ -1708,6 +1708,13 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::promote_mercantilism:
+			// The trade view's Promote Mercantilism button (FUN_1403f47a0, executor case 0x1a).
+			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
+				preview_promote_mercantilism(data.catalog, data.catalog.countries[player]);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::reduce_war_exhaustion:
 			// The stability page's Reduce button (preview_reduce_war_exhaustion).
 			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {

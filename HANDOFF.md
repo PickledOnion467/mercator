@@ -206,6 +206,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Promote mercantilism** (trade view; preview_promote_mercantilism in eu4_preview_events.hpp): FUN_1403f47a0's
+  checks (ALREADY_MAX_MERC at 100, NO_PROMOTE_MERC_NO_POINTS), cost PS_PROMOTE_MERCANTILISM x (1 + mercantilism_cost) with
+  all_power_cost in diplomatic power, +PROMOTE_MERCANTILISM_INCREASE. Tooltip PROMOTE_MERCANTILISM + PROMOTE_MERC_IRO.
+  Gap: EU4's confirmation dialog (CV_PROMOTE_MERCANTILISM_DESC); the AI does not promote.
 - **Occupied provinces' trade power goes to the controller** (preview_trade_power_holder, eu4_preview_trade.hpp; Harbor
   #261 live observation, code not traced): computed with the controller's modifiers, x (1 + occupied's
   province_trade_power_modifier, -0.5) as a separate factor. under_siege / blockaded still not modelled. Baseline b6.

@@ -6760,6 +6760,27 @@ inline double preview_reduce_war_exhaustion_cost(preview_catalog const& catalog,
 	return std::floor(catalog.defines.get("NCountry.PS_REDUCE_WAREXHAUSTION", 75.0) * (1.0 + preview_country_modifier(c, "war_exhaustion_cost")) *
 		std::max(0.1, 1.0 + preview_country_modifier(c, "all_power_cost")));
 }
+// Promoting mercantilism (the trade view's promote_mercantilism; power spending type 0x1a). Precondition FUN_1403f47a0:
+// mercantilism (+0x1098) below 100 (else ALREADY_MAX_MERC), the cost within the diplomatic power (+0x264; else
+// NO_PROMOTE_MERC_NO_POINTS; tooltip PROMOTE_MERC_IRO). Cost (FUN_1409526d0 case 0x1a): NCountry.PS_PROMOTE_MERCANTILISM
+// (100) x (1 + mercantilism_cost, modifier 0x1a7), finished with all_power_cost (FUN_1409524d0). The executor
+// (FUN_14094fcb0 case 0x1a) adds NCountry.PROMOTE_MERCANTILISM_INCREASE (1) through FUN_1405ef600 (at most 100 taken).
+inline double preview_promote_mercantilism_cost(preview_catalog const& catalog, preview_country const& c) {
+	return std::floor(catalog.defines.get("NCountry.PS_PROMOTE_MERCANTILISM", 100.0) * (1.0 + preview_country_modifier(c, "mercantilism_cost")) *
+		std::max(0.1, 1.0 + preview_country_modifier(c, "all_power_cost")));
+}
+// "" when allowed, else the refusal's key.
+inline char const* preview_promote_mercantilism_refusal(preview_catalog const& catalog, preview_country const& c) {
+	if(c.mercantilism >= 100.0) return "ALREADY_MAX_MERC";
+	if(preview_promote_mercantilism_cost(catalog, c) > c.military.power[1]) return "NO_PROMOTE_MERC_NO_POINTS";
+	return "";
+}
+inline bool preview_promote_mercantilism(preview_catalog& catalog, preview_country& c) {
+	if(*preview_promote_mercantilism_refusal(catalog, c)) return false;
+	c.military.power[1] -= preview_promote_mercantilism_cost(catalog, c);
+	c.mercantilism = std::clamp(c.mercantilism + catalog.defines.get("NCountry.PROMOTE_MERCANTILISM_INCREASE", 1.0), 0.0, 100.0);
+	return true;
+}
 inline bool preview_can_reduce_war_exhaustion(preview_catalog const& catalog, preview_country const& c) {
 	return c.war_exhaustion > 0.0 && preview_reduce_war_exhaustion_cost(catalog, c) <= c.military.power[1];
 }

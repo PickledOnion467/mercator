@@ -1112,6 +1112,22 @@ int main(int argc, char** argv) {
 			preview_enforce_peace(catalog, 0, true, &taken, &none, 0.0);
 			expect(catalog.wars.size() == 1 && catalog.sieges.size() == 1 && catalog.sieges[0].province == 2, "the peace left its siege, or lifted another war's");
 		}
+		// Promote mercantilism (FUN_1403f47a0 / FUN_1409526d0 case 0x1a / executor 0x1a).
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			preview_country c;
+			c.mercantilism = 10;
+			c.start_modifiers["mercantilism_cost"] = -0.25;
+			c.military.power[1] = 74;
+			expect(preview_promote_mercantilism_cost(catalog, c) == 75 && std::string(preview_promote_mercantilism_refusal(catalog, c)) == "NO_PROMOTE_MERC_NO_POINTS",
+				"promote mercantilism's cost is not 100 x (1 + mercantilism_cost), or it is allowed without the power");
+			c.military.power[1] = 80;
+			expect(preview_promote_mercantilism(catalog, c) && c.mercantilism == 11 && c.military.power[1] == 5, "promote mercantilism did not add 1 for 75 diplomatic power");
+			c.mercantilism = 100;
+			c.military.power[1] = 500;
+			expect(std::string(preview_promote_mercantilism_refusal(catalog, c)) == "ALREADY_MAX_MERC", "promote mercantilism is allowed at 100");
+		}
 		// An occupied province's trade power counts for its controller, with its mercantilism, x (1 + occupied's -0.5)
 		// (Harbor #261: KAZ occupying Perm, dev 8 and centre 1, (1.6 + 5) x 1.36 x 0.5 = 4.488).
 		{

@@ -12194,8 +12194,9 @@ guiTypes = {
 					quadTextureSprite = "GFX_standard_button_224"
 					buttonText = "Promote Mercantilism"
 					buttonFont = "vic_18"
-					mercator_enabled_when = "tv_can_promote_mercantilism" # EU4 has it greyed at the start (FUN_1403f47a0)
-					mercator_tooltip = "Promote mercantilism: not simulated yet."
+					mercator_action = "promote_mercantilism"
+					mercator_enabled_when = "tv_can_promote_mercantilism" # FUN_1403f47a0: greyed at the start (no 100 diplomatic power)
+					mercator_tooltip = "{tv_promote_mercantilism_tooltip}"
 				}
 				iconType = {
 					name = "trade_income_from_trade_pie"
