@@ -995,6 +995,19 @@ struct preview {
 				// The player's country is not the AI's: it loses ai_nation's extra diplomat.
 				if(country < data.catalog.countries.size()) data.catalog.countries[country].diplomats -= data.catalog.ai_nation_diplomats;
 				frontend.enter_campaign(country);
+				// MERCATOR_LOCAL_SEAT=TAG: this client is another human seat. The chosen country stays the authoritative
+				// primary; the seat is marked human (its events go to seat_events) and the interface shows and commands it.
+				if(char seat_tag[16] = {}; GetEnvironmentVariableA("MERCATOR_LOCAL_SEAT", seat_tag, sizeof(seat_tag)) && *seat_tag) {
+					const auto seat = std::ranges::find(data.catalog.countries, std::string(seat_tag), &preview_country::tag);
+					const auto seat_id = unsigned(seat - data.catalog.countries.begin());
+					if(seat != data.catalog.countries.end() && seat->owned && seat_id != unsigned(country)) {
+						primary_seat = unsigned(country);
+						if(data.catalog.humans.size() != data.catalog.countries.size()) data.catalog.humans.assign(data.catalog.countries.size(), 0);
+						data.catalog.humans[seat_id] = 1;
+						seat->diplomats -= data.catalog.ai_nation_diplomats;
+						frontend.enter_campaign(seat_id);
+					}
+				}
 				if(!data.catalog.startup_fired) preview_start_states(data.catalog); // the start screen's state view (EU4 has them from its setup)
 				if(!data.catalog.startup_fired) preview_unassign_start_leaders(data.catalog, unsigned(country)); // EU4 assigns no leaders at load
 				update_label();
@@ -1359,7 +1372,16 @@ struct preview {
 			}
 			break;
 		case preview_ui_action::event_choose:
-			// The player's choice in the event window: the event's immediate block and the chosen option run now.
+			// The player's choice in the event window: the event's immediate block and the chosen option run now. A
+			// secondary seat answers its seat event (preview_answer_seat_event checks the option is offered).
+			if(const auto seat = frontend.playing_country(); seat && frontend.event_seat_index != SIZE_MAX && target.argument &&
+					target.argument <= frontend.event_option_indices.size()) {
+				if(preview_answer_seat_event(data.catalog, unsigned(seat), frontend.event_seat_index,
+						frontend.event_option_indices[target.argument - 1], frontend.event_year))
+					preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+				break;
+			}
 			if(const auto player = frontend.playing_country(); player && target.argument && target.argument <= frontend.event_option_indices.size() &&
 					!data.catalog.pending_events.empty()) {
 				const auto due = std::ranges::find_if(data.catalog.pending_events, [&](auto const& p) { return p.day <= data.catalog.today; });
@@ -2861,7 +2883,7 @@ struct preview {
 		if(sim_threaded) throw std::logic_error("update_calendar while the simulation thread runs the days");
 		if(clock.update(delta, [&]() {
 			sim_date = state.current_date;
-			sim_player = unsigned(frontend.playing_country());
+			sim_player = authoritative_player();
 			if(sim_stop_reached()) return false;
 			const bool advanced = simulate_day();
 			state.current_date = sim_date;
@@ -2906,6 +2928,11 @@ struct preview {
 	bool in_sim_transaction = false;
 	sys::date sim_date;
 	unsigned sim_player = 0;
+	// A secondary local seat (MERCATOR_LOCAL_SEAT=TAG, multiplayer clients): the interface views and commands that country
+	// while the simulation's authoritative player stays the primary chosen at campaign start (primary_seat). 0: no seat,
+	// the interface's country is the player.
+	unsigned primary_seat = 0;
+	unsigned authoritative_player() const { return primary_seat ? primary_seat : unsigned(frontend.playing_country()); }
 	uint64_t published_serial = 0;
 	std::chrono::steady_clock::time_point last_publish{};
 	// At speed 5 the snapshot is published at most this often, so the simulation does not wait on every frame.
@@ -2924,7 +2951,7 @@ struct preview {
 		worker_catalog = data.catalog;
 		sim_target = &worker_catalog;
 		sim_date = state.current_date;
-		sim_player = unsigned(frontend.playing_country());
+		sim_player = authoritative_player();
 		sim_worker.running = clock.running;
 		sim_worker.speed = clock.speed;
 		sim_worker.reschedule = true;
@@ -3016,7 +3043,7 @@ struct preview {
 	// Called with the lock held after the interface acted: the simulation takes its date, player and clock.
 	void push_sim_inputs() {
 		sim_date = state.current_date;
-		sim_player = unsigned(frontend.playing_country());
+		sim_player = authoritative_player();
 		if(sim_worker.running != clock.running || sim_worker.speed != clock.speed) sim_worker.reschedule = true;
 		sim_worker.running = clock.running;
 		sim_worker.speed = clock.speed;
@@ -3092,7 +3119,7 @@ struct preview {
 			auto& sim = data.catalog; // inside the transaction: the authoritative catalog
 			preview_campaign_copy_state(out.catalog, sim);
 			out.date = int32_t(state.current_date.value);
-			out.player = unsigned(frontend.playing_country());
+			out.player = authoritative_player();
 			out.tick = sim.campaign_tick;
 			out.last_sequence = command_sequence;
 			out.event_months = event_months;
@@ -3116,7 +3143,7 @@ struct preview {
 			preview_campaign_capture previous;
 			preview_campaign_copy_state(previous.catalog, current);
 			const auto previous_date = state.current_date;
-			const auto previous_player = frontend.playing_country();
+			const auto previous_player = authoritative_player();
 			const auto dice = campaign_dice();
 			std::array<std::mt19937, 8> previous_dice;
 			for(size_t k = 0; k < dice.size(); ++k) previous_dice[k] = *dice[k];
@@ -3135,7 +3162,8 @@ struct preview {
 				install(capture);
 				state.current_date.value = decltype(state.current_date.value)(capture.date); // the raw value (sys::date(v) stores v + 1)
 				sim_date = state.current_date;
-				if(capture.player != frontend.playing_country()) { if(capture.player) frontend.enter_campaign(capture.player); else frontend.exit_campaign(); }
+				if(primary_seat) primary_seat = capture.player; // the local seat stays in view
+				else if(capture.player != frontend.playing_country()) { if(capture.player) frontend.enter_campaign(capture.player); else frontend.exit_campaign(); }
 				current.player = capture.player;
 				for(size_t k = 0; k < dice.size(); ++k) *dice[k] = capture.dice[k];
 				event_months = capture.event_months;
@@ -3158,7 +3186,8 @@ struct preview {
 				install(previous);
 				state.current_date = previous_date;
 				sim_date = previous_date;
-				if(previous_player != frontend.playing_country()) { if(previous_player) frontend.enter_campaign(previous_player); else frontend.exit_campaign(); }
+				if(primary_seat) primary_seat = previous_player;
+				else if(previous_player != frontend.playing_country()) { if(previous_player) frontend.enter_campaign(previous_player); else frontend.exit_campaign(); }
 				current.player = previous_player;
 				for(size_t k = 0; k < dice.size(); ++k) *dice[k] = previous_dice[k];
 				event_months = previous_months;

@@ -1929,6 +1929,42 @@ int main(int argc, char** argv) {
 			expect(pool.size() == 1 && pool[0].religion == "sunni" && pool[0].culture == "french",
 				"define_advisor did not resolve event_target:wrong_religion_province to the province's religion");
 		}
+		// Colonial nations (preview_colonial_nations_month): more than MAX_CROWN_COLONIES (4) cored overseas cities in one
+		// colonial region make one in the first dormant slot, a subject of the colonizer; later cities there join it.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.countries[1].owned = true;
+			catalog.countries[1].tag = "TST";
+			catalog.countries[1].capital = 1;
+			catalog.countries[2].tag = "C00";
+			catalog.colonial_nation_slots = {2};
+			const size_t n = 8;
+			catalog.owners.assign(n, 0);
+			catalog.controllers.assign(n, 0);
+			catalog.province_profiles.resize(n);
+			catalog.in_colonial_region.assign(n, false);
+			catalog.colonial_region_key.assign(n, "");
+			catalog.owners[1] = catalog.controllers[1] = 1;
+			catalog.province_profiles[1].continent = 1;
+			for(size_t p = 2; p < n; ++p) {
+				catalog.province_profiles[p].continent = 2;
+				catalog.in_colonial_region[p] = true;
+				catalog.colonial_region_key[p] = "colonial_test";
+			}
+			const auto settle = [&](size_t p) { catalog.owners[p] = catalog.controllers[p] = 1; catalog.province_profiles[p].core_countries = {1}; };
+			for(size_t p = 2; p <= 5; ++p) settle(p);
+			expect(preview_colonial_nations_month(catalog).empty() && !catalog.countries[2].owned, "four overseas cities made a colonial nation");
+			settle(6);
+			const auto moved = preview_colonial_nations_month(catalog);
+			expect(moved.size() == 5 && catalog.countries[2].overlord == 1 &&
+				std::ranges::all_of(moved, [&](uint16_t p) { return catalog.owners[p] == 2; }) &&
+				catalog.countries[2].colonial_nation_region == "colonial_test" && catalog.owners[1] == 1,
+				"the fifth overseas city did not make a colonial nation of all five");
+			catalog.countries[2].owned = 5; // the province count, which the economy pass recounts after ownership changes
+			settle(7);
+			expect(preview_colonial_nations_month(catalog).size() == 1 && catalog.owners[7] == 2, "a later city in the region did not join the colonial nation");
+		}
 		// The player sends a colonist (preview_send_colonist): an unowned, known land province within the colonial range of
 		// the country's ports, with a free colonist; the travel takes 0.3 x (distance + 1) + 1 days.
 		{

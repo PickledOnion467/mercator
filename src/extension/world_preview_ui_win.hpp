@@ -4660,9 +4660,18 @@ private:
 		event_option_rows.clear();
 		event_option_tooltips.clear();
 		event_option_indices.clear();
-		// The first pending event that is due (country_event = { days = N } waits).
-		const auto due = std::ranges::find_if(catalog.pending_events, [&](auto const& p) { return p.day <= catalog.today; });
-		if(campaign_country && due != catalog.pending_events.end())
+		// The first pending event that is due (country_event = { days = N } waits). A secondary seat (the interface's
+		// country is not the simulation's player) shows its own due event from catalog.seat_events.
+		event_seat_index = SIZE_MAX;
+		const bool secondary_seat = campaign_country && catalog.player && unsigned(campaign_country) != catalog.player;
+		auto due = std::ranges::find_if(catalog.pending_events, [&](auto const& p) { return p.day <= catalog.today; });
+		if(secondary_seat) {
+			const auto seat_due = std::ranges::find_if(catalog.seat_events,
+				[&](auto const& p) { return p.country == unsigned(campaign_country) && p.day <= catalog.today; });
+			due = seat_due;
+			if(seat_due != catalog.seat_events.end()) event_seat_index = size_t(seat_due - catalog.seat_events.begin());
+		}
+		if(campaign_country && due != (secondary_seat ? catalog.seat_events.end() : catalog.pending_events.end()))
 			if(const auto* e = preview_find_event(catalog, due->id)) {
 				auto shown = preview_present_event(catalog, *e, campaign_country, event_year, true, due->from, due->province);
 				event_window_texts = {std::move(shown.title), std::move(shown.desc), simple_fs::utf8_to_native(shown.picture)};
@@ -7024,6 +7033,9 @@ public:
 		return idea_select_by_category[list.ends_with("dip") ? 1 : list.ends_with("mil") ? 2 : 0];
 	}
 	std::vector<size_t> event_option_indices; // the event's option index for each row
+	// The shown event's index in catalog.seat_events when this interface is a secondary seat (not catalog.player);
+	// SIZE_MAX: the primary's pending_events.
+	size_t event_seat_index = SIZE_MAX;
 	int event_year = 1444; // the year triggers are evaluated in (set by the monthly tick)
 	std::vector<uint16_t> peace_selected; // the provinces ticked in the peace window
 	std::vector<uint16_t> peace_row_provinces; // the window's rows: the enemy leader's provinces, dearest first

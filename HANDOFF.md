@@ -262,6 +262,15 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   the country's.
 - **National ideas show as unlocked** in the ideas view (nation_idea_N_taken / _state, nation_ideas_progress_tip from
   national_ideas_unlocked; one per 3 ideas taken, preview_buy_idea), replacing "idea progress is not simulated".
+- **Local seat selector** (world_preview_win.cpp, Harbor #336): MERCATOR_LOCAL_SEAT=TAG makes this client a secondary
+  human seat. The country picked at campaign start stays the simulation's authoritative player (primary_seat,
+  authoritative_player(): sim_player, captures and restores), the seat is marked in catalog.humans, and the interface
+  views and commands the seat. Its event window shows the seat's due catalog.seat_events and answers through
+  preview_answer_seat_event. Without the variable nothing changes. Routing a secondary seat's other commands to the
+  host is Codex's binding.
+- **Colonial nations, player included** (preview_colonial_nations_month, already traced from FUN_1403c8260): a country
+  whose capital is outside colonial regions forms one with more than MAX_CROWN_COLONIES (4) cored overseas cities in
+  a region; later cities there join it. A sim test now covers 4 -> none, 5 -> nation of all five, 6th joins.
 - **Colonies grow a twelfth of their yearly growth each month** (eu4_preview_colonies.hpp; FUN_1409f8720 ends
   total x 1000 / 12000). Harbor #345 measured EU4 +3.333 a month at 40 a year where Mercator added the whole year.
   The yearly total's local growth and colonial-claim bonus/violation terms are still not added.
