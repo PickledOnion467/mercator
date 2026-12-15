@@ -71,14 +71,18 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 		for(auto const& [key, value] : catalog.in_trade_company_modifiers)
 			if(key == "province_trade_power_modifier") modifier += value;
 	// local_autonomy_multiplicative's province_trade_power_modifier (-0.5): x (1 - 0.5 x autonomy), a capital at 0.
-	const bool capital = holder && holder < catalog.countries.size() && catalog.countries[holder].capital == p;
-	// An occupied province (controlled by another country) counts for its controller, with the controller's modifiers,
-	// x (1 + occupied's province_trade_power_modifier, -0.5) as a separate factor. Live observation (Harbor #261, original
-	// EU4 1446): KAZ occupying PRM's Perm (dev 8, centre 1) gains (1.6 + 5) x 1.36 x 0.5 = 4.488, PRM loses its 7.920;
-	// the code is not traced. under_siege and blockaded are not modelled.
-	const bool occupied = holder && p < catalog.owners.size() && holder != catalog.owners[p];
-	return base * modifier * (1.0 - 0.5 * (capital ? 0.0 : preview_effective_autonomy(catalog, p)) / 100.0) *
-		(occupied ? std::max(0.0, 1.0 + catalog.occupied_trade_power) : 1.0);
+	// The capital (autonomy 0) is the owner's, also while another country occupies it.
+	const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+	const bool capital = owner && owner < catalog.countries.size() && catalog.countries[owner].capital == p;
+	// The static modifiers occupied (-0.5) and under_siege (-0.25) add their province_trade_power_modifier to the sum, like
+	// every local modifier. An occupied province counts for its controller, with the controller's modifiers. Live
+	// observations in original EU4 1446 (Harbor #275, #277, #278; the code is not traced): KAZ occupying PRM's capital Perm
+	// (dev 8, centre 1, KAZ mercantilism 9) gains 6.6 x (1 + 0.18 - 0.5) = 4.488 and PRM loses its 7.920; four besieged
+	// provinces lose exactly 0.25 x their base (Novgorod, dev 20 and a level-2 centre: 0.25 x (4 + 10) = 3.5). Blockades
+	// are not modelled.
+	if(holder && holder != owner) modifier += catalog.occupied_trade_power;
+	if(std::ranges::any_of(catalog.sieges, [&](auto const& s) { return s.province == p; })) modifier += catalog.under_siege_trade_power;
+	return base * std::max(0.0, modifier) * (1.0 - 0.5 * (capital ? 0.0 : preview_effective_autonomy(catalog, p)) / 100.0);
 }
 
 inline double preview_trade_efficiency(preview_country const& country) {

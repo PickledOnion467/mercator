@@ -1148,12 +1148,15 @@ int main(int argc, char** argv) {
 			c.military.power[1] = 500;
 			expect(std::string(preview_promote_mercantilism_refusal(catalog, c)) == "ALREADY_MAX_MERC", "promote mercantilism is allowed at 100");
 		}
-		// An occupied province's trade power counts for its controller, with its mercantilism, x (1 + occupied's -0.5)
-		// (Harbor #261: KAZ occupying Perm, dev 8 and centre 1, (1.6 + 5) x 1.36 x 0.5 = 4.488).
+		// An occupied province's trade power counts for its controller, with its mercantilism, and occupied's -0.5 added
+		// (Harbor #275: KAZ, mercantilism 9, occupying PRM's capital Perm, dev 8 and centre 1: 6.6 x 0.68 = 4.488).
 		{
 			preview_catalog catalog;
 			catalog.countries.resize(3);
-			catalog.countries[1].mercantilism = 10; catalog.countries[2].mercantilism = 18;
+			catalog.countries[1].mercantilism = 10; catalog.countries[2].mercantilism = 9;
+			catalog.countries[1].capital = 1;
+			catalog.province_profiles.resize(2);
+			catalog.province_profiles[1].local_autonomy = 9.6;
 			catalog.owners = {0, 1};
 			catalog.controllers = {0, 2};
 			catalog.province_profiles.resize(2);
@@ -1164,6 +1167,10 @@ int main(int argc, char** argv) {
 				"an occupied province's trade power is not its controller's x 0.5");
 			catalog.controllers[1] = 1;
 			expect(preview_trade_power_holder(catalog, 1) == 1 && std::abs(preview_province_trade_power(catalog, 1) - 7.92) < 1e-9, "the owner's province trade power changed");
+			// Besieged (Harbor #277/#278): under_siege's -0.25 added, 6.6 x (1.2 - 0.25).
+			catalog.sieges.push_back({});
+			catalog.sieges.back().province = 1;
+			expect(std::abs(preview_province_trade_power(catalog, 1) - 6.6 * 0.95) < 1e-9, "a besieged province does not lose 0.25 x its base trade power");
 		}
 		// The AI makes a state of a cored territory while it has governing capacity for it (FUN_1400a63c0).
 		for(const double capacity : {1000.0, 15.0}) {

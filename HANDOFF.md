@@ -219,9 +219,11 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   checks (ALREADY_MAX_MERC at 100, NO_PROMOTE_MERC_NO_POINTS), cost PS_PROMOTE_MERCANTILISM x (1 + mercantilism_cost) with
   all_power_cost in diplomatic power, +PROMOTE_MERCANTILISM_INCREASE. Tooltip PROMOTE_MERCANTILISM + PROMOTE_MERC_IRO.
   Gap: EU4's confirmation dialog (CV_PROMOTE_MERCANTILISM_DESC); the AI does not promote.
-- **Occupied provinces' trade power goes to the controller** (preview_trade_power_holder, eu4_preview_trade.hpp; Harbor
-  #261 live observation, code not traced): computed with the controller's modifiers, x (1 + occupied's
-  province_trade_power_modifier, -0.5) as a separate factor. under_siege / blockaded still not modelled. Baseline b6.
+- **Occupied and besieged provinces' trade power** (eu4_preview_trade.hpp; Harbor #275/#277/#278 live observations, code
+  not traced): an occupied province counts for its controller (preview_trade_power_holder) with the controller's
+  modifiers; the static modifiers occupied (-0.5) and under_siege (-0.25) ADD to the province_trade_power_modifier sum;
+  the capital (autonomy 0) is the owner's. KAZ in PRM's capital: 6.6 x (1 + 0.18 - 0.5) = 4.488 exactly; Novgorod
+  besieged loses 0.25 x 14. Blockades not modelled. Baseline b7 (1447: 25 wars, was 30).
 - **The AI makes states** (preview_ai_make_states in eu4_preview_ai_spending.hpp; FUN_1400a63c0 / FUN_1400a0e40,
   every day): while used governing capacity is below capacity, the best-developed territory area that can be a state
   (all owned provinces cored), whose state cost keeps it within capacity, and that is either wholly owned or above
