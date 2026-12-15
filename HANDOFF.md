@@ -206,6 +206,8 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Peace ends its sieges at once** (preview_enforce_peace; Harbor #232): sieges whose besieger and holder are no longer
+  at war are dropped with the war, not on the next day's siege pass. AI runs identical.
 - **Debase currency and declare bankruptcy, the player's buttons** (economy view actions debase_currency, go_bankrupt;
   tooltips after FUN_140ec1aa0). Debase (`preview_debase_currency`, FUN_1405d4900): stored charges (DEBASE_MAX_STORED_MONTHS
   - debase_months) / DEBASE_MONTHS_PER_CHARGE (country +0x109c, now preview_country::debase_months; -1 a month, the

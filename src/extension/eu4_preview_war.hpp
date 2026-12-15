@@ -775,6 +775,17 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 		if(ours_held || theirs_held) { catalog.controllers[p] = catalog.owners[p]; taken.push_back(uint16_t(p)); }
 	}
 	catalog.wars.erase(catalog.wars.begin() + std::ptrdiff_t(war_index));
+	// Sieges between countries no longer at war end with the peace (the next day's siege pass would only lift them after
+	// the day's earlier steps had read them; Harbor #232: PRM's siege of 1077, ceded to KAZ, outlived the peace).
+	std::erase_if(catalog.sieges, [&](auto const& s) {
+		const unsigned holder = s.province < catalog.controllers.size() ? catalog.controllers[s.province] : 0u;
+		if(!holder || !s.besieger || holder == s.besieger) return true;
+		return !std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			const bool a_att = std::ranges::find(w.attackers, s.besieger) != w.attackers.end(), a_def = std::ranges::find(w.defenders, s.besieger) != w.defenders.end();
+			const bool b_att = std::ranges::find(w.attackers, holder) != w.attackers.end(), b_def = std::ranges::find(w.defenders, holder) != w.defenders.end();
+			return (a_att && b_def) || (a_def && b_att);
+		});
+	});
 	return taken;
 }
 }

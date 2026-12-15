@@ -1067,6 +1067,25 @@ int main(int argc, char** argv) {
 			catalog.armies[1].state = preview_army::activity::fighting;
 			expect(preview_reorg_transfer(catalog, 1, SIZE_MAX, {0}) == SIZE_MAX, "reorg: a unit in combat reorganized");
 		}
+		// A peace ends the sieges between its sides at once (Harbor #232); a siege in another war stays.
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(5);
+			for(auto& k : catalog.countries) k.owned = 1;
+			catalog.owners = {0, 2, 4};
+			catalog.controllers = {0, 2, 4};
+			catalog.province_profiles.resize(3);
+			catalog.wars.resize(2);
+			catalog.wars[0].attackers = {1}; catalog.wars[0].defenders = {2};
+			catalog.wars[1].attackers = {3}; catalog.wars[1].defenders = {4};
+			catalog.sieges.push_back({1, 1});
+			catalog.sieges.push_back({2, 3});
+			double taken = 0;
+			const std::vector<uint16_t> none;
+			preview_enforce_peace(catalog, 0, true, &taken, &none, 0.0);
+			expect(catalog.wars.size() == 1 && catalog.sieges.size() == 1 && catalog.sieges[0].province == 2, "the peace left its siege, or lifted another war's");
+		}
 		// Debase currency (FUN_1405d4900 / FUN_14033e360 / FUN_1403f6e60): 5 charges stored, each the whole loan size and
 		// +2 corruption; at most ceil((90 - corruption) / 2) + 1 at once; refused above 90 corruption.
 		{
