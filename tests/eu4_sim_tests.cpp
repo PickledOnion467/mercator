@@ -331,6 +331,51 @@ int main(int argc, char** argv) {
 			catalog.province_profiles[2].core_countries = {1};
 			expect(preview_eval_trigger(doc, doc.nodes[doc.nodes[0].first_child].next_sibling, scope) == true, "core_claim = FROM with a core");
 		}
+		// The neighbour technology bonus (eu4.exe FUN_14093ba00 / FUN_140936f40) and neighbors_tech_discount (FUN_140cef890):
+		// the lead over countries of the same technology group, x NEIGHBOURBONUS down to NEIGHBOURBONUS_CAP, rebuilt every two
+		// months; a mod's defines change it.
+		{
+			auto run = [](double bonus, double cap) {
+				preview_catalog catalog;
+				catalog.countries.resize(4);
+				for(unsigned c : {1u, 2u, 3u}) catalog.countries[c].owned = true;
+				catalog.countries[1].technology_group_key = catalog.countries[2].technology_group_key = "western";
+				catalog.countries[3].technology_group_key = "eastern";
+				catalog.countries[1].tech = {3, 3, 3};
+				catalog.countries[2].tech = {5, 4, 3};
+				catalog.countries[3].tech = {10, 10, 10};
+				if(bonus != 0) catalog.defines.values["NCountry.NEIGHBOURBONUS"] = bonus;
+				if(cap != 0) catalog.defines.values["NCountry.NEIGHBOURBONUS_CAP"] = cap;
+				preview_neighbor_tech_month(catalog);
+				return catalog;
+			};
+			auto holds = [](preview_catalog const& catalog, char const* text) {
+				const auto doc = mercator::eu4::script::parse(text);
+				const preview_trigger_scope scope{&catalog, 1, 1450, 0, 1, 2};
+				return preview_eval_trigger(doc, doc.nodes[0].first_child, scope);
+			};
+			auto vanilla = run(0, 0);
+			auto const& c = vanilla.countries[1];
+			expect(c.neighbor_tech_lead[0] == 2 && c.neighbor_tech_lead[1] == 1 && c.neighbor_tech_lead[2] == 0,
+				"The neighbour technology lead must count only countries of the same technology group");
+			expect(std::abs(preview_country_modifier(c, "adm_tech_cost_modifier") + 0.10) < 1e-9 &&
+				std::abs(preview_country_modifier(c, "dip_tech_cost_modifier") + 0.05) < 1e-9 &&
+				std::abs(preview_country_modifier(c, "mil_tech_cost_modifier")) < 1e-9, "The neighbour bonus is NEIGHBOURBONUS per level of lead");
+			expect(holds(vanilla, "a = { neighbors_tech_discount = 0.1 }") == true && holds(vanilla, "a = { neighbors_tech_discount = 0.15 }") == false,
+				"neighbors_tech_discount must hold when some category's discount reaches the value");
+			auto& v = vanilla.countries[2];
+			v.tech = {9, 9, 9};
+			preview_neighbor_tech_month(vanilla);
+			expect(vanilla.countries[1].neighbor_tech_lead[0] == 2, "The neighbour lead must not be rebuilt before two months pass");
+			preview_neighbor_tech_month(vanilla);
+			expect(vanilla.countries[1].neighbor_tech_lead[0] == 6 &&
+				std::abs(preview_country_modifier(vanilla.countries[1], "adm_tech_cost_modifier") + 0.30) < 1e-9, "The neighbour lead is rebuilt every two months");
+			const auto modded_bonus = run(-0.1, -0.15);
+			expect(std::abs(preview_country_modifier(modded_bonus.countries[1], "adm_tech_cost_modifier") + 0.15) < 1e-9 &&
+				std::abs(preview_country_modifier(modded_bonus.countries[1], "dip_tech_cost_modifier") + 0.10) < 1e-9 &&
+				holds(modded_bonus, "a = { neighbors_tech_discount = 0.15 }") == true,
+				"Modded NEIGHBOURBONUS / NEIGHBOURBONUS_CAP did not change the neighbour technology bonus");
+		}
 		// Script variables: the effects' arithmetic in thousandths, repeats, other variables and scopes, province scope,
 		// nested limits, invalid and unknown operands, and the triggers at, above and below the threshold.
 		{
@@ -356,6 +401,87 @@ int main(int argc, char** argv) {
 				const auto doc = mercator::eu4::script::parse("t = { " + script + " }");
 				return preview_eval_trigger(doc, doc.nodes[0].first_child, preview_trigger_scope{&catalog, 1, 1444, province, 1, from});
 			};
+			// Nested conditionals: an else / else_if inside a taken branch follows its own if (one branch flag for the block's
+			// children). The case reported from the compatibility analyzer: the AI gets 400, a human 200, never both.
+			{
+				const char* nested = "if = { limit = { always = yes } if = { limit = { ai = yes } add_treasury = 400 } else = { add_treasury = 200 } }";
+				auto ai = fresh(); ai.player = 2;
+				const double ai0 = ai.countries[1].military.treasury;
+				run(ai, nested);
+				auto human = fresh(); human.player = 1;
+				const double human0 = human.countries[1].military.treasury;
+				run(human, nested);
+				expect(ai.countries[1].military.treasury - ai0 == 400 && human.countries[1].military.treasury - human0 == 200,
+					"A nested else ran after its taken if");
+				auto chain = fresh();
+				const double chain0 = chain.countries[1].military.treasury;
+				run(chain, "if = { limit = { always = yes } if = { limit = { always = yes } add_treasury = 5 } else_if = { limit = { always = yes } add_treasury = 1 } else = { add_treasury = 1 } }");
+				run(chain, "if = { limit = { always = yes } if = { limit = { always = no } add_treasury = 1 } if = { limit = { always = yes } add_treasury = 5 } }");
+				expect(chain.countries[1].military.treasury - chain0 == 10, "A nested else_if ran after its taken if, or two independent ifs did not both run");
+			}
+			// fire_only_once (eu4.exe TriggerEvent FUN_1406f4f40, queued delivery FUN_1402ee280, country_event FUN_1403ce910): a
+			// once-only event runs once however often it is queued, is spent only when it runs, and an event already in the
+			// fired set (as restored from a save's fired_events) does not run; repeatable events run every time.
+			{
+				auto setup = [&](preview_catalog& catalog) {
+					catalog = fresh();
+					catalog.countries[1].owned = catalog.countries[2].owned = true;
+					catalog.player = 0;
+					catalog.event_documents.push_back(std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+						"country_event = { id = t.1 is_triggered_only = yes fire_only_once = yes option = { add_treasury = 1 } } "
+						"country_event = { id = t.2 is_triggered_only = yes option = { add_treasury = 1 } }")));
+					auto const& doc = *catalog.event_documents[0];
+					const auto first = doc.nodes[0].first_child;
+					catalog.country_events = {{"t.1", 0, first, 0, true, 0, false, true}, {"t.2", 0, doc.nodes[first].next_sibling, 0, true, 0, false, false}};
+					catalog.once_only_events = {"t.1"};
+				};
+				std::mt19937 dice(1);
+				auto credited = [](preview_catalog const& catalog, double before1, double before2) {
+					return (catalog.countries[1].military.treasury - before1) + (catalog.countries[2].military.treasury - before2);
+				};
+				for(int restored = 0; restored < 2; ++restored)
+					for(int once = 0; once < 2; ++once) {
+						preview_catalog catalog;
+						setup(catalog);
+						if(restored) catalog.fired_once = {"t.1"};
+						const double a = catalog.countries[1].military.treasury, b = catalog.countries[2].military.treasury;
+						const std::string id = once ? "t.1" : "t.2";
+						preview_queue_event(catalog, 1, id, 0, 0, catalog.today);
+						preview_queue_event(catalog, 2, id, 0, 0, catalog.today);
+						const size_t queued = catalog.ai_events.size();
+						preview_run_ai_events(catalog, 1444, dice);
+						const double expected = !once ? 2 : restored ? 0 : 1;
+						const std::string message = "fire_only_once delivery: credited " + std::to_string(credited(catalog, a, b)) + " expected " +
+							std::to_string(expected) + (once ? " (once-only" : " (repeatable") + (restored ? ", restored)" : ")");
+						expect(credited(catalog, a, b) == expected, message.c_str());
+						expect(!once || !restored || queued == 0, "A fired once-only event was queued");
+						expect(!once || std::ranges::count(catalog.fired_once, std::string("t.1")) == 1, "The fired set must hold a once-only event once");
+						expect(once || catalog.fired_once.size() == size_t(restored), "A repeatable event joined the fired set");
+					}
+				// Not spent on enqueue: a queued once-only event whose trigger fails at delivery stays unfired.
+				{
+					preview_catalog catalog;
+					setup(catalog);
+					preview_queue_event(catalog, 1, "t.1", 0, 0, catalog.today);
+					catalog.countries[1].owned = false; // the recipient is gone before delivery
+					preview_run_ai_events(catalog, 1444, dice);
+					expect(catalog.fired_once.empty(), "A once-only event was spent without running");
+					catalog.countries[1].owned = true;
+					preview_queue_event(catalog, 1, "t.1", 0, 0, catalog.today);
+					preview_run_ai_events(catalog, 1444, dice);
+					expect(catalog.fired_once.size() == 1, "A once-only event that had not run could not fire later");
+				}
+				// The player's window: a once-only event waiting there is spent for everyone else.
+				{
+					preview_catalog catalog;
+					setup(catalog);
+					catalog.player = 1;
+					preview_queue_event(catalog, 1, "t.1", 0, 0, catalog.today);
+					preview_queue_event(catalog, 2, "t.1", 0, 0, catalog.today);
+					preview_queue_event(catalog, 1, "t.1", 0, 0, catalog.today);
+					expect(catalog.pending_events.size() == 1 && catalog.ai_events.empty(), "A once-only event in the player's window was queued again");
+				}
+			}
 			// The player's merchants (preview_merchant_command, send_merchant_window): collect, transfer toward a downstream link,
 			// switch task, recall; refusals as FUN_1403532c0 gives them. A busy merchant is never moved by a send.
 			{
@@ -1280,7 +1406,7 @@ int main(int argc, char** argv) {
 		}
 		std::cout << "Modded gameplay defines (namespaces, comments, overrides, difficulty files, replace_path) and the trust "
 			"purchase, claim cost, lucky nations, casus belli triggers, AI peace demands, development pick, alliance offer, rivals, subject rival rules, "
-			"royal marriage score, improve relations, coalitions, vassalization, forts, sieges, the declaration check, spy networks and offensive calls under them passed\n";
+			"royal marriage score, improve relations, coalitions, the neighbour technology bonus, vassalization, forts, sieges, the declaration check, spy networks and offensive calls under them passed\n";
 		return 0;
 	} catch(std::exception const& error) {
 		std::cerr << error.what() << '\n';

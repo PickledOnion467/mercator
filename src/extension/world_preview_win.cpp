@@ -1698,7 +1698,7 @@ struct preview {
 			const auto month = sim_date.to_ymd(state.start_date).month;
 			sim.winter_season = month == 12 || month <= 2;
 		}
-		if(!sim.start_tick_done) { sim.player = day_player; preview_start_month_tick(sim); } // the new game's monthly update
+		if(!sim.start_tick_done) { sim.player = day_player; preview_neighbor_tech_month(sim); preview_start_month_tick(sim); } // the new game's monthly update
 		{ const preview_clock_profile _p("advance_military_day"); preview_advance_military_day(sim, military_dice, map_size_texels()); }
 		// Merchants on their way arrive when their days run out; trade then counts them.
 		{
@@ -2363,6 +2363,7 @@ struct preview {
 			{ const preview_clock_profile _p("ai_missionaries"); preview_ai_missionaries(sim, day_player); }
 			{ const preview_clock_profile _p("devastation_month"); preview_devastation_month(sim); } // devastation from occupation, sieges and blockades
 			{ const preview_clock_profile _p("revanchism_month"); preview_revanchism_month(sim); }
+			{ const preview_clock_profile _p("neighbor_tech_month"); preview_neighbor_tech_month(sim); } // the neighbour technology bonus
 			{ const preview_clock_profile _p("corruption_month"); preview_corruption_month(sim); } // yearly_corruption / 12, its static modifier
 			{ const preview_clock_profile _p("government_values_month"); preview_government_values_month(sim); } // legitimacy, horde unity; prestige and marriage modifiers
 			{ const preview_clock_profile _p("sync_estate_modifiers"); preview_sync_estate_modifiers(sim); } // estates' country modifiers by loyalty and influence

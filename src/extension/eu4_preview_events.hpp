@@ -516,10 +516,21 @@ inline std::string preview_coalition_casus_belli(preview_catalog const& catalog,
 	}
 	return {};
 }
+// Whether a fire_only_once event may no longer fire: it is in the fired set, or it waits in the player's event window
+// (where eu4.exe's TriggerEvent has already run it and added it to the set; Mercator runs it when the player chooses).
+// Repeatable events always may.
+inline bool preview_event_spent(preview_catalog const& catalog, std::string_view id) {
+	if(!catalog.once_only_events.contains(id)) return false;
+	if(std::ranges::find(catalog.fired_once, id) != catalog.fired_once.end()) return true;
+	return std::ranges::any_of(catalog.pending_events, [&](auto const& p) { return p.id == id; });
+}
 // An event fires for a country: the player's goes to the event window's queue; any other country's to ai_events, where
-// the AI chooses its option when it is due (preview_run_ai_events).
+// the AI chooses its option when it is due (preview_run_ai_events). A spent fire_only_once event is not queued (eu4.exe's
+// country_event effect FUN_1403ce910 returns when the event has +0xa5f set and FUN_14074b2d0 finds it fired). Two
+// queued copies of one may still wait together; the first delivered spends it and the next is dropped at delivery.
 inline void preview_queue_event(preview_catalog& catalog, unsigned country, std::string const& id, unsigned from, uint16_t province, preview_day day) {
 	if(!country || country >= catalog.countries.size()) return;
+	if(preview_event_spent(catalog, id)) return;
 	if(catalog.player && country == catalog.player) { catalog.pending_events.push_back({id, from, province, day}); return; }
 	preview_catalog::pending_event event{id, from, province, day};
 	event.country = country;
@@ -1586,6 +1597,13 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	if(node.key == "num_of_merchants"sv && !node.block && !scope.province) return c.merchants >= number();
 	if(node.key == "land_forcelimit"sv && !node.block && !scope.province && c.economy.known) return c.economy.land_force_limit >= number();
 	if(node.key == "yearly_corruption_increase"sv && !node.block && !scope.province) return preview_country_modifier(c, "yearly_corruption") >= number();
+	// neighbors_tech_discount = x (eu4.exe FUN_140cef890): for each technology category, the neighbour-bonus source's cost
+	// modifier (preview_neighbor_tech_month), negated; true when any is at least x (fixed point, 1000 = 1).
+	if(node.key == "neighbors_tech_discount"sv && !node.block && !scope.province) {
+		const auto x = std::lround(number() * 1000.0);
+		for(const double applied : c.neighbor_tech_applied) if(std::lround(-applied * 1000.0) >= x) return true;
+		return false;
+	}
 	// num_of_streltsy: streltsy regiments are not modelled (none).
 	if(node.key == "num_of_streltsy"sv && !node.block) return 0.0 >= number();
 	// truce_with = X: a truce between the two runs.
@@ -4252,9 +4270,10 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 					holds = preview_eval_trigger(doc, part, {&catalog, ctx.country, ctx.year, ctx.province, ctx.root}) == true;
 		previous_branch_taken = key == "if"sv ? holds : previous_branch_taken || holds;
 		if(holds) {
+			// One branch flag for all the children, so an else / else_if inside follows its own if (not reset per child).
+			bool inner = false;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
 				if(doc.nodes[part].block && doc.nodes[part].key == "limit"sv) continue;
-				bool inner = false;
 				preview_run_effect(doc, part, ctx, inner);
 			}
 		}
@@ -5671,8 +5690,11 @@ inline uint32_t preview_event_option(preview_catalog const& catalog, preview_cat
 }
 // Runs the event's immediate block and its k-th option for a country (and, for a province event, in its province);
 // chained events go to the pending queue. Returns the number of effects that were skipped as not handled.
+// As eu4.exe's TriggerEvent (FUN_1406f4f40): a fire_only_once event already in the fired set does nothing, and one that
+// runs is added to the set at the end (FUN_14077ad40 on gamestate +0x1e70), after its immediate block and option.
 inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned country, preview_catalog::event_entry const& e, size_t k, preview_day today, int year,
 		unsigned from = 0, uint16_t province = 0, std::function<size_t()> const& choose = {}) {
+	if(e.once && std::ranges::find(catalog.fired_once, e.id) != catalog.fired_once.end()) return 0;
 	auto const& doc = *catalog.event_documents[e.document];
 	std::mt19937 random(uint32_t(today) * 7919u + country + preview_seed_salt);
 	preview_effect_context ctx{&catalog, country, today, year, &catalog.pending_events};
@@ -5695,6 +5717,7 @@ inline size_t preview_apply_event_option(preview_catalog& catalog, unsigned coun
 	// `after` runs once whichever option was chosen.
 	for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
 		if(doc.nodes[field].block && doc.nodes[field].key == "after"sv) preview_run_effects(doc, field, ctx);
+	if(e.once && std::ranges::find(catalog.fired_once, e.id) == catalog.fired_once.end()) catalog.fired_once.push_back(e.id);
 	return ctx.unhandled;
 }
 // Trade companies (FUN_1403ba280): a province can join its owner's trade company when it is not in a state (an area
@@ -7201,7 +7224,8 @@ inline void preview_corruption_month(preview_catalog& catalog) {
 	for(auto& c : catalog.countries) {
 		if(!c.owned) continue;
 		const auto [low, high] = std::ranges::minmax(c.tech);
-		const double lag = high - low > 2 ? std::min(.5, double(high - low - 2) * .1) : 0.0;
+		const double lag = high - low > 2 ? std::min(catalog.defines.get("NCountry.LAGGINGTECH_CORRUPTION_MAX", 0.5),
+			double(high - low - 2) * catalog.defines.get("NCountry.LAGGINGTECH_CORRUPTION", 0.1)) : 0.0;
 		c.start_modifiers["yearly_corruption"] += lag - c.tech_lag_corruption;
 		c.tech_lag_corruption = lag;
 		// The AI roots out corruption through the budget's corruption post (eu4.exe FUN_140121220). Its slider (+0xed4) is
@@ -8077,6 +8101,9 @@ inline void preview_run_ai_events(preview_catalog& catalog, int year, std::mt199
 		if(event.country >= catalog.countries.size() || !catalog.countries[event.country].owned) continue;
 		const auto* e = preview_find_event(catalog, event.id);
 		if(!e) continue;
+		// A fire_only_once event that has fired meanwhile is dropped (FUN_1402ee280 at 0x1402ef15f: +0xa5f set and
+		// FUN_14074b2d0 true skips it).
+		if(e->once && std::ranges::find(catalog.fired_once, e->id) != catalog.fired_once.end()) continue;
 		// A queued event happens only while its trigger holds (country.cpp "Queued event": FUN_1402ee280 calls TriggerEvent
 		// only when FUN_1406ee2c0, the game-rule checks and then the event's trigger FUN_140b98200(event + 0x40), holds).
 		// flavor_dan.1 refires itself between the owners of provinces 13 and 4141 until both are drowned: without this the
@@ -8168,14 +8195,12 @@ inline void preview_roll_events(preview_catalog& catalog, unsigned country, int 
 		const double dice = roll(random);
 		if(dice >= 1.0 / preview_event_min_months(catalog, index)) continue;
 		if(auto const& tag = preview_event_required_tag(catalog, index); !tag.empty() && tag != catalog.countries[country].tag) continue;
-		if(std::ranges::find(catalog.fired_once, e.id) != catalog.fired_once.end()) continue;
+		if(e.once && preview_event_spent(catalog, e.id)) continue;
 		auto const& doc = *catalog.event_documents[e.document];
 		if(preview_eval_trigger(doc, e.trigger, {&catalog, country, year}) != true) continue;
 		const double months = std::max(1.0, preview_event_mtth(catalog, e, country, year));
 		if(dice >= 1.0 / months) continue;
-		preview_queue_event(catalog, country, e.id, 0, 0, catalog.today);
-		for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
-			if(!doc.nodes[field].block && doc.nodes[field].key == "fire_only_once"sv && doc.nodes[field].value == "yes"sv) catalog.fired_once.push_back(e.id);
+		preview_queue_event(catalog, country, e.id, 0, 0, catalog.today); // spent when it runs (preview_apply_event_option)
 	}
 }
 // Monthly: each random province event whose trigger holds in one of the country's provinces fires there with chance
@@ -8278,12 +8303,9 @@ inline void preview_roll_events_for(preview_catalog& catalog, std::vector<unsign
 	for(auto const& r : rolls) {
 		auto const& e = catalog.country_events[r.event];
 		if(!r.province) {
-			if(std::ranges::find(catalog.fired_once, e.id) != catalog.fired_once.end()) continue;
+			if(e.once && preview_event_spent(catalog, e.id)) continue;
 			if(!r.holds || r.dice >= 1.0 / r.months) continue;
-			preview_queue_event(catalog, r.country, e.id, 0, 0, catalog.today);
-			auto const& doc = *catalog.event_documents[e.document];
-			for(auto field = doc.nodes[e.node].first_child; field; field = doc.nodes[field].next_sibling)
-				if(!doc.nodes[field].block && doc.nodes[field].key == "fire_only_once"sv && doc.nodes[field].value == "yes"sv) catalog.fired_once.push_back(e.id);
+			preview_queue_event(catalog, r.country, e.id, 0, 0, catalog.today); // spent when it runs (preview_apply_event_option)
 		} else if(r.holds && r.dice < 1.0 / r.months) {
 			preview_queue_event(catalog, r.country, e.id, 0, r.province, catalog.today);
 		}
@@ -8435,12 +8457,13 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 				if(doc.nodes[part].block && doc.nodes[part].key == "limit"sv)
 					holds = preview_eval_trigger(doc, part, {&catalog, country, year, province}) == true;
 		previous_branch_taken = key == "if"sv ? holds : previous_branch_taken || holds;
-		if(holds)
+		if(holds) {
+			bool inner = false; // shared by the children, as in preview_run_effect
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
 				if(doc.nodes[part].block && doc.nodes[part].key == "limit"sv) continue;
-				bool inner = false;
 				preview_describe_effect(catalog, doc, part, country, year, province, out, inner, depth);
 			}
+		}
 		return;
 	}
 	previous_branch_taken = false;
@@ -8456,11 +8479,10 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 	if(node.block && (key == "capital_scope"sv || key == "random_owned_province"sv || key == "every_owned_province"sv)) {
 		std::wstring inner;
 		const uint16_t scope = key == "capital_scope"sv && country < catalog.countries.size() ? uint16_t(catalog.countries[country].capital) : 0;
+		bool branch = false; // shared by the children
 		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
-			if(!(doc.nodes[part].block && doc.nodes[part].key == "limit"sv)) {
-				bool branch = false;
+			if(!(doc.nodes[part].block && doc.nodes[part].key == "limit"sv))
 				preview_describe_effect(catalog, doc, part, country, year, scope, inner, branch, depth);
-			}
 		if(inner.empty()) return;
 		const std::wstring where = key == "capital_scope"sv ? (scope && scope < catalog.names.size() ? catalog.names[scope] : std::wstring(L"Capital")) :
 			key == "random_owned_province"sv ? std::wstring(L"A random owned province") : std::wstring(L"Every owned province");

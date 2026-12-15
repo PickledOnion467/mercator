@@ -187,6 +187,12 @@ struct preview_country {
 	double war_exhaustion = 0;
 	double revanchism_applied = 0; // the share of recovery_motivation now in start_modifiers
 	double corruption_applied = 0, tech_lag_corruption = 0; // the share of the corruption static modifier, the lagging tech term
+	// The neighbour technology bonus (preview_neighbor_tech_month): each category's lead (levels another country is
+	// ahead, country +0x96d8 -> +8), the cost modifiers and yearly corruption now applied, and the months since computed.
+	std::array<uint8_t, 3> neighbor_tech_lead{};
+	std::array<double, 3> neighbor_tech_applied{};
+	double neighbor_corruption_applied = 0;
+	int neighbor_tech_months = -1; // -1: never computed
 	// Root out corruption: the budget slider (0-1, the player's) and the share of root_out_corruption now applied.
 	double root_out_slider = 0, root_out_applied = 0;
 	// The army and navy maintenance sliders (country +0xe0c / +0xe10, 0-1; the player's): upkeep x (0.5 + slider / 2),
@@ -801,7 +807,8 @@ struct preview_catalog {
 	// events/*.txt, parsed: each country event's id, its document and node, whether it only fires when triggered,
 	// and its mean_time_to_happen in months (0 when it has none).
 	std::vector<std::shared_ptr<mercator::eu4::script::Document>> event_documents;
-	struct event_entry { std::string id; uint32_t document = 0, node = 0, trigger = 0; bool triggered_only = false; double mtth_months = 0; bool province = false; };
+	// once: fire_only_once = yes (eu4.exe event +0xa5f, parsed by FUN_1406ee910 from token 0x2afd).
+	struct event_entry { std::string id; uint32_t document = 0, node = 0, trigger = 0; bool triggered_only = false; double mtth_months = 0; bool province = false, once = false; };
 	std::vector<event_entry> country_events;
 	// decisions/*.txt country_decisions, in load order (the AI takes the first that qualifies): the blocks' node indexes in
 	// event_documents[document], 0 when absent.
@@ -1071,7 +1078,10 @@ struct preview_catalog {
 	std::vector<government_name> government_names;
 	// common/event_modifiers: the localised name and the effect lines ("Production Efficiency +10%"), for tooltips.
 	std::unordered_map<std::string, std::pair<std::wstring, std::wstring>> modifier_texts; // English localisation of event titles, descriptions, options
-	std::vector<std::string> fired_once;     // fire_only_once events that have fired
+	// fire_only_once events that have fired: eu4.exe's fired set (gamestate +0x1e70, the save's fired_events), added to when
+	// TriggerEvent (FUN_1406f4f40) has run the event (preview_apply_event_option).
+	std::vector<std::string> fired_once;
+	std::unordered_set<std::string, preview_string_hash, std::equal_to<>> once_only_events; // the ids of fire_only_once events
 	// common/on_actions pulses: every `months` (12 yearly ... 60 five-yearly), the `events` whose trigger holds fire and
 	// one of `random_events` (weight, id) is picked among those whose trigger holds.
 	struct pulse { unsigned months = 12; std::vector<std::string> events; std::vector<std::pair<double, std::string>> random_events; };

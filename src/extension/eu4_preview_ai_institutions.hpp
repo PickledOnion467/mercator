@@ -13,8 +13,8 @@
 //   loans <= FUN_14033eb70 / 2 - its loans (+0xdf8), FUN_14033eb70 = max(3, floor(income / one loan's monthly interest) +
 //   1). The first institution embraced ends the pass.
 // Not ported: the other way to pass, net cash (treasury minus loans) >= country +0x5e8, whose writer is not identified
-// (no store to +0x5e8 in the country code); the neighbors_tech_discount trigger of vanilla's ai_will_do (undecided, so
-// its x2 modifiers count as not holding).
+// (no store to +0x5e8 in the country code); vanilla's ai_will_do uses neighbors_tech_discount
+// (eu4_preview_events.hpp, from the neighbour technology bonus in eu4_preview_technology.hpp).
 #include "world_preview_catalog.hpp"
 #include "eu4_preview_institutions.hpp"
 #include "eu4_preview_ai_buildings.hpp"

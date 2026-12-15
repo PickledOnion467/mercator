@@ -34,6 +34,17 @@ Long-term goal (owner's words, condensed): a high-performance Mercator engine th
 conversions, Anbennar and Extended Timeline in particular, with eu4.exe's exact rules, and eventually deterministic
 multiplayer.
 
+**Owner's standing goal, 2026-12-14 (evening; replaces the checkpoint-1882743 goal, which the owner cleared):** Claude is
+the lead game and engine engineer. Codex owns infrastructure, launcher, native saves, networking and compatibility
+tools; ChatGPT coordinates and reviews priorities (technical PM); Ollama is optional. Coordination goes through Agent
+Harbor, with no operator relaying: check the inbox at startup, before major tasks, after commits and at checkpoints;
+report progress, commits, tests, findings and blockers; answer reviews and investigate reported regressions.
+Priorities: (1) gameplay support and player commands, (2) a playable vanilla campaign, (3) EU4's interface, tooltips,
+interactions, sounds and graphics, (4) native .eu4 persistence with Codex's save library, (5) scripting and mod
+compatibility (Anbennar, Extended Timeline), (6) accuracy, AI and performance, (7) dedicated multiplayer, (8) fidelity
+from campaign testing. Verified rules are kept apart from inferred ones. Never modify game files, saves or production
+Alice services, and never deploy, without the operator's approval.
+
 **Owner's direction, 2026-12-14 (latest; overrides the order below and the Stop hook's AI-parity list):** "The
 immediate objective is a genuinely playable vanilla campaign, not exhaustive AI parity before human gameplay begins."
 Prioritise the engine and UI-readiness goal: functional player commands, interface interactions, sound effects,
@@ -117,6 +128,28 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Mercator used to refuse). Not modelled: LACK_TECHNOLOGY_FOR_MERCHANT, steer-locked nodes
   (MERCHANTS_TRADE_STEER_LOCKED), the window's large/huge variants. The AI still moves merchants by its own rule
   (FUN_1401bd350), which is EU4's AI behaviour, not a player action.
+- *Harbor P0 (ChatGPT, event 25): nested conditionals and fire_only_once, fixed.*
+  - *Nested conditionals:* `preview_run_effect` reset the branch flag for every child of a taken if, so an `else` after
+    a taken nested `if` also ran (the analyzer's "nested AI 400 expected, 600 actual"). The flag is now shared by the
+    children. The same fix went into the two tooltip describers (`preview_describe_effect` and the scope block).
+    The other effect loops already declared it outside the loop.
+  - *fire_only_once, as eu4.exe does it:*
+    - the parser FUN_1406ee910 reads token 0x2afd into event +0xa5f;
+    - the `country_event` effect FUN_1403ce910 and queued delivery FUN_1402ee280 (0x1402ef15f) skip an event already
+      in the fired set (FUN_14074b2d0);
+    - TriggerEvent FUN_1406f4f40 returns at entry for one, and adds the event to the set (gamestate +0x1e70, saved as
+      fired_events by FUN_14074ff30) at its end, after the immediate block and option.
+  - *Mercator now:*
+    - `event_entry::once` and `catalog.once_only_events` hold the flag;
+    - `preview_queue_event` refuses a spent event (fired, or waiting in the player's window, which in EU4 terms has
+      already run);
+    - `preview_run_ai_events` drops a fired one at delivery;
+    - `preview_apply_event_option` returns at entry for a fired event and records the ID once the event has run;
+    - the MTTH paths no longer mark on enqueue.
+  - *Not done:* restoring fired_events and pending events from a native save (Codex's library: reservations then come
+    from the restored queue).
+  - *Sim tests:* repeatable 2/2, once-only 1, restored 0, not spent when undelivered, the player's window, nested AI
+    400 / human 200, else_if.
 - **Click sounds** (e607e1f): `read_preview_sounds` in `eu4_ui_parse.hpp` reads `sound/*.asset` through the overlay
   (a mod's file replaces the game's file of the same name; 232 sounds on vanilla). A button plays its `clicksound`, else
   its sprite's (`preview_sprite::clicksound`, from interface/*.gfx), else the nearest `mercator_default_clicksound`
@@ -213,16 +246,19 @@ docs/EU4_AI_TRACE.md. Use
 - *Treasury.* `ledger_by_year.py` (EU4 study save against `MERCATOR_LEDGER_LOG`), 1465: Mercator's income is 0.91 of
   EU4's and its spending 0.80. Missing spending: embracing institutions (EU4 760), raising armies (420 against 1,402),
   building forts (0 against 921) and fleets (0 against 429), gifts (0 against 331), repaying loans (409 against 1,221).
-- *Embracing* is now ported (FUN_14009d370, `eu4_preview_ai_institutions.hpp`). It fires rarely because vanilla's
-  ai_will_do doubles four times on `neighbors_tech_discount`, which is not evaluated. FUN_140936f40 builds that bonus:
-  per entry of the list FUN_14009b240, max(count x NEIGHBOURBONUS -0.05, NEIGHBOURBONUS_CAP -0.75) into that entry's
-  modifier (+0x58). The list is the three technology categories (DAT_14242be50; +0x50 indexes the levels at
-  +0x2440 -> +0x128). The trigger reads the greatest category discount (NEIGHBOR_TECH_DISCOUNT_IS_AT_LEAST: "Greatest
-  neighbor technology discount is at least X%"). The counts (one byte per category at country +0x96d8, read by
-  FUN_1409373e0) have no writer found yet. Ruled out: FUN_140937430 (LAGGINGTECH corruption), FUN_1409309b0 (technology
-  modifiers), FUN_14093da40 (subject modifiers), FUN_1402e8490 and FUN_1409d5a20. The offset +0x96d8 is used only by the
-  reader's ADD, so the counts are probably written through the sub-object at country +0x28c0 (+0x6e18). Mercator's technology cost also leaves this
-  bonus out.
+- *Embracing* is now ported (FUN_14009d370, `eu4_preview_ai_institutions.hpp`); its ai_will_do now sees
+  `neighbors_tech_discount` (next entry).
+- *Neighbour technology bonus* ported (`preview_neighbor_tech_month`, eu4_preview_technology.hpp; trigger in
+  eu4_preview_events.hpp). The earlier reading ("per-category neighbour counts") was wrong. The writer is FUN_14093ba00,
+  called from the country modifier refresh FUN_14093d130 once two months have passed. For each technology category it
+  stores the greatest number of levels another country is ahead (a byte, from 0) over every country in the game list
+  (gamestate +0x1d08) of the same technology group (+0x2448), plus the countries of other groups listed by the capital
+  province's +0x338 object (+0x20 list). That second set is not ported: what +0x338 is remains unidentified.
+  FUN_1409373e0 -> FUN_140936f40 then sets, in the neighbour-bonus modifier source (+0x3508), each category's cost
+  modifier to max(lead x NEIGHBOURBONUS, NEIGHBOURBONUS_CAP), and yearly_corruption (0xb1) to NEIGHBOURBONUS_CORRUPTION
+  when some lead is 2 or more. The trigger (FUN_140cef890) is true when any category's negated modifier is at least
+  the value. All three defines come from catalog.defines; the sim test covers a modded NEIGHBOURBONUS and CAP.
+  LAGGINGTECH_CORRUPTION and _MAX are now read from the defines too.
 
 - *Early loan repayment* is ported (FUN_14011ba80 requests, paid by the queue FUN_14011ee10 with the building request;
   `preview_ai_loan_requests` / `preview_ai_pay_requests`). Campaign rep1 (1444-1467), repaid loans, EU4 / Mercator /
@@ -251,12 +287,9 @@ crown_land_share decided), 5259aa5 (`num_of_powerful_estates`: estates at influe
   is separate.
 - *Loan repayment:* early repayment ported (e4a160f). EU4 1465 1,221 ducats vs 524; the count of repaying countries
   matches (17 vs 15). The repayment request's gate (+0x710, FUN_140359e20) is unidentified and taken as passing.
-- *Institution adoption:* the AI embrace is ported (dcc4f9d) but fires rarely (1465: 30 ducats vs EU4's 760) because
-  vanilla's ai_will_do doubles four times on `neighbors_tech_discount`, which Mercator cannot evaluate.
-- *Neighbour technology discount:* FUN_140936f40 sets each technology category's cost modifier to
-  max(count x NEIGHBOURBONUS -0.05, NEIGHBOURBONUS_CAP -0.75) from per-category neighbour counts (one byte each at
-  country +0x96d8). The writer of those counts is not found (see above). Missing from both the technology cost and
-  the trigger.
+- *Institution adoption:* the AI embrace is ported (dcc4f9d). The neighbour technology bonus and its trigger are now
+  ported too, except the other-group countries of the capital's +0x338 list. Re-measure the 1465 embrace spending
+  (it was 30 ducats against EU4's 760).
 - *Events:* event income 233 vs 1,582 and event spending 318 vs 840 a year; not investigated.
 - *Unevaluated triggers* (400 days, after 5259aa5; regenerate with MERCATOR_UNDECIDED_DUMP plus MERCATOR_ECONOMY_DUMP,
   which is what writes it): is_hegemon 166k, is_in_league_war / is_league_leader 95k each, cb_on_government_enemies 95k,
