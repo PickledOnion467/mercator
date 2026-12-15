@@ -2924,6 +2924,12 @@ struct preview {
 	preview_day_effects day_effects;
 	void apply_day_effects() {
 		apply_ownership_views();
+		// The religion mode follows conversions and conquests (refresh_religion_palette, religion_stripe).
+		if(map_mode == preview_map_mode::religions && hwnd && !data.synthetic) {
+			refresh_religion_palette();
+			state.map_state.map_data.gen_prov_color_texture(palette, data.catalog.palettes[unsigned(map_mode) - 2]);
+			refresh_stripes();
+		}
 		if(day_effects.event_year) frontend.event_year = day_effects.event_year;
 		if(day_effects.invalidate) frontend.invalidate();
 		day_effects = {};
@@ -3436,6 +3442,7 @@ struct preview {
 		map_mode = mode;
 		terrain = mode == preview_map_mode::terrain;
 		if(mode == preview_map_mode::empire) refresh_empire_palette();
+		if(mode == preview_map_mode::religions) refresh_religion_palette();
 		refresh_stripes();
 		relations_dirty = true;
 		if(diagnostic_mode() || previous_diagnostic) {
@@ -3469,6 +3476,34 @@ struct preview {
 		if(holder.free_city) return define("MAPMODE_EMPIRE_PROVINCE_FOR_FREE_CITY");
 		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].hre) return define("MAPMODE_EMPIRE_PROVINCE_FOR_DEFAULT");
 		return rgb(127, 127, 127);
+	}
+	// EU4's religion map mode (MAPMODE_RELIGION, mode 2; FUN_140822580): FUN_1412f0b40 case 2 colours a land province
+	// by its religion (province +0x448, the religion's colour at +0xe0), from the province's current religion so that
+	// conversions show. (The case's variant behind its local flag, reading a rebel controller's religion, is not modelled.)
+	void refresh_religion_palette() {
+		auto& catalog = data.catalog;
+		auto& palette_colors = catalog.palettes[unsigned(preview_map_mode::religions) - 2];
+		for(size_t id = 1; id < catalog.province_profiles.size() && id < palette_colors.size(); ++id) {
+			auto const& profile = catalog.province_profiles[id];
+			if(profile.kind != preview_province_kind::land || profile.religion_key.empty()) continue;
+			if(const auto color = catalog.religion_colors.find(profile.religion_key); color != catalog.religion_colors.end())
+				palette_colors[id] = color->second;
+		}
+	}
+	// The religion mode's stripes (FUN_1406ec450 gives mode 2 stripe pass 4 of FUN_1412fdcb0): an owned province whose
+	// religion is not one its owner holds (FUN_14036e300: the state religion +0xf30 or the secondary religion +0xf38)
+	// stripes in the owner's state religion colour (religion +0xf0..+0xf8), alpha 255. FUN_14036e300's harmonized
+	// religions (FUN_140a7eed0, FUN_1403ec320 / FUN_1403ec3c0) are not modelled, so a harmonized faith still stripes.
+	uint32_t religion_stripe(size_t id) const {
+		auto const& catalog = data.catalog;
+		const auto owner = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+		if(!owner || owner >= catalog.countries.size() || id >= catalog.province_profiles.size()) return 0;
+		auto const& profile = catalog.province_profiles[id];
+		auto const& c = catalog.countries[owner];
+		if(profile.kind != preview_province_kind::land || profile.religion_key.empty() || c.religion_key.empty()) return 0;
+		if(profile.religion_key == c.religion_key || (!c.secondary_religion_key.empty() && profile.religion_key == c.secondary_religion_key)) return 0;
+		const auto color = catalog.religion_colors.find(c.religion_key);
+		return color == catalog.religion_colors.end() ? 0u : (color->second & 0xffffffu) | 0xffu << 24;
 	}
 	void refresh_empire_palette() {
 		auto& palette_colors = data.catalog.palettes[unsigned(preview_map_mode::empire) - 2];
@@ -3504,6 +3539,8 @@ struct preview {
 		std::vector<uint32_t> stripes(catalog.occupation_colors.size(), 0u);
 		if(map_mode == preview_map_mode::empire)
 			for(size_t id = 1; id < stripes.size() && id < catalog.owners.size(); ++id) stripes[id] = empire_stripe(id);
+		if(map_mode == preview_map_mode::religions)
+			for(size_t id = 1; id < stripes.size() && id < catalog.owners.size(); ++id) stripes[id] = religion_stripe(id);
 		// Trade goods mode (0x17) is stripe pass 0xf (FUN_1406ec450): with no good picked, a province whose latent goods
 		// list (+0x468, FUN_140a03880) is not empty stripes in its first latent good's colour (good +0x98..+0xa0, x 255).
 		// EU4 writes the stripe alpha 200, which calculate_secondary multiplies into the mask. The picked-good view

@@ -277,6 +277,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Left: add_imperial_influence, elector, mil_power_cost, superregion scopes, apply_sprite_pack,
   add_accepted_culture_or_dip_power; ~390 decisions not potential at the start are not exercised. Saves must carry
   slot->tag changes and the name overrides.
+- **Religion map mode stripes** (world_preview_win.cpp refresh_religion_palette, religion_stripe). EU4's
+  MAPMODE_RELIGION is mode 2 (FUN_140822580); FUN_1412f0b40 case 2 colours by province religion, FUN_1406ec450 gives
+  it stripe pass 4 of FUN_1412fdcb0: an owned province whose religion is neither the owner's state nor secondary
+  religion (FUN_14036e300) stripes in the owner's state religion colour, alpha 255. Harmonized religions (Confucian
+  harmony) are not modelled and still stripe. The palette follows conversions while the mode is shown. Matches
+  D:/eu4_ui_runs/mm_5_religion.png (Prague, Brno, Szerem, Bosnia).
 - **Ruler and heir religion and culture** (preview_country ruler_religion_key, heir_religion_key, heir_culture_key,
   with ruler_culture_key; empty = the state religion / primary culture; preview_ruler_religion etc.). Read from history
   monarch/heir `religion`/`culture`, define_ruler/define_heir culture and religion (keys or scopes), and

@@ -1468,6 +1468,7 @@ struct preview_catalog {
 	};
 	std::vector<trade_route_curve> trade_route_curves;
 	std::map<std::string, uint32_t, std::less<>> goods_colors; // common/tradegoods colour per good (mod overlay)
+	std::map<std::string, uint32_t, std::less<>> religion_colors; // common/religions colour per religion (the religion map mode)
 	std::array<std::string, 3> trade_route_textures; // the tradeRouteType "traderoute" textureFile, textureFile2, textureFile3
 	unsigned flag_model = UINT_MAX; // the flag map item's model, drawn with the owner's flag
 	std::array<unsigned, 2> trade_boat_models{UINT_MAX, UINT_MAX}; // westerngfx_traderoute_naval and _land (mapitems.gfx)
