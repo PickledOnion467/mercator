@@ -1580,6 +1580,14 @@ struct preview {
 			frontend.siege_closed_army = frontend.siege_closed_army == frontend.selected_army ? -1 : frontend.selected_army;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::mothball_all_forts:
+		case preview_ui_action::activate_all_forts:
+			// The military view's mothball_all / activate_all buttons.
+			if(const auto player = frontend.playing_country(); player) {
+				preview_set_all_forts_mothballed(data.catalog, unsigned(player), target.action == preview_ui_action::mothball_all_forts);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::go_bankrupt:
 			// The economy view's declare bankruptcy button (FUN_14033b600, then GoBankrupt).
 			if(const auto player = frontend.playing_country(); player && preview_bankruptcy_check(data.catalog, unsigned(player)) == "VOLUNTEER_BANKRUPT") {

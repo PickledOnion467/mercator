@@ -2048,6 +2048,23 @@ inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner
 	}
 	return cost * std::max(0.0, 1.0 + preview_start_modifier(catalog.countries[owner], "fort_maintenance_modifier"));
 }
+// A country's forts and how many are mothballed (FUN_140116420 counts the forts, FUN_14011ed70 the mothballed ones).
+inline std::pair<unsigned, unsigned> preview_fort_counts(preview_catalog const& catalog, unsigned country) {
+	unsigned forts = 0, mothballed = 0;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p)
+		if(catalog.owners[p] == country && catalog.fort_levels[p]) {
+			++forts;
+			if(p < catalog.fort_mothballed.size() && catalog.fort_mothballed[p]) ++mothballed;
+		}
+	return {forts, mothballed};
+}
+// The military view's mothball_all / activate_all buttons: every fort of the country mothballed or maintained. Not here:
+// EU4's confirmation (CONFIRM_MOTHBALL_ALL_TITLE) and the mothballed garrison's depletion (sieges start at full garrison).
+inline void preview_set_all_forts_mothballed(preview_catalog& catalog, unsigned country, bool mothball) {
+	catalog.fort_mothballed.resize(catalog.owners.size(), 0);
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p)
+		if(catalog.owners[p] == country && catalog.fort_levels[p]) catalog.fort_mothballed[p] = mothball ? 1 : 0;
+}
 // The AI mothballs forts (eu4.exe FUN_140157890, the fort minister; FUN_140144a30 marks the provinces within
 // FORT_MOTHBALL_SAFETY_DISTANCE (5) of a threat, which is not ported). Approximation, monthly from the first month-end: an AI
 // country at peace whose fort maintenance is above FORT_BUDGET_FRACTION (0.3) x FORT_FRACTION_MILITARIST (1.25) /

@@ -206,6 +206,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Mothball all / activate all forts** (military view; preview_set_all_forts_mothballed, preview_fort_counts): the
+  player's forts all mothballed (half upkeep, FUN_140157890) or maintained; the label shows active/total, tooltips
+  MOTHBALL_ALL / ACTIVATE_ALL with NO_FORTS / ALL_MOTHBALLED / ALL_ACTIVATED while disabled (FUN_140fb4d30). Gaps: EU4's
+  confirmation dialog, mothballed garrisons (sieges start at full garrison), per-province mothballing.
 - **Conquest autonomy** (preview_enforce_peace; the province SetOwner FUN_140a020f0 with a peace cession's conquest
   flags, peacetreatyimplementation.cpp:824/856): ceded provinces' local autonomy rises to NEconomy.AUTONOMY_AT_CONQUEST
   (50), _CLAIM (40) with the winner's claim, _CORE (0) with its core; never lowered. Likely the main part of Harbor

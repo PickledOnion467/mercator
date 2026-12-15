@@ -1112,6 +1112,18 @@ int main(int argc, char** argv) {
 			preview_enforce_peace(catalog, 0, true, &taken, &none, 0.0);
 			expect(catalog.wars.size() == 1 && catalog.sieges.size() == 1 && catalog.sieges[0].province == 2, "the peace left its siege, or lifted another war's");
 		}
+		// Mothball all / activate all forts: only the country's forts, and the counts follow.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.owners = {0, 1, 1, 2, 1};
+			catalog.fort_levels = {0, 1, 0, 2, 3};
+			preview_set_all_forts_mothballed(catalog, 1, true);
+			const auto [forts, mothballed] = preview_fort_counts(catalog, 1);
+			expect(forts == 2 && mothballed == 2 && !catalog.fort_mothballed[2] && !catalog.fort_mothballed[3], "mothball all forts touched the wrong provinces");
+			preview_set_all_forts_mothballed(catalog, 1, false);
+			expect(preview_fort_counts(catalog, 1).second == 0, "activate all forts left a fort mothballed");
+		}
 		// Conquest autonomy (FUN_140a020f0 from a peace cession): 50, 40 with a claim, 0 with a core, never lowered.
 		{
 			preview_catalog catalog;

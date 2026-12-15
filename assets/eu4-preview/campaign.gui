@@ -5238,15 +5238,17 @@ guiTypes = {
 						name = "military_mothball_all"
 						position = { x = 18 y = 521 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_mothball_all_forts_button"
+						mercator_action = "mothball_all_forts"
 						mercator_enabled_when = "mil_forts_can_mothball"
-						mercator_tooltip = "Mothball all forts: not simulated yet."
+						mercator_tooltip = "{mil_mothball_all_tooltip}"
 					}
 					guiButtonType = {
 						name = "military_activate_all"
 						position = { x = 65 y = 521 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_activate_all_forts_button"
+						mercator_action = "activate_all_forts"
 						mercator_enabled_when = "mil_forts_can_activate"
-						mercator_tooltip = "Activate all forts: not simulated yet."
+						mercator_tooltip = "{mil_activate_all_tooltip}"
 					}
 					guiButtonType = {
 						name = "military_slacken_button"
@@ -5271,7 +5273,7 @@ guiTypes = {
 						format = "centre"
 						mercator_binding = "nation_forts_active"
 						mercator_color = "142 201 96"
-						mercator_tooltip = "Forts at the start date; every fort starts active."
+						mercator_tooltip = "Active forts: {nation_forts_active}"
 					}
 					guiButtonType = {
 						name = "military_automatic_full_maintenance_checkbox"
