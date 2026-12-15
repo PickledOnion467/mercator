@@ -258,13 +258,17 @@ inline std::string preview_send_colonist_refusal(preview_catalog const& catalog,
 	if(ports.empty() || d > preview_colonial_range(catalog, catalog.countries[c])) return "COLONIAL_RANGE";
 	return {};
 }
+// The colonist's travel in days (FUN_140352c10: COLONIST_TIME (0.3) x (distance + 1) x max(0.1, 1 + envoy_travel_time) + 1).
+inline int preview_colonist_travel_days(preview_catalog const& catalog, unsigned c, double distance) {
+	const double speed = std::max(0.1, 1.0 + preview_country_modifier(catalog.countries[c], "envoy_travel_time"));
+	return int(0.3 * (distance + 1.0) * speed) + 1;
+}
 // Sends a colonist (the colonist's travel, FUN_140352c10: COLONIST_TIME (0.3) x (distance + 1) x max(0.1, 1 +
 // envoy_travel_time) + 1 days); the monthly update founds and grows the colony as the AI's.
 inline bool preview_send_colonist(preview_catalog& catalog, unsigned c, uint16_t p, glm::vec2 map_size) {
 	double distance = 0;
 	if(!preview_send_colonist_refusal(catalog, c, p, map_size, &distance).empty()) return false;
-	const double speed = std::max(0.1, 1.0 + preview_country_modifier(catalog.countries[c], "envoy_travel_time"));
-	catalog.colonies.push_back({p, c, int(0.3 * (distance + 1.0) * speed) + 1, 0});
+	catalog.colonies.push_back({p, c, preview_colonist_travel_days(catalog, c, distance), 0});
 	return true;
 }
 inline std::vector<uint16_t> preview_ai_colonies_month(preview_catalog& catalog, unsigned player, glm::vec2 map_size, std::mt19937& dice) {

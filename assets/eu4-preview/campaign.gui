@@ -7109,7 +7109,7 @@ guiTypes = {
 					mercator_sprite_binding = "nation_idea_1_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_idea_1_picture"
-					mercator_tooltip = "{nation_idea_1_name}\\n{nation_idea_1_effect}\\nNot taken: idea progress is not simulated yet."
+					mercator_tooltip = "{nation_idea_1_name}\\n{nation_idea_1_effect}\\n{nation_idea_1_state}"
 				}
 				iconType = {
 					name = "ideas_idea_2"
@@ -7120,7 +7120,7 @@ guiTypes = {
 					mercator_sprite_binding = "nation_idea_2_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_idea_2_picture"
-					mercator_tooltip = "{nation_idea_2_name}\\n{nation_idea_2_effect}\\nNot taken: idea progress is not simulated yet."
+					mercator_tooltip = "{nation_idea_2_name}\\n{nation_idea_2_effect}\\n{nation_idea_2_state}"
 				}
 				iconType = {
 					name = "ideas_idea_3"
@@ -7131,7 +7131,7 @@ guiTypes = {
 					mercator_sprite_binding = "nation_idea_3_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_idea_3_picture"
-					mercator_tooltip = "{nation_idea_3_name}\\n{nation_idea_3_effect}\\nNot taken: idea progress is not simulated yet."
+					mercator_tooltip = "{nation_idea_3_name}\\n{nation_idea_3_effect}\\n{nation_idea_3_state}"
 				}
 				iconType = {
 					name = "ideas_idea_4"
@@ -7142,7 +7142,7 @@ guiTypes = {
 					mercator_sprite_binding = "nation_idea_4_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_idea_4_picture"
-					mercator_tooltip = "{nation_idea_4_name}\\n{nation_idea_4_effect}\\nNot taken: idea progress is not simulated yet."
+					mercator_tooltip = "{nation_idea_4_name}\\n{nation_idea_4_effect}\\n{nation_idea_4_state}"
 				}
 				iconType = {
 					name = "ideas_idea_5"
@@ -7153,7 +7153,7 @@ guiTypes = {
 					mercator_sprite_binding = "nation_idea_5_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_idea_5_picture"
-					mercator_tooltip = "{nation_idea_5_name}\\n{nation_idea_5_effect}\\nNot taken: idea progress is not simulated yet."
+					mercator_tooltip = "{nation_idea_5_name}\\n{nation_idea_5_effect}\\n{nation_idea_5_state}"
 				}
 				iconType = {
 					name = "ideas_idea_6"
@@ -7164,7 +7164,7 @@ guiTypes = {
 					mercator_sprite_binding = "nation_idea_6_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_idea_6_picture"
-					mercator_tooltip = "{nation_idea_6_name}\\n{nation_idea_6_effect}\\nNot taken: idea progress is not simulated yet."
+					mercator_tooltip = "{nation_idea_6_name}\\n{nation_idea_6_effect}\\n{nation_idea_6_state}"
 				}
 				iconType = {
 					name = "ideas_idea_7"
@@ -7175,14 +7175,14 @@ guiTypes = {
 					mercator_sprite_binding = "nation_idea_7_picture"
 					mercator_style = "contain"
 					mercator_when = "nation_idea_7_picture"
-					mercator_tooltip = "{nation_idea_7_name}\\n{nation_idea_7_effect}\\nNot taken: idea progress is not simulated yet."
+					mercator_tooltip = "{nation_idea_7_name}\\n{nation_idea_7_effect}\\n{nation_idea_7_state}"
 				}
 				iconType = {
 					name = "ideas_progress_frame"
 					position = { x = 100 y = 227 }
 					spriteType = "GFX_ideaView_unique_progress_frame_long"
 					mercator_when = "nation_ideas"
-					mercator_tooltip = "National idea progress: not simulated yet."
+					mercator_tooltip = "{nation_ideas_progress_tip}"
 				}
 				# EU4's idea-group slots (countryideaview_ideagroupunlockitem, 255x80) in its two lists,
 				# ideagroups_listbox_left/right at (25, 243) and (276, 243), filled alternately.
@@ -18408,6 +18408,305 @@ guiTypes = {
 				}
 			}
 		}
+		# EU4's colonisation panel (colonisationpanel.gui colonisationpanel, LOWER_LEFT at (0, -400)), opened in place of the
+		# province view for an uncolonised land province. Its children's (x, y) sit at (x + 9, y + 138) here, the background's
+		# own (-9, -138) offset. Not drawn: the strait indicator, the modifiers box, natives' icon rows (the numbers stand in for
+		# aggressiveness_box / ferocity_box), tribal land, migration and the Siberian frontier.
+		containerWindowType = {
+			name = "colonisation_window"
+			position = { x = -9 y = -538 }
+			size = { x = 360 y = 546 }
+			orientation = "LOWER_LEFT"
+			mercator_style = "floating"
+			mercator_when = "colonisation_panel"
+			iconType = {
+				name = "colony_province_terrain"
+				position = { x = 14 y = 62 }
+				mercator_sprite_binding = "colony_terrain_sprite"
+				mercator_when = "colony_terrain_sprite"
+			}
+			iconType = {
+				name = "colony_background"
+				position = { x = 0 y = 0 }
+				spriteType = "GFX_colonisation_bg"
+			}
+			guiButtonType = {
+				name = "colony_close_button"
+				position = { x = 308 y = 9 }
+				quadTextureSprite = "GFX_closebutton2"
+				mercator_action = "close"
+				mercator_tooltip = "Close (Esc)."
+			}
+			instantTextBoxType = {
+				name = "colony_province_name"
+				position = { x = 39 y = 19 }
+				size = { x = 256 y = 32 }
+				font = "vic_22s"
+				format = "left"
+				mercator_binding = "inspector_title"
+				mercator_shadow = "yes"
+			}
+			iconType = {
+				name = "colony_tax_base_icon"
+				position = { x = 19 y = 154 }
+				spriteType = "GFX_icon_tax_base"
+			}
+			instantTextBoxType = {
+				name = "colony_tax_base_value"
+				position = { x = 49 y = 156 }
+				size = { x = 40 y = 20 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "province_tax"
+			}
+			iconType = {
+				name = "colony_prod_base_icon"
+				position = { x = 101 y = 154 }
+				spriteType = "GFX_production_icon"
+			}
+			instantTextBoxType = {
+				name = "colony_prod_base_value"
+				position = { x = 131 y = 156 }
+				size = { x = 40 y = 20 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "province_production"
+			}
+			iconType = {
+				name = "colony_mp_base_icon"
+				position = { x = 183 y = 154 }
+				spriteType = "GFX_text_icon_manpower"
+			}
+			instantTextBoxType = {
+				name = "colony_mp_base_value"
+				position = { x = 213 y = 156 }
+				size = { x = 40 y = 20 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "province_manpower"
+			}
+			iconType = {
+				name = "colony_development_icon"
+				position = { x = 267 y = 154 }
+				spriteType = "GFX_development_icon"
+			}
+			instantTextBoxType = {
+				name = "colony_development_value"
+				position = { x = 291 y = 156 }
+				size = { x = 40 y = 20 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "province_total_development"
+			}
+			iconType = {
+				name = "colony_if_bg"
+				position = { x = 23 y = 185 }
+				spriteType = "GFX_if_colony_bg"
+				mercator_when = "colony_settled"
+			}
+			iconType = {
+				name = "colony_icon"
+				position = { x = 21 y = 193 }
+				spriteType = "GFX_colony_icon"
+				mercator_when = "colony_settled"
+			}
+			instantTextBoxType = {
+				name = "colony_culture_label"
+				position = { x = 89 y = 189 }
+				size = { x = 128 y = 24 }
+				font = "vic_18"
+				format = "left"
+				text = "CULTURE"
+				mercator_when = "colony_settled"
+			}
+			instantTextBoxType = {
+				name = "colony_culture_type"
+				position = { x = 196 y = 189 }
+				size = { x = 128 y = 24 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "province_culture"
+				mercator_when = "colony_settled"
+			}
+			instantTextBoxType = {
+				name = "colony_population_label"
+				position = { x = 89 y = 207 }
+				size = { x = 112 y = 24 }
+				font = "vic_18"
+				format = "left"
+				text = "LEDGER_POPULATION"
+				mercator_when = "colony_settled"
+			}
+			iconType = {
+				name = "colony_city_progress"
+				position = { x = 226 y = 214 }
+				size = { x = 92 y = 9 }
+				mercator_sprite_binding = "colony_settlers_texture"
+				mercator_progress = "colony_settlers_fill"
+				mercator_tooltip = "{colony_status}"
+				mercator_when = "colony_settled"
+			}
+			iconType = {
+				name = "colony_city_progress_frame"
+				position = { x = 219 y = 210 }
+				spriteType = "GFX_provinceView_morale_frame_long"
+				mercator_when = "colony_settled"
+			}
+			instantTextBoxType = {
+				name = "colony_none_label"
+				position = { x = 84 y = 202 }
+				size = { x = 185 y = 29 }
+				font = "vic_29"
+				format = "center"
+				text = "NO_COLONY_PRESENT"
+				mercator_when = "colony_absent"
+			}
+			iconType = {
+				name = "colony_religion_icon"
+				position = { x = 31 y = 305 }
+				spriteType = "GFX_icon_religion"
+				mercator_binding = "province_religion_icon"
+				mercator_tooltip = "{province_religion}"
+			}
+			iconType = {
+				name = "colony_resource_icon"
+				position = { x = 113 y = 305 }
+				spriteType = "GFX_resource_icon"
+				mercator_binding = "province_goods_icon"
+				mercator_tooltip = "{province_goods}"
+			}
+			iconType = {
+				name = "colony_colonist_bg"
+				position = { x = 15 y = 383 }
+				spriteType = "GFX_banner_yellow_248"
+				mercator_when = "colony_present"
+			}
+			iconType = {
+				name = "colony_colonist_icon"
+				position = { x = 17 y = 383 }
+				spriteType = "GFX_icon_settler"
+				mercator_when = "colony_present"
+			}
+			instantTextBoxType = {
+				name = "colony_colonist_name"
+				position = { x = 50 y = 391 }
+				size = { x = 190 y = 18 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "colony_owner_name"
+				mercator_when = "colony_present"
+			}
+			instantTextBoxType = {
+				name = "colony_colonist_status"
+				position = { x = 21 y = 428 }
+				size = { x = 319 y = 18 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "colony_status"
+				mercator_when = "colony_present"
+			}
+			iconType = {
+				name = "colony_time_banner"
+				position = { x = 15 y = 383 }
+				spriteType = "GFX_banner_yellow_248"
+				mercator_when = "colony_absent"
+			}
+			iconType = {
+				name = "colony_time_icon"
+				position = { x = 24 y = 381 }
+				spriteType = "GFX_icon_time"
+				mercator_when = "colony_absent"
+			}
+			instantTextBoxType = {
+				name = "colony_time_label"
+				position = { x = 59 y = 389 }
+				size = { x = 256 y = 18 }
+				font = "vic_18"
+				format = "left"
+				text = "PP_TIME"
+				mercator_when = "colony_absent"
+			}
+			instantTextBoxType = {
+				name = "colony_time_value"
+				position = { x = 74 y = 389 }
+				size = { x = 128 y = 18 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "colony_travel_time"
+				mercator_when = "colony_absent"
+			}
+			guiButtonType = {
+				name = "colony_send_colonist"
+				position = { x = 254 y = 383 }
+				quadTextureSprite = "GFX_button_straight_87_32"
+				buttonFont = "vic_18"
+				buttonText = "SEND"
+				mercator_when = "colony_absent"
+				mercator_enabled_when = "province_colonist_can"
+				mercator_action = "send_colonist"
+				mercator_tooltip = "{province_colonist_tip}"
+			}
+			iconType = {
+				name = "colony_natives_icon"
+				position = { x = 26 y = 444 }
+				spriteType = "GFX_natives"
+				mercator_when = "colony_natives"
+			}
+			instantTextBoxType = {
+				name = "colony_natives_label"
+				position = { x = 107 y = 460 }
+				size = { x = 256 y = 18 }
+				font = "vic_18"
+				format = "left"
+				text = "PP_NATIVES"
+				mercator_when = "colony_natives"
+			}
+			instantTextBoxType = {
+				name = "colony_natives_value"
+				position = { x = 219 y = 458 }
+				size = { x = 100 y = 18 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "colony_natives"
+				mercator_when = "colony_natives"
+			}
+			instantTextBoxType = {
+				name = "colony_aggressiveness_label"
+				position = { x = 107 y = 480 }
+				size = { x = 256 y = 18 }
+				font = "vic_18"
+				format = "left"
+				text = "PP_AGGRESSIVE"
+				mercator_when = "colony_natives"
+			}
+			instantTextBoxType = {
+				name = "colony_aggressiveness_value"
+				position = { x = 219 y = 478 }
+				size = { x = 100 y = 18 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "colony_aggressiveness"
+				mercator_when = "colony_natives"
+			}
+			instantTextBoxType = {
+				name = "colony_ferocity_label"
+				position = { x = 107 y = 501 }
+				size = { x = 256 y = 18 }
+				font = "vic_18"
+				format = "left"
+				text = "PP_FEROCITY"
+				mercator_when = "colony_natives"
+			}
+			instantTextBoxType = {
+				name = "colony_ferocity_value"
+				position = { x = 219 y = 499 }
+				size = { x = 100 y = 18 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "colony_ferocity"
+				mercator_when = "colony_natives"
+			}
+		}
 		# Province information, laid out on the installed province view's own geometry (EU4 provinceview
 		# (x, y) sits at (x + 2, y + 121) here), fine-aligned against native 1:1 captures of the installed
 		# game. Values come from scenario history or are derived from installed definitions; controls for
@@ -18914,19 +19213,6 @@ guiTypes = {
 					mercator_action = "change_autonomy"
 					mercator_argument = "1"
 					mercator_tooltip = "{province_autonomy_raise_tip}"
-				}
-				# colonisationpanel.gui send_colonist_button (SEND_COLONIST), in the autonomy buttons' place, which an unowned
-				# province lacks: sends a colonist (preview_send_colonist); its tooltip gives the range or the colony under way.
-				guiButtonType = {
-					name = "send_colonist_button"
-					position = { x = 20 y = 404 }
-					quadTextureSprite = "GFX_button_straight_87_32"
-					buttonFont = "vic_18"
-					buttonText = "Colonize"
-					mercator_when = "province_colonisable"
-					mercator_enabled_when = "province_colonist_can"
-					mercator_action = "send_colonist"
-					mercator_tooltip = "{province_colonist_tip}"
 				}
 				instantTextBoxType = {
 					name = "demographics_header"

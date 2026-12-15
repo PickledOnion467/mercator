@@ -260,11 +260,16 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   `religion` / `culture` = event_target:<name>, FROM, PREV or THIS resolve to that province's or country's own value
   (Harbor #332: rising_star_advisor stored the literal event_target:wrong_religion_province). Unresolvable scopes keep
   the country's.
-- **The player colonises** (province view's Colonize button, colonisationpanel.gui send_colonist_button; preview_send_colonist
+- **National ideas show as unlocked** in the ideas view (nation_idea_N_taken / _state, nation_ideas_progress_tip from
+  national_ideas_unlocked; one per 3 ideas taken, preview_buy_idea), replacing "idea progress is not simulated".
+- **The player colonises** (EU4's colonisation panel, opened in place of the province view for an uncolonised land
+  province: campaign.gui colonisation_window after colonisationpanel.gui, with base values, culture and settlers bar,
+  religion, trade good, travel time and Send, the colonist under way, natives; preview_send_colonist
   and preview_send_colonist_refusal in eu4_preview_colonies.hpp): an unowned, known land province with no colony under
   way, a free colonist, and within the colonial range of the country's ports (preview_colony_ports /
   preview_colonial_range, now shared with the AI's choice). The colony grows and is founded by the same monthly update
-  as the AI's. Not modelled: EU4's colonisation panel itself, recalling a colonist, the coastal-or-adjacent rule
+  as the AI's. Captured as interface-*-province-{uncolonised,natives,colony}.bmp. Not modelled: recalling or
+  abandoning a colonist, settler chance, natives' icon rows (numbers stand in), the strait and modifier boxes, the coastal-or-adjacent rule
   (NOCOLONISENONCITYADJACENT), natives and colonial-nation range.
 - **The player completes missions** (mission view; preview_mission_ready / preview_complete_mission /
   preview_mission_tooltip in eu4_preview_events.hpp): EU4's mission_entry_button (GFX_mission_icons_frame_complete)

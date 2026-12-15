@@ -1629,6 +1629,8 @@ private:
 		const auto& profile = catalog.province_profiles.at(province_panel ? province : 0);
 		const bool province_land = province_panel && profile.kind == preview_province_kind::land;
 		const auto owner = province_panel ? catalog.owners.at(province) : 0u;
+		// An uncolonised land province opens EU4's colonisation panel (colonisationpanel.gui) in place of the province view.
+		const bool colonisation_panel = province_land && !owner && !(province < catalog.impassable.size() && catalog.impassable[province]);
 		const auto panel_country = province_panel ? owner : subject;
 		const image* panel_flag = nullptr;
 		if(panel_country == flag_country && !flag.rgba.empty()) panel_flag = &flag;
@@ -3954,6 +3956,20 @@ private:
 			values.emplace_back(idea_picture_keys[i], nation.ideas[i].picture);
 			values.emplace_back(idea_name_keys[i], nation.ideas[i].name);
 			values.emplace_back(idea_effect_keys[i], nation.ideas[i].effect);
+			// Unlocked by ideas taken (preview_buy_idea: one per 3 ideas of the chosen groups).
+			static constexpr std::array<std::string_view, 7> idea_taken_keys{"nation_idea_1_taken", "nation_idea_2_taken", "nation_idea_3_taken",
+				"nation_idea_4_taken", "nation_idea_5_taken", "nation_idea_6_taken", "nation_idea_7_taken"};
+			static constexpr std::array<std::string_view, 7> idea_state_keys{"nation_idea_1_state", "nation_idea_2_state", "nation_idea_3_state",
+				"nation_idea_4_state", "nation_idea_5_state", "nation_idea_6_state", "nation_idea_7_state"};
+			const bool unlocked = i < nation.national_ideas_unlocked;
+			values.emplace_back(idea_taken_keys[i], unlocked ? L"yes" : L"");
+			values.emplace_back(idea_state_keys[i], unlocked ? L"Unlocked." : L"Locked: unlocked by every 3 ideas taken from idea groups.");
+		}
+		{
+			unsigned taken = 0;
+			for(auto const& choice : nation.idea_choices) taken += choice.taken;
+			tech_values.emplace_back("nation_ideas_progress_tip", L"National ideas unlocked: " + std::to_wstring(nation.national_ideas_unlocked) + L" of " + std::to_wstring(nation.national_idea_modifiers.size()) +
+				L"\nIdeas taken from idea groups: " + std::to_wstring(taken) + L" (each 3 unlock the next national idea).");
 		}
 		for(size_t i = 0; i < 3; ++i) {
 			values.emplace_back(idea_summary_picture_keys[i], nation.idea_summary_pictures[i]);
@@ -5653,14 +5669,40 @@ private:
 				owned_values.emplace_back("province_colonisable", L"yes");
 				std::wstring tip;
 				const auto colony = std::ranges::find_if(catalog.colonies, [&](auto const& col) { return col.province == here && col.owner; });
+				if(const auto key = catalog.province_profiles[here].terrain_key; key && key < catalog.province_labels.size())
+					owned_values.emplace_back("colony_terrain_sprite", L"GFX_colony_terrain_" + catalog.province_labels[key]);
+				// colonisationpanel.gui: natives_window (native_size x 100, ferocity, aggressiveness = native_hostileness).
+				auto const& natives = catalog.province_profiles[here];
+				if(natives.native_size > 0) {
+					owned_values.emplace_back("colony_natives", std::to_wstring(natives.native_size * 100));
+					owned_values.emplace_back("colony_ferocity", std::to_wstring(natives.native_ferocity));
+					owned_values.emplace_back("colony_aggressiveness", std::to_wstring(natives.native_hostileness));
+				}
 				if(colony != catalog.colonies.end()) {
+					// present_envoy_window: the colonist on its way (colonist_progress), then colonist_window's settlers.
+					owned_values.emplace_back("colony_present", L"yes");
+					owned_values.emplace_back("colony_owner_name", catalog.countries[colony->owner].name);
+					if(colony->travel_days > 0) {
+						owned_values.emplace_back("colony_travelling", L"yes");
+						owned_values.emplace_back("colony_status", L"Arrives in " + std::to_wstring(colony->travel_days) + L" days");
+					} else {
+						owned_values.emplace_back("colony_settled", L"yes");
+						owned_values.emplace_back("colony_settlers", std::to_wstring(colony->settlers));
+						// GFX_provinceView_progressbar is a progressbartype: its green textureFile1, cut to the settlers.
+						owned_values.emplace_back("colony_settlers_texture", L"gfx/interface/provinceView_progressbar_w92_h11_green.dds");
+						owned_values.emplace_back("colony_settlers_fill", std::to_wstring(std::clamp(colony->settlers / 1000.0, 0.0, 1.0)));
+						owned_values.emplace_back("colony_status", std::to_wstring(colony->settlers) + L" of 1000 settlers");
+					}
 					tip = L"Colony of " + catalog.countries[colony->owner].name + L": ";
 					tip += colony->travel_days > 0 ? L"the colonist arrives in about " + std::to_wstring(colony->travel_days) + L" days."
 						: L"settlers " + std::to_wstring(colony->settlers / 1000) + L" of 1000.";
 				} else {
-					double distance = 0;
+					double distance = 1e30; // unmeasured when refused before the range test
 					const auto refusal = preview_send_colonist_refusal(catalog, unsigned(campaign_country), here, map_texels, &distance);
 					const double range = preview_colonial_range(catalog, catalog.countries[campaign_country]);
+					owned_values.emplace_back("colony_absent", L"yes");
+					if(distance < 1e29) // send_envoy_window time_value: the travel preview_send_colonist would set.
+						owned_values.emplace_back("colony_travel_time", std::to_wstring(preview_colonist_travel_days(catalog, unsigned(campaign_country), distance)) + L" days");
 					tip = refusal.empty() ? preview_loc_or(catalog, "SEND_COLONIST", L"Send colonist") : preview_loc_or(catalog, "COLONIZE_PROVINCE", L"Colonize province");
 					tip += L"\nColonists free: " + std::to_wstring(std::max(0, preview_free_colonists(catalog, unsigned(campaign_country))));
 					if(distance < 1e29) tip += L"\nDistance " + std::to_wstring(int(distance)) + L", colonial range " + std::to_wstring(int(range));
@@ -6451,7 +6493,8 @@ private:
 				if(condition == "province_selected") return province;
 				if(condition == "terrain_available") return terrain_available;
 				if(condition == "country_inspector") return !management && !province_panel;
-				if(condition == "province_inspector") return province_panel;
+				if(condition == "province_inspector") return province_panel && !colonisation_panel;
+				if(condition == "colonisation_panel") return colonisation_panel;
 				if(condition == "management_open") return management;
 				if(condition.starts_with("page_")) return management && condition.substr(5) == page_key;
 				if(condition == "archive_inspector") return !province_panel;

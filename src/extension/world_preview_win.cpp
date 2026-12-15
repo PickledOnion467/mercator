@@ -9177,6 +9177,26 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							require(view.frontend.province_open(), "Selecting a sample province did not open the window");
 							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-province-" + label + L".bmp"));
 						}
+						// The colonisation panel with natives, then with a French colony settling there (colonist_window and
+						// present_envoy_window); the colony is removed again after the capture.
+						for(size_t i = 1; i < profiles.size() && i < catalog.impassable.size(); ++i) {
+							if(profiles[i].kind != preview_province_kind::land || catalog.owners[i] || catalog.impassable[i] || profiles[i].native_size <= 0)
+								continue;
+							const auto natives = uint16_t(i);
+							view.selected = natives;
+							state.map_state.set_selected_province(province::from_map_id(natives));
+							view.frontend.show_province();
+							view.update_label();
+							view.draw();
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-province-natives.bmp"));
+							view.data.catalog.colonies.push_back({natives, france, 0, 400});
+							view.frontend.invalidate();
+							view.draw();
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-province-colony.bmp"));
+							view.data.catalog.colonies.pop_back();
+							view.frontend.invalidate();
+							break;
+						}
 						require(profiles[find_original(183)].fort_level >= 1 && catalog.owners[find_original(183)] == france,
 							"Paris should be a French-owned fortified capital at the 1444 start");
 						require(profiles[other.capital].fort_level == 3 && profiles[other.capital].fort_buildings == 2 &&
