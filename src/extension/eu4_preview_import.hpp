@@ -856,16 +856,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		std::error_code dlc_error;
 		// DataFiles resolves files only; the install root is the folder holding launcher-settings.json.
 		const auto install_root = files.resolve("launcher-settings.json").parent_path();
+		// In sorted folder and file order, so the list (and the campaign content key it feeds) does not depend on the
+		// filesystem's enumeration order (Harbor #416).
+		std::vector<std::filesystem::path> dlc_files;
 		if(!install_root.empty()) for(auto const& folder : std::filesystem::directory_iterator(install_root / "dlc", dlc_error)) {
 			if(!folder.is_directory()) continue;
-			for(auto const& file : std::filesystem::directory_iterator(folder.path(), dlc_error)) {
-				if(file.path().extension() != ".dlc") continue;
-				const auto text = read_pdx_asset(file.path());
-				const auto document = mercator::eu4::script::parse(text, mercator::eu4::display_path(file.path()));
-				if(document.nodes.empty()) continue;
-				for(auto field = document.nodes[0].first_child; field; field = document.nodes[field].next_sibling)
-					if(!document.nodes[field].block && document.nodes[field].key == "name") installed_dlcs.push_back(document.nodes[field].value);
-			}
+			for(auto const& file : std::filesystem::directory_iterator(folder.path(), dlc_error))
+				if(file.path().extension() == ".dlc") dlc_files.push_back(file.path());
+		}
+		std::ranges::sort(dlc_files);
+		for(auto const& path : dlc_files) {
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			if(document.nodes.empty()) continue;
+			for(auto field = document.nodes[0].first_child; field; field = document.nodes[field].next_sibling)
+				if(!document.nodes[field].block && document.nodes[field].key == "name") installed_dlcs.push_back(document.nodes[field].value);
 		}
 		// EU4 writes the DLCs it set up to <Documents>/Paradox Interactive/Europa Universalis IV/logs/game.log
 		// ("Setting up DLC <name> : Enabled"); the names there extend the installed list.
@@ -875,7 +879,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				const auto log = std::filesystem::path(documents) / L"Paradox Interactive" / L"Europa Universalis IV" / L"logs" / L"game.log";
 				CoTaskMemFree(documents);
 				std::ifstream stream(log, std::ios::binary);
-				std::unordered_map<std::string, bool> logged;
+				std::vector<std::string> logged; // in log order (an unordered map's order varied with the log's contents, #416)
 				for(std::string line; std::getline(stream, line);) {
 					constexpr std::string_view marker = "Setting up DLC ";
 					const auto at = line.find(marker);
@@ -885,12 +889,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(split == std::string_view::npos) continue;
 					auto dlc_state = rest.substr(split + 3);
 					while(!dlc_state.empty() && (dlc_state.back() == '\r' || dlc_state.back() == ' ')) dlc_state.remove_suffix(1);
-					logged[std::string(rest.substr(0, split))] = dlc_state == "Enabled";
+					if(std::string name(rest.substr(0, split)); std::ranges::find(logged, name) == logged.end()) logged.push_back(std::move(name));
 				}
 				// Mercator runs with every DLC: a DLC the log names counts whether that launch enabled it or not, and also when
 				// no dlc/<folder>/*.dlc names it (Common Sense, Art of War, Rights of Man and others ship without one here).
 				// MERCATOR_DLCS below still narrows the list for studies of saves made under other DLCs.
-				for(auto const& [name, enabled] : logged)
+				for(auto const& name : logged)
 					if(std::ranges::find(installed_dlcs, name) == installed_dlcs.end()) installed_dlcs.push_back(name);
 			}
 		}
