@@ -1112,6 +1112,23 @@ int main(int argc, char** argv) {
 			preview_enforce_peace(catalog, 0, true, &taken, &none, 0.0);
 			expect(catalog.wars.size() == 1 && catalog.sieges.size() == 1 && catalog.sieges[0].province == 2, "the peace left its siege, or lifted another war's");
 		}
+		// An occupied province's trade power counts for its controller, with its mercantilism, x (1 + occupied's -0.5)
+		// (Harbor #261: KAZ occupying Perm, dev 8 and centre 1, (1.6 + 5) x 1.36 x 0.5 = 4.488).
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.countries[1].mercantilism = 10; catalog.countries[2].mercantilism = 18;
+			catalog.owners = {0, 1};
+			catalog.controllers = {0, 2};
+			catalog.province_profiles.resize(2);
+			catalog.province_profiles[1].kind = preview_province_kind::land;
+			catalog.province_profiles[1].development = {3, 3, 2};
+			catalog.province_profiles[1].center_of_trade = 1;
+			expect(preview_trade_power_holder(catalog, 1) == 2 && std::abs(preview_province_trade_power(catalog, 1) - 4.488) < 1e-9,
+				"an occupied province's trade power is not its controller's x 0.5");
+			catalog.controllers[1] = 1;
+			expect(preview_trade_power_holder(catalog, 1) == 1 && std::abs(preview_province_trade_power(catalog, 1) - 7.92) < 1e-9, "the owner's province trade power changed");
+		}
 		// The AI makes a state of a cored territory while it has governing capacity for it (FUN_1400a63c0).
 		for(const double capacity : {1000.0, 15.0}) {
 			preview_catalog catalog;

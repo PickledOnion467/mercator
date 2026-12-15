@@ -30,6 +30,12 @@ struct preview_trade_result {
 	std::vector<std::unordered_map<unsigned, double>> node_collected, node_steered;
 };
 
+// The country a province's trade power counts for: its controller when another country occupies it, else its owner.
+inline unsigned preview_trade_power_holder(preview_catalog const& catalog, size_t p) {
+	const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+	const unsigned controller = p < catalog.controllers.size() ? catalog.controllers[p] : 0u;
+	return owner && controller && controller != owner && controller < catalog.countries.size() ? controller : owner;
+}
 inline double preview_province_trade_power(preview_catalog const& catalog, uint16_t p, double extra_flat = 0.0, double extra_modifier = 0.0) {
 	if(p >= catalog.province_profiles.size()) return 0;
 	auto const& profile = catalog.province_profiles[p];
@@ -50,7 +56,7 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 	const double base = .2 * development + center[std::min<size_t>(3, profile.center_of_trade)] + flat + extra_flat + profile.goods_trade_power_value;
 	// The owner's mercantilism (history; 10 by default): global_prov_trade_power_modifier 2.0 x mercantilism%. 1445 save:
 	// Memmingen (25) has 3.900 = 0.2 x 13 x 1.5.
-	const unsigned holder = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+	const unsigned holder = preview_trade_power_holder(catalog, p);
 	const double mercantilism = holder && holder < catalog.countries.size() ? catalog.countries[holder].mercantilism : 10.0;
 	// The trade good's province block: province_trade_power_modifier (fur, tobacco, dyes +0.1, cloves +0.2) and
 	// province_trade_power_value (silk +2). 1445 save: Swedish fur provinces 0.767, 8% above Mercator without it.
@@ -66,7 +72,13 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 			if(key == "province_trade_power_modifier") modifier += value;
 	// local_autonomy_multiplicative's province_trade_power_modifier (-0.5): x (1 - 0.5 x autonomy), a capital at 0.
 	const bool capital = holder && holder < catalog.countries.size() && catalog.countries[holder].capital == p;
-	return base * modifier * (1.0 - 0.5 * (capital ? 0.0 : preview_effective_autonomy(catalog, p)) / 100.0);
+	// An occupied province (controlled by another country) counts for its controller, with the controller's modifiers,
+	// x (1 + occupied's province_trade_power_modifier, -0.5) as a separate factor. Live observation (Harbor #261, original
+	// EU4 1446): KAZ occupying PRM's Perm (dev 8, centre 1) gains (1.6 + 5) x 1.36 x 0.5 = 4.488, PRM loses its 7.920;
+	// the code is not traced. under_siege and blockaded are not modelled.
+	const bool occupied = holder && p < catalog.owners.size() && holder != catalog.owners[p];
+	return base * modifier * (1.0 - 0.5 * (capital ? 0.0 : preview_effective_autonomy(catalog, p)) / 100.0) *
+		(occupied ? std::max(0.0, 1.0 + catalog.occupied_trade_power) : 1.0);
 }
 
 inline double preview_trade_efficiency(preview_country const& country) {
@@ -97,7 +109,7 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 		if(owner < countries) development[owner] += profile.development[0] + profile.development[1] + profile.development[2];
 		if(!node || node >= nodes) continue;
 		if(p < catalog.province_trade_value.size()) local[node] += catalog.province_trade_value[p] / 12.0;
-		if(owner && owner < countries) power[node][owner] += preview_province_trade_power(catalog, uint16_t(p));
+		if(const unsigned holder = preview_trade_power_holder(catalog, p); holder && holder < countries) power[node][holder] += preview_province_trade_power(catalog, uint16_t(p));
 	}
 	// Upstream propagation (FUN_140b5fd20): a country's province trade power in a node / TRADE_PROPAGATE_DIVIDER (5) is added
 	// to each node that sends trade into it, when at least TRADE_PROPAGATE_THRESHOLD (2); only province power propagates,

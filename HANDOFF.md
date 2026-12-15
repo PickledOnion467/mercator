@@ -206,6 +206,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Occupied provinces' trade power goes to the controller** (preview_trade_power_holder, eu4_preview_trade.hpp; Harbor
+  #261 live observation, code not traced): computed with the controller's modifiers, x (1 + occupied's
+  province_trade_power_modifier, -0.5) as a separate factor. under_siege / blockaded still not modelled. Baseline b6.
 - **The AI makes states** (preview_ai_make_states in eu4_preview_ai_spending.hpp; FUN_1400a63c0 / FUN_1400a0e40,
   every day): while used governing capacity is below capacity, the best-developed territory area that can be a state
   (all owned provinces cored), whose state cost keeps it within capacity, and that is either wholly owned or above
