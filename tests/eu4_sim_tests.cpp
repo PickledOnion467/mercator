@@ -879,6 +879,24 @@ int main(int argc, char** argv) {
 					catalog.armies[1].units.size() == 2, "a mod's siege force multiplier was not used");
 			}
 		}
+		// Factions at the start: the Emperor of China keeps its celestial factions without Mandate of Heaven (the 1445
+		// save) and starts without them with it (common/factions/00_factions.txt); other countries keep theirs either way.
+		for(const bool mandate : {false, true}) {
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			for(unsigned id = 1; id < 3; ++id) {
+				auto& c = catalog.countries[id];
+				c.owned = true;
+				c.reform_keys = {id == 1 ? "celestial_empire" : "merchants_reform"};
+				c.start_facts["is_emperor_of_china"] = id == 1 ? "yes" : "no";
+			}
+			catalog.reform_data_by_key["celestial_empire"].attributes = {"faction:temples", "faction:enuchs", "faction:bureaucrats"};
+			catalog.reform_data_by_key["merchants_reform"].attributes = {"faction:mr_aristocrats", "faction:mr_traders"};
+			if(mandate) catalog.active_dlcs.push_back("Mandate of Heaven");
+			preview_start_factions(catalog);
+			expect(catalog.countries[1].factions.size() == (mandate ? 0u : 3u) && catalog.countries[2].factions.size() == 2,
+				mandate ? "the Emperor of China kept factions with Mandate of Heaven" : "the Emperor of China lost its factions without Mandate of Heaven");
+		}
 		// Policies (FUN_140958e10 enact, FUN_1409594d0 repeal, FUN_14095a000 cost): both idea groups full, one per policy,
 		// up to the possible number; locked for MINIMUM_POLICY_TIME years; active beyond the free cost POLICY_COST a month.
 		{

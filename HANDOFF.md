@@ -158,6 +158,11 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   DirectShow `sound::audio_instance` at asset volume x master x interface volume. Hidden-window runs are silent.
   Open: eu4.exe's own `default_clicksound` (string 141ff5fac, no direct code reference found) is untraced; event,
   war, peace, tab and unit sounds (declarewar, peace_accepted, tab_*, army_click...) are not wired yet; no music.
+- **Emperor of China factions with Mandate of Heaven** (`preview_start_factions`). With the DLC, the Emperor of
+  China starts without the celestial factions. Sources: common/factions/00_factions.txt says they are cleared at the
+  start under MoH; the 1445 save (no MoH) keeps MNG's three; Codex's live EU4 with MoH drops them (Harbor #91).
+  Engine code, not traced in eu4.exe. The s45 exactness check is unchanged. The default-DLC 1100-day run changes, first
+  in East Asian alliances at day 31. **New determinism baseline: D:/mercator_runs/det/mng-* (replaces p0-*).**
 - **Detach for siege** (troop panel `army_card_action_1`, `preview_detach_siege`). From eu4.exe:
   - check FUN_140345c60: refused in combat, without a siege in the province (DETSIEG_NOSIEGE), while retreating, or
     when no regiment can leave the siege force (DETSIEG_NOTENOUGH);

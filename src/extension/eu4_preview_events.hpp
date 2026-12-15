@@ -7284,9 +7284,16 @@ inline void preview_sync_factions(preview_catalog& catalog) {
 		c.faction_applied = top;
 	}
 }
+// With Mandate of Heaven the Emperor of China starts without factions: common/factions/00_factions.txt says the Celestial
+// Empire factions are "cleared and replaced by Empire of China at start of game if MoH DLC is active" (engine code, not
+// script; not traced in eu4.exe). Evidence: the 1445 save, without the DLC, keeps MNG's three factions; Codex's live
+// EU4 with it drops them (Harbor #91).
 inline void preview_start_factions(preview_catalog& catalog) {
+	const bool mandate = std::ranges::find(catalog.active_dlcs, "Mandate of Heaven") != catalog.active_dlcs.end();
 	for(auto& c : catalog.countries) {
 		if(!c.owned || !c.factions.empty()) continue;
+		if(mandate)
+			if(const auto found = c.start_facts.find("is_emperor_of_china"); found != c.start_facts.end() && found->second == "yes") continue;
 		std::vector<std::string> keys;
 		for(auto const& r : c.reform_keys)
 			if(const auto found = catalog.reform_data_by_key.find(r); found != catalog.reform_data_by_key.end())
