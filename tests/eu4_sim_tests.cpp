@@ -1112,6 +1112,27 @@ int main(int argc, char** argv) {
 			preview_enforce_peace(catalog, 0, true, &taken, &none, 0.0);
 			expect(catalog.wars.size() == 1 && catalog.sieges.size() == 1 && catalog.sieges[0].province == 2, "the peace left its siege, or lifted another war's");
 		}
+		// Conquest autonomy (FUN_140a020f0 from a peace cession): 50, 40 with a claim, 0 with a core, never lowered.
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(3);
+			for(auto& k : catalog.countries) k.owned = 1;
+			catalog.owners = {0, 2, 2, 2, 2};
+			catalog.controllers = {0, 1, 1, 1, 1};
+			catalog.province_profiles.resize(5);
+			catalog.province_profiles[2].claim_countries = {1};
+			catalog.province_profiles[3].core_countries = {1};
+			catalog.province_profiles[4].local_autonomy = 75;
+			catalog.wars.resize(1);
+			catalog.wars[0].attackers = {1}; catalog.wars[0].defenders = {2};
+			double taken = 0;
+			const std::vector<uint16_t> chosen{1, 2, 3, 4};
+			preview_enforce_peace(catalog, 0, true, &taken, &chosen, 1000.0);
+			auto const& pp = catalog.province_profiles;
+			expect(catalog.owners[1] == 1 && pp[1].local_autonomy == 50 && pp[2].local_autonomy == 40 && pp[3].local_autonomy == 0 && pp[4].local_autonomy == 75,
+				"conquest autonomy is not 50 / 40 with a claim / 0 with a core, or lowered a higher autonomy");
+		}
 		// Debase currency (FUN_1405d4900 / FUN_14033e360 / FUN_1403f6e60): 5 charges stored, each the whole loan size and
 		// +2 corruption; at most ceil((90 - corruption) / 2) + 1 at once; refused above 90 corruption.
 		{

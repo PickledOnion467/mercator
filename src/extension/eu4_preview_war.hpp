@@ -754,6 +754,26 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 		for(auto const& [who, amount] : gained)
 			catalog.countries[who].revanchism = std::clamp(catalog.countries[who].revanchism + amount, 0.0, 100.0);
 	}
+	// Conquest autonomy (the province's SetOwner FUN_140a020f0, with the conquest flags a peace cession passes,
+	// peacetreatyimplementation.cpp:824/856): local autonomy rises to NEconomy.AUTONOMY_AT_CONQUEST (50), or
+	// AUTONOMY_AT_CONQUEST_CLAIM (40) with the new owner's claim, AUTONOMY_AT_CONQUEST_CORE (0) with its core; never lowered
+	// (FUN_140a1a630 adds the difference). Manpower and sailors, computed with (1 - autonomy), are rescaled as
+	// add_local_autonomy does.
+	for(const auto p : taken) {
+		auto& profile = catalog.province_profiles[p];
+		const bool core = std::ranges::find(profile.core_countries, winner) != profile.core_countries.end();
+		const bool claim = std::ranges::find(profile.claim_countries, winner) != profile.claim_countries.end();
+		const double target = core ? catalog.defines.get("NEconomy.AUTONOMY_AT_CONQUEST_CORE", 0.0) :
+			claim ? catalog.defines.get("NEconomy.AUTONOMY_AT_CONQUEST_CLAIM", 40.0) : catalog.defines.get("NEconomy.AUTONOMY_AT_CONQUEST", 50.0);
+		const double before = profile.local_autonomy;
+		if(before >= target) continue;
+		profile.local_autonomy = std::clamp(target, 0.0, 100.0);
+		if(before < 100.0) {
+			const double ratio = (100.0 - profile.local_autonomy) / (100.0 - before);
+			if(p < catalog.province_manpower.size()) catalog.province_manpower[p] *= ratio;
+			if(p < catalog.province_sailors.size()) catalog.province_sailors[p] *= ratio;
+		}
+	}
 	for(const auto p : taken) { catalog.owners[p] = winner; catalog.controllers[p] = winner; }
 	for(const auto t : terms.vassals)
 		if(t < catalog.countries.size() && catalog.countries[t].owned && !catalog.countries[t].overlord) {
