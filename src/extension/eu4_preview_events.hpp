@@ -6316,6 +6316,32 @@ inline bool preview_player_take_decision(preview_catalog& catalog, unsigned coun
 	preview_ai_take_decision(catalog, country, which, today, year);
 	return true;
 }
+// Reducing war exhaustion (eu4.exe power spending type 0x16). Cost (FUN_1409526d0 case 0x16): NCountry.PS_REDUCE_WAREXHAUSTION
+// (75) x (1 + war_exhaustion_cost, modifier 0x54), finished as every power cost with all_power_cost (FUN_1409524d0, as
+// reduce inflation's in eu4_preview_ai_spending.hpp), in diplomatic power: the precondition FUN_14038d270 compares it
+// with the country's +0x264 (+0x260 is administrative in the inflation check FUN_14038d5a0), and the game's hint text
+// says war exhaustion is reduced by spending diplomatic power. The precondition: war exhaustion above 0 (else
+// NOREDUCE_WAR_NO_WE), the cost within the power (else NOREDUCE_WAR_NO_POINTS), then a script check (FUN_140accac0,
+// taken as passing as for inflation). The executor (FUN_14094fcb0 case 0x16) adds -NCountry.WAREXHAUSTION_REDUCTION (2)
+// through FUN_140364cb0, whose setter FUN_140364c20 stops at 0 (no upper clamp).
+inline double preview_reduce_war_exhaustion_cost(preview_catalog const& catalog, preview_country const& c) {
+	return std::floor(catalog.defines.get("NCountry.PS_REDUCE_WAREXHAUSTION", 75.0) * (1.0 + preview_country_modifier(c, "war_exhaustion_cost")) *
+		std::max(0.1, 1.0 + preview_country_modifier(c, "all_power_cost")));
+}
+inline bool preview_can_reduce_war_exhaustion(preview_catalog const& catalog, preview_country const& c) {
+	return c.war_exhaustion > 0.0 && preview_reduce_war_exhaustion_cost(catalog, c) <= c.military.power[1];
+}
+inline bool preview_reduce_war_exhaustion(preview_catalog& catalog, preview_country& c) {
+	if(!preview_can_reduce_war_exhaustion(catalog, c)) return false;
+	c.military.power[1] -= preview_reduce_war_exhaustion_cost(catalog, c);
+	c.war_exhaustion = std::max(0.0, c.war_exhaustion - catalog.defines.get("NCountry.WAREXHAUSTION_REDUCTION", 2.0));
+	// The static modifier follows at once (as the monthly pass does with its change).
+	if(const double delta = c.war_exhaustion - c.war_exhaustion_applied; delta != 0) {
+		for(auto const& [key, value] : catalog.war_exhaustion_modifiers) c.start_modifiers[key] += value * delta;
+		c.war_exhaustion_applied = c.war_exhaustion;
+	}
+	return true;
+}
 // The decision's tooltip: each top-level condition of allow with whether it holds now for the country (evaluated by the
 // trigger code; written as the script writes it, not in EU4's localised wording), then the effects as the event window
 // describes an option's. Undecided conditions are marked as such.

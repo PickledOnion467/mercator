@@ -12575,7 +12575,7 @@ guiTypes = {
 					name = "stability_warex_icon"
 					position = { x = 35 y = 120 }
 					spriteType = "GFX_icon_war_exhaustion"
-					mercator_tooltip = "War exhaustion: {stab_warex}; it is not simulated yet."
+					mercator_tooltip = "War exhaustion: {stab_warex}"
 				}
 				iconType = {
 					name = "stability_warex_progress_bg"
@@ -12583,7 +12583,7 @@ guiTypes = {
 					position = { x = 45 y = 155 }
 					size = { x = 122 y = 17 }
 					mercator_sprite_binding = "stab_tex_black"
-					mercator_tooltip = "War exhaustion: {stab_warex}; it is not simulated yet."
+					mercator_tooltip = "War exhaustion: {stab_warex}"
 				}
 				iconType = {
 					name = "stability_warex_progress"
@@ -12591,7 +12591,7 @@ guiTypes = {
 					size = { x = 122 y = 17 }
 					mercator_sprite_binding = "stab_tex_warex"
 					mercator_progress = "stab_warex_fill"
-					mercator_tooltip = "War exhaustion: {stab_warex}; it is not simulated yet."
+					mercator_tooltip = "War exhaustion: {stab_warex}"
 				}
 				iconType = {
 					name = "stability_warex_frame"
@@ -12608,7 +12608,7 @@ guiTypes = {
 					font = "vic_18"
 					format = "centre"
 					mercator_binding = "stab_warex"
-					mercator_tooltip = "War exhaustion: {stab_warex}; it is not simulated yet."
+					mercator_tooltip = "War exhaustion: {stab_warex}"
 				}
 				guiButtonType = {
 					name = "stability_reduce_warex"
@@ -12617,8 +12617,9 @@ guiTypes = {
 					font = "vic_18"
 					format = "center"
 					text = "Reduce"
+					mercator_action = "reduce_war_exhaustion"
 					mercator_enabled_when = "stab_can_reduce"
-					mercator_tooltip = "Reducing war exhaustion is not available yet."
+					mercator_tooltip = "Reduce war exhaustion by {stab_reduce_amount} for {stab_reduce_cost} diplomatic power."
 				}
 				iconType = {
 					name = "stability_warex_trend"

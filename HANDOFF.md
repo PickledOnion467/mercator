@@ -158,6 +158,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   DirectShow `sound::audio_instance` at asset volume x master x interface volume. Hidden-window runs are silent.
   Open: eu4.exe's own `default_clicksound` (string 141ff5fac, no direct code reference found) is untraced; event,
   war, peace, tab and unit sounds (declarewar, peace_accepted, tab_*, army_click...) are not wired yet; no music.
+- **Reduce war exhaustion** (stability page): `preview_reduce_war_exhaustion` (eu4_preview_events.hpp), traced from
+  eu4.exe power spending type 0x16. Cost: PS_REDUCE_WAREXHAUSTION x (1 + war_exhaustion_cost) x all_power_cost, floored,
+  in diplomatic power (FUN_1409526d0, precondition FUN_14038d270). The executor takes off WAREXHAUSTION_REDUCTION,
+  not below 0 (FUN_14094fcb0, FUN_140364c20). Refused with no war exhaustion or too little power; the script check is
+  taken as passing. The war exhaustion modifiers follow at once. Sim tests include a modded cost and amount. Not
+  checked live: no country has war exhaustion on the early days the profile hook can reach.
 - **Player decisions**: the decisions page's execute button sends `take_decision` (argument: one-based index into
   `catalog.decisions`; rows stay sorted by title). `preview_player_take_decision` (eu4_preview_events.hpp) re-checks
   potential and allow, ignores ai_will_do and runs the effect as the AI's path does. The button is enabled only on the

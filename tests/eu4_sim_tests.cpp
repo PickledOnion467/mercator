@@ -802,6 +802,35 @@ int main(int argc, char** argv) {
 			{ preview_catalog catalog; setup(catalog, 1.0, 100, "factor = 12 modifier = { factor = 3 always = yes }"); preview_ai_embrace_month(catalog, 1, nullptr);
 				expect(embraced(catalog), "a holding modifier multiplies the weight (12 x 3 x 1.0 >= 25)"); }
 		}
+		// Reducing war exhaustion (power spending 0x16): PS_REDUCE_WAREXHAUSTION x (1 + war_exhaustion_cost) x all_power_cost in
+		// diplomatic power, WAREXHAUSTION_REDUCTION off, not below 0; refused without war exhaustion or power. Mod defines apply.
+		{
+			const auto setup = [](preview_catalog& catalog, double we, double dip) {
+				catalog.countries.resize(2);
+				auto& k = catalog.countries[1];
+				k.owned = true;
+				k.war_exhaustion = k.war_exhaustion_applied = we;
+				k.military.power = {500, dip, 500};
+				catalog.war_exhaustion_modifiers = {{"global_unrest", 1.0}};
+				k.start_modifiers["global_unrest"] = we;
+			};
+			{ preview_catalog catalog; setup(catalog, 5, 100);
+				expect(preview_reduce_war_exhaustion(catalog, catalog.countries[1]) && catalog.countries[1].military.power[1] == 25 &&
+					catalog.countries[1].war_exhaustion == 3 && catalog.countries[1].start_modifiers["global_unrest"] == 3 &&
+					catalog.countries[1].military.power[0] == 500, "war exhaustion 5 -> 3 for 75 diplomatic power, modifier following"); }
+			{ preview_catalog catalog; setup(catalog, 1, 100); preview_reduce_war_exhaustion(catalog, catalog.countries[1]);
+				expect(catalog.countries[1].war_exhaustion == 0, "war exhaustion stops at 0"); }
+			{ preview_catalog catalog; setup(catalog, 0, 100);
+				expect(!preview_reduce_war_exhaustion(catalog, catalog.countries[1]) && catalog.countries[1].military.power[1] == 100, "nothing to reduce was paid for"); }
+			{ preview_catalog catalog; setup(catalog, 5, 74);
+				expect(!preview_reduce_war_exhaustion(catalog, catalog.countries[1]), "74 diplomatic power bought a reduction costing 75"); }
+			{ preview_catalog catalog; setup(catalog, 5, 74); catalog.countries[1].start_modifiers["war_exhaustion_cost"] = -0.2;
+				expect(preview_reduce_war_exhaustion(catalog, catalog.countries[1]) && catalog.countries[1].military.power[1] == 14, "war_exhaustion_cost -20% makes it 60"); }
+			{ preview_catalog catalog; setup(catalog, 9, 100); catalog.defines = mod_defines;
+				catalog.defines.values["NCountry.PS_REDUCE_WAREXHAUSTION"] = 40; catalog.defines.values["NCountry.WAREXHAUSTION_REDUCTION"] = 5;
+				expect(preview_reduce_war_exhaustion(catalog, catalog.countries[1]) && catalog.countries[1].military.power[1] == 60 &&
+					catalog.countries[1].war_exhaustion == 4, "a mod's PS_REDUCE_WAREXHAUSTION and WAREXHAUSTION_REDUCTION were not used"); }
+		}
 		// The player's decisions: taken when potential and allow hold (ai_will_do does not apply), refused otherwise.
 		{
 			const auto setup = [](preview_catalog& catalog, std::string const& potential, std::string const& allow) {

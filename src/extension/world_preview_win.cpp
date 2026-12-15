@@ -1370,6 +1370,13 @@ struct preview {
 			refresh_peace_map();
 			frontend.invalidate();
 			break;
+		case preview_ui_action::reduce_war_exhaustion:
+			// The stability page's Reduce button (preview_reduce_war_exhaustion).
+			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
+				preview_reduce_war_exhaustion(data.catalog, data.catalog.countries[player]);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::boost_stability:
 			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
 				auto& nation = data.catalog.countries[player];
