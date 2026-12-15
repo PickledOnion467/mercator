@@ -1646,6 +1646,10 @@ int main(int argc, char** argv) {
 			expect(preview_set_primary_culture(catalog, 1, "welsh") && k.culture_key == "welsh" && k.military.power[1] == 50 &&
 				preview_culture_accepted(k, "english") && std::ranges::find(k.accepted_culture_keys, std::string("welsh")) == k.accepted_culture_keys.end(),
 				"the primary culture change did not cost 100, make welsh primary and accept english");
+			// The restore path (Harbor #284): the same state change with no cost and no checks (english is too weak here).
+			preview_apply_primary_culture(catalog, 1, "english");
+			expect(k.culture_key == "english" && k.military.power[1] == 50 && preview_culture_accepted(k, "welsh") &&
+				!k.accepted_cultures.empty() && k.accepted_cultures.front().key == "english", "preview_apply_primary_culture did not switch the primary without its cost");
 			catalog.defines.values["NCountry.PS_SET_PRIMARY_CULTURE"] = 30; // a mod's cost
 			expect(preview_primary_culture_cost(catalog, k) == 30, "a mod's primary culture cost was not used");
 		}

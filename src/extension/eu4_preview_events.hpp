@@ -4303,10 +4303,13 @@ inline std::string_view preview_primary_culture_refusal(preview_catalog const& c
 	if(std::floor(c.military.power[1]) < preview_primary_culture_cost(catalog, c)) return "SET_PRIMARY_CULTURE_NO_POINTS";
 	return {};
 }
-inline bool preview_set_primary_culture(preview_catalog& catalog, unsigned country, std::string const& culture) {
-	if(!preview_primary_culture_refusal(catalog, country, culture).empty()) return false;
+// The primary culture change's state updates without its cost or checks (the command below, and Harbor #284's save
+// restore binder): the culture and its group with their labels, the old primary accepted, and the government view's rows
+// with the new primary first among the accepted.
+inline void preview_apply_primary_culture(preview_catalog& catalog, unsigned country, std::string const& culture) {
+	if(!country || country >= catalog.countries.size() || culture.empty()) return;
 	auto& c = catalog.countries[country];
-	c.military.power[1] -= preview_primary_culture_cost(catalog, c);
+	if(culture == c.culture_key) return;
 	const std::string old = c.culture_key;
 	std::erase(c.accepted_culture_keys, culture);
 	c.culture_key = culture;
@@ -4328,6 +4331,12 @@ inline bool preview_set_primary_culture(preview_catalog& catalog, unsigned count
 		c.other_cultures.erase(other);
 	}
 	c.accepted_cultures.insert(c.accepted_cultures.begin(), row);
+}
+inline bool preview_set_primary_culture(preview_catalog& catalog, unsigned country, std::string const& culture) {
+	if(!preview_primary_culture_refusal(catalog, country, culture).empty()) return false;
+	auto& c = catalog.countries[country];
+	c.military.power[1] -= preview_primary_culture_cost(catalog, c);
+	preview_apply_primary_culture(catalog, country, culture);
 	return true;
 }
 inline bool preview_promote_culture(preview_catalog& catalog, unsigned country, std::string const& culture) {
