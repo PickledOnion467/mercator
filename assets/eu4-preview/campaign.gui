@@ -17527,8 +17527,9 @@ guiTypes = {
 				name = "army_card_action_1"
 				position = { x = 410 y = 262 }
 				quadTextureSprite = "GFX_unitpanel_button_detach_siege02"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Detach for siege: not simulated yet."
+				mercator_action = "army_detach_siege"
+				mercator_enabled_when = "army_can_detach_siege"
+				mercator_tooltip = "{army_detach_siege_tooltip}"
 			}
 			guiButtonType = {
 				name = "army_card_action_2"

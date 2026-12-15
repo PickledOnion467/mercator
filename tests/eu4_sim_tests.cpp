@@ -837,6 +837,48 @@ int main(int argc, char** argv) {
 			catalog.armies[0].units.resize(1);
 			expect(!preview_split_refusal(catalog, 0).empty(), "a one-regiment army could split");
 		}
+		// Detach for siege (FUN_140345c60, FUN_140d65570, FUN_140a1edf0): a level-2 fort needs 2,000 x 3 men; infantry in
+		// order up to that, then one artillery regiment; refused without a siege or without a regiment to spare.
+		{
+			const auto setup = [](preview_catalog& catalog, std::initializer_list<int> types) {
+				catalog.countries.resize(3);
+				catalog.countries[1].owned = catalog.countries[2].owned = true;
+				catalog.unit_types.resize(3);
+				catalog.unit_types[0].kind = "infantry"; catalog.unit_types[1].kind = "cavalry"; catalog.unit_types[2].kind = "artillery";
+				catalog.province_profiles.resize(6);
+				catalog.province_profiles[5].fort_level = 2;
+				catalog.controllers.assign(6, 2u);
+				preview_army a;
+				a.owner = 1; a.location = 5;
+				for(const int t : types) { preview_regiment r{}; r.type = uint16_t(t); r.home = uint16_t(a.units.size()); a.units.push_back(r); }
+				catalog.armies.push_back(a);
+			};
+			{
+				preview_catalog catalog;
+				setup(catalog, {2, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 2});
+				expect(preview_detach_siege_refusal(catalog, 0) == "DETSIEG_NOSIEGE", "a detachment for siege was allowed without a siege");
+				catalog.sieges.push_back({5, 1});
+				expect(preview_siege_force_thousands(catalog, catalog.sim_rules, 5) == 6, "a level-2 fort did not need 6,000 men");
+				const auto part = preview_detach_siege(catalog, 0);
+				expect(part == 1, "no siege detachment was made");
+				if(part == 1) {
+					auto const& d = catalog.armies[1].units;
+					std::vector<uint16_t> homes;
+					for(auto const& r : d) homes.push_back(r.home);
+					expect(homes == std::vector<uint16_t>{1, 2, 4, 5, 6, 7, 0} && catalog.armies[0].units.size() == 5,
+						"the siege detachment did not take six infantry in order and the first artillery");
+				}
+			}
+			{
+				preview_catalog catalog;
+				setup(catalog, {0, 0, 0, 0, 0, 0});
+				catalog.sieges.push_back({5, 1});
+				expect(preview_detach_siege_refusal(catalog, 0) == "DETSIEG_NOTENOUGH", "an army with no regiment to spare detached for siege");
+				catalog.sim_rules.siege_force_needed = 1; // a mod's SIEGE_FORCE_NEEDED_MULTIPLIER
+				expect(preview_siege_force_thousands(catalog, catalog.sim_rules, 5) == 2 && preview_detach_siege(catalog, 0) == 1 &&
+					catalog.armies[1].units.size() == 2, "a mod's siege force multiplier was not used");
+			}
+		}
 		// Policies (FUN_140958e10 enact, FUN_1409594d0 repeal, FUN_14095a000 cost): both idea groups full, one per policy,
 		// up to the possible number; locked for MINIMUM_POLICY_TIME years; active beyond the free cost POLICY_COST a month.
 		{

@@ -1075,6 +1075,82 @@ inline unsigned preview_siege_phase_days(preview_catalog const& catalog, preview
 	const int64_t factor = std::max<int64_t>(100, defence + 1000 - ability - tactics);
 	return unsigned(std::max<int64_t>(1, int64_t(rules.siege_phase_days) * 1000 * factor / 1000 / 1000));
 }
+// The province's full garrison (FUN_140a0e860): fort level x GARRISON_SIZE x (1 + the controller's garrison_size + the
+// province's local_garrison_size).
+inline double preview_full_garrison(preview_catalog const& catalog, preview_military_sim_rules const& rules, uint16_t province) {
+	const int level = province < catalog.province_profiles.size() ? int(std::lround(catalog.province_profiles[province].fort_level)) : 0;
+	const unsigned holder = province < catalog.controllers.size() ? catalog.controllers[province] : 0u;
+	return std::max(0, level) * rules.garrison_size *
+		std::max(0.0, 1.0 + (holder && holder < catalog.countries.size() ? preview_siege_modifier(catalog.countries[holder], "garrison_size") : 0.0) +
+			preview_siege_local(catalog, province, "local_garrison_size"));
+}
+// The men a siege needs, in thousands (FUN_140a1edf0): 1 without a fort, else the full garrison (whole men) x
+// SIEGE_FORCE_NEEDED_MULTIPLIER (whole), x GARRISON_SIZE / 1,000,000, truncated as the exe's fixed point does.
+inline int preview_siege_force_thousands(preview_catalog const& catalog, preview_military_sim_rules const& rules, uint16_t province) {
+	const int level = province < catalog.province_profiles.size() ? int(std::lround(catalog.province_profiles[province].fort_level)) : 0;
+	if(level < 1) return 1;
+	const long long men = (long long)std::floor(preview_full_garrison(catalog, rules, province));
+	const long long force = (long long)std::floor(double(men) * rules.siege_force_needed);
+	return int((long long)std::floor(double(force) * rules.garrison_size) / 1000 / 1000);
+}
+// Detach for siege (the army panel's detach_siege button; check FUN_140345c60, command FUN_141482d10 -> vtable
+// 0x141d1cc18, execute 0x140d64f40, selection FUN_140d65570). Allowed for an army that is not in combat
+// (EStopMissionReason_InCombat), stands where a siege is under way (DETSIEG_NOSIEGE), is not retreating
+// (EStopMissionReason_Retreating), and has a regiment it could give up while keeping the siege force
+// (preview_siege_force_thousands x 1,000 men; DETSIEG_NOTENOUGH). Regiment men are whole men as the exe keeps them.
+// Not ported: condottieri, mercenary companies and the province flags at +0x468 / +0x3f8.
+inline int preview_regiment_men(preview_regiment const& r) { return int(std::lround(r.strength * 1000.0)); }
+inline std::string_view preview_detach_siege_refusal(preview_catalog const& catalog, size_t index) {
+	if(index >= catalog.armies.size()) return "NO_UNIT";
+	auto const& army = catalog.armies[index];
+	if(army.navy || army.units.empty()) return "NO_UNIT";
+	if(army.battle != UINT_MAX || army.state == preview_army::activity::fighting) return "EStopMissionReason_InCombat";
+	if(std::ranges::find(catalog.sieges, army.location, &preview_catalog::siege::province) == catalog.sieges.end()) return "DETSIEG_NOSIEGE";
+	if(army.state == preview_army::activity::retreating) return "EStopMissionReason_Retreating";
+	int total = 0;
+	for(auto const& r : army.units) total += preview_regiment_men(r);
+	const int need = preview_siege_force_thousands(catalog, catalog.sim_rules, army.location) * 1000;
+	for(auto const& r : army.units) if(total - preview_regiment_men(r) >= need) return {};
+	return "DETSIEG_NOTENOUGH";
+}
+// The detachment (FUN_140d65570): infantry in the army's order while the picked men are short of the siege force, then
+// cavalry; for a fortified province artillery too, and when under 1,000 artillery men were picked, the next artillery
+// regiment. The picked regiments form a new army in the province (in the picked order); the general stays.
+inline size_t preview_detach_siege(preview_catalog& catalog, size_t index) {
+	if(!preview_detach_siege_refusal(catalog, index).empty()) return SIZE_MAX;
+	auto& army = catalog.armies[index];
+	const int need = preview_siege_force_thousands(catalog, catalog.sim_rules, army.location) * 1000;
+	const auto kind_is = [&](preview_regiment const& r, std::string_view k) { return r.type < catalog.unit_types.size() && catalog.unit_types[r.type].kind == k; };
+	std::vector<size_t> picked;
+	int men = 0, artillery = 0;
+	const auto pick = [&](size_t i) { picked.push_back(i); men += preview_regiment_men(army.units[i]); };
+	for(const auto kind : {"infantry"sv, "cavalry"sv})
+		for(size_t i = 0; i < army.units.size() && men < need; ++i) if(kind_is(army.units[i], kind)) pick(i);
+	const bool fort = army.location < catalog.province_profiles.size() && std::lround(catalog.province_profiles[army.location].fort_level) >= 1;
+	if(fort) {
+		size_t i = 0;
+		for(; i < army.units.size() && men < need; ++i)
+			if(kind_is(army.units[i], "artillery"sv)) { artillery += preview_regiment_men(army.units[i]); pick(i); }
+		if(artillery <= 999)
+			for(; i < army.units.size(); ++i)
+				if(kind_is(army.units[i], "artillery"sv)) { pick(i); break; }
+	}
+	if(picked.empty()) return SIZE_MAX;
+	preview_army detachment;
+	detachment.owner = army.owner;
+	detachment.location = army.location;
+	for(const auto i : picked) detachment.units.push_back(army.units[i]);
+	std::vector<preview_regiment> keep;
+	for(size_t i = 0; i < army.units.size(); ++i) if(std::ranges::find(picked, i) == picked.end()) keep.push_back(army.units[i]);
+	army.units = std::move(keep);
+	if(detachment.owner < catalog.countries.size()) {
+		auto const& names = catalog.countries[detachment.owner].army_names;
+		const auto existing = size_t(std::ranges::count_if(catalog.armies, [&](auto const& a) { return a.owner == detachment.owner && !a.navy; }));
+		detachment.name = existing < names.size() ? names[existing] : L"Army " + std::to_wstring(existing + 1);
+	}
+	catalog.armies.push_back(std::move(detachment));
+	return catalog.armies.size() - 1;
+}
 inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview_catalog& catalog, std::mt19937& dice,
 		preview_military_sim_rules const* rules_override = nullptr) {
 	auto const& rules = rules_override ? *rules_override : catalog.sim_rules;
@@ -1096,9 +1172,7 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 	for(auto const& [province, force] : besiegers) {
 		const int level = province < catalog.province_profiles.size() ? int(std::lround(catalog.province_profiles[province].fort_level)) : 0;
 		const unsigned holder = province < catalog.controllers.size() ? catalog.controllers[province] : 0u;
-		const double garrison_full = std::max(0, level) * rules.garrison_size *
-			std::max(0.0, 1.0 + (holder && holder < catalog.countries.size() ? preview_siege_modifier(catalog.countries[holder], "garrison_size") : 0.0) +
-				preview_siege_local(catalog, province, "local_garrison_size"));
+		const double garrison_full = preview_full_garrison(catalog, rules, province);
 		if(force.second < rules.siege_force_needed * garrison_full) continue;
 		auto found = std::ranges::find(catalog.sieges, province, &preview_catalog::siege::province);
 		if(found == catalog.sieges.end()) {

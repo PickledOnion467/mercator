@@ -158,6 +158,16 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   DirectShow `sound::audio_instance` at asset volume x master x interface volume. Hidden-window runs are silent.
   Open: eu4.exe's own `default_clicksound` (string 141ff5fac, no direct code reference found) is untraced; event,
   war, peace, tab and unit sounds (declarewar, peace_accepted, tab_*, army_click...) are not wired yet; no music.
+- **Detach for siege** (troop panel `army_card_action_1`, `preview_detach_siege`). From eu4.exe:
+  - check FUN_140345c60: refused in combat, without a siege in the province (DETSIEG_NOSIEGE), while retreating, or
+    when no regiment can leave the siege force (DETSIEG_NOTENOUGH);
+  - force FUN_140a1edf0 (`preview_siege_force_thousands`): full garrison x SIEGE_FORCE_NEEDED_MULTIPLIER x
+    GARRISON_SIZE / 10^6, in thousands; 1 without a fort;
+  - selection FUN_140d65570: infantry then cavalry in army order up to the force; at a fort, artillery, and one more
+    artillery regiment if under 1,000 artillery men were picked.
+  `preview_full_garrison` now holds the garrison formula the daily sieges use (1100-day baseline unchanged).
+  Live (`MERCATOR_FRAME_PROFILE_DETACH_SIEGE=1`, on the AI's real sieges, function level): OIR 7 inf/2 cav at a
+  level-1 fort -> 3 inf detached; DTE 3 inf -> DETSIEG_NOTENOUGH.
 - **Split in half** (troop panel `army_card_action_0`, `preview_split_army`). From eu4.exe:
   - button FUN_14147fa70: ceil(n / 2) regiments leave;
   - check FUN_140d63fc0 / FUN_140d45de0: refused in combat, retreating, or embarked (NO_REORGANISE_UNIT_*); needs two

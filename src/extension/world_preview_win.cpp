@@ -1439,6 +1439,19 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::army_detach_siege:
+			// The troop panel's detach-for-siege button (preview_detach_siege): the detachment becomes the selection.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				if(const auto part = preview_detach_siege(data.catalog, size_t(selected_army)); part != SIZE_MAX) {
+					selected_army = int(part);
+					selected_armies.assign(1, int(part));
+					frontend.selected_army = int(part);
+					frontend.selected_count = 1;
+				}
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::army_split:
 			// The troop panel's split-in-half button (preview_split_army): the new half becomes the selection, as in EU4's
 			// army panel after a split.
@@ -10863,6 +10876,34 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							frame_profile << " new " << kinds(h) << "name '" << simple_fs::native_to_utf8(h.name) << "' at " << h.location << " (from " << o.location << ")";
 						}
 						frame_profile << '\n';
+					});
+					// MERCATOR_FRAME_PROFILE_DETACH_SIEGE=1: on each live siege, the besieger's largest army there detaches for siege
+					// (preview_detach_siege, the function the troop panel button calls; the player has no siege this early).
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_DETACH_SIEGE").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						const auto kinds = [&](preview_army const& a) {
+							std::map<std::string, int> n;
+							for(auto const& r : a.units) ++n[cat.unit_types[r.type].kind];
+							std::string out;
+							for(auto const& [k, c] : n) out += k + "=" + std::to_string(c) + " ";
+							return out;
+						};
+						const auto sieges = cat.sieges;
+						for(auto const& sg : sieges) {
+							int pick = -1;
+							for(size_t i = 0; i < cat.armies.size(); ++i)
+								if(cat.armies[i].owner == sg.besieger && !cat.armies[i].navy && cat.armies[i].location == sg.province &&
+										(pick < 0 || cat.armies[i].units.size() > cat.armies[size_t(pick)].units.size())) pick = int(i);
+							if(pick < 0) continue;
+							const auto before = kinds(cat.armies[size_t(pick)]);
+							const auto refusal = preview_detach_siege_refusal(cat, size_t(pick));
+							const auto part = preview_detach_siege(cat, size_t(pick));
+							frame_profile << "# detach_siege " << cat.countries[sg.besieger].tag << " province " << sg.province << " fort "
+								<< cat.province_profiles[sg.province].fort_level << " need " << preview_siege_force_thousands(cat, cat.sim_rules, sg.province)
+								<< "k before " << before << "| refusal '" << refusal << "'";
+							if(part != SIZE_MAX) frame_profile << " detached " << kinds(cat.armies[part]) << "| kept " << kinds(cat.armies[size_t(pick)]);
+							frame_profile << '\n';
+						}
 					});
 					if(!env_text(L"MERCATOR_FRAME_PROFILE_DECISION").empty()) view.sim_transaction([&] {
 						auto& cat = view.data.catalog;
