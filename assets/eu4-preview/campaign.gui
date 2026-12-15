@@ -434,46 +434,6 @@ guiTypes = {
 				mercator_when = "current_age"
 			}
 		}
-		containerWindowType = {
-			name = "realm_map_tools"
-			position = { x = 150 y = 88 }
-			size = { x = 255 y = 24 }
-			mercator_style = "floating"
-			clipping = "yes"
-			guiButtonType = {
-				name = "map_modes"
-				size = { x = 86 y = 24 }
-				mercator_action = "map_modes"
-				buttonText = "Map modes"
-				mercator_style = "button"
-				mercator_backdrop = "GFX_event_button_547"
-				format = "center"
-				mercator_tooltip = "Choose a diagnostic map mode."
-			}
-			guiButtonType = {
-				name = "world_fit"
-				position = { x = 91 y = 0 }
-				size = { x = 70 y = 24 }
-				mercator_action = "fit"
-				buttonText = "Fit world"
-				mercator_style = "button"
-				mercator_backdrop = "GFX_event_button_547"
-				format = "center"
-				mercator_tooltip = "Center and fit the whole map."
-			}
-			guiButtonType = {
-				name = "view_mode"
-				position = { x = 166 y = 0 }
-				size = { x = 87 y = 24 }
-				mercator_action = "terrain"
-				mercator_binding = "terrain_toggle"
-				mercator_style = "button"
-				mercator_backdrop = "GFX_event_button_547"
-				format = "center"
-				mercator_when = "terrain_available"
-				mercator_tooltip = "Switch between terrain and political map modes."
-			}
-		}
 		# topbar.gui pause_window: CENTER_UP (-203, 100) inside the topbar window at y = -1, 406 x 70; the banner art at
 		# (0, -15), CORE_PAUSED in vic_22 at (140, 9), 120 x 32 with a 4-pixel border, centred.
 		containerWindowType = {
