@@ -1463,6 +1463,11 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	if(node.key == "core_claim"sv && !node.block && !scope.province) {
 		const auto other = preview_scope_country(scope, node.value);
 		if(!other) return std::nullopt;
+		if(catalog.owner_index && *other < catalog.owner_index->size()) {
+			for(const auto p : (*catalog.owner_index)[*other])
+				if(std::ranges::find(catalog.province_profiles[p].core_countries, scope.country) != catalog.province_profiles[p].core_countries.end()) return true;
+			return false;
+		}
 		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
 			if(catalog.owners[p] != *other) continue;
 			auto const& pr = catalog.province_profiles[p];
@@ -2811,6 +2816,11 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	if(node.key == "claim"sv) {
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
+		if(catalog.owner_index && *who < catalog.owner_index->size()) {
+			for(const auto p : (*catalog.owner_index)[*who])
+				if(std::ranges::find(catalog.province_profiles[p].claim_countries, scope.country) != catalog.province_profiles[p].claim_countries.end()) return true;
+			return false;
+		}
 		for(size_t p = 1; p < std::min(catalog.owners.size(), catalog.province_profiles.size()); ++p)
 			if(catalog.owners[p] == *who && std::ranges::find(catalog.province_profiles[p].claim_countries, scope.country) != catalog.province_profiles[p].claim_countries.end()) return true;
 		return false;

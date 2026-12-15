@@ -444,7 +444,22 @@ inline std::string preview_alliance_cache_text(preview_catalog const& catalog) {
 }
 inline preview_alliance_cache& preview_alliance_lists(preview_catalog& catalog) { return catalog.ai_lists.get<preview_alliance_cache>(); }
 // The day's alliance offers; returns the number of alliances formed.
+// Sets catalog.owner_index for a scope that never changes ownership, and restores the previous one after.
+struct preview_owner_index {
+	preview_catalog& catalog;
+	std::vector<std::vector<uint16_t>> const* previous;
+	std::vector<std::vector<uint16_t>> index;
+	explicit preview_owner_index(preview_catalog& c) : catalog(c), previous(c.owner_index), index(c.countries.size()) {
+		for(size_t p = 1; p < c.owners.size() && p < c.province_profiles.size(); ++p)
+			if(c.owners[p] && c.owners[p] < index.size()) index[c.owners[p]].push_back(uint16_t(p));
+		c.owner_index = &index;
+	}
+	~preview_owner_index() { catalog.owner_index = previous; }
+	preview_owner_index(preview_owner_index const&) = delete;
+	preview_owner_index& operator=(preview_owner_index const&) = delete;
+};
 inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, glm::vec2 map_size, std::mt19937& dice, std::mt19937& rival_dice) {
+	const preview_owner_index owner_index(catalog); // the pass changes alliances, claims and networks, never ownership
 	const size_t n = catalog.countries.size();
 	std::vector<unsigned> due;
 	for(unsigned a = 1; a < n; ++a)

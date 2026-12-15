@@ -1046,6 +1046,9 @@ struct preview_catalog {
 	std::vector<rolled_event_modifier> rolled_event_modifiers;
 	std::set<std::string> event_source_modifiers; // comparison mode: modifiers events give (eventsource lines)
 	std::set<uint16_t> rolled_mothballed; // comparison mode: the forts the save holds mothballed (mothball_status 2)
+	// Each country's provinces (every kind), set only while a pass that never changes ownership runs (preview_owner_index
+	// below); null otherwise. The claim and core_claim triggers walk the country's own provinces through it.
+	std::vector<std::vector<uint16_t>> const* owner_index = nullptr;
 	unsigned rolled_player = 0; // comparison mode: the save's player country (no AI privilege grants or maintenance cuts) // comparison mode: the countries the save shows debasing (debase_recharge_need)
 	std::map<std::pair<unsigned, std::string>, size_t> rolled_event_options;
 	// Comparison runs: the save's estate agenda per country ("agenda TAG key auto": key "-" when the save does not name it;
