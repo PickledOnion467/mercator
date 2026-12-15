@@ -98,6 +98,8 @@ inline std::string preview_campaign_digest_text(preview_catalog const& c, std::a
 		num(double(k.military.loans.size()));
 	}
 	for(auto const& a : c.armies) {
+		// An army with no regiments or ships is a leftover slot (disbanded or merged), which native saves do not record.
+		if(a.units.empty()) continue;
 		line("army"); num(a.owner); num(a.location); num(double(a.units.size()));
 		for(auto const& u : a.units) { num(u.type); num(u.strength); num(u.morale); }
 	}
