@@ -206,6 +206,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Headless campaigns** (`MERCATOR_HEADLESS=1` with `--eu4-map-ui`, world_preview_win.cpp; Harbor #229-#231): the
+  campaign with no window or OpenGL context. The start (campaign_start_setup), MERCATOR_START_TAG (start_tag_campaign),
+  MERCATOR_CLOCK_PROFILE's days (run_clock_days) and the units dump are shared lambdas, called by both the windowed and
+  the headless start; apply_ownership_views drops map updates without an hwnd; glFlush only with a window. ctest
+  mercator_sim_headless runs 30 days. 1100 days headless: state and units identical to the windowed spd-* baseline
+  (7.5 / 29.0 / 28.1 s). Codex's dedicated host builds on this (its RestartTrial.inl stays in its staging).
 - **Peace ends its sieges at once** (preview_enforce_peace; Harbor #232): sieges whose besieger and holder are no longer
   at war are dropped with the war, not on the next day's siege pass. AI runs identical.
 - **Debase currency and declare bankruptcy, the player's buttons** (economy view actions debase_currency, go_bankrupt;

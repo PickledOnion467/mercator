@@ -3137,6 +3137,7 @@ struct preview {
 	// Changes to one province since the last drain are applied as one, from its first former owner to its owner now (the
 	// boundaries are rebuilt from the former owner against the current owners).
 	void apply_ownership_views() {
+		if(!hwnd) { ownership_view_queue.clear(); return; } // MERCATOR_HEADLESS: no map to update
 		auto queue = std::move(ownership_view_queue);
 		ownership_view_queue.clear();
 		std::vector<pending_ownership> merged;
@@ -5829,6 +5830,283 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 
 		preview view{state, data};
 		view.frontend.active = frontend_ui;
+#ifdef MERCATOR_EU4_PREVIEW
+		// The new campaign's start (the history effects, start armies, statics, trade ...), run once before the first day; the
+		// windowed start and MERCATOR_HEADLESS both call it.
+		const auto campaign_start_setup = [&] {
+			// The start's reform check (reforms whose potential fails are dropped), before anything runs.
+			preview_assign_unknown_goods(data.catalog, 1444u); // provinces with history trade_goods = unknown
+			preview_run_history_effects(data.catalog); // add_prestige, change_estate_land_share, if blocks ... from country history
+			// The start armies again, from the force limits after the country history effects and before the province triggered
+			// modifiers: Ming's Domination autonomy (25 / 10 / 50 by region) takes its limit from 126 to 100, and the 1444 save
+			// has 74 regiments, not 94; Aragon's 1443 catalonia_area autonomy gives the saves' 19, not 21. The obsidian sources'
+			// +1 (MAY_obsidian_source) does not count: KAQ 4, KIC 5 and OTO 5 as in the 1445 save.
+			preview_aggregate_economy(data.catalog);
+			{
+				// generate_preview_armies also sets the start prestige (+-5), treasury and monarch power; keep what the history
+				// effects gave (Ming's add_prestige = 45: 50 in both saves).
+				struct kept { double prestige, treasury; std::array<double, 3> power; };
+				std::vector<kept> before;
+				for(auto const& k : data.catalog.countries) before.push_back({k.prestige, k.military.treasury, {k.military.power[0], k.military.power[1], k.military.power[2]}});
+				generate_preview_armies(data.catalog);
+				data.catalog.start_armies_raised = true; // trading bonuses apply from here (preview_aggregate_economy)
+				for(size_t i = 0; i < before.size() && i < data.catalog.countries.size(); ++i) {
+					auto& k = data.catalog.countries[i];
+					k.prestige = before[i].prestige; k.military.treasury = before[i].treasury;
+					for(size_t s = 0; s < 3; ++s) k.military.power[s] = before[i].power[s];
+				}
+				// +2 prestige for each accepted culture the history adds (inferred from the 1444 save, two days in: of the
+				// countries whose history adds one, 52 of 53 start at +2 over the +-5, and 11 of 13 with two at +4, Toulouse's
+				// add_accepted_culture of its own primary culture included; the effect's engine code is not traced).
+				for(auto& k : data.catalog.countries) k.prestige += 2.0 * k.history_accepted_cultures;
+				// The setup's two month updates (FUN_140773b20 runs FUN_14075d690 twice; the country part FUN_1402f36c0) also
+				// add monthly_splendor under Mandate of Heaven, as preview_splendor_month does: the 1444 save, two days in, holds
+				// 2 for 646 countries (base_values 1, twice).
+				for(int month = 0; month < 2; ++month) preview_splendor_month(data.catalog);
+			}
+			preview_triggered_modifiers_month(data.catalog); // province triggered modifiers in force at the start
+			preview_start_union_rulers(data.catalog); // personal union juniors share the senior's ruler
+			preview_start_validate_reforms(data.catalog);
+			preview_sync_estate_modifiers(data.catalog);
+			preview_apply_prestige_and_marriages(data.catalog); // the level-scaled statics (devotion, legitimacy ...) at the start
+			preview_apply_level_modifiers(data.catalog);
+			preview_aggregate_economy(data.catalog);
+			preview_refresh_trade(data.catalog); // trade from the start's goods (import's was before the start adjustments)
+			preview_ai_merchants(data.catalog, data.catalog.player, true); // the start's merchants, placed at once
+			// Two tradition months before the first day: the 1444.11.13 save (two days in, no month tick yet) has every start
+			// tradition two fixed-point steps down (5 -> 4.960, 11 -> 10.910) and the 1445.2.2 save five (4.900, 10.775).
+			// eu4.exe's setup runs the per-country monthly update (FUN_1402f36c0) from FUN_14075d690; the count of two is read
+			// from the saves (inferred), the step itself is traced (preview_tradition_month).
+			for(auto& k : data.catalog.countries) if(k.owned) { preview_tradition_month(k); preview_tradition_month(k); }
+			preview_aggregate_economy(data.catalog); // with the node powers the merchant republic bonus uses
+		};
+		const auto start_tag_campaign = [&](bool focus_capital) {
+			// MERCATOR_START_TAG=<TAG>: start the campaign as that country, paused on the start date, as EU4's -start_tag does
+			// (UI verification sessions, tools/eu4_ui/ui_session.ps1).
+			if(char tag[16] = {}; GetEnvironmentVariableA("MERCATOR_START_TAG", tag, sizeof(tag))) {
+				if(const auto found = data.catalog.tag_index.find(tag); found != data.catalog.tag_index.end() && found->second < data.catalog.countries.size()) {
+					view.choose_country(found->second, focus_capital);
+					view.activate_ui({preview_ui_action::campaign});
+				} else std::fprintf(stderr, "MERCATOR_START_TAG: no country %s\n", tag);
+			}
+		};
+		// MERCATOR_CLOCK_PROFILE's days at full speed (below), windowed or headless.
+		const auto run_clock_days = [&](char const* days_text) {
+			preview_clock_profile::on = true;
+			preview_trigger_profile_on = std::getenv("MERCATOR_TRIGGER_PROFILE") != nullptr; // per-trigger self times (slows the run)
+			const auto before = state.current_date;
+			const auto wall = std::chrono::steady_clock::now();
+			// CPU time of this thread: steadier than wall time while other programs load the machine.
+			const auto thread_cpu_ms = [] {
+				FILETIME created{}, exited{}, kernel{}, user{};
+				GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user);
+				const auto ms = [](FILETIME t) { return double((uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime) / 10000.0; };
+				return ms(kernel) + ms(user);
+			};
+			const double cpu_before = thread_cpu_ms();
+			view.clock.set_speed(preview_clock::max_speed);
+			view.clock.pause(false);
+			// MERCATOR_YEAR_LOG=<file>: one line per game year (each 1 January) for long runs, to spot what runs away or stalls
+			// and to compare a game's course with EU4's (tools/eu4_parity/compare_systems.py). Columns: year, wars active,
+			// wars started that year, countries owned, alliances, total treasury, total development, land regiments, total
+			// land force limit, countries over their force limit, decisions taken that year, non-finite treasuries, seconds.
+			std::FILE* year_log = nullptr;
+			if(char path[512] = {}; GetEnvironmentVariableA("MERCATOR_YEAR_LOG", path, sizeof(path))) {
+				year_log = std::fopen(path, "w");
+				if(year_log) std::fprintf(year_log, "year wars wars_started owned alliances treasury development regiments force_limit over_limit decisions bad_treasury seconds\n");
+			}
+			auto year_of = [&] { return (data.catalog.start_days + int(data.catalog.today)) / 365; };
+			int logged_year = year_of();
+			std::vector<char> held_land; // MERCATOR_WAR_LOG: who held land at the last year's end
+			std::set<std::wstring> wars_seen;
+			for(auto const& w : data.catalog.wars) wars_seen.insert(w.name);
+			size_t wars_started = 0, decisions_before = data.catalog.decisions_taken.size();
+			auto year_wall = std::chrono::steady_clock::now();
+			auto write_year = [&](int year) {
+				if(!year_log) return;
+				auto const& cat = data.catalog;
+				size_t owned = 0, alliances = 0, over = 0, bad = 0;
+				double treasury = 0, force_limit = 0;
+				std::vector<size_t> regiments(cat.countries.size());
+				for(auto const& army : cat.armies) if(!army.navy && army.owner < regiments.size()) regiments[army.owner] += army.units.size();
+				size_t regiment_total = 0;
+				for(unsigned id = 1; id < cat.countries.size(); ++id) {
+					auto const& k = cat.countries[id];
+					if(!k.owned) continue;
+					++owned;
+					alliances += k.allies.size();
+					if(!std::isfinite(k.military.treasury)) ++bad; else treasury += k.military.treasury;
+					force_limit += k.economy.land_force_limit;
+					regiment_total += regiments[id];
+					if(double(regiments[id]) > k.economy.land_force_limit + 0.5) ++over;
+				}
+				// MERCATOR_LEDGER_LOG=<file>: each year, every country's income and expenses over the year just ended (the
+				// ledger slots' change since the last line, as EU4's lastyearincome / lastyearexpense hold them), its treasury,
+				// regiments and land force limit: "year TAG treasury regiments force_limit | <19 income> | <38 expense>".
+				if(static std::FILE* ledger_log = [] { char p[520] = {}; return GetEnvironmentVariableA("MERCATOR_LEDGER_LOG", p, 512) ? std::fopen(p, "w") : nullptr; }(); ledger_log) {
+					static std::vector<std::pair<std::array<double, 19>, std::array<double, 38>>> last;
+					last.resize(cat.countries.size());
+					for(unsigned id = 1; id < cat.countries.size(); ++id) {
+						auto const& m = cat.countries[id].military;
+						if(cat.countries[id].owned) {
+							std::fprintf(ledger_log, "%d %s %.1f %zu %.1f |", year, cat.countries[id].tag.c_str(), m.treasury, regiments[id], cat.countries[id].economy.land_force_limit);
+							for(size_t i = 0; i < m.income_book.size() && i < 19; ++i) std::fprintf(ledger_log, " %.2f", m.income_book[i] - last[id].first[i]);
+							std::fprintf(ledger_log, " |");
+							for(size_t i = 0; i < m.expense_book.size() && i < 38; ++i) std::fprintf(ledger_log, " %.2f", m.expense_book[i] - last[id].second[i]);
+							std::fputc('\n', ledger_log);
+						}
+						for(size_t i = 0; i < m.income_book.size() && i < 19; ++i) last[id].first[i] = m.income_book[i];
+						for(size_t i = 0; i < m.expense_book.size() && i < 38; ++i) last[id].second[i] = m.expense_book[i];
+					}
+					std::fflush(ledger_log);
+				}
+				// MERCATOR_CLAIM_DEBUG: countries by force limit less regiments (0 .. 5, 6 and more), against the saves' spread.
+				if(static const bool gap_debug = std::getenv("MERCATOR_CLAIM_DEBUG") != nullptr; gap_debug) {
+					size_t gaps[7] = {};
+					for(unsigned id = 1; id < cat.countries.size(); ++id)
+						if(cat.countries[id].owned)
+							++gaps[size_t(std::clamp(cat.countries[id].economy.land_force_limit - double(regiments[id]), 0.0, 6.0))];
+					std::fprintf(stderr, "gap %d %zu %zu %zu %zu %zu %zu %zu\n", year, gaps[0], gaps[1], gaps[2], gaps[3], gaps[4], gaps[5], gaps[6]);
+				}
+				int64_t development = 0;
+				for(size_t p = 1; p < cat.owners.size() && p < cat.development.size(); ++p) if(cat.owners[p]) development += cat.development[p];
+				// MERCATOR_WAR_LOG: the countries that held land a year ago and hold none now.
+				if(std::FILE* log = preview_war_log()) {
+					std::vector<char> holds(cat.countries.size(), 0);
+					for(size_t p = 1; p < cat.owners.size(); ++p) if(cat.owners[p] && cat.owners[p] < holds.size()) holds[cat.owners[p]] = 1;
+					if(held_land.size() == holds.size())
+						for(size_t id = 1; id < holds.size(); ++id) if(held_land[id] && !holds[id]) std::fprintf(log, "gone %d %s\n", year, cat.countries[id].tag.c_str());
+					held_land = std::move(holds);
+					std::fflush(log);
+				}
+				const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - year_wall).count();
+				std::fprintf(year_log, "%d %zu %zu %zu %zu %.1f %lld %zu %.1f %zu %zu %zu %.2f\n", year, cat.wars.size(), wars_started, owned, alliances / 2,
+					treasury, (long long)development, regiment_total, force_limit, over, cat.decisions_taken.size() - decisions_before, bad, seconds);
+				std::fflush(year_log);
+				// <year log>.low: the country with the lowest treasury, with its cumulative income and expense books (the
+				// ledger slots), to find what drains a treasury.
+				if(static std::FILE* low = [&] { char p2[520] = {}; GetEnvironmentVariableA("MERCATOR_YEAR_LOG", p2, 512); return std::fopen((std::string(p2) + ".low").c_str(), "w"); }(); low) {
+					unsigned worst = 0;
+					for(unsigned id = 1; id < cat.countries.size(); ++id)
+						if(cat.countries[id].owned && (!worst || cat.countries[id].military.treasury < cat.countries[worst].military.treasury)) worst = id;
+					if(worst) {
+						auto const& k = cat.countries[worst];
+						std::fprintf(low, "%d %s %.1f |", year, k.tag.c_str(), k.military.treasury);
+						for(const double v : k.military.income_book) std::fprintf(low, " %.1f", v);
+						std::fprintf(low, " |");
+						for(const double v : k.military.expense_book) std::fprintf(low, " %.1f", v);
+						std::fputc(10, low);
+						std::fflush(low);
+					}
+				}
+				wars_started = 0;
+				decisions_before = cat.decisions_taken.size();
+				year_wall = std::chrono::steady_clock::now();
+			};
+			// MERCATOR_CAMPAIGN_ROUNDTRIP=<day>: capture the campaign (preview::capture_campaign) when the run reaches that many
+			// days, finish the run, then replace the campaign with the capture (replace_campaign) and run the same days again.
+			// Both ends print "campaign digest" (preview_campaign_digest); equal digests show the capture holds everything the
+			// days depend on. The direct run's state dump goes to <MERCATOR_STATE_DUMP>.direct.
+			const int roundtrip_day = [] { char t[16] = {}; return GetEnvironmentVariableA("MERCATOR_CAMPAIGN_ROUNDTRIP", t, sizeof(t)) ? std::atoi(t) : -1; }();
+			std::optional<preview_campaign_capture> roundtrip;
+			bool roundtrip_taken = false;
+			const auto end_day = before.value + std::atoi(days_text);
+			const auto digest = [&] {
+				std::array<std::mt19937, 8> dice;
+				const auto streams = view.campaign_dice();
+				for(size_t k = 0; k < dice.size(); ++k) dice[k] = *streams[k];
+				return preview_campaign_digest(data.catalog, dice);
+			};
+			for(int pass = 0; pass < 2; ++pass) {
+			if(pass == 1) {
+				if(!roundtrip) break;
+				std::fprintf(stderr, "campaign digest direct %016llx at day %u\n", (unsigned long long)digest(), unsigned(state.current_date.value));
+				if(char state_path[512] = {}; GetEnvironmentVariableA("MERCATOR_STATE_DUMP", state_path, sizeof(state_path)))
+					view.write_state_dump((std::string(state_path) + ".direct").c_str());
+				const auto replaced = view.replace_campaign(std::move(*roundtrip));
+				roundtrip.reset();
+				if(!replaced.empty()) { std::fprintf(stderr, "campaign round trip: %s\n", replaced.c_str()); break; }
+				std::fprintf(stderr, "campaign round trip: resumed at day %u\n", unsigned(state.current_date.value));
+				view.clock.set_speed(preview_clock::max_speed);
+				view.clock.pause(false);
+			}
+			while(state.current_date.value < end_day && view.clock.running) {
+				if(roundtrip_day >= 0 && !roundtrip_taken && state.current_date.value >= before.value + unsigned(roundtrip_day)) {
+					roundtrip = view.capture_campaign();
+					roundtrip_taken = true;
+					std::fprintf(stderr, "campaign round trip: captured at day %u (tick %llu)\n", unsigned(state.current_date.value), (unsigned long long)roundtrip->tick);
+				}
+				if(roundtrip_taken) std::fprintf(stderr, "campaign day %u %016llx\n", unsigned(state.current_date.value), (unsigned long long)digest());
+				view.update_calendar(preview_clock::duration::zero());
+				// The day's map updates (glTexSubImage2D on every owner or controller change) are queued in the driver and released
+				// only once it is handed them: with no frames drawn here, flush them each day, or the queue grows ~100 MB a year.
+				if(view.hwnd) glFlush(); // no queue without a window (MERCATOR_HEADLESS)
+				if(!year_log) continue;
+				for(auto const& w : data.catalog.wars) if(wars_seen.insert(w.name).second) ++wars_started;
+				if(const int y = year_of(); y != logged_year) { write_year(y); logged_year = y; }
+			}
+			}
+			if(roundtrip_taken) std::fprintf(stderr, "campaign digest replay %016llx at day %u\n", (unsigned long long)digest(), unsigned(state.current_date.value));
+			if(year_log) std::fclose(year_log);
+			const double total = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wall).count();
+			const double cpu_total = thread_cpu_ms() - cpu_before;
+			std::vector<std::pair<double, std::string>> rows;
+			for(auto const& [name, ms] : preview_clock_profile::ms) rows.emplace_back(ms, name);
+			std::ranges::sort(rows, std::greater{});
+			std::fprintf(stderr, "clock profile: %d days, %.0f ms wall, %.0f ms main-thread CPU\n", int(state.current_date.value - before.value), total, cpu_total);
+			for(auto const& [ms, name] : rows) std::fprintf(stderr, "%10.1f ms  %s\n", ms, name.c_str());
+			preview_clock_profile::on = false;
+			preview_trigger_profile_on = false;
+			// MERCATOR_STATE_DUMP=<file>: each country's state after the run (treasury, stability, prestige, flags, modifiers,
+			// privileges, crown land, decisions taken), to check that a speed-up leaves the results unchanged.
+			if(char state_path[512] = {}; GetEnvironmentVariableA("MERCATOR_STATE_DUMP", state_path, sizeof(state_path))) {
+				view.write_state_dump(state_path);
+			}
+			std::vector<std::tuple<double, uint64_t, std::string>> keys;
+			for(auto const& [key, entry] : preview_trigger_profile) keys.emplace_back(entry.first, entry.second, key);
+			std::ranges::sort(keys, std::greater{});
+			for(size_t i = 0; i < keys.size() && i < 40; ++i)
+				std::fprintf(stderr, "trigger %10.1f ms %10llu calls  %s\n", std::get<0>(keys[i]), (unsigned long long)std::get<1>(keys[i]), std::get<2>(keys[i]).c_str());
+		};
+		const auto write_units_dump = [&] {
+		// MERCATOR_UNITS_DUMP=<file>: every country's land regiments and ships (after MERCATOR_CLOCK_PROFILE's days), then its
+		// infantry, cavalry and artillery regiments, military technology and chosen units, for comparing the AI's recruiting
+		// and army mix with a save: "TAG regiments ships infantry cavalry artillery mil_tech <infantry> <cavalry> <artillery>".
+		if(char units_path[512] = {}; GetEnvironmentVariableA("MERCATOR_UNITS_DUMP", units_path, sizeof(units_path))) {
+			std::ofstream units(units_path);
+			std::vector<std::array<size_t, 5>> count(data.catalog.countries.size(), {0, 0, 0, 0, 0});
+			for(auto const& army : data.catalog.armies) {
+				if(army.owner >= count.size()) continue;
+				count[army.owner][army.navy ? 1 : 0] += army.units.size();
+				if(!army.navy)
+					for(auto const& u : army.units) {
+						auto const& kind = data.catalog.unit_types[u.type].kind;
+						++count[army.owner][kind == "cavalry" ? 3 : kind == "artillery" ? 4 : 2];
+					}
+			}
+			for(size_t id = 1; id < data.catalog.countries.size(); ++id) {
+				auto const& k = data.catalog.countries[id];
+				if(!k.owned) continue;
+				units << k.tag;
+				for(const size_t n : count[id]) units << " " << n;
+				units << " " << k.tech[2];
+				for(size_t kind = 0; kind < 3; ++kind) units << " " << (k.unit_keys[kind].empty() ? "-" : k.unit_keys[kind]);
+				units << "\n";
+			}
+		}
+		};
+		// MERCATOR_HEADLESS=1 (with --eu4-map-ui): the campaign without a window or OpenGL, for dedicated hosts and tools
+		// (Harbor #229-#231). The same start as the windowed one (campaign_start_setup, MERCATOR_START_TAG without moving
+		// the camera), then MERCATOR_CLOCK_PROFILE's days and its dumps; map updates are dropped (apply_ownership_views).
+		if(GetEnvironmentVariableW(L"MERCATOR_HEADLESS", nullptr, 0) > 0) {
+			if(!eu4 || !frontend_ui) throw std::runtime_error("MERCATOR_HEADLESS needs --eu4-map-ui");
+			campaign_start_setup();
+			start_tag_campaign(false);
+			if(char days_text[16] = {}; GetEnvironmentVariableA("MERCATOR_CLOCK_PROFILE", days_text, sizeof(days_text))) run_clock_days(days_text);
+			write_units_dump();
+			return 0;
+		}
+#endif
 		// A launch with no capture opens on EU4's main menu; captures and tests start in the country selection.
 		if(frontend_ui && !verify) view.open_main_menu();
 		wchar_t refraction_setting[2]{};
@@ -6084,238 +6362,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		const auto ready = std::chrono::steady_clock::now();
 #ifdef MERCATOR_EU4_PREVIEW
 		if(frontend_ui) {
-			// The start's reform check (reforms whose potential fails are dropped), before anything runs.
-			preview_assign_unknown_goods(data.catalog, 1444u); // provinces with history trade_goods = unknown
-			preview_run_history_effects(data.catalog); // add_prestige, change_estate_land_share, if blocks ... from country history
-			// The start armies again, from the force limits after the country history effects and before the province triggered
-			// modifiers: Ming's Domination autonomy (25 / 10 / 50 by region) takes its limit from 126 to 100, and the 1444 save
-			// has 74 regiments, not 94; Aragon's 1443 catalonia_area autonomy gives the saves' 19, not 21. The obsidian sources'
-			// +1 (MAY_obsidian_source) does not count: KAQ 4, KIC 5 and OTO 5 as in the 1445 save.
-			preview_aggregate_economy(data.catalog);
-			{
-				// generate_preview_armies also sets the start prestige (+-5), treasury and monarch power; keep what the history
-				// effects gave (Ming's add_prestige = 45: 50 in both saves).
-				struct kept { double prestige, treasury; std::array<double, 3> power; };
-				std::vector<kept> before;
-				for(auto const& k : data.catalog.countries) before.push_back({k.prestige, k.military.treasury, {k.military.power[0], k.military.power[1], k.military.power[2]}});
-				generate_preview_armies(data.catalog);
-				data.catalog.start_armies_raised = true; // trading bonuses apply from here (preview_aggregate_economy)
-				for(size_t i = 0; i < before.size() && i < data.catalog.countries.size(); ++i) {
-					auto& k = data.catalog.countries[i];
-					k.prestige = before[i].prestige; k.military.treasury = before[i].treasury;
-					for(size_t s = 0; s < 3; ++s) k.military.power[s] = before[i].power[s];
-				}
-				// +2 prestige for each accepted culture the history adds (inferred from the 1444 save, two days in: of the
-				// countries whose history adds one, 52 of 53 start at +2 over the +-5, and 11 of 13 with two at +4, Toulouse's
-				// add_accepted_culture of its own primary culture included; the effect's engine code is not traced).
-				for(auto& k : data.catalog.countries) k.prestige += 2.0 * k.history_accepted_cultures;
-				// The setup's two month updates (FUN_140773b20 runs FUN_14075d690 twice; the country part FUN_1402f36c0) also
-				// add monthly_splendor under Mandate of Heaven, as preview_splendor_month does: the 1444 save, two days in, holds
-				// 2 for 646 countries (base_values 1, twice).
-				for(int month = 0; month < 2; ++month) preview_splendor_month(data.catalog);
-			}
-			preview_triggered_modifiers_month(data.catalog); // province triggered modifiers in force at the start
-			preview_start_union_rulers(data.catalog); // personal union juniors share the senior's ruler
-			preview_start_validate_reforms(data.catalog);
-			preview_sync_estate_modifiers(data.catalog);
-			preview_apply_prestige_and_marriages(data.catalog); // the level-scaled statics (devotion, legitimacy ...) at the start
-			preview_apply_level_modifiers(data.catalog);
-			preview_aggregate_economy(data.catalog);
-			preview_refresh_trade(data.catalog); // trade from the start's goods (import's was before the start adjustments)
-			preview_ai_merchants(data.catalog, data.catalog.player, true); // the start's merchants, placed at once
-			// Two tradition months before the first day: the 1444.11.13 save (two days in, no month tick yet) has every start
-			// tradition two fixed-point steps down (5 -> 4.960, 11 -> 10.910) and the 1445.2.2 save five (4.900, 10.775).
-			// eu4.exe's setup runs the per-country monthly update (FUN_1402f36c0) from FUN_14075d690; the count of two is read
-			// from the saves (inferred), the step itself is traced (preview_tradition_month).
-			for(auto& k : data.catalog.countries) if(k.owned) { preview_tradition_month(k); preview_tradition_month(k); }
-			preview_aggregate_economy(data.catalog); // with the node powers the merchant republic bonus uses
-			// MERCATOR_START_TAG=<TAG>: start the campaign as that country, paused on the start date, as EU4's -start_tag does
-			// (UI verification sessions, tools/eu4_ui/ui_session.ps1).
-			if(char tag[16] = {}; GetEnvironmentVariableA("MERCATOR_START_TAG", tag, sizeof(tag))) {
-				if(const auto found = data.catalog.tag_index.find(tag); found != data.catalog.tag_index.end() && found->second < data.catalog.countries.size()) {
-					view.choose_country(found->second);
-					view.activate_ui({preview_ui_action::campaign});
-				} else std::fprintf(stderr, "MERCATOR_START_TAG: no country %s\n", tag);
-			}
+			campaign_start_setup();
+			start_tag_campaign(true);
 			// MERCATOR_CLOCK_PROFILE=<days>: run that many days through update_calendar at full speed and write the time each step
 			// took (milliseconds, totals) to stderr.
-			if(char days_text[16] = {}; GetEnvironmentVariableA("MERCATOR_CLOCK_PROFILE", days_text, sizeof(days_text))) {
-				preview_clock_profile::on = true;
-				preview_trigger_profile_on = std::getenv("MERCATOR_TRIGGER_PROFILE") != nullptr; // per-trigger self times (slows the run)
-				const auto before = state.current_date;
-				const auto wall = std::chrono::steady_clock::now();
-				// CPU time of this thread: steadier than wall time while other programs load the machine.
-				const auto thread_cpu_ms = [] {
-					FILETIME created{}, exited{}, kernel{}, user{};
-					GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user);
-					const auto ms = [](FILETIME t) { return double((uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime) / 10000.0; };
-					return ms(kernel) + ms(user);
-				};
-				const double cpu_before = thread_cpu_ms();
-				view.clock.set_speed(preview_clock::max_speed);
-				view.clock.pause(false);
-				// MERCATOR_YEAR_LOG=<file>: one line per game year (each 1 January) for long runs, to spot what runs away or stalls
-				// and to compare a game's course with EU4's (tools/eu4_parity/compare_systems.py). Columns: year, wars active,
-				// wars started that year, countries owned, alliances, total treasury, total development, land regiments, total
-				// land force limit, countries over their force limit, decisions taken that year, non-finite treasuries, seconds.
-				std::FILE* year_log = nullptr;
-				if(char path[512] = {}; GetEnvironmentVariableA("MERCATOR_YEAR_LOG", path, sizeof(path))) {
-					year_log = std::fopen(path, "w");
-					if(year_log) std::fprintf(year_log, "year wars wars_started owned alliances treasury development regiments force_limit over_limit decisions bad_treasury seconds\n");
-				}
-				auto year_of = [&] { return (data.catalog.start_days + int(data.catalog.today)) / 365; };
-				int logged_year = year_of();
-				std::vector<char> held_land; // MERCATOR_WAR_LOG: who held land at the last year's end
-				std::set<std::wstring> wars_seen;
-				for(auto const& w : data.catalog.wars) wars_seen.insert(w.name);
-				size_t wars_started = 0, decisions_before = data.catalog.decisions_taken.size();
-				auto year_wall = std::chrono::steady_clock::now();
-				auto write_year = [&](int year) {
-					if(!year_log) return;
-					auto const& cat = data.catalog;
-					size_t owned = 0, alliances = 0, over = 0, bad = 0;
-					double treasury = 0, force_limit = 0;
-					std::vector<size_t> regiments(cat.countries.size());
-					for(auto const& army : cat.armies) if(!army.navy && army.owner < regiments.size()) regiments[army.owner] += army.units.size();
-					size_t regiment_total = 0;
-					for(unsigned id = 1; id < cat.countries.size(); ++id) {
-						auto const& k = cat.countries[id];
-						if(!k.owned) continue;
-						++owned;
-						alliances += k.allies.size();
-						if(!std::isfinite(k.military.treasury)) ++bad; else treasury += k.military.treasury;
-						force_limit += k.economy.land_force_limit;
-						regiment_total += regiments[id];
-						if(double(regiments[id]) > k.economy.land_force_limit + 0.5) ++over;
-					}
-					// MERCATOR_LEDGER_LOG=<file>: each year, every country's income and expenses over the year just ended (the
-					// ledger slots' change since the last line, as EU4's lastyearincome / lastyearexpense hold them), its treasury,
-					// regiments and land force limit: "year TAG treasury regiments force_limit | <19 income> | <38 expense>".
-					if(static std::FILE* ledger_log = [] { char p[520] = {}; return GetEnvironmentVariableA("MERCATOR_LEDGER_LOG", p, 512) ? std::fopen(p, "w") : nullptr; }(); ledger_log) {
-						static std::vector<std::pair<std::array<double, 19>, std::array<double, 38>>> last;
-						last.resize(cat.countries.size());
-						for(unsigned id = 1; id < cat.countries.size(); ++id) {
-							auto const& m = cat.countries[id].military;
-							if(cat.countries[id].owned) {
-								std::fprintf(ledger_log, "%d %s %.1f %zu %.1f |", year, cat.countries[id].tag.c_str(), m.treasury, regiments[id], cat.countries[id].economy.land_force_limit);
-								for(size_t i = 0; i < m.income_book.size() && i < 19; ++i) std::fprintf(ledger_log, " %.2f", m.income_book[i] - last[id].first[i]);
-								std::fprintf(ledger_log, " |");
-								for(size_t i = 0; i < m.expense_book.size() && i < 38; ++i) std::fprintf(ledger_log, " %.2f", m.expense_book[i] - last[id].second[i]);
-								std::fputc('\n', ledger_log);
-							}
-							for(size_t i = 0; i < m.income_book.size() && i < 19; ++i) last[id].first[i] = m.income_book[i];
-							for(size_t i = 0; i < m.expense_book.size() && i < 38; ++i) last[id].second[i] = m.expense_book[i];
-						}
-						std::fflush(ledger_log);
-					}
-					// MERCATOR_CLAIM_DEBUG: countries by force limit less regiments (0 .. 5, 6 and more), against the saves' spread.
-					if(static const bool gap_debug = std::getenv("MERCATOR_CLAIM_DEBUG") != nullptr; gap_debug) {
-						size_t gaps[7] = {};
-						for(unsigned id = 1; id < cat.countries.size(); ++id)
-							if(cat.countries[id].owned)
-								++gaps[size_t(std::clamp(cat.countries[id].economy.land_force_limit - double(regiments[id]), 0.0, 6.0))];
-						std::fprintf(stderr, "gap %d %zu %zu %zu %zu %zu %zu %zu\n", year, gaps[0], gaps[1], gaps[2], gaps[3], gaps[4], gaps[5], gaps[6]);
-					}
-					int64_t development = 0;
-					for(size_t p = 1; p < cat.owners.size() && p < cat.development.size(); ++p) if(cat.owners[p]) development += cat.development[p];
-					// MERCATOR_WAR_LOG: the countries that held land a year ago and hold none now.
-					if(std::FILE* log = preview_war_log()) {
-						std::vector<char> holds(cat.countries.size(), 0);
-						for(size_t p = 1; p < cat.owners.size(); ++p) if(cat.owners[p] && cat.owners[p] < holds.size()) holds[cat.owners[p]] = 1;
-						if(held_land.size() == holds.size())
-							for(size_t id = 1; id < holds.size(); ++id) if(held_land[id] && !holds[id]) std::fprintf(log, "gone %d %s\n", year, cat.countries[id].tag.c_str());
-						held_land = std::move(holds);
-						std::fflush(log);
-					}
-					const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - year_wall).count();
-					std::fprintf(year_log, "%d %zu %zu %zu %zu %.1f %lld %zu %.1f %zu %zu %zu %.2f\n", year, cat.wars.size(), wars_started, owned, alliances / 2,
-						treasury, (long long)development, regiment_total, force_limit, over, cat.decisions_taken.size() - decisions_before, bad, seconds);
-					std::fflush(year_log);
-					// <year log>.low: the country with the lowest treasury, with its cumulative income and expense books (the
-					// ledger slots), to find what drains a treasury.
-					if(static std::FILE* low = [&] { char p2[520] = {}; GetEnvironmentVariableA("MERCATOR_YEAR_LOG", p2, 512); return std::fopen((std::string(p2) + ".low").c_str(), "w"); }(); low) {
-						unsigned worst = 0;
-						for(unsigned id = 1; id < cat.countries.size(); ++id)
-							if(cat.countries[id].owned && (!worst || cat.countries[id].military.treasury < cat.countries[worst].military.treasury)) worst = id;
-						if(worst) {
-							auto const& k = cat.countries[worst];
-							std::fprintf(low, "%d %s %.1f |", year, k.tag.c_str(), k.military.treasury);
-							for(const double v : k.military.income_book) std::fprintf(low, " %.1f", v);
-							std::fprintf(low, " |");
-							for(const double v : k.military.expense_book) std::fprintf(low, " %.1f", v);
-							std::fputc(10, low);
-							std::fflush(low);
-						}
-					}
-					wars_started = 0;
-					decisions_before = cat.decisions_taken.size();
-					year_wall = std::chrono::steady_clock::now();
-				};
-				// MERCATOR_CAMPAIGN_ROUNDTRIP=<day>: capture the campaign (preview::capture_campaign) when the run reaches that many
-				// days, finish the run, then replace the campaign with the capture (replace_campaign) and run the same days again.
-				// Both ends print "campaign digest" (preview_campaign_digest); equal digests show the capture holds everything the
-				// days depend on. The direct run's state dump goes to <MERCATOR_STATE_DUMP>.direct.
-				const int roundtrip_day = [] { char t[16] = {}; return GetEnvironmentVariableA("MERCATOR_CAMPAIGN_ROUNDTRIP", t, sizeof(t)) ? std::atoi(t) : -1; }();
-				std::optional<preview_campaign_capture> roundtrip;
-				bool roundtrip_taken = false;
-				const auto end_day = before.value + std::atoi(days_text);
-				const auto digest = [&] {
-					std::array<std::mt19937, 8> dice;
-					const auto streams = view.campaign_dice();
-					for(size_t k = 0; k < dice.size(); ++k) dice[k] = *streams[k];
-					return preview_campaign_digest(data.catalog, dice);
-				};
-				for(int pass = 0; pass < 2; ++pass) {
-				if(pass == 1) {
-					if(!roundtrip) break;
-					std::fprintf(stderr, "campaign digest direct %016llx at day %u\n", (unsigned long long)digest(), unsigned(state.current_date.value));
-					if(char state_path[512] = {}; GetEnvironmentVariableA("MERCATOR_STATE_DUMP", state_path, sizeof(state_path)))
-						view.write_state_dump((std::string(state_path) + ".direct").c_str());
-					const auto replaced = view.replace_campaign(std::move(*roundtrip));
-					roundtrip.reset();
-					if(!replaced.empty()) { std::fprintf(stderr, "campaign round trip: %s\n", replaced.c_str()); break; }
-					std::fprintf(stderr, "campaign round trip: resumed at day %u\n", unsigned(state.current_date.value));
-					view.clock.set_speed(preview_clock::max_speed);
-					view.clock.pause(false);
-				}
-				while(state.current_date.value < end_day && view.clock.running) {
-					if(roundtrip_day >= 0 && !roundtrip_taken && state.current_date.value >= before.value + unsigned(roundtrip_day)) {
-						roundtrip = view.capture_campaign();
-						roundtrip_taken = true;
-						std::fprintf(stderr, "campaign round trip: captured at day %u (tick %llu)\n", unsigned(state.current_date.value), (unsigned long long)roundtrip->tick);
-					}
-					if(roundtrip_taken) std::fprintf(stderr, "campaign day %u %016llx\n", unsigned(state.current_date.value), (unsigned long long)digest());
-					view.update_calendar(preview_clock::duration::zero());
-					// The day's map updates (glTexSubImage2D on every owner or controller change) are queued in the driver and released
-					// only once it is handed them: with no frames drawn here, flush them each day, or the queue grows ~100 MB a year.
-					glFlush();
-					if(!year_log) continue;
-					for(auto const& w : data.catalog.wars) if(wars_seen.insert(w.name).second) ++wars_started;
-					if(const int y = year_of(); y != logged_year) { write_year(y); logged_year = y; }
-				}
-				}
-				if(roundtrip_taken) std::fprintf(stderr, "campaign digest replay %016llx at day %u\n", (unsigned long long)digest(), unsigned(state.current_date.value));
-				if(year_log) std::fclose(year_log);
-				const double total = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wall).count();
-				const double cpu_total = thread_cpu_ms() - cpu_before;
-				std::vector<std::pair<double, std::string>> rows;
-				for(auto const& [name, ms] : preview_clock_profile::ms) rows.emplace_back(ms, name);
-				std::ranges::sort(rows, std::greater{});
-				std::fprintf(stderr, "clock profile: %d days, %.0f ms wall, %.0f ms main-thread CPU\n", int(state.current_date.value - before.value), total, cpu_total);
-				for(auto const& [ms, name] : rows) std::fprintf(stderr, "%10.1f ms  %s\n", ms, name.c_str());
-				preview_clock_profile::on = false;
-				preview_trigger_profile_on = false;
-				// MERCATOR_STATE_DUMP=<file>: each country's state after the run (treasury, stability, prestige, flags, modifiers,
-				// privileges, crown land, decisions taken), to check that a speed-up leaves the results unchanged.
-				if(char state_path[512] = {}; GetEnvironmentVariableA("MERCATOR_STATE_DUMP", state_path, sizeof(state_path))) {
-					view.write_state_dump(state_path);
-				}
-				std::vector<std::tuple<double, uint64_t, std::string>> keys;
-				for(auto const& [key, entry] : preview_trigger_profile) keys.emplace_back(entry.first, entry.second, key);
-				std::ranges::sort(keys, std::greater{});
-				for(size_t i = 0; i < keys.size() && i < 40; ++i)
-					std::fprintf(stderr, "trigger %10.1f ms %10llu calls  %s\n", std::get<0>(keys[i]), (unsigned long long)std::get<1>(keys[i]), std::get<2>(keys[i]).c_str());
-			}
+			if(char days_text[16] = {}; GetEnvironmentVariableA("MERCATOR_CLOCK_PROFILE", days_text, sizeof(days_text))) run_clock_days(days_text);
 			// MERCATOR_MAP_CAPTURE=<file.bmp>: the political map with country names after MERCATOR_CLOCK_PROFILE's days, at
 			// MERCATOR_MAP_CAPTURE_SIZE (WIDTHxHEIGHT, default 2560x1280), without the interface.
 			if(wchar_t capture_path[512] = {}; GetEnvironmentVariableW(L"MERCATOR_MAP_CAPTURE", capture_path, DWORD(std::size(capture_path)))) {
@@ -6345,31 +6396,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.show_vegetation = true;
 				}
 			}
-			// MERCATOR_UNITS_DUMP=<file>: every country's land regiments and ships (after MERCATOR_CLOCK_PROFILE's days), then its
-			// infantry, cavalry and artillery regiments, military technology and chosen units, for comparing the AI's recruiting
-			// and army mix with a save: "TAG regiments ships infantry cavalry artillery mil_tech <infantry> <cavalry> <artillery>".
-			if(char units_path[512] = {}; GetEnvironmentVariableA("MERCATOR_UNITS_DUMP", units_path, sizeof(units_path))) {
-				std::ofstream units(units_path);
-				std::vector<std::array<size_t, 5>> count(data.catalog.countries.size(), {0, 0, 0, 0, 0});
-				for(auto const& army : data.catalog.armies) {
-					if(army.owner >= count.size()) continue;
-					count[army.owner][army.navy ? 1 : 0] += army.units.size();
-					if(!army.navy)
-						for(auto const& u : army.units) {
-							auto const& kind = data.catalog.unit_types[u.type].kind;
-							++count[army.owner][kind == "cavalry" ? 3 : kind == "artillery" ? 4 : 2];
-						}
-				}
-				for(size_t id = 1; id < data.catalog.countries.size(); ++id) {
-					auto const& k = data.catalog.countries[id];
-					if(!k.owned) continue;
-					units << k.tag;
-					for(const size_t n : count[id]) units << " " << n;
-					units << " " << k.tech[2];
-					for(size_t kind = 0; kind < 3; ++kind) units << " " << (k.unit_keys[kind].empty() ? "-" : k.unit_keys[kind]);
-					units << "\n";
-				}
-			}
+			write_units_dump();
 			// MERCATOR_MAP_DUMP=<file>: each province's EU4 id, area, region, superregion, continent, trade node, coastal, HRE,
 			// water and neighbours (EU4 ids), for prototyping AI scores against a save.
 			if(char map_path[512] = {}; GetEnvironmentVariableA("MERCATOR_MAP_DUMP", map_path, sizeof(map_path))) {

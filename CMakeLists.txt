@@ -681,6 +681,12 @@ if(WIN32 AND BUILD_TESTING AND MERCATOR_GPU_TESTS)
 		set_tests_properties(mercator_gpu_eu4_interface PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
 			ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
 
+		# MERCATOR_HEADLESS: the campaign's start and 30 days with no window or OpenGL context, ending with a state dump.
+		add_test(NAME mercator_sim_headless COMMAND $<TARGET_FILE:Alice> --eu4-map-ui
+			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}/headless.bmp")
+		set_tests_properties(mercator_sim_headless PROPERTIES TIMEOUT 120
+			ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_HEADLESS=1;MERCATOR_CLOCK_PROFILE=30;MERCATOR_STATE_DUMP=${_gpu_dir}/headless-state.txt;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
+
 		add_test(NAME mercator_gpu_eu4_external_ui COMMAND $<TARGET_FILE:Alice> --eu4-map-ui
 			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}/external-interface.bmp")
 		set_tests_properties(mercator_gpu_eu4_external_ui PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
