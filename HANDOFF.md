@@ -206,6 +206,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **War losses per party** (preview_catalog::war::participants, `preview_war_record_loss`; contract in
+  docs/CAMPAIGN_PERSISTENCE.md "Wars: parties and losses"): Codex's 21-value losses.members layout (Harbor #206),
+  credited to the unit's owner from land battles, naval battles (sunk, captured), assaults and attrition. Attrition goes
+  to the owner's oldest war (not traced). `<MERCATOR_STATE_DUMP>.wars` lists them. AI runs identical to spd-*.
 - **Detach damaged** (`preview_detach_damaged`; unit card army_detach_damaged): check FUN_140345420, command
   0x141d1d8d0 (validity FUN_140d635d0, execute FUN_140d63300). Every regiment or ship below full strength moves to a
   new unit, which becomes the selection; refused in combat (CANT_DETACH_IN_COMBAT). Not ported: the troops-aboard
@@ -257,7 +261,6 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   regiment or two under-strength regiments of a kind; else CANNOT_CONSOLIDATE_FULL_STRENGTH); merge FUN_140d691f0 in
   army order within a unit type, morale averaged by men (FUN_140adde10), empty donors removed. Not ported: the
   unidentified +0x64 key and Shift-click. The AI never uses it, so AI runs are unchanged.
-- **Detach damaged** is naval (UNIT_DETACH_DAMAGED / UNIT_AUTO_REPAIR_DAMAGED); its command is not yet located.
 - **Army speed** (`preview_army_speed_factor`, FUN_1401a6800 "vSpeed"): daily progress x (1 + movement_speed + maneuver
   x 0.05 + FORCE_MARCH_FACTOR + HOSTILE_TERRITORY_SPEED_MODIFIER when hostile) x (ARTILLERY/INFANTRY/CAVALRY_SPEED of the
   slowest kind / INFANTRY_SPEED). Not ported: shattered retreat, province local_*_movement_speed, attached armies.
