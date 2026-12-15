@@ -6391,10 +6391,21 @@ inline bool preview_repeal_policy(preview_catalog& catalog, unsigned country, si
 // FUN_140b7caf0 / FUN_140307370). The cost (FUN_140951980 type 3): NCountry.PS_BUY_GENERAL x (1 + leader_cost
 // (modifier 0x14e) + general_cost (0x133)), finished as every power cost with all_power_cost (FUN_1409524d0), paid in
 // military power (+0x268). Not ported: the division by (1 - x) for a negative value at country +0x2448 +0x38.
-inline double preview_recruit_general_cost(preview_catalog const& catalog, preview_country const& c) {
-	return std::floor(catalog.defines.get("NCountry.PS_BUY_GENERAL", 50.0) *
-		(1.0 + preview_country_modifier(c, "leader_cost") + preview_country_modifier(c, "general_cost")) *
+// The other kinds (CCreateLeaderCommand FUN_14086c1a0, leader type +0x58: 0 general, 1 admiral, 2 conquistador,
+// 3 explorer): cost types 4 / 5 / 6 are PS_BUY_ADMIRAL x (1 + leader_cost + admiral_cost (0x176)), PS_BUY_CONQUISTADOR
+// and PS_BUY_EXPLORER x (1 + leader_cost); the admiral and explorer are paid in diplomatic power (+0x264), the general
+// and conquistador in military.
+enum class preview_leader_kind : uint8_t { general = 0, admiral = 1, conquistador = 2, explorer = 3 };
+inline bool preview_leader_kind_naval(preview_leader_kind k) { return k == preview_leader_kind::admiral || k == preview_leader_kind::explorer; }
+inline double preview_recruit_leader_cost(preview_catalog const& catalog, preview_country const& c, preview_leader_kind kind) {
+	static constexpr std::array<char const*, 4> defines{"NCountry.PS_BUY_GENERAL", "NCountry.PS_BUY_ADMIRAL", "NCountry.PS_BUY_CONQUISTADOR", "NCountry.PS_BUY_EXPLORER"};
+	const double kind_cost = kind == preview_leader_kind::general ? preview_country_modifier(c, "general_cost") :
+		kind == preview_leader_kind::admiral ? preview_country_modifier(c, "admiral_cost") : 0.0;
+	return std::floor(catalog.defines.get(defines[size_t(kind)], 50.0) * (1.0 + preview_country_modifier(c, "leader_cost") + kind_cost) *
 		std::max(0.1, 1.0 + preview_country_modifier(c, "all_power_cost")));
+}
+inline double preview_recruit_general_cost(preview_catalog const& catalog, preview_country const& c) {
+	return preview_recruit_leader_cost(catalog, c, preview_leader_kind::general);
 }
 // A new general's pips (leader.cpp FUN_140863420), from its power: army tradition (country +0xe40, FUN_1402c6180) x
 // NMilitary.REGULAR_LEADER_POWER, in thousandths as the exe has them.
@@ -6407,17 +6418,25 @@ inline double preview_recruit_general_cost(preview_catalog const& catalog, previ
 //  - Each remaining pip: rand % 10: 0 siege, 1-3 shock, 4-6 fire, 7-9 maneuver.
 //  - Each skill is clamped to 0 .. its maximum. The exe's maximum lookup is by index (siege, shock, fire, maneuver),
 //    which may not pair with the slot order; Mercator pairs maxima by skill name (they differ only with max_general_*).
+// The other kinds (FUN_140863420 by leader type, FUN_1408622b0, FUN_14086c1a0): admirals and explorers draw on navy
+// tradition (+0xe44) with the max_admiral_* maxima and leader_naval_fire / _shock / leader_naval_manuever (plus
+// leader_siege); conquistadors and explorers scale the tradition by NMilitary.EXPLORER_LEADER_POWER instead of
+// REGULAR_LEADER_POWER. The roll is otherwise the general's.
 // Returns fire, shock, maneuver, siege (preview_army::general_pips order).
-inline std::array<int, 4> preview_roll_general_pips(preview_catalog const& catalog, preview_country const& c, std::mt19937& random) {
+inline std::array<int, 4> preview_roll_leader_pips(preview_catalog const& catalog, preview_country const& c, preview_leader_kind kind, std::mt19937& random) {
+	const bool naval = preview_leader_kind_naval(kind);
 	const auto fixed = [](double v) { return (long long)std::llround(v * 1000.0); };
 	const auto whole = [&](char const* key) { return int(fixed(preview_country_modifier(c, key)) / 1000); };
 	const int base_max = int(catalog.defines.get("NMilitary.LEADER_MAX_PIPS", 6));
 	// fire, shock, maneuver, siege
-	const std::array<int, 4> maxima{base_max + whole("max_general_fire"), base_max + whole("max_general_shock"),
-		base_max + whole("max_general_maneuver"), base_max + whole("max_general_siege")};
+	const std::array<int, 4> maxima = naval ?
+		std::array<int, 4>{base_max + whole("max_admiral_fire"), base_max + whole("max_admiral_shock"), base_max + whole("max_admiral_maneuver"), base_max + whole("max_admiral_siege")} :
+		std::array<int, 4>{base_max + whole("max_general_fire"), base_max + whole("max_general_shock"), base_max + whole("max_general_maneuver"), base_max + whole("max_general_siege")};
 	const long long sum = maxima[0] + maxima[1] + maxima[2] + maxima[3];
 	const long long quarter = sum * 1000 * 1000 / 4000;
-	const long long power = fixed(c.military.army_tradition) * fixed(catalog.defines.get("NMilitary.REGULAR_LEADER_POWER", 1.0)) / 1000;
+	const bool scout = kind == preview_leader_kind::conquistador || kind == preview_leader_kind::explorer;
+	const long long power = fixed(naval ? c.navy_tradition : c.military.army_tradition) *
+		fixed(scout ? catalog.defines.get("NMilitary.EXPLORER_LEADER_POWER", 0.8) : catalog.defines.get("NMilitary.REGULAR_LEADER_POWER", 1.0)) / 1000;
 	const long long low = power * 1000 / 100000 * quarter / 1000;
 	int minimum = int(low / 1000 + (low % 1000 != 0 && low > 0 ? 1 : 0)) + 1;
 	minimum = std::max(minimum, int(catalog.defines.get("NMilitary.LEADER_MIN_PIPS", 1)));
@@ -6432,9 +6451,9 @@ inline std::array<int, 4> preview_roll_general_pips(preview_catalog const& catal
 		total -= each * 4;
 	}
 	pips[3] += whole("leader_siege");
-	pips[2] += whole("leader_land_manuever");
-	pips[0] += whole("leader_land_fire");
-	pips[1] += whole("leader_land_shock");
+	pips[2] += whole(naval ? "leader_naval_manuever" : "leader_land_manuever");
+	pips[0] += whole(naval ? "leader_naval_fire" : "leader_land_fire");
+	pips[1] += whole(naval ? "leader_naval_shock" : "leader_land_shock");
 	for(; total > 0; --total) {
 		const int r = draw(10);
 		++pips[r == 0 ? 3 : r < 4 ? 1 : r < 7 ? 0 : 2];
@@ -6442,8 +6461,19 @@ inline std::array<int, 4> preview_roll_general_pips(preview_catalog const& catal
 	for(size_t i = 0; i < 4; ++i) pips[i] = std::clamp(pips[i], 0, std::max(0, maxima[i]));
 	return pips;
 }
+inline std::array<int, 4> preview_roll_general_pips(preview_catalog const& catalog, preview_country const& c, std::mt19937& random) {
+	return preview_roll_leader_pips(catalog, c, preview_leader_kind::general, random);
+}
 inline bool preview_can_recruit_general(preview_catalog const& catalog, preview_country const& c) {
 	return preview_recruit_general_cost(catalog, c) <= std::floor(c.military.power[2]);
+}
+// The military view's other recruit buttons (FUN_140fafb40): the cost within the power; the admiral also needs a
+// naval force limit of at least 1, the explorer and conquistador may_explore and not can_not_build_colonies.
+inline bool preview_can_recruit_leader(preview_catalog const& catalog, preview_country const& c, preview_leader_kind kind) {
+	if(kind == preview_leader_kind::general) return preview_can_recruit_general(catalog, c);
+	if(kind == preview_leader_kind::admiral && std::floor(c.economy.naval_force_limit) < 1) return false;
+	if(kind != preview_leader_kind::admiral && (preview_country_modifier(c, "may_explore") <= 0 || preview_country_modifier(c, "can_not_build_colonies") > 0)) return false;
+	return preview_recruit_leader_cost(catalog, c, kind) <= std::floor(c.military.power[preview_leader_kind_naval(kind) ? 1 : 2]);
 }
 // The recruit: pays the cost, rolls the pips and names the general from the country's leader_names (random, as
 // FUN_140313d90 picks), and adds it to the country's leaders unassigned (catalog.management, as the start leaders).
@@ -6459,6 +6489,28 @@ inline bool preview_recruit_general(preview_catalog& catalog, unsigned country) 
 	record.leaders.push_back(L"General \u00b7 " + name);
 	record.leader_frames.push_back({1, uint8_t(pips[0] + 1), uint8_t(pips[1] + 1), uint8_t(pips[2] + 1), uint8_t(pips[3] + 1)});
 	record.roster.push_back({catalog.next_leader_id++, 1, name, pips, catalog.start_days + int(catalog.today), INT_MAX});
+	return true;
+}
+// Recruiting an admiral, conquistador or explorer: as the general, with the kind's cost, power, pips and leader frame
+// (2 admiral, 3 conquistador, 4 explorer).
+inline bool preview_recruit_leader(preview_catalog& catalog, unsigned country, preview_leader_kind kind) {
+	if(kind == preview_leader_kind::general) return preview_recruit_general(catalog, country);
+	if(!country || country >= catalog.countries.size() || country >= catalog.management.size()) return false;
+	auto& c = catalog.countries[country];
+	if(!preview_can_recruit_leader(catalog, c, kind)) return false;
+	c.military.power[preview_leader_kind_naval(kind) ? 1 : 2] -= preview_recruit_leader_cost(catalog, c, kind);
+	std::mt19937 random(uint32_t(catalog.today) * 7919u + country * 31u + 17u + uint32_t(kind) * 104729u + preview_seed_salt);
+	const auto pips = preview_roll_leader_pips(catalog, c, kind, random);
+	static constexpr std::array<char const*, 4> title_keys{"GENERAL", "ADMIRAL", "CONQUISTADOR", "EXPLORER"};
+	static constexpr std::array<char const*, 4> titles{"General", "Admiral", "Conquistador", "Explorer"};
+	const auto title_found = catalog.event_texts.find(title_keys[size_t(kind)]);
+	const std::wstring title = title_found != catalog.event_texts.end() && !title_found->second.empty() ? title_found->second : simple_fs::utf8_to_native(titles[size_t(kind)]);
+	std::wstring name = c.leader_names.empty() ? title : c.leader_names[random() % c.leader_names.size()];
+	const uint8_t frame = uint8_t(size_t(kind) == 1 ? 2 : size_t(kind) == 2 ? 3 : 4);
+	auto& record = catalog.management[country];
+	record.leaders.push_back(title + L" \u00b7 " + name);
+	record.leader_frames.push_back({frame, uint8_t(pips[0] + 1), uint8_t(pips[1] + 1), uint8_t(pips[2] + 1), uint8_t(pips[3] + 1)});
+	record.roster.push_back({catalog.next_leader_id++, frame, name, pips, catalog.start_days + int(catalog.today), INT_MAX});
 	return true;
 }
 // Reducing war exhaustion (eu4.exe power spending type 0x16). Cost (FUN_1409526d0 case 0x16): NCountry.PS_REDUCE_WAREXHAUSTION

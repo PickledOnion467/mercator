@@ -1454,6 +1454,13 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::recruit_leader:
+			// The military view's Recruit Admiral (1) / Conquistador (2) / Explorer (3) buttons (preview_recruit_leader).
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1 && target.argument <= 3) {
+				preview_recruit_leader(data.catalog, unsigned(player), preview_leader_kind(target.argument));
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::leader_open:
 			// The army card's leader button opens the leader picker for the selected army of the player's; again closes it.
 			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
@@ -11023,6 +11030,28 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									<< " at_work " << preview_missionary_at(cat, province);
 							}
 							frame_profile << '\n';
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_RECRUIT_LEADER=1: the military view's Recruit Admiral / Conquistador / Explorer buttons are
+					// clicked in turn; each prints whether it was allowed, the cost and the new leader's frame and pips.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_RECRUIT_LEADER").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							auto& c = cat.countries[player];
+							for(unsigned kind = 1; kind <= 3; ++kind) {
+								const auto k = preview_leader_kind(kind);
+								const size_t before = cat.management[player].roster.size();
+								frame_profile << "# recruit_leader kind " << kind << " can " << preview_can_recruit_leader(cat, c, k) << " cost " << preview_recruit_leader_cost(cat, c, k)
+									<< " dip " << c.military.power[1] << " mil " << c.military.power[2];
+								view.activate_ui({preview_ui_action::recruit_leader, kind});
+								frame_profile << " -> dip " << c.military.power[1] << " mil " << c.military.power[2];
+								if(cat.management[player].roster.size() > before) {
+									auto const& r = cat.management[player].roster.back();
+									frame_profile << " new " << simple_fs::native_to_utf8(cat.management[player].leaders.back()) << " frame " << int(r.type) << " pips " << r.pips[0] << r.pips[1] << r.pips[2] << r.pips[3];
+								}
+								frame_profile << '\n';
+							}
 						});
 					}
 					// MERCATOR_FRAME_PROFILE_SCORCH=1: the player's largest land army clicks Scorch Earth; its refusals, then the

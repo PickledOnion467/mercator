@@ -4835,24 +4835,30 @@ guiTypes = {
 						name = "military_button_recruit_conquistador"
 						position = { x = 267 y = 840 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_recruit_conquistador"
+						mercator_action = "recruit_leader"
+						mercator_argument = "2"
 						mercator_enabled_when = "mil_can_recruit_conquistador"
-						mercator_tooltip = "Recruit a conquistador: not simulated yet."
+						mercator_tooltip = "{mil_recruit_conquistador_tooltip}"
 						mercator_min_viewport = { x = 0 y = 1048 }
 					}
 					guiButtonType = {
 						name = "military_button_recruit_admiral"
 						position = { x = 319 y = 840 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_recruit_admiral"
+						mercator_action = "recruit_leader"
+						mercator_argument = "1"
 						mercator_enabled_when = "mil_can_recruit_admiral"
-						mercator_tooltip = "Recruit an admiral: not simulated yet."
+						mercator_tooltip = "{mil_recruit_admiral_tooltip}"
 						mercator_min_viewport = { x = 0 y = 1048 }
 					}
 					guiButtonType = {
 						name = "military_button_recruit_explorer"
 						position = { x = 371 y = 840 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_recruit_explorer"
+						mercator_action = "recruit_leader"
+						mercator_argument = "3"
 						mercator_enabled_when = "mil_can_recruit_explorer"
-						mercator_tooltip = "Recruit an explorer: not simulated yet."
+						mercator_tooltip = "{mil_recruit_explorer_tooltip}"
 						mercator_min_viewport = { x = 0 y = 1048 }
 					}
 					guiButtonType = {

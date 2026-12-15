@@ -1201,6 +1201,42 @@ int main(int argc, char** argv) {
 			catalog.defines.values["NCountry.PS_BUY_GENERAL"] = 5; // a mod's cost
 			expect(preview_recruit_general_cost(catalog, k) == 5 && preview_recruit_general(catalog, 1), "a mod's general cost was not used");
 		}
+		// Admirals, conquistadors and explorers (FUN_14086c1a0 cost types 4-6 and power kind, FUN_140863420 naval pips).
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(2);
+			catalog.management.resize(2);
+			auto& k = catalog.countries[1];
+			k.owned = true;
+			k.military.power = {0, 120, 120};
+			expect(!preview_can_recruit_leader(catalog, k, preview_leader_kind::admiral) && !preview_can_recruit_leader(catalog, k, preview_leader_kind::explorer),
+				"an admiral without a naval force limit or an explorer without may_explore could be recruited");
+			k.economy.naval_force_limit = 3;
+			k.start_modifiers["may_explore"] = 1;
+			k.start_modifiers["admiral_cost"] = -.2;
+			expect(preview_recruit_leader_cost(catalog, k, preview_leader_kind::admiral) == 40 && preview_recruit_leader_cost(catalog, k, preview_leader_kind::explorer) == 50,
+				"admiral_cost was not applied to admirals only");
+			expect(preview_recruit_leader(catalog, 1, preview_leader_kind::admiral) && k.military.power[1] == 80 && k.military.power[2] == 120 &&
+				catalog.management[1].leader_frames.back()[0] == 2, "an admiral did not cost diplomatic power or get the admiral frame");
+			expect(preview_recruit_leader(catalog, 1, preview_leader_kind::conquistador) && k.military.power[2] == 70 && catalog.management[1].leader_frames.back()[0] == 3,
+				"a conquistador did not cost military power");
+			expect(preview_recruit_leader(catalog, 1, preview_leader_kind::explorer) && k.military.power[1] == 30 && catalog.management[1].leader_frames.back()[0] == 4,
+				"an explorer did not cost diplomatic power");
+			// Naval pips: navy tradition, not army tradition; leader_naval_fire, not leader_land_fire.
+			k.military.army_tradition = 100;
+			k.start_modifiers["leader_naval_fire"] = 2;
+			std::mt19937 random(3);
+			int most = 0, least_fire = 99;
+			for(int n = 0; n < 200; ++n) {
+				const auto p = preview_roll_leader_pips(catalog, k, preview_leader_kind::admiral, random);
+				most = std::max(most, p[0] + p[1] + p[2] + p[3]);
+				least_fire = std::min(least_fire, p[0]);
+			}
+			expect(most <= 8 && least_fire >= 2, "an admiral's pips used army tradition or ignored leader_naval_fire");
+			catalog.defines.values["NCountry.PS_BUY_EXPLORER"] = 10; // a mod's cost
+			expect(preview_recruit_leader_cost(catalog, k, preview_leader_kind::explorer) == 10, "a mod's explorer cost was not used");
+		}
 		// Policies (FUN_140958e10 enact, FUN_1409594d0 repeal, FUN_14095a000 cost): both idea groups full, one per policy,
 		// up to the possible number; locked for MINIMUM_POLICY_TIME years; active beyond the free cost POLICY_COST a month.
 		{

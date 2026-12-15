@@ -199,6 +199,13 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - At day 30 no country pays (probe `MERCATOR_FRAME_PROFILE_LEADER_UPKEEP`; FRA land 2/2). A third recruited
     general costs France 1 military power a month.
   - The military view's ARMY/NAVY_LEADER_LABEL uses the same counts and pools.
+- **Recruit admiral / conquistador / explorer** (`preview_recruit_leader`, military view buttons, action recruit_leader
+  1-3): CCreateLeaderCommand FUN_14086c1a0. Cost types 4-6 (PS_BUY_ADMIRAL x (1 + leader_cost + admiral_cost);
+  conquistador and explorer x (1 + leader_cost)); admiral and explorer paid in diplomatic power. Pips FUN_140863420:
+  naval kinds use navy tradition, max_admiral_* and leader_naval_*; conquistador and explorer scale by
+  EXPLORER_LEADER_POWER. Requirements: admiral naval force limit >= 1; the others may_explore and not
+  can_not_build_colonies. Live (hook RECRUIT_LEADER, ENG): Admiral Davis for 50 dip; the others refused. Explorers and
+  conquistadors can be recruited but exploring (terra incognita) is still not modelled.
 - **Scorched earth** (`preview_scorch_refusals` / `preview_scorch_earth`, troop panel button): check FUN_140344a40
   (colony, devastation >= 90, already scorched, not controller/owner/enemy, not at war, retreating, PS_SCORCH_EARTH
   power; all refusals listed); effect FUN_140d58840: devastation + SCORCHED_DEVASTATION_IMPACT, scorched_earth for
