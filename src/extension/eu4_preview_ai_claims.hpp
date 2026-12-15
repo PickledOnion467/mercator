@@ -82,7 +82,9 @@ inline bool preview_ai_plus18_attitude(preview_catalog const& catalog, unsigned 
 }
 // What preview_fabricate_score asks about the actor and a province's owner, the same for every province of that owner
 // (worked out once per owner when a whole list is scored).
-struct preview_fabricate_owner_facts { bool attitude = false, domineering = false, domineering_claimed = false, any_cb = false; };
+// any_cb (whether the actor has any casus belli on the owner) is costly (it evaluates the CB triggers) and is read only
+// after the score's cheaper checks, so it is worked out on first use: -1 until then.
+struct preview_fabricate_owner_facts { bool attitude = false, domineering = false, domineering_claimed = false; mutable int8_t any_cb = -1; };
 inline preview_fabricate_owner_facts preview_fabricate_owner(preview_catalog const& catalog, unsigned actor, unsigned owner) {
 	auto const& a = catalog.countries[actor];
 	preview_fabricate_owner_facts f;
@@ -95,7 +97,6 @@ inline preview_fabricate_owner_facts preview_fabricate_owner(preview_catalog con
 				f.domineering_claimed = true;
 				break;
 			}
-	f.any_cb = preview_any_casus_belli(catalog, actor, owner);
 	return f;
 }
 inline int preview_fabricate_score(preview_catalog const& catalog, unsigned actor, uint16_t p, int value,
@@ -109,7 +110,9 @@ inline int preview_fabricate_score(preview_catalog const& catalog, unsigned acto
 	if(std::ranges::find(prof.core_countries, actor) != prof.core_countries.end()) return 0;
 	if(a.overlord == owner || catalog.countries[owner].overlord == actor) return 0;
 	if(std::ranges::find(a.allies, owner) != a.allies.end()) return 0;
-	const auto facts = known ? *known : preview_fabricate_owner(catalog, actor, owner);
+	preview_fabricate_owner_facts own_facts;
+	if(!known) own_facts = preview_fabricate_owner(catalog, actor, owner);
+	auto const& facts = known ? *known : own_facts;
 	if(!facts.attitude) return 0;
 	if(facts.domineering) {
 		if(facts.domineering_claimed) return 0;
@@ -122,6 +125,7 @@ inline int preview_fabricate_score(preview_catalog const& catalog, unsigned acto
 	int antagonism = 0;
 	for(auto const& [t, v] : a.ai_antagonism) if(t == owner) { antagonism = v; break; }
 	score = int(int64_t(score) * ((int64_t(antagonism) + 100) * 10) / 1000);
+	if(facts.any_cb < 0) facts.any_cb = preview_any_casus_belli(catalog, actor, owner) ? 1 : 0;
 	if(facts.any_cb) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_OTHER_CB_FACTOR", 0.0) / 1000);
 	if(score <= 0) return 0;
 	if(!preview_borders_country(catalog, p, actor)) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_NOT_ADJACENT_FACTOR", 0.5) / 1000);
