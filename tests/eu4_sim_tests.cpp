@@ -1203,6 +1203,40 @@ int main(int argc, char** argv) {
 			c.legitimacy = 79;
 			expect(preview_ai_wants_strengthen_government(catalog, c), "an AI monarchy at 79 legitimacy would not strengthen");
 		}
+		// Raising the government rank (FUN_1403167b0 / FUN_140317620 / executor FUN_1402bac00 / FUN_140317110).
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(3);
+			catalog.province_profiles.resize(3);
+			auto& c = catalog.countries[1];
+			c.owned = 1;
+			c.rank = 1;
+			c.capital = 1;
+			c.total_development = 299;
+			c.prestige = 60;
+			catalog.rank_modifiers[1] = {{"diplomats", 0.0}};
+			catalog.rank_modifiers[2] = {{"global_unrest", -1.0}};
+			c.start_modifiers["global_unrest"] = 0;
+			expect(std::string(preview_rank_upgrade_refusal(catalog, 1)) == "CANNOT_UPGRADE_RANK_NEED_DEVELOPMENT", "a duchy under 300 development could rise");
+			c.total_development = 300;
+			catalog.province_profiles[1].hre = true;
+			catalog.countries[2].owned = 1;
+			catalog.countries[2].is_emperor = true;
+			expect(std::string(preview_rank_upgrade_refusal(catalog, 1)) == "CANNOT_UPGRADE_RANK_HRE", "an Empire member could rise above HRE_MAX_RANK");
+			c.is_elector = true;
+			expect(preview_upgrade_rank(catalog, 1) && c.rank == 2 && c.prestige == 100 && c.start_modifiers["global_unrest"] == -1.0,
+				"an elector at 300 development and 60 prestige did not become a kingdom with +50 prestige and rank 2's modifiers");
+			expect(std::string(preview_rank_upgrade_refusal(catalog, 1)) == "CANNOT_UPGRADE_RANK_HRE_ELECTOR", "an elector could rise above kingdom");
+			c.is_elector = false;
+			catalog.province_profiles[1].hre = false;
+			c.total_development = 999;
+			expect(std::string(preview_rank_upgrade_refusal(catalog, 1)) == "CANNOT_UPGRADE_RANK_NEED_DEVELOPMENT", "a kingdom under 1000 development could rise");
+			catalog.defines.values["NCountry.MIN_DEVELOPMENT_FOR_GOV_RANK_3"] = 900; // a mod's requirement
+			expect(std::string(preview_rank_upgrade_refusal(catalog, 1)).empty(), "a mod's development requirement was not used");
+			catalog.defines.values["NCountry.MAX_GOV_RANK"] = 2;
+			expect(std::string(preview_rank_upgrade_refusal(catalog, 1)) == "CANNOT_UPGRADE_RANK_MAX_RANK", "a country could rise above MAX_GOV_RANK");
+		}
 		// An occupied province's trade power counts for its controller, with its mercantilism, and occupied's -0.5 added
 		// (Harbor #275: KAZ, mercantilism 9, occupying PRM's capital Perm, dev 8 and centre 1: 6.6 x 0.68 = 4.488).
 		{

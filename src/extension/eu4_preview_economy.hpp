@@ -224,6 +224,14 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 	const double gold_mine_size = catalog.defines.get("NEconomy.GOLD_MINE_SIZE", 40.0);
 	const double capital_autonomy = catalog.defines.get("NEconomy.CAPITAL_MAX_AUTONOMY", 0.0); // the capital's autonomy is at most this
 	for(auto& country : catalog.countries) country.economy = {};
+	// total_development (the trigger, the rank requirement): the owned provinces' development, recounted here (it was
+	// the start date's).
+	for(auto& country : catalog.countries) country.total_development = 0;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		if(const unsigned owner = catalog.owners[p]; owner && owner < catalog.countries.size()) {
+			auto const& d = catalog.province_profiles[p].development;
+			catalog.countries[owner].total_development += int64_t(d[0]) + int64_t(d[1]) + int64_t(d[2]);
+		}
 	catalog.province_tax.assign(catalog.owners.size(), 0.0);
 	catalog.province_production.assign(catalog.owners.size(), 0.0);
 	catalog.province_trade_value.assign(catalog.owners.size(), 0.0);

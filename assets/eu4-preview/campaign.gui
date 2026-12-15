@@ -1575,8 +1575,8 @@ guiTypes = {
 				mercator_when = "page_government&!reform_list_shown"
 				# interface/countrygovernmentview.gui government_change (10, 104) and government_upgrade (3, 150), with this
 				# window's (+7, +10). government_change is drawn enabled, as EU4 shows it at the start (its rule in FUN_140f35910
-				# is not applied). FUN_140f35910 sets government_upgrade's frame to the country's rank, enabled when it can rise
-				# (FUN_1403167b0, not simulated: disabled). Neither action is simulated.
+				# is not applied; changing the government type is not simulated). FUN_140f35910 sets government_upgrade's frame
+				# to the country's rank, enabled when it can rise (FUN_1403167b0; preview_upgrade_rank).
 				guiButtonType = {
 					name = "government_change"
 					position = { x = 17 y = 114 }
@@ -1588,8 +1588,9 @@ guiTypes = {
 					position = { x = 10 y = 160 }
 					quadTextureSprite = "GFX_government_upgrade_strip"
 					mercator_frame_binding = "nation_rank"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Increase Rank\\nRaising the country's rank is not simulated yet."
+					mercator_action = "upgrade_rank"
+					mercator_enabled_when = "nation_can_upgrade_rank"
+					mercator_tooltip = "{nation_upgrade_rank_tooltip}"
 				}
 				# interface/countrygovernmentview.gui strengthen_government (56, 188) with this window's (+7, +10). EU4 shows it
 				# disabled at the start (FUN_140f35910 sets it from FUN_1403f78e0: no 100 military power).

@@ -218,6 +218,14 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Stale states dropped** (preview_drop_stale_states in world_preview_catalog.hpp; Harbor #266): after a peace
   cession, an annexation or a colonial-nation release, the losing country's states in areas where it owns nothing are
   removed (inferred from saves' map_area_data). Identical to b6 over 1100 days.
+- **Raising the government rank** (government view's government_upgrade; preview_upgrade_rank in eu4_preview_events.hpp):
+  FUN_1403167b0 precondition, FUN_140317620 allowed rank (MAX_GOV_RANK; a reform's fixed_rank; the emperor held at the
+  maximum; subject types' max_government_rank; Empire members HRE_MAX_RANK, electors HRE_MAX_RANK_ELECTOR), development
+  and prestige requirements, executor FUN_1402bac00. The executor adds the MIN_PRESTIGE_FOR_GOV_RANK_* value itself
+  (+50 kingdom, +75 empire; 0x14233e4fc confirmed by the loader and the raw `mov`), not PRESTIGE_GAIN_*: worth a live
+  check. Rank modifiers (common/government_ranks) are swapped. The AI raises its rank whenever allowed (FUN_1400b0fa0,
+  daily, before making states); none did in 1100 days (b9 unchanged). total_development is now recounted in
+  preview_aggregate_economy (it was the start date's).
 - **Strengthen government** (government view; preview_strengthen_government in eu4_preview_events.hpp): FUN_1403f78e0
   precondition, FUN_1403f8520 executor, cost case 0x23 (PS_STRENGTHEN_GOVERNMENT, military power). The value raised by
   eu4.exe's order: horde unity, meritocracy, legitimacy (monarchy), republican tradition (republic or dictatorship),

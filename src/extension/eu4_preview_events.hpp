@@ -6856,6 +6856,88 @@ inline bool preview_strengthen_government(preview_catalog& catalog, preview_coun
 	value = std::clamp(value + preview_strengthen_government_gain(catalog, v), 0.0, 100.0);
 	return true;
 }
+// Raising the government rank (the government view's government_upgrade; set-rank command, vtable 141c53918).
+// The rank a country may hold when it asks for `wanted` (FUN_140317620): above NCountry.MAX_GOV_RANK it is refused
+// (CANNOT_UPGRADE_RANK_MAX_RANK). A reform's fixed_rank (the last one in the reform list, the basic reform first) holds
+// the rank (CANNOT_UPGRADE_RANK_FIXED_RANK), and the Holy Roman Emperor's is held at the maximum. Otherwise a subject
+// is capped at its type's max_government_rank (0: none; CANNOT_UPGRADE_RANK_SUBJECT), and a country whose capital is
+// in the Empire at NCountry.HRE_MAX_RANK_ELECTOR (an elector) or HRE_MAX_RANK (CANNOT_UPGRADE_RANK_HRE[_ELECTOR]).
+// Not modelled: the branch for a game without the Emperor DLC's rule (FUN_140317620 at 0x14031785e).
+struct preview_rank_check { int rank = 0; char const* refusal = ""; };
+inline preview_rank_check preview_allowed_rank(preview_catalog const& catalog, unsigned country, int wanted) {
+	auto const& c = catalog.countries[country];
+	const int max_rank = int(catalog.defines.get("NCountry.MAX_GOV_RANK", 3.0));
+	if(wanted > max_rank) return {std::max(1, max_rank), "CANNOT_UPGRADE_RANK_MAX_RANK"};
+	int fixed = 0;
+	const auto fixed_of = [&](std::string const& key) {
+		if(const auto d = catalog.reform_data_by_key.find(key); d != catalog.reform_data_by_key.end() && d->second.fixed_rank > 0) fixed = d->second.fixed_rank;
+	};
+	if(const auto basic = catalog.basic_reform_of.find(c.government_key); basic != catalog.basic_reform_of.end()) fixed_of(basic->second);
+	for(auto const& key : c.reform_keys) fixed_of(key);
+	const bool hre_exists = std::ranges::any_of(catalog.countries, [](auto const& k) { return k.owned && k.is_emperor; });
+	if(c.is_emperor && hre_exists) fixed = max_rank;
+	char const* refusal = "";
+	int rank = wanted;
+	if(fixed) {
+		if(fixed != wanted) refusal = "CANNOT_UPGRADE_RANK_FIXED_RANK_GENERIC";
+		rank = fixed;
+	} else {
+		if(c.overlord)
+			if(const auto cap = catalog.subject_max_rank.find(c.subject_type); cap != catalog.subject_max_rank.end() && cap->second > 0 && cap->second < rank) {
+				rank = cap->second;
+				refusal = "CANNOT_UPGRADE_RANK_SUBJECT";
+			}
+		const bool in_hre = c.capital && c.capital < catalog.province_profiles.size() && catalog.province_profiles[c.capital].hre;
+		if(hre_exists && in_hre) {
+			const int cap = int(catalog.defines.get(c.is_elector ? "NCountry.HRE_MAX_RANK_ELECTOR" : "NCountry.HRE_MAX_RANK", c.is_elector ? 2.0 : 1.0));
+			if(cap < rank) { rank = cap; refusal = c.is_elector ? "CANNOT_UPGRADE_RANK_HRE_ELECTOR" : "CANNOT_UPGRADE_RANK_HRE"; }
+		}
+	}
+	return {std::clamp(rank, 1, max_rank), refusal};
+}
+// The requirements for rank r (FUN_1403167b0): development (total_development) at least MIN_DEVELOPMENT_FOR_GOV_RANK_2
+// for 2, _3 for 3, _3 + (r - 2) x ADDITIONAL_MIN_DEVELOPMENT_FOR_GOV_RANK_X above; prestige at least
+// MIN_PRESTIGE_FOR_GOV_RANK_2 / _3 / _X. The prestige the upgrade adds (executor FUN_1402bac00) is that same
+// requirement (eu4.exe reads 0x14233e4fc / 4f8 / 4f4, not the PRESTIGE_GAIN defines its tooltip shows).
+inline double preview_rank_min_development(preview_catalog const& catalog, int r) {
+	if(r <= 2) return catalog.defines.get("NCountry.MIN_DEVELOPMENT_FOR_GOV_RANK_2", 300.0);
+	const double third = catalog.defines.get("NCountry.MIN_DEVELOPMENT_FOR_GOV_RANK_3", 1000.0);
+	return r == 3 ? third : third + double(r - 2) * catalog.defines.get("NCountry.ADDITIONAL_MIN_DEVELOPMENT_FOR_GOV_RANK_X", 500.0);
+}
+inline double preview_rank_min_prestige(preview_catalog const& catalog, int r) {
+	return r <= 2 ? catalog.defines.get("NCountry.MIN_PRESTIGE_FOR_GOV_RANK_2", 50.0) : r == 3 ? catalog.defines.get("NCountry.MIN_PRESTIGE_FOR_GOV_RANK_3", 75.0) :
+		catalog.defines.get("NCountry.MIN_PRESTIGE_FOR_GOV_RANK_X", 75.0);
+}
+// "" when the country may rise one rank, else the refusal key ("-" at the maximum with no message to show).
+inline char const* preview_rank_upgrade_refusal(preview_catalog const& catalog, unsigned country) {
+	if(!country || country >= catalog.countries.size()) return "-";
+	auto const& c = catalog.countries[country];
+	const int r = int(c.rank) + 1;
+	const auto allowed = preview_allowed_rank(catalog, country, r);
+	if(allowed.rank != r) return *allowed.refusal ? allowed.refusal : "CANNOT_UPGRADE_RANK_FIXED_RANK_GENERIC";
+	if(c.overlord && c.subject_type == "personal_union") return "CANNOT_UPGRADE_RANK_JUNIOR_PARTNER";
+	if(double(c.total_development) < preview_rank_min_development(catalog, r)) return "CANNOT_UPGRADE_RANK_NEED_DEVELOPMENT";
+	if(c.prestige < preview_rank_min_prestige(catalog, r)) return "CANNOT_UPGRADE_RANK_NEED_PRESTIGE";
+	return "";
+}
+// Sets the rank (FUN_140317110): the old rank's common/government_ranks modifiers out, the new one's in.
+inline void preview_set_government_rank(preview_catalog& catalog, preview_country& c, unsigned rank) {
+	if(rank == c.rank) return;
+	if(const auto old = catalog.rank_modifiers.find(c.rank); old != catalog.rank_modifiers.end())
+		for(auto const& [name, value] : old->second) { c.start_modifiers[name] -= value; preview_adjust_envoys(c, name, -value); }
+	c.rank = rank;
+	c.rank_defaulted = false;
+	if(const auto now = catalog.rank_modifiers.find(rank); now != catalog.rank_modifiers.end())
+		for(auto const& [name, value] : now->second) { c.start_modifiers[name] += value; preview_adjust_envoys(c, name, value); }
+}
+inline bool preview_upgrade_rank(preview_catalog& catalog, unsigned country) {
+	if(*preview_rank_upgrade_refusal(catalog, country)) return false;
+	auto& c = catalog.countries[country];
+	const int r = int(c.rank) + 1;
+	preview_set_government_rank(catalog, c, unsigned(r));
+	c.prestige = std::clamp(c.prestige + preview_rank_min_prestige(catalog, r), -100.0, 100.0); // AddPrestige (FUN_140333650)
+	return true;
+}
 inline bool preview_can_reduce_war_exhaustion(preview_catalog const& catalog, preview_country const& c) {
 	return c.war_exhaustion > 0.0 && preview_reduce_war_exhaustion_cost(catalog, c) <= c.military.power[1];
 }

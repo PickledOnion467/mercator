@@ -1708,6 +1708,13 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::upgrade_rank:
+			// The government view's rank button (FUN_1403167b0, executor FUN_1402bac00).
+			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
+				if(preview_upgrade_rank(data.catalog, unsigned(player))) preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::strengthen_government:
 			// The government view's Strengthen Government button (FUN_1403f78e0, executor FUN_1403f8520).
 			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
@@ -2582,6 +2589,13 @@ struct preview {
 			for(unsigned id = 1; id < sim.countries.size(); ++id)
 				if(!preview_human(sim, id, player_id) && int64_t(id % 15) == int64_t(sim.today % 15))
 					spent |= preview_ai_spend_power(sim, id, year, ai_spend_dice);
+			// Earlier in the same daily pass (FUN_1400b0fa0 at 0x1400b2135), every day: raising the government rank whenever
+			// FUN_1403167b0 allows it (the command adds the prestige; rank modifiers change, so the economy is aggregated).
+			for(unsigned id = 1; id < sim.countries.size(); ++id)
+				if(!preview_human(sim, id, player_id) && sim.countries[id].owned && preview_upgrade_rank(sim, id)) {
+					spent = true;
+					if(std::getenv("MERCATOR_AI_SPEND_DEBUG")) std::fprintf(stderr, "ai spend %s rank -> %u\n", sim.countries[id].tag.c_str(), sim.countries[id].rank);
+				}
 			// Earlier in the same daily pass, every day: making a state of a territory (FUN_1400a63c0); a new state drops the
 			// territory autonomy floor, so the economy is aggregated again.
 			{ const preview_clock_profile _p2("ai_make_states"); spent |= preview_ai_make_states(sim, player_id); }

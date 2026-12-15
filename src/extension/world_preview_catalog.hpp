@@ -1084,6 +1084,7 @@ struct preview_catalog {
 		std::vector<std::pair<std::string, double>> modifiers;
 		std::vector<std::pair<std::string, bool>> flags;
 		int duration = -1;
+		int fixed_rank = 0; // fixed_rank (0: none)
 		std::vector<std::string> attributes;
 		std::wstring name, effect, icon;
 	};
@@ -1125,6 +1126,8 @@ struct preview_catalog {
 	// transfer_trade_if_merchant_republic (the overlord a merchant republic).
 	std::unordered_map<std::string, std::pair<bool, bool>> subject_trade_transfer;
 	std::unordered_map<std::string, double> subject_forcelimit_share; // common/subject_types forcelimit_to_overlord (copy_from applied in order)
+	std::unordered_map<std::string, int> subject_max_rank; // common/subject_types max_government_rank (0: no limit; copy_from applied in order)
+	std::unordered_map<unsigned, std::vector<std::pair<std::string, double>>> rank_modifiers; // common/government_ranks: rank -> its modifiers
 	// common/subject_types trust_on_start: extra trust overlord and subject each get with the other at the game start
 	// (copy_from applied in order).
 	std::unordered_map<std::string, double> subject_trust_on_start;

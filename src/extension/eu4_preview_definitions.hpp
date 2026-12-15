@@ -432,6 +432,7 @@ struct preview_government_reform {
 	// Top-level succession attributes (heir, monarchy, is_elective, has_harem = yes/no), in file order.
 	std::vector<std::pair<std::string, bool>> flags;
 	int duration = -1; // the term in years (duration), -1 when the reform does not set it
+	int fixed_rank = 0; // fixed_rank: the government rank the reform holds (0: none)
 };
 inline void read_preview_government_reforms(mercator::eu4::script::Document const& doc,
 		std::unordered_map<std::string, preview_government_reform>& reforms) {
@@ -452,6 +453,7 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 					field.key == "royal_marriage" || field.key == "native_mechanic" || field.key == "allow_migration" || field.key == "has_devotion" || field.key == "lock_level_when_selected"))
 				reform.flags.emplace_back(field.key, field.value == "yes");
 			else if(!field.block && field.key == "duration") reform.duration = std::atoi(field.value.c_str());
+			else if(!field.block && field.key == "fixed_rank") reform.fixed_rank = std::atoi(field.value.c_str());
 			else if(field.block && field.key == "modifiers") reform.modifiers = preview_modifiers_of(doc, child);
 			else if(field.block && field.key == "factions") {
 				for(auto a = field.first_child; a; a = doc.nodes[a].next_sibling)
