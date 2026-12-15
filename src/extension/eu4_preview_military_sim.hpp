@@ -1176,8 +1176,8 @@ inline void preview_choose_lucky_nations(preview_catalog& catalog) {
 //  - military power (kind 2): the land leaders (generals and conquistadors) beyond the land pool;
 //  - diplomatic power (kind 1): the naval leaders (admirals and explorers) beyond the naval pool;
 //  - each costs NMilitary.LEADER_MAINTENANCE_COST.
-// Leaders that are rulers, heirs or consorts are not counted (Mercator has none), nor are conquistadors and explorers
-// on an exploration mission (none either).
+// Leaders that are rulers, heirs or consorts are not counted (roster person != 0), nor are conquistadors and explorers
+// on an exploration mission (none in Mercator).
 // The pools (FUN_1403841b0 land, FUN_140384450 naval): whole free_leader_pool plus whole free_land_leader_pool
 // (free_navy_leader_pool), each truncated. Their sources:
 //  - free_leader_pool: start_modifiers holds base_values and the power_projection static; the ai_nation static adds
@@ -1202,7 +1202,7 @@ inline int preview_leader_count(preview_catalog const& catalog, size_t id, bool 
 	for(size_t l = 0; l < record.leader_frames.size(); ++l) {
 		const uint8_t type = record.leader_frames[l][0];
 		if(navy ? (type != 2 && type != 4) : (type != 1 && type != 3)) continue;
-		if(l < record.roster.size() && record.roster[l].death <= catalog.start_days + int(catalog.today)) continue;
+		if(l < record.roster.size() && (record.roster[l].death <= catalog.start_days + int(catalog.today) || record.roster[l].person)) continue;
 		++n;
 	}
 	return n;
@@ -1213,6 +1213,48 @@ inline double preview_leader_upkeep(preview_catalog const& catalog, size_t id, s
 	const int over = preview_leader_count(catalog, id, navy) - preview_leader_pool(catalog, id, navy);
 	return over > 0 ? over * catalog.defines.get("NMilitary.LEADER_MAINTENANCE_COST", 1.0) : 0.0;
 }
+// War taxes (eu4.exe country +0xd08). Raised or stopped by the player (the economy view's raise_wartaxes button); the
+// AI's use is not ported. While raised and at war (FUN_14033ce50: +0xd08 and the at-war flag +0x289b):
+//  - the war_taxes static modifier applies (common/static_modifiers: lower land, naval and mercenary maintenance);
+//  - the month's military power costs include the war taxes' cost (FUN_140384a60, MIL_UPKEEP_WAR_TAXES): power
+//    spending 0x18 (FUN_14033ce70 -> FUN_1409526d0), NCountry.PS_RAISE_WAR_TAXES x (1 + war_taxes_cost_modifier,
+//    modifier 0x12d), clamped to [PS_WAR_TAXES_LIMIT_MIN, NCountry.POWER_MAX], whole points; all_power_cost does not
+//    apply;
+//  - the monthly update (FUN_1402f36c0) stops them (DisableWartaxes FUN_14033cdd0, the RAISEWARTAXESSTOPPED message)
+//    when the whole military power is below 1.
+// Defined in eu4_preview_events.hpp (which includes this header).
+inline bool preview_has_country_modifier(preview_country const& c, std::string_view name);
+inline bool preview_add_country_modifier(preview_catalog& catalog, unsigned country, std::string_view name, preview_day today, int days);
+inline void preview_remove_country_modifier(preview_catalog& catalog, unsigned country, std::string_view name);
+inline bool preview_country_at_war(preview_catalog const& catalog, unsigned id) {
+	return std::ranges::any_of(catalog.wars, [&](auto const& w) {
+		return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end(); });
+}
+inline int preview_war_taxes_cost(preview_catalog const& catalog, preview_country const& c) {
+	const long long base = (long long)std::llround(catalog.defines.get("NCountry.PS_RAISE_WAR_TAXES", 2.0) * 1000.0);
+	const long long scaled = (std::llround([&] { const auto f = c.start_modifiers.find("war_taxes_cost_modifier"); return f == c.start_modifiers.end() ? 0.0 : f->second; }() * 1000.0) + 1000) * base / 1000;
+	const long long low = std::llround(catalog.defines.get("NCountry.PS_WAR_TAXES_LIMIT_MIN", 0.0) * 1000.0);
+	const long long high = std::llround(catalog.defines.get("NCountry.POWER_MAX", 999.0) * 1000.0);
+	return int((scaled < low ? low : scaled > high ? high : scaled) / 1000);
+}
+inline bool preview_war_taxes_active(preview_catalog const& catalog, unsigned id) {
+	return id < catalog.countries.size() && catalog.countries[id].war_taxes && preview_country_at_war(catalog, id);
+}
+// The war_taxes static modifier follows preview_war_taxes_active.
+inline void preview_sync_war_taxes_modifier(preview_catalog& catalog, unsigned id) {
+	const bool want = preview_war_taxes_active(catalog, id);
+	if(want == preview_has_country_modifier(catalog.countries[id], "war_taxes")) return;
+	if(want) preview_add_country_modifier(catalog, id, "war_taxes", catalog.today, -1);
+	else preview_remove_country_modifier(catalog, id, "war_taxes");
+}
+inline void preview_set_war_taxes(preview_catalog& catalog, unsigned id, bool on) {
+	if(!id || id >= catalog.countries.size()) return;
+	catalog.countries[id].war_taxes = on;
+	preview_sync_war_taxes_modifier(catalog, id);
+}
+inline double preview_war_taxes_upkeep(preview_catalog const& catalog, size_t id, size_t kind) {
+	return kind == 2 && preview_war_taxes_active(catalog, unsigned(id)) ? double(preview_war_taxes_cost(catalog, catalog.countries[id])) : 0.0;
+}
 inline void preview_start_month_tick(preview_catalog& catalog) {
 	catalog.start_tick_done = true;
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
@@ -1222,7 +1264,7 @@ inline void preview_start_month_tick(preview_catalog& catalog) {
 		for(size_t k = 0; k < 3; ++k) {
 			const double gain = preview_monthly_power(catalog.defines, country, k);
 			country.military.power[k] = std::min(999.0, country.military.power[k] + gain) - preview_policy_cost(catalog.defines, country, k) -
-				preview_leader_upkeep(catalog, id, k);
+				preview_leader_upkeep(catalog, id, k) - preview_war_taxes_upkeep(catalog, id, k);
 			if(id != catalog.player) preview_ai_pool_month(catalog.defines, country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
 		}
 	}
@@ -1402,11 +1444,15 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		if(id != catalog.player && country.owned && country.military.focus < 0) country.military.focus = 0;
 		for(size_t k = 0; k < 3; ++k) {
 			const double gain = preview_monthly_power(catalog.defines, country, k);
-			// The policies' monthly cost (preview_policy_cost) and the leaders' (preview_leader_upkeep) after the gain.
+			// The policies' monthly cost (preview_policy_cost), the leaders' (preview_leader_upkeep) and the war taxes'
+			// (preview_war_taxes_upkeep) after the gain.
 			country.military.power[k] = std::min(999.0, country.military.power[k] + gain) - preview_policy_cost(catalog.defines, country, k) -
-				preview_leader_upkeep(catalog, id, k);
+				preview_leader_upkeep(catalog, id, k) - preview_war_taxes_upkeep(catalog, id, k);
 			if(id != catalog.player) preview_ai_pool_month(catalog.defines, country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
 		}
+		// Raised war taxes stop when the military power runs out (FUN_1402f36c0), else their modifier follows the wars.
+		if(country.war_taxes && preview_war_taxes_active(catalog, unsigned(id)) && int(country.military.power[2]) < 1) country.war_taxes = false;
+		if(country.war_taxes || preview_has_country_modifier(country, "war_taxes")) preview_sync_war_taxes_modifier(catalog, unsigned(id));
 		preview_prestige_month(country);
 		{
 			auto& m = country.military;

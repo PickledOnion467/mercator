@@ -206,6 +206,13 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **War taxes** (`preview_set_war_taxes`, preview_country::war_taxes = country +0xd08; economy view action war_taxes,
+  GFX_raise_war_tax frame 2 while raised, tooltip after FUN_140ec1aa0): while raised and at war the war_taxes static
+  applies and the month costs NCountry.PS_RAISE_WAR_TAXES x (1 + war_taxes_cost_modifier) military power, clamped to
+  [PS_WAR_TAXES_LIMIT_MIN, POWER_MAX] (FUN_14033ce70 / FUN_1409526d0 case 0x18, FUN_140384a60); stopped below 1 military
+  power (FUN_1402f36c0, FUN_14033cdd0). has_wartaxes reads the flag. Not ported: the AI raising them, the
+  RAISEWARTAXESSTOPPED message. Ruler / heir generals no longer count toward leader upkeep. Live (hook WAR_TAXES): FRA
+  at war: land maintenance -0.15, 2 military power a month.
 - **Ruler / heir as general** (`preview_convert_monarch_to_general`, `preview_monarch_general_refusal`,
   leader_record::person; military view monarch_general 1 / 2, tooltip after FUN_140b7caf0): free; pips roll as a
   recruited general's with tradition = military skill x 7 + army tradition / 2 (FUN_140a51370). Ruler refusals

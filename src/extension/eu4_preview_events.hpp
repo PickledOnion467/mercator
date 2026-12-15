@@ -1700,8 +1700,8 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	if(node.key == "is_incident_happened"sv) return false;
 	if(node.key == "has_estate_led_regency"sv && (yes || no)) return no;
 	if(node.key == "has_estate_led_regency"sv && node.block) return false; // estate-led regencies are not modelled
-	// has_wartaxes: war taxes are on (the preview keeps them as the war_taxes country modifier).
-	if(node.key == "has_wartaxes"sv && (yes || no)) return preview_has_country_modifier(c, "war_taxes") == yes;
+	// has_wartaxes: war taxes are raised (preview_country::war_taxes, country +0xd08).
+	if(node.key == "has_wartaxes"sv && (yes || no)) return c.war_taxes == yes;
 	// knows_country = X: the country owns X's capital or the capital's history discovered_by names its group or tag.
 	if(node.key == "knows_country"sv) {
 		const auto who = preview_scope_country(scope, value);

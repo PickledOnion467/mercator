@@ -1570,6 +1570,13 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::war_taxes:
+			// The economy view's raise / stop war taxes button.
+			if(const auto player = frontend.playing_country(); player) {
+				preview_set_war_taxes(data.catalog, unsigned(player), !data.catalog.countries[player].war_taxes);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::monarch_general:
 			// The military view's make-ruler (1) / make-heir (2) general buttons.
 			if(const auto player = frontend.playing_country(); player && (target.argument == 1 || target.argument == 2)) {
@@ -11181,6 +11188,27 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									<< " at_work " << preview_missionary_at(cat, province);
 							}
 							frame_profile << '\n';
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_WAR_TAXES=1: the economy view's war taxes button (war_taxes); prints the cost,
+					// whether the player is at war, the land maintenance modifier and the military power before and after.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_WAR_TAXES").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							auto const& c = cat.countries[player];
+							const auto land = [&] { const auto f = c.start_modifiers.find("land_maintenance_modifier"); return f == c.start_modifiers.end() ? 0.0 : f->second; };
+							frame_profile << "# war_taxes cost " << preview_war_taxes_cost(cat, c) << " at_war " << preview_country_at_war(cat, player)
+								<< " land_maint " << land() << " mil " << c.military.power[2];
+							view.activate_ui({preview_ui_action::war_taxes, 0});
+							frame_profile << " -> raised " << c.war_taxes << " modifier " << preview_has_country_modifier(c, "war_taxes");
+							// Then at war (a declaration on the player's first neighbour-free target: the next owned country).
+							if(!preview_country_at_war(cat, player))
+								for(unsigned t = 1; t < cat.countries.size(); ++t)
+									if(t != player && cat.countries[t].owned) { preview_declare_war(cat, player, t); break; }
+							preview_sync_war_taxes_modifier(cat, player);
+							frame_profile << " | at_war " << preview_country_at_war(cat, player) << " raised " << c.war_taxes << " modifier " << preview_has_country_modifier(c, "war_taxes") << " land_maint " << land()
+								<< " upkeep " << preview_war_taxes_upkeep(cat, player, 2) << "\n";
 						});
 					}
 					// MERCATOR_FRAME_PROFILE_MONARCH_GENERAL=1: the military view's make-ruler and make-heir general buttons

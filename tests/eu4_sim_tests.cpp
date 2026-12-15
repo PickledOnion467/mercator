@@ -1067,6 +1067,32 @@ int main(int argc, char** argv) {
 			catalog.armies[1].state = preview_army::activity::fighting;
 			expect(preview_reorg_transfer(catalog, 1, SIZE_MAX, {0}) == SIZE_MAX, "reorg: a unit in combat reorganized");
 		}
+		// War taxes (FUN_14033ce70 / FUN_140384a60 / FUN_1402f36c0): PS_RAISE_WAR_TAXES x (1 + war_taxes_cost_modifier)
+		// military power a month while raised and at war, the war_taxes static then, stopped below 1 power.
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(3);
+			catalog.management.resize(3);
+			catalog.named_modifiers["war_taxes"] = {{"land_maintenance_modifier", -0.15}};
+			auto& c = catalog.countries[1];
+			c.owned = true;
+			c.economy.known = true;
+			c.military.power = {50, 50, 50};
+			c.start_modifiers["war_taxes_cost_modifier"] = 0.5;
+			expect(preview_war_taxes_cost(catalog, c) == 3, "war taxes cost is not PS_RAISE_WAR_TAXES x (1 + war_taxes_cost_modifier)");
+			preview_set_war_taxes(catalog, 1, true);
+			expect(c.war_taxes && !preview_has_country_modifier(c, "war_taxes") && preview_war_taxes_upkeep(catalog, 1, 2) == 0, "war taxes applied at peace");
+			catalog.wars.push_back({});
+			catalog.wars.back().attackers = {1};
+			catalog.wars.back().defenders = {2};
+			preview_set_war_taxes(catalog, 1, true);
+			expect(preview_has_country_modifier(c, "war_taxes") && preview_war_taxes_upkeep(catalog, 1, 2) == 3 && preview_war_taxes_upkeep(catalog, 1, 0) == 0,
+				"war taxes at war: no modifier or no military power cost");
+			c.military.power[2] = 0.5;
+			preview_advance_military_month(catalog);
+			expect(!c.war_taxes && !preview_has_country_modifier(c, "war_taxes"), "war taxes did not stop without military power");
+		}
 		// Ruler and heir as generals (FUN_140307600 / FUN_140307910 / FUN_140a51370): tradition = mil x 7 + half the army
 		// tradition; the general leaves with the person, and the heir's becomes the ruler's at the crowning.
 		{

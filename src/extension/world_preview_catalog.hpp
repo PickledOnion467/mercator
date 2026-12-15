@@ -181,6 +181,7 @@ struct preview_country {
 	double setup_manpower = 0; // the pool after the start draw, before the setup's two monthly updates (eu4_preview_military.hpp)
 	bool is_elector = false; // an elector at the start (country history)
 	bool regency = false; // a regency council (history: the monarch has regent = yes)
+	bool war_taxes = false; // war taxes raised (country +0xd08; preview_set_war_taxes)
 	bool consort_regent = false; // the regency is the former consort's (has_consort_regency)
 	// War exhaustion (country +0xd10; 0 at the start, MAX_WAR_EXHAUSTION 20) and whether enemies have held its provinces
 	// (occupation adds war exhaustion in EU4 in a way not traced, so the value is then only a lower bound).

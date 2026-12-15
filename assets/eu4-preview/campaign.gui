@@ -4285,8 +4285,10 @@ guiTypes = {
 					name = "economy_raise_wartaxes"
 					position = { x = 50 y = 506 }
 					quadTextureSprite = "GFX_raise_war_tax"
-					# drawn enabled as EU4 shows it at the start; the action is not simulated
-					mercator_tooltip = "Raise wartaxes: not simulated yet."
+					mercator_frame_binding = "economy_war_taxes_frame"
+					mercator_action = "war_taxes"
+					mercator_enabled_when = "economy_can_war_taxes"
+					mercator_tooltip = "{economy_war_taxes_tooltip}"
 				}
 				guiButtonType = {
 					name = "economy_combat_inflation"
