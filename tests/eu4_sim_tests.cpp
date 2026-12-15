@@ -1046,6 +1046,32 @@ int main(int argc, char** argv) {
 			preview_toggle_attach(catalog, 1);
 			expect(catalog.armies[1].attached_to == UINT_MAX, "attach did not toggle off");
 		}
+		// Two allies reaching an enemy army on the same day fight one battle: the second joins the first's side (Harbor #238).
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(4);
+			catalog.owners = {0, 2, 2, 2};
+			catalog.controllers = {0, 2, 2, 2};
+			catalog.province_profiles.resize(4);
+			catalog.unit_types.resize(1);
+			catalog.unit_types[0].kind = "infantry";
+			catalog.wars.resize(1);
+			catalog.wars[0].attackers = {1, 3};
+			catalog.wars[0].defenders = {2};
+			preview_army first, defender, second;
+			first.owner = 1; defender.owner = 2; second.owner = 3;
+			first.location = second.location = 1;
+			defender.location = 2;
+			first.units = defender.units = second.units = {{0, 1.f, 1.f}};
+			for(auto* a : {&first, &second}) { a->path = {2}; a->state = preview_army::activity::moving; a->travel_days = 1; }
+			catalog.armies = {first, defender, second};
+			std::mt19937 dice(1);
+			preview_advance_military_day(catalog, dice, {1.f, 1.f});
+			expect(catalog.battles.size() == 1 && catalog.armies[0].battle == 0 && catalog.armies[1].battle == 0 && catalog.armies[2].battle == 0 &&
+				catalog.battles[0].attacker.armies.size() == 2 && catalog.battles[0].defender.armies == std::vector<unsigned>{1},
+				"a second arrival started its own battle instead of joining the one fought there");
+		}
 		// Reorganizing: single regiments and whole kinds move between two units; a new unit is made on the first transfer.
 		{
 			preview_catalog catalog;

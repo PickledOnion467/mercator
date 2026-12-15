@@ -2953,6 +2953,28 @@ inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937&
 					preview_at_war(catalog, army.owner, other.owner)) enemies.push_back(unsigned(j));
 		}
 		if(enemies.empty()) continue;
+		// A battle already fought here takes the arrival in as a reinforcement on the side opposite its enemies, rather than
+		// a second battle over the same armies (Harbor #238: SWE then NOR reached GOT's army in one day; the second battle
+		// took the defender's battle index from the first).
+		{
+			const auto ongoing = std::ranges::find_if(catalog.battles, [&](auto const& existing) {
+				return !existing.over && existing.province == army.location && existing.naval == army.navy; });
+			if(ongoing != catalog.battles.end()) {
+				const auto hostile = [&](preview_catalog::battle_side const& side) {
+					return std::ranges::any_of(side.armies, [&](unsigned a) { return a < catalog.armies.size() && preview_at_war(catalog, army.owner, catalog.armies[a].owner); }); };
+				auto* side = hostile(ongoing->defender) ? &ongoing->attacker : hostile(ongoing->attacker) ? &ongoing->defender : nullptr;
+				if(!side) continue;
+				const unsigned index = unsigned(ongoing - catalog.battles.begin());
+				std::vector<unsigned> joining{unsigned(i)};
+				for(auto const& [f, l] : followers)
+					if(l == i && catalog.armies[f].state != preview_army::activity::fighting && catalog.armies[f].location == army.location) joining.push_back(f);
+				for(const auto a : joining) {
+					if(std::ranges::find(side->armies, a) == side->armies.end()) side->armies.push_back(a);
+					catalog.armies[a].state = preview_army::activity::fighting; catalog.armies[a].battle = index; catalog.armies[a].path.clear();
+				}
+				continue;
+			}
+		}
 		preview_catalog::battle b;
 		b.province = army.location;
 		b.naval = army.navy;

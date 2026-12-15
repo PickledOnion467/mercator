@@ -206,6 +206,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Arrivals join a battle already fought** (preview_advance_military_day; Harbor #238): an army entering a province with
+  an ongoing battle joins the side opposite its enemies (with its followers), instead of starting a second battle that
+  took the fighting armies' battle index. Changes the AI run (double battles happened there); the new determinism
+  baseline is D:/mercator_runs/det/b2-* (spd-* before this).
 - **Headless campaigns** (`MERCATOR_HEADLESS=1` with `--eu4-map-ui`, world_preview_win.cpp; Harbor #229-#231): the
   campaign with no window or OpenGL context. The start (campaign_start_setup), MERCATOR_START_TAG (start_tag_campaign),
   MERCATOR_CLOCK_PROFILE's days (run_clock_days) and the units dump are shared lambdas, called by both the windowed and
