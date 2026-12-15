@@ -471,7 +471,14 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 			if(left > 0) { idea(false); continue; }
 			if(may[2] && (d < 50 || ahead < 1)) { tech(); continue; }
 			if(develop(2000)) continue;
-			if(develop(1000)) continue;
+			// FUN_1400ba2b0 at 0x1400bb6xx (outside war; the at-war branch, bVar33 from FUN_1403b4a60 and the manpower, posts
+			// another command, not ported): tech allowed and its year at most 5 years away buys technology; otherwise
+			// (FUN_1400a5480's claim step not ported) develop 1000 at half power or more, then, unless tech is allowed with
+			// d <= 250 and half power (technology), the government step below or develop 330. Harbor #308: EU4 1.37 AIs
+			// below 80 legitimacy with 100+ military power did not strengthen in 1444-1447.
+			if(may[2] && ahead <= 5) { tech(); continue; }
+			if(half && develop(1000)) continue;
+			if(may[2] && d <= 250 && half) { tech(); continue; }
 			// FUN_1400bea40, in place of the last development step: the government's value is low (horde unity below 80;
 			// a monarchy's legitimacy below 80; without meritocracy, republican tradition below 90 or devotion below 80;
 			// never for meritocracy alone), and PS_STRENGTHEN_GOVERNMENT's cost is within the military power (+0x268,
@@ -481,7 +488,7 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 				if(preview_strengthen_government_cost(catalog, c) <= before && preview_strengthen_government(catalog, c)) {
 					preview_ai_pool_add(catalog.defines, c, 2, -int(before - c.military.power[2]));
 					changed = true;
-					if(debug) std::fprintf(stderr, "ai spend %s strengthen_government\n", c.tag.c_str());
+					if(debug) std::fprintf(stderr, "ai spend %s strengthen_government may %d ahead %d d %d half %d power %.0f legit %.1f mil %d adm %d dip %d\n", c.tag.c_str(), int(may[2]), ahead, d, int(half), before, c.legitimacy, mil, adm, dip);
 				}
 				continue;
 			}

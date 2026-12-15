@@ -238,7 +238,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   block, in place of the last development step, when FUN_1400bea40 holds (horde unity / a monarchy's legitimacy below
   80, republican tradition below 90, devotion below 80; never meritocracy alone) and the cost is within the power;
   diplomatic block after develop 1000, when diplomatic tech is more than one level ahead of both others. No pool test
-  for either. Baseline b8: 35 strengthenings and no promotion in 1100 days; quiet headless 82.9 s of day work.
+  for either. The military block's gates before the step (decompile at 0x1400bb6xx): tech allowed and at most 5 years
+  ahead buys tech; develop 1000 only at half power; tech allowed with d <= 250 at half power buys tech. Still too
+  active: 22 strengthenings in 1100 days (ING, MAM, PLB, LRI at legitimacy 0-30, mil tech 8 years ahead, under half
+  power) where Harbor #308's EU4 1.37 run (38 snapshots, 1444-1447) shows none, KND at 19.6 legitimacy and 164 military
+  power among them. Suspects: the block's entry reserve (country +0x3e8/0x3ec/0x3f0, taken as 0), FUN_1400a5480's claim
+  step, the AI pool. Not tuned.
 - **Promote mercantilism** (trade view; preview_promote_mercantilism in eu4_preview_events.hpp): FUN_1403f47a0's
   checks (ALREADY_MAX_MERC at 100, NO_PROMOTE_MERC_NO_POINTS), cost PS_PROMOTE_MERCANTILISM x (1 + mercantilism_cost) with
   all_power_cost in diplomatic power, +PROMOTE_MERCANTILISM_INCREASE. Tooltip PROMOTE_MERCANTILISM + PROMOTE_MERC_IRO.
