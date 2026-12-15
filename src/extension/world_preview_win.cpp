@@ -2667,8 +2667,16 @@ struct preview {
 			// After both start bookings: the 1445 save's mothballing countries pay full fort upkeep in both (their 3.0 over the
 			// two start bookings, December and January is 1 + 1 + 0.5 + 0.5 a fort), half from December.
 			preview_ai_mothball(sim, day_player);
+			// eu4.exe fires on_startup as the game leaves the lobby (ingamelobby.cpp FUN_140843680) for each country of the
+			// gamestate's list at +0x1d08 in country order. That list (FUN_14075f110) holds the countries with provinces and
+			// three special tags (the ones the disaster update also skips: REB, PIR, NAT by their place in country_tags,
+			// inferred) plus countries with +0xd28 set (not identified). REB comes first, so it takes a fire_only_once
+			// startup event whose trigger holds for any country (Anbennar's centaur.3, Harbor #440).
 			for(unsigned id = 1; id < sim.countries.size(); ++id)
-				if(sim.countries[id].owned) { const preview_clock_profile _p("fire_on_action"); preview_fire_on_action(sim, "on_startup", id, &event_dice); }
+				if(sim.countries[id].owned || preview_special_startup_tag(sim.countries[id].tag)) {
+					const preview_clock_profile _p("fire_on_action");
+					preview_fire_on_action(sim, "on_startup", id, &event_dice);
+				}
 		}
 		// A player's event left unanswered for NGui.AUTO_SELECT_EVENT_MONTHS is answered with its first option (eu4.exe).
 		if(preview_auto_select_events(sim, sim_date.to_ymd(state.start_date).year)) day_effects.invalidate = true;
@@ -8960,7 +8968,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					preview_start_validate_reforms(c);
 					preview_aggregate_economy(c);
-					for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].owned) preview_fire_on_action(c, "on_startup", id, &dice);
+					for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].owned || preview_special_startup_tag(c.countries[id].tag)) preview_fire_on_action(c, "on_startup", id, &dice);
 				}
 				std::array<double, 3> part_ms{};
 				// As the game's start and monthly updates do: the great powers and trading bonuses.

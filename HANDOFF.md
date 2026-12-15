@@ -89,6 +89,11 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     runs for the players in EU4). Partly traced: TriggerEvent sends an event flagged at +0xa61 to the AI option path
     in multiplayer; that +0xa61 is `hidden`, and single-player behaviour, are not confirmed.
   - No casus belli against oneself in either direction (Harbor #429, observed in original EU4 with Anbennar).
+  - on_startup order (Harbor #440): eu4.exe fires it leaving the lobby (FUN_140843680) for the gamestate list +0x1d08
+    (FUN_14075f110): countries with provinces, three special tags (REB/PIR/NAT, inferred from country_tags order)
+    and countries with +0xd28 set (unknown, not done). REB, first, takes a once-only event any country qualifies
+    for (Anbennar centaur.3). A due AI copy of a once-only event now counts as spent, as TriggerEvent marks it at
+    once; REB/PIR/NAT run their events. Vanilla's day-5 events are unchanged.
   - Disaster slots (Harbor #405): the country reset FUN_1402e1a30 sizes and zeroes progress (+0xcb0) and moving
     (+0xcc8) to the disaster count, and the save reader keeps a missing vector empty. Mercator sizes every country's
     slots at the start, and add_disaster_progress changes nothing without a slot. Still differs: the monthly update

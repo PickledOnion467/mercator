@@ -469,6 +469,35 @@ int main(int argc, char** argv) {
 				"Auto-select did not take the first option whose trigger holds");
 		}
 		{
+			// A fire_only_once on_startup event with a trigger any country meets (Anbennar's centaur.3, Harbor #440): REB, first
+			// in eu4.exe's startup list though it owns nothing, takes it; the human player after it does not get it.
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.countries[1].tag = "REB";
+			catalog.countries[2].tag = "AAA";
+			catalog.countries[2].owned = 1;
+			catalog.player = 2;
+			auto doc = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"country_event = { id = s.1 fire_only_once = yes is_triggered_only = yes trigger = { always = yes } option = { AAA = { set_country_flag = granted } } }"
+				" on_startup = { events = { s.1 } }"));
+			catalog.event_documents.push_back(doc);
+			const auto event_node = doc->nodes[0].first_child;
+			preview_catalog::event_entry e{"s.1", 0, event_node};
+			e.once = e.triggered_only = true;
+			for(auto f = doc->nodes[event_node].first_child; f; f = doc->nodes[f].next_sibling) if(doc->nodes[f].key == "trigger") e.trigger = f;
+			catalog.country_events.push_back(e);
+			catalog.once_only_events.insert("s.1");
+			catalog.tag_index["AAA"] = 2;
+			catalog.tag_index["REB"] = 1;
+			catalog.on_actions["on_startup"].emplace_back(0u, doc->nodes[event_node].next_sibling);
+			for(unsigned id = 1; id < 3; ++id)
+				if(catalog.countries[id].owned || preview_special_startup_tag(catalog.countries[id].tag)) preview_fire_on_action(catalog, "on_startup", id, nullptr);
+			std::mt19937 dice(1);
+			preview_run_ai_events(catalog, 1444, dice);
+			expect(catalog.pending_events.empty() && std::ranges::find(catalog.countries[2].flags, "granted") != catalog.countries[2].flags.end(),
+				"REB did not take the startup event before the player");
+		}
+		{
 			// add_casus_belli / reverse_add_casus_belli against the scope's own tag grant nothing (Harbor #429: original
 			// EU4 keeps no self-targeted casus belli).
 			preview_catalog catalog;

@@ -532,8 +532,11 @@ inline std::string preview_coalition_casus_belli(preview_catalog const& catalog,
 inline bool preview_event_spent(preview_catalog const& catalog, std::string_view id) {
 	if(!catalog.once_only_events.contains(id)) return false;
 	if(std::ranges::find(catalog.fired_once, id) != catalog.fired_once.end()) return true;
+	// An AI's copy that is due counts too: eu4.exe's TriggerEvent runs the AI's option at once and adds the event to the set,
+	// so a later country in the same on_startup pass (a human seat) finds it fired (Harbor #440).
 	return std::ranges::any_of(catalog.pending_events, [&](auto const& p) { return p.id == id; }) ||
-		std::ranges::any_of(catalog.seat_events, [&](auto const& p) { return p.id == id; });
+		std::ranges::any_of(catalog.seat_events, [&](auto const& p) { return p.id == id; }) ||
+		std::ranges::any_of(catalog.ai_events, [&](auto const& p) { return p.id == id && p.day <= catalog.today; });
 }
 // An event fires for a country: the player's goes to the event window's queue; any other country's to ai_events, where
 // the AI chooses its option when it is due (preview_run_ai_events). A spent fire_only_once event is not queued (eu4.exe's
@@ -6270,6 +6273,8 @@ inline void preview_run_on_action_block(preview_catalog& catalog, uint32_t docum
 		}
 	}
 }
+// The special countries eu4.exe keeps in its country list without provinces (gamestate +0x1d08, FUN_14075f110).
+inline bool preview_special_startup_tag(std::string_view tag) { return tag == "REB"sv || tag == "PIR"sv || tag == "NAT"sv; }
 inline void preview_fire_on_action(preview_catalog& catalog, std::string const& name, unsigned country, std::mt19937* dice) {
 	const auto found = catalog.on_actions.find(name);
 	if(found == catalog.on_actions.end() || !country || country >= catalog.countries.size()) return;
@@ -9288,7 +9293,7 @@ inline void preview_run_ai_events(preview_catalog& catalog, int year, std::mt199
 		const auto event = *due;
 		catalog.ai_events.erase(due);
 		if(guard >= 1000 && reported_days < 20) ++ran[event.id + " " + std::to_string(event.country)];
-		if(event.country >= catalog.countries.size() || !catalog.countries[event.country].owned) continue;
+		if(event.country >= catalog.countries.size() || (!catalog.countries[event.country].owned && !preview_special_startup_tag(catalog.countries[event.country].tag))) continue;
 		const auto* e = preview_find_event(catalog, event.id);
 		if(!e) continue;
 		// A fire_only_once event that has fired meanwhile is dropped (FUN_1402ee280 at 0x1402ef15f: +0xa5f set and
