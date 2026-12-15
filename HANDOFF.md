@@ -199,6 +199,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - At day 30 no country pays (probe `MERCATOR_FRAME_PROFILE_LEADER_UPKEEP`; FRA land 2/2). A third recruited
     general costs France 1 military power a month.
   - The military view's ARMY/NAVY_LEADER_LABEL uses the same counts and pools.
+- **Script text decoding** (Harbor #139): eu4_preview_events.hpp decodes every script string with preview_script_text
+  (UTF-8, else Windows-1252), not utf8_to_native. Fixes define_ruler/heir/consort and advisor names (János came out as
+  U+FFFD), and the `dynasty = "..."` trigger (de Trastámara, Rákóczy, Zápolya... never matched the history decoding).
+  **New determinism baseline D:/mercator_runs/det/nm-*** (differs from ldeath-* from 1446 as Trastámara checks pass).
 - **Forced march** (eu4_preview_military_sim.hpp `preview_force_march_*`; troop panel button, glow, tooltip).
   - Allowed (FUN_1403809e0) with enable_forced_march or a may_force_march technology (adm 15), for a stationary army
     not already on it, with the cost in military power. Refusals use the EU4 keys (NOT_TECH_FOR_FORCE_MARCH etc.).

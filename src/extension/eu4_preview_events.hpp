@@ -2503,7 +2503,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 				if(!who || !*who) return std::nullopt;
 				return !catalog.countries[*who].ruler.empty() && catalog.countries[*who].ruler_dynasty == c.ruler_dynasty;
 			}
-			return c.ruler_dynasty == simple_fs::utf8_to_native(value);
+			return c.ruler_dynasty == preview_script_text(value);
 		}
 	}
 	// Advisors: an employed one of a type; has_adm/dip/mil_advisor; employed_advisor = { category type culture religion is_female/is_male }.
@@ -3956,7 +3956,7 @@ inline void preview_make_subject(preview_catalog& catalog, unsigned overlord, un
 	s.subject_type = type;
 	s.subject_since = catalog.start_days + int(catalog.today);
 	const auto info = catalog.subject_types.find(type);
-	o.subjects.emplace_back(subject, info == catalog.subject_types.end() ? simple_fs::utf8_to_native(type) : info->second.title);
+	o.subjects.emplace_back(subject, info == catalog.subject_types.end() ? preview_script_text(type) : info->second.title);
 	o.subject_sprites.push_back(info == catalog.subject_types.end() ? std::string{} : info->second.sprite);
 	if(info != catalog.subject_types.end())
 		for(auto const& [key, value] : info->second.modifiers) s.start_modifiers[key] += value;
@@ -5237,9 +5237,9 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			c.ruler_flags.clear(); c.ruler_leader = false;
 			c.regency = false;
 			c.consort_regent = false;
-			if(!name.empty()) c.ruler = simple_fs::utf8_to_native(name);
+			if(!name.empty()) c.ruler = preview_script_text(name);
 			else if(c.ruler.empty()) c.ruler = L"-";
-			if(!dynasty.empty()) c.ruler_dynasty = simple_fs::utf8_to_native(dynasty);
+			if(!dynasty.empty()) c.ruler_dynasty = preview_script_text(dynasty);
 			else if(scoped_dynasty && !scoped_dynasty->empty()) c.ruler_dynasty = *scoped_dynasty;
 			c.ruler_skills = skills;
 			c.ruler_birth = birth;
@@ -5248,8 +5248,8 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			if(female) c.ruler_female = *female;
 			if(claim >= 0) c.legitimacy = std::clamp(claim, 0.0, 100.0);
 		} else if(key == "define_heir"sv) {
-			c.heir = name.empty() ? (c.heir.empty() ? std::wstring(L"-") : c.heir) : simple_fs::utf8_to_native(name);
-			if(!dynasty.empty()) c.heir_dynasty = simple_fs::utf8_to_native(dynasty);
+			c.heir = name.empty() ? (c.heir.empty() ? std::wstring(L"-") : c.heir) : preview_script_text(name);
+			if(!dynasty.empty()) c.heir_dynasty = preview_script_text(dynasty);
 			else if(scoped_dynasty && !scoped_dynasty->empty()) c.heir_dynasty = *scoped_dynasty;
 			else if(c.heir_dynasty.empty()) c.heir_dynasty = c.ruler_dynasty;
 			c.heir_skills = skills;
@@ -5260,8 +5260,8 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			c.heir_claim = claim >= 0 ? claim : 0.0;
 		} else {
 			c.has_consort = true;
-			if(!name.empty()) c.consort_name = simple_fs::utf8_to_native(name);
-			if(!dynasty.empty()) c.consort_dynasty = simple_fs::utf8_to_native(dynasty);
+			if(!name.empty()) c.consort_name = preview_script_text(name);
+			if(!dynasty.empty()) c.consort_dynasty = preview_script_text(dynasty);
 			else if(scoped_dynasty && !scoped_dynasty->empty()) c.consort_dynasty = *scoped_dynasty;
 			c.consort_skills = skills;
 			c.consort_birth = birth;
@@ -5309,7 +5309,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			std::erase(v, '"');
 			if(p.key == "type"sv) a.type = v;
 			else if(p.key == "skill"sv) a.skill = std::clamp(std::atoi(v.c_str()), 1, 5);
-			else if(p.key == "name"sv) a.name = simple_fs::utf8_to_native(v);
+			else if(p.key == "name"sv) a.name = preview_script_text(v);
 			else if(p.key == "female"sv) a.female = v == "yes"sv;
 			else if(p.key == "discount"sv) a.discount = v == "yes"sv;
 			else if(p.key == "culture"sv && v != "ROOT"sv && v != "owner"sv) a.culture = v;
@@ -8625,7 +8625,7 @@ inline std::wstring preview_government_rank_name(preview_catalog const& catalog,
 // [..] and $..$ placeholders are left as written (not modelled). [Root.Monarch.GetTitle] is the government_names title. A missing key shows the key, as EU4 does.
 inline std::wstring preview_event_text(preview_catalog const& catalog, std::string const& key, unsigned country) {
 	const auto found = catalog.event_texts.find(key);
-	std::wstring text = found != catalog.event_texts.end() && !found->second.empty() ? found->second : simple_fs::utf8_to_native(key);
+	std::wstring text = found != catalog.event_texts.end() && !found->second.empty() ? found->second : preview_script_text(key);
 	std::wstring out;
 	for(size_t k = 0; k < text.size(); ++k) {
 		const auto c = text[k];
@@ -8732,7 +8732,7 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 	if(key == "add_local_autonomy"sv) { line(L"Local autonomy " + preview_signed_number(number) + L"%"); return; }
 	if(key == "add_yearly_manpower"sv) { line(L"Manpower: " + preview_signed_number(number) + L" years of recovery"); return; }
 	if(key == "add_core"sv || key == "add_claim"sv || key == "remove_core"sv || key == "remove_claim"sv) {
-		line(std::wstring(key.starts_with("add") ? L"Gain " : L"Lose ") + (key.ends_with("core") ? L"core" : L"claim") + L" (" + simple_fs::utf8_to_native(value) + L")");
+		line(std::wstring(key.starts_with("add") ? L"Gain " : L"Lose ") + (key.ends_with("core") ? L"core" : L"claim") + L" (" + preview_script_text(value) + L")");
 		return;
 	}
 	if((key == "add_estate_loyalty"sv || key == "add_estate_influence_modifier"sv) && node.block) {
@@ -8743,7 +8743,7 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 			else if(doc.nodes[part].key == "loyalty"sv || doc.nodes[part].key == "influence"sv) amount = std::atof(doc.nodes[part].value.c_str());
 		}
 		const auto label = catalog.event_texts.find(estate);
-		const std::wstring name = label != catalog.event_texts.end() && !label->second.empty() ? label->second : simple_fs::utf8_to_native(estate);
+		const std::wstring name = label != catalog.event_texts.end() && !label->second.empty() ? label->second : preview_script_text(estate);
 		line(name + (key == "add_estate_loyalty"sv ? L" loyalty " : L" influence ") + preview_signed_number(amount));
 		return;
 	}
@@ -8755,7 +8755,7 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 			else if(doc.nodes[part].key == "duration"sv) days = std::atoi(doc.nodes[part].value.c_str());
 		}
 		const auto found = catalog.modifier_texts.find(name);
-		const std::wstring label = found != catalog.modifier_texts.end() ? found->second.first : simple_fs::utf8_to_native(name);
+		const std::wstring label = found != catalog.modifier_texts.end() ? found->second.first : preview_script_text(name);
 		std::wstring how_long = days < 0 ? std::wstring(L"until removed") : days % 365 == 0 ? L"for " + std::to_wstring(days / 365) + L" years" : L"for " + std::to_wstring(days) + L" days";
 		line(std::wstring(key == "add_province_modifier"sv ? L"Province gains '" : L"Ruler gains '") + label + L"' " + how_long);
 		if(found != catalog.modifier_texts.end() && !found->second.second.empty()) {
@@ -8795,7 +8795,7 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 				else if(doc.nodes[part].key == "duration"sv) days = std::atoi(doc.nodes[part].value.c_str());
 			}
 		const auto found = catalog.modifier_texts.find(name);
-		const std::wstring label = found != catalog.modifier_texts.end() ? found->second.first : simple_fs::utf8_to_native(name);
+		const std::wstring label = found != catalog.modifier_texts.end() ? found->second.first : preview_script_text(name);
 		if(key == "remove_country_modifier"sv) { line(L"Lose the modifier '" + label + L"'"); return; }
 		std::wstring how_long = days < 0 ? std::wstring(L"until removed") : days % 365 == 0 ? L"for " + std::to_wstring(days / 365) + L" years" : L"for " + std::to_wstring(days) + L" days";
 		line(L"Gain the modifier '" + label + L"' " + how_long + (found != catalog.modifier_texts.end() && !found->second.second.empty() ? L", giving:" : L""));
@@ -8808,7 +8808,7 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 	}
 	if(key == "change_religion"sv && !node.block) {
 		const auto name = catalog.religion_names.find(value);
-		std::wstring religion = name != catalog.religion_names.end() ? name->second : simple_fs::utf8_to_native(value);
+		std::wstring religion = name != catalog.religion_names.end() ? name->second : preview_script_text(value);
 		if(name == catalog.religion_names.end())
 			if(const auto other = preview_scope_country({&catalog, country, year, province}, value); other && *other && *other < catalog.countries.size())
 				religion = catalog.countries[*other].religion;
@@ -8824,9 +8824,9 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 		std::erase(who, '"');
 		std::erase(modifier, '"');
 		const auto label = catalog.event_texts.find(modifier);
-		const std::wstring name = label != catalog.event_texts.end() && !label->second.empty() ? label->second : simple_fs::utf8_to_native(modifier);
+		const std::wstring name = label != catalog.event_texts.end() && !label->second.empty() ? label->second : preview_script_text(modifier);
 		const auto other = preview_scope_country({&catalog, country, year, province}, who);
-		const std::wstring other_name = other && *other && *other < catalog.countries.size() ? catalog.countries[*other].name : simple_fs::utf8_to_native(who);
+		const std::wstring other_name = other && *other && *other < catalog.countries.size() ? catalog.countries[*other].name : preview_script_text(who);
 		const auto found = catalog.opinion_modifiers.find(modifier);
 		const std::wstring amount = found != catalog.opinion_modifiers.end() ? L" (" + std::wstring(found->second.opinion > 0 ? L"+" : L"") + std::to_wstring(found->second.opinion) + L")" : L"";
 		const bool reverse = key.starts_with("reverse_");
@@ -8838,7 +8838,7 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 		preview_describe_effects(catalog, *catalog.event_documents[scripted->second.first], scripted->second.second, country, year, province, out, depth + 1);
 		return;
 	}
-	line(L"(not simulated: " + simple_fs::utf8_to_native(key) + L")");
+	line(L"(not simulated: " + preview_script_text(key) + L")");
 }
 inline void preview_describe_effects(preview_catalog const& catalog, mercator::eu4::script::Document const& doc, uint32_t block,
 		unsigned country, int year, uint16_t province, std::wstring& out, unsigned depth) {
