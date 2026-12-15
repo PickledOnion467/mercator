@@ -79,6 +79,68 @@ inline uint16_t preview_ai_development_pick(preview_catalog& catalog, unsigned c
 	}
 	return best;
 }
+// The AI makes states (FUN_1400a63c0, every day in the AI pass FUN_1400b0fa0). While the governing capacity used
+// (+0xe2c) is below the capacity (FUN_1403f2e10), each area the country owns land in but that is not its state
+// (FUN_1403f1cd0) is scored by FUN_1400a0e40: the owned provinces' development (FUN_1403f12e0), when making it a state
+// keeps the used capacity within the capacity (the cost as a state less the cost as a territory, FUN_140a2e6f0),
+// CanMakeState holds (FUN_1403f34f0: preview_can_make_state) and the country owns the whole area or its development is
+// above the autonomy-adjusted development (+0xe20) / 250. The best (first of equals) becomes a state through its first
+// owned province (command 0x165). Not ported: the trade-company preference (FUN_14009b7e0, an area of eligible trade
+// company provinces) and the province flag +0x958 bit 4 that vetoes an area; areas are taken in province order, not the
+// country's area list (+0x98a0). Returns whether a state was made.
+inline bool preview_ai_make_states(preview_catalog& catalog, unsigned player) {
+	// One pass: the AI countries' territory areas, with their first owned province, owned count and development.
+	struct candidate { unsigned country; std::string const* area; uint16_t first; unsigned owned; double development; };
+	std::vector<candidate> list;
+	std::unordered_map<std::string, size_t> index;
+	std::unordered_map<std::string, unsigned> area_size;
+	if(catalog.states.empty()) return false;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+		auto const& profile = catalog.province_profiles[p];
+		if(profile.kind != preview_province_kind::land || profile.area_key.empty()) continue;
+		++area_size[profile.area_key];
+		const unsigned o = catalog.owners[p];
+		if(!o || o == player || o >= catalog.countries.size()) continue;
+		std::string key = profile.area_key + "|" + std::to_string(o);
+		if(catalog.states.contains(key)) continue;
+		const double development = double(profile.development[0] + profile.development[1] + profile.development[2]);
+		const auto [at, made] = index.try_emplace(std::move(key), list.size());
+		if(made) list.push_back({o, &profile.area_key, uint16_t(p), 0, 0.0});
+		list[at->second].owned += 1;
+		list[at->second].development += development;
+	}
+	bool any = false;
+	std::map<unsigned, std::vector<size_t>> by_country; // in country order
+	for(size_t j = 0; j < list.size(); ++j) by_country[list[j].country].push_back(j);
+	for(auto const& [country, mine] : by_country) {
+		auto& k = catalog.countries[country];
+		if(!k.owned) continue;
+		const double capacity = preview_governing_capacity(k), used = preview_governing_used(catalog, country);
+		if(!(used < capacity)) continue;
+		const double threshold = preview_autonomy_adjusted_development(catalog, country) / 250.0;
+		double best_score = 0;
+		size_t best = SIZE_MAX;
+		for(const auto j : mine) {
+			auto const& c = list[j];
+			const auto size = area_size.find(*c.area);
+			if(!(c.owned >= (size == area_size.end() ? 0u : size->second) || c.development > threshold)) continue;
+			if(!preview_can_make_state(catalog, country, c.first)) continue;
+			const double as_territory = preview_governing_used(catalog, country, c.area);
+			const std::string key = *c.area + "|" + std::to_string(country);
+			catalog.states.insert_or_assign(key, true);
+			const double as_state = preview_governing_used(catalog, country, c.area);
+			catalog.states.erase(key);
+			if(used + (as_state - as_territory) > capacity) continue;
+			if(c.development > best_score) { best_score = c.development; best = j; }
+		}
+		if(best != SIZE_MAX && preview_make_state(catalog, country, list[best].first)) {
+			any = true;
+			if(static const bool debug = std::getenv("MERCATOR_AI_SPEND_DEBUG") != nullptr; debug)
+				std::fprintf(stderr, "ai state %s %s\n", k.tag.c_str(), list[best].area->c_str());
+		}
+	}
+	return any;
+}
 // The AI's idea-group choice (FUN_14009dcf0, ai.cpp, called by the daily AI pass FUN_1400b0fa0 every day; it returns
 // at once while every slot is taken). AI_USES_HISTORICAL_IDEA_GROUPS is 0, so the historical branch is skipped and
 // every allowed group (preview_idea_group_allowed: a free slot, not chosen, its trigger, the same-category cap of

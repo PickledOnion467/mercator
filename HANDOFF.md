@@ -206,11 +206,16 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **The AI makes states** (preview_ai_make_states in eu4_preview_ai_spending.hpp; FUN_1400a63c0 / FUN_1400a0e40,
+  every day): while used governing capacity is below capacity, the best-developed territory area that can be a state
+  (all owned provinces cored), whose state cost keeps it within capacity, and that is either wholly owned or above
+  adjusted development / 250, becomes a state. 1100 days: 2 states (JNP, DAN), 0.6 s in all. Not ported: the trade
+  company preference (FUN_14009b7e0) and the province flag +0x958 bit 4. Baseline b5 (D:/mercator_runs/det/b5-*);
+  MERCATOR_AI_SPEND_DEBUG prints "ai state TAG area".
 - **Territory autonomy floor** (preview_effective_autonomy in world_preview_catalog.hpp; Harbor #236): a province in an
   area that is not its owner's state has at least territory_core / territory_non_core's min_local_autonomy (90) for
   tax, production, gold, force limits, trade power, institutions and the AI's building value. Saves keep the raw value
-  (KAZ's white_sea provinces: raw 9.6, and EU4's trade power 1.168 vs 2.023 is exactly x0.55 / x0.952). Gaps: the AI
-  never makes states (its conquests stay territories), colonial_core's 50, a state is not dropped when its last
+  (KAZ's white_sea provinces: raw 9.6, and EU4's trade power 1.168 vs 2.023 is exactly x0.55 / x0.952). Gaps: colonial_core's 50, a state is not dropped when its last
   province is lost, manpower at the start-time scaling. Baseline b4 (D:/mercator_runs/det/b4-*).
 - **Mothball all / activate all forts** (military view; preview_set_all_forts_mothballed, preview_fort_counts): the
   player's forts all mothballed (half upkeep, FUN_140157890) or maintained; the label shows active/total, tooltips

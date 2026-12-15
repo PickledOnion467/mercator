@@ -1112,6 +1112,26 @@ int main(int argc, char** argv) {
 			preview_enforce_peace(catalog, 0, true, &taken, &none, 0.0);
 			expect(catalog.wars.size() == 1 && catalog.sieges.size() == 1 && catalog.sieges[0].province == 2, "the peace left its siege, or lifted another war's");
 		}
+		// The AI makes a state of a cored territory while it has governing capacity for it (FUN_1400a63c0).
+		for(const double capacity : {1000.0, 15.0}) {
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = 1;
+			catalog.countries[1].capital = 1;
+			catalog.countries[1].start_modifiers["governing_capacity"] = capacity;
+			catalog.owners = {0, 1, 1, 1};
+			catalog.province_profiles.resize(4);
+			for(size_t p = 1; p < 4; ++p) {
+				auto& pp = catalog.province_profiles[p];
+				pp.kind = preview_province_kind::land;
+				pp.area_key = p == 1 ? "home" : "taken";
+				pp.development = {4, 4, 2};
+				pp.core_countries = {1};
+			}
+			catalog.states["home|1"] = true;
+			preview_ai_make_states(catalog, 0);
+			expect(catalog.states.contains("taken|1") == (capacity > 100), "the AI's state making ignores the governing capacity or skips a cored territory");
+		}
 		// Territory autonomy floor (territory_core / territory_non_core min_local_autonomy; a modded 70 / 80 here).
 		{
 			preview_catalog catalog;
