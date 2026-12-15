@@ -1960,6 +1960,14 @@ int main(int argc, char** argv) {
 			catalog.province_profiles.emplace_back().discovered_by = {"TST"};
 			catalog.army_positions.push_back({.3f, 0.f});
 			expect(preview_send_colonist_refusal(catalog, 1, 4, map) == "NOCOLONISTS", "a second colonist went out with one colonist");
+			// A month's growth is a twelfth of the yearly colonial growth (FUN_1409f8720; Harbor #345: 54.583 -> 57.916 at 40).
+			catalog.colonies = {{2, 1, 0, 54583}};
+			k.start_modifiers["global_colonial_growth"] = 40;
+			k.start_modifiers["colonist_placement_chance"] = 0;
+			std::mt19937 dice{1};
+			preview_ai_colonies_month(catalog, 1, map, dice);
+			expect(catalog.colonies.size() == 1 && catalog.colonies[0].settlers == 57916,
+				"a month of 40 yearly colonial growth did not add 3.333 settlers");
 		}
 		// Missions: one completes when its required missions are completed and its trigger holds, once; the effect runs.
 		{

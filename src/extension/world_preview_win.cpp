@@ -9189,7 +9189,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							view.update_label();
 							view.draw();
 							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-province-natives.bmp"));
-							view.data.catalog.colonies.push_back({natives, france, 0, 400});
+							view.data.catalog.colonies.push_back({natives, france, 0, 400000});
 							view.frontend.invalidate();
 							view.draw();
 							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-province-colony.bmp"));

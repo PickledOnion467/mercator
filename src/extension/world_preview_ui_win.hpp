@@ -5687,11 +5687,12 @@ private:
 						owned_values.emplace_back("colony_status", L"Arrives in " + std::to_wstring(colony->travel_days) + L" days");
 					} else {
 						owned_values.emplace_back("colony_settled", L"yes");
-						owned_values.emplace_back("colony_settlers", std::to_wstring(colony->settlers));
+						// Settlers are kept in thousandths (1,000,000 = 1,000 settlers, when the colony becomes a city).
+						owned_values.emplace_back("colony_settlers", std::to_wstring(colony->settlers / 1000));
 						// GFX_provinceView_progressbar is a progressbartype: its green textureFile1, cut to the settlers.
 						owned_values.emplace_back("colony_settlers_texture", L"gfx/interface/provinceView_progressbar_w92_h11_green.dds");
-						owned_values.emplace_back("colony_settlers_fill", std::to_wstring(std::clamp(colony->settlers / 1000.0, 0.0, 1.0)));
-						owned_values.emplace_back("colony_status", std::to_wstring(colony->settlers) + L" of 1000 settlers");
+						owned_values.emplace_back("colony_settlers_fill", std::to_wstring(std::clamp(colony->settlers / 1000000.0, 0.0, 1.0)));
+						owned_values.emplace_back("colony_status", std::to_wstring(colony->settlers / 1000) + L" of 1000 settlers");
 					}
 					tip = L"Colony of " + catalog.countries[colony->owner].name + L": ";
 					tip += colony->travel_days > 0 ? L"the colonist arrives in about " + std::to_wstring(colony->travel_days) + L" days."

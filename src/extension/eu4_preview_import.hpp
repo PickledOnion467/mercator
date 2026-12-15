@@ -9,6 +9,7 @@
 #include "eu4_preview_definitions.hpp"
 #include "eu4_preview_sprites.hpp"
 #include "eu4_preview_icons.hpp"
+#include "eu4_preview_events.hpp"
 #include "eu4_preview_model_definitions.hpp"
 #include "eu4_preview_economy.hpp"
 #include "eu4_preview_military.hpp"
@@ -1393,7 +1394,13 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.bookmark_center = glm::vec2{place.x / map.width, y / map.height};
 	}
 	for(size_t i = 1; i < countries.size(); ++i) {
-		const auto capital = sdk.countries[i].capital;
+		auto capital = sdk.countries[i].capital;
+		// A history capital the country does not own (WAI's 1106, TTT's) is replaced by a province it owns, as EU4's start
+		// save has WAI at 2738, its only province (Harbor #340). Which province EU4 picks among several is not traced:
+		// the first owned land province by id.
+		if(capital && capital < count && sdk.owner[capital] != i)
+			for(size_t p = 1; p < count; ++p)
+				if(sdk.owner[p] == i && old_to_new[p] && !water(p)) { capital = decltype(capital)(p); break; }
 		if(!capital || capital >= count || !old_to_new[capital]) continue;
 		state.world.nation_set_capital(countries[i], province::from_map_id(old_to_new[capital]));
 		// Place locators only on land actually owned by the country.
@@ -2895,6 +2902,24 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						const int from = entry.ruler_inauguration != INT_MIN ? entry.ruler_inauguration : 0;
 						entry.ruler_birth = from - preview_monarch_age_years(entry, int(roll() >> 1)) * 365;
 						entry.ruler_age = (-entry.ruler_birth) / 365;
+					}
+					// A live country with no history monarch (Harbor #340: BLM, BNJ, MAA, TAN, TAK, TNK, TEA, TTT, WAI) gets
+					// one at the start, as EU4's start saves show (inauguration on the start date). EU4's draw is not
+					// reproducible; the tag seeds this one, through the same name, dynasty, skill and age rules as a new
+					// monarch (preview_new_monarch).
+					if(entry.ruler.empty() && !entry.regency) {
+						std::mt19937 roll(uint32_t(std::hash<std::string>{}(definition.tag)) ^ 0x6d6f6e61u);
+						std::wstring name = L"-";
+						bool female = false;
+						preview_draw_monarch_name(entry, roll, true, name, female);
+						entry.ruler = name;
+						entry.ruler_female = false;
+						if(entry.gov_monarchy && entry.ruler_dynasty.empty()) entry.ruler_dynasty = preview_draw_dynasty(catalog, entry, roll);
+						entry.ruler_skills = preview_generate_skills(catalog, entry, roll);
+						const int years = preview_monarch_age_years(entry, int(roll() >> 1));
+						entry.ruler_birth = -years * 365;
+						entry.ruler_age = years;
+						entry.ruler_inauguration = 0;
 					}
 				}
 				for(auto const& key : record.reforms) {

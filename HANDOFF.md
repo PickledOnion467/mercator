@@ -262,6 +262,13 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   the country's.
 - **National ideas show as unlocked** in the ideas view (nation_idea_N_taken / _state, nation_ideas_progress_tip from
   national_ideas_unlocked; one per 3 ideas taken, preview_buy_idea), replacing "idea progress is not simulated".
+- **Colonies grow a twelfth of their yearly growth each month** (eu4_preview_colonies.hpp; FUN_1409f8720 ends
+  total x 1000 / 12000). Harbor #345 measured EU4 +3.333 a month at 40 a year where Mercator added the whole year.
+  The yearly total's local growth and colonial-claim bonus/violation terms are still not added.
+- **Start rulers and capitals** (eu4_preview_import.hpp): a live country with no history monarch gets one on the start
+  date (tag-seeded name, dynasty, skills and age, as preview_new_monarch), and a history capital the country does not
+  own is replaced by its first owned land province (Harbor #340: WAI 1106 -> 2738; EU4's pick among several provinces
+  is not traced).
 - **The player colonises** (EU4's colonisation panel, opened in place of the province view for an uncolonised land
   province: campaign.gui colonisation_window after colonisationpanel.gui, with base values, culture and settlers bar,
   religion, trade good, travel time and Send, the colonist under way, natives; preview_send_colonist

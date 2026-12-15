@@ -7,7 +7,7 @@
 //   +0x145) also count (not modelled) and so does the capital's area case (+0x338, not identified).
 // - The colonist (vtable 141c4b5f0, update FUN_140254df0) travels FUN_140352c10 days: COLONIST_TIME (0.3) x (distance
 //   + 1) x max(0.1, 1 + envoy_travel_time (modifier 0xb9)) + 1, then founds the colony with INITIAL_REGULAR_COLONY (10) settlers.
-// - Each month (FUN_1409f35c0, the province update): + the colonial growth (FUN_1409f8720: global_colonial_growth,
+// - Each month (FUN_1409f35c0, the province update): + a twelfth of the yearly colonial growth (FUN_1409f8720: global_colonial_growth,
 //   which holds the technologies', + local_colonial_growth; taken at full colonial maintenance, the setting +0xe14 at
 //   1000, so neither the split nor COLONIAL_GROWTH_PENALTY applies), and while the colonist works a roll (% 1000) below
 //   the settler chance (colonist_placement_chance) adds REGULAR_COLONY_GROWTH (25). At 1,000 settlers the province is
@@ -296,7 +296,9 @@ inline std::vector<uint16_t> preview_ai_colonies_month(preview_catalog& catalog,
 			if(col.travel_days <= 0) col.settlers = int(std::lround(catalog.defines.get("NCountry.INITIAL_REGULAR_COLONY", 10.0) * 1000.0));
 			continue;
 		}
-		col.settlers += int(std::lround((preview_country_modifier(k, "global_colonial_growth")) * 1000.0));
+		// The growth is yearly: FUN_1409f8720 returns total x 1000 / 12000 a month (Harbor #345: EU4 grew a colony
+		// 54.583 -> 57.916 -> 61.249, a twelfth of 40 a month, where adding the whole year each month gave +25).
+		col.settlers += int(std::lround(preview_country_modifier(k, "global_colonial_growth") * 1000.0)) / 12;
 		const int chance = int(std::lround(preview_country_modifier(k, "colonist_placement_chance") * 1000.0));
 		if(int(dice() % 1000) < chance) col.settlers += int(std::lround(catalog.defines.get("NCountry.REGULAR_COLONY_GROWTH", 25.0) * 1000.0));
 		col.settlers = std::clamp(col.settlers, 0, 1000000);
