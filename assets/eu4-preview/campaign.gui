@@ -17880,8 +17880,9 @@ guiTypes = {
 				mercator_when = "!army_navy&!lower_window_shown"
 				position = { x = 401 y = 542 }
 				quadTextureSprite = "GFX_unitpanel_button_scorch_land"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Scorch the earth: not simulated yet."
+				mercator_action = "army_scorch"
+				mercator_enabled_when = "army_can_scorch"
+				mercator_tooltip = "{army_scorch_tooltip}"
 			}
 			guiButtonType = {
 				name = "army_button_burn_colony"

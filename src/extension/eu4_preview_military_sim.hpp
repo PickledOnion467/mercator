@@ -579,8 +579,8 @@ inline void preview_force_march_charge(preview_catalog& catalog, preview_army& a
 //    +0x48 x 50) + FORCE_MARCH_FACTOR on forced march + in a hostile province HOSTILE_TERRITORY_SPEED_MODIFIER
 //    (+ local_hostile_movement_speed); in a friendly one local_friendly_movement_speed. Never below 0.
 //  - The army moves at the slowest of itself and the armies attached to it.
-// Not ported: SHATTERED_RETREAT_SPEED_MODIFIER (Mercator has no shattered retreat), the province movement modifiers
-// (no source sets them yet), the exe's friendliness test (FUN_140368560; here the controller is the owner or an ally)
+// The province movement modifiers come from its timed modifiers (scorched_earth's local_hostile_movement_speed -0.5).
+// Not ported: SHATTERED_RETREAT_SPEED_MODIFIER (Mercator has no shattered retreat), the exe's friendliness test (FUN_140368560; here the controller is the owner or an ally)
 // and attached armies. The days-per-texel fit (catalog sim_rules) came from an unled Armée royale, multiplier 1.
 inline double preview_army_speed_factor(preview_catalog const& catalog, preview_army const& army, preview_military_sim_rules const& rules) {
 	if(army.navy) return 1.0;
@@ -598,7 +598,9 @@ inline double preview_army_speed_factor(preview_catalog const& catalog, preview_
 	if(army.forced_march) factor += catalog.defines.get("NMilitary.FORCE_MARCH_FACTOR", 0.5);
 	const auto p = army.location;
 	const unsigned holder = p < catalog.controllers.size() && catalog.controllers[p] ? catalog.controllers[p] : p < catalog.owners.size() ? catalog.owners[p] : 0u;
-	if(holder && holder != army.owner && !preview_allied(catalog, army.owner, holder)) factor += catalog.defines.get("NMilitary.HOSTILE_TERRITORY_SPEED_MODIFIER", 0.0);
+	if(holder && holder != army.owner && !preview_allied(catalog, army.owner, holder))
+		factor += catalog.defines.get("NMilitary.HOSTILE_TERRITORY_SPEED_MODIFIER", 0.0) + preview_province_timed_modifier(catalog, p, "local_hostile_movement_speed");
+	else factor += preview_province_timed_modifier(catalog, p, "local_friendly_movement_speed");
 	return std::max(0.0, std::floor(factor * 1000.0 + 0.5) / 1000.0) * base / std::max(1e-3, rules.unit_speed);
 }
 // A new campaign's player starts with no general or admiral in command, as EU4 does: the game assigns no leaders at
@@ -1342,6 +1344,54 @@ inline int preview_siege_force_thousands(preview_catalog const& catalog, preview
 // (preview_siege_force_thousands x 1,000 men; DETSIEG_NOTENOUGH). Regiment men are whole men as the exe keeps them.
 // Not ported: condottieri, mercenary companies and the province flags at +0x468 / +0x3f8.
 inline int preview_regiment_men(preview_regiment const& r) { return int(std::lround(r.strength * 1000.0)); }
+// Scorched earth (the unit panel's scorch button; SCORCH_EARTH_TITLE, UNIT_SCORCH_PROVINCE_IRO).
+//  - Allowed (FUN_140344a40), every failing condition listed: not a colony still growing (province +0x3f8 > 0,
+//    NO_SCORCH_COLONY); devastation below 90 (the exe's literal 89999 thousandths, NO_SCORCH_HI_DEVASTATION); not
+//    already scorched (NO_SCORCH_ALREADY); the army's owner controls or owns the province, or is at war with its owner
+//    (NO_SCORCH_OTHER); the owner is at war (country +0x289b, NO_SCORCH_AT_WAR); the army is not retreating (+0x203,
+//    NO_SCORCH_RETREATING); and military power covers the cost (FUN_140951980 action 0xd: NCountry.PS_SCORCH_EARTH,
+//    scaled by all_power_cost as forced march; NOSE_NO_POINTS).
+//  - The effect (spend-power dispatcher FUN_14094fcb0 case 0xd -> FUN_140d58840 "ScorchEarth"): devastation +
+//    NMilitary.SCORCHED_DEVASTATION_IMPACT within 0..100, and the static modifier scorched_earth for
+//    SCORCHED_DURATION x 30 days (FUN_1409f9de0), whose local_monthly_devastation and local_hostile_movement_speed
+//    then apply.
+// Not ported: NO_SCORCH_EXILED (no exiled armies) and a last check through FUN_140acccf0 (unidentified).
+inline double preview_scorch_cost(preview_catalog const& catalog, preview_country const& c) {
+	return std::floor(catalog.defines.get("NCountry.PS_SCORCH_EARTH", 5.0) * std::max(0.1, 1.0 + preview_force_march_modifier(c, "all_power_cost")));
+}
+inline std::vector<std::string_view> preview_scorch_refusals(preview_catalog const& catalog, size_t index) {
+	std::vector<std::string_view> out;
+	if(index >= catalog.armies.size() || catalog.armies[index].navy) { out.push_back("NO_UNIT"); return out; }
+	auto const& army = catalog.armies[index];
+	const uint16_t p = army.location;
+	const unsigned country = army.owner;
+	if(std::ranges::any_of(catalog.colonies, [&](auto const& c) { return c.province == p && c.settlers > 0; })) out.push_back("NO_SCORCH_COLONY");
+	if(p < catalog.province_devastation.size() && catalog.province_devastation[p] * 1000.0 > 89999.0) out.push_back("NO_SCORCH_HI_DEVASTATION");
+	if(p < catalog.province_profiles.size() && std::ranges::find(catalog.province_profiles[p].event_modifiers, std::string("scorched_earth"), &preview_province_profile::timed_modifier::name) != catalog.province_profiles[p].event_modifiers.end())
+		out.push_back("NO_SCORCH_ALREADY");
+	const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+	const unsigned controller = p < catalog.controllers.size() && catalog.controllers[p] ? catalog.controllers[p] : owner;
+	if(controller != country && owner != country && !preview_at_war(catalog, country, owner)) out.push_back("NO_SCORCH_OTHER");
+	if(!std::ranges::any_of(catalog.wars, [&](auto const& w) { return std::ranges::find(w.attackers, country) != w.attackers.end() || std::ranges::find(w.defenders, country) != w.defenders.end(); }))
+		out.push_back("NO_SCORCH_AT_WAR");
+	if(army.state == preview_army::activity::retreating) out.push_back("NO_SCORCH_RETREATING");
+	if(country < catalog.countries.size() && catalog.countries[country].military.power[2] < preview_scorch_cost(catalog, catalog.countries[country])) out.push_back("NOSE_NO_POINTS");
+	return out;
+}
+inline bool preview_scorch_earth(preview_catalog& catalog, size_t index, preview_day today) {
+	if(!preview_scorch_refusals(catalog, index).empty()) return false;
+	auto const& army = catalog.armies[index];
+	const uint16_t p = army.location;
+	auto& c = catalog.countries[army.owner];
+	c.military.power[2] -= preview_scorch_cost(catalog, c);
+	if(p < catalog.province_devastation.size())
+		catalog.province_devastation[p] = std::clamp(catalog.province_devastation[p] + catalog.defines.get("NMilitary.SCORCHED_DEVASTATION_IMPACT", 10.0), 0.0, 100.0);
+	if(catalog.named_modifiers.contains("scorched_earth")) {
+		const int days = int(catalog.defines.get("NMilitary.SCORCHED_DURATION", 60.0)) * 30;
+		catalog.province_profiles[p].event_modifiers.push_back({"scorched_earth", preview_day(int(today) + days)});
+	}
+	return true;
+}
 // Consolidate regiments (the unit panel's consolidate_button; CONSOLIDATE_BUTTON / CONSOLIDATE_BUTTON2).
 //  - Allowed (FUN_1401a5610, unit vfunc +0x148) unless the unit is in combat (EStopMissionReason_InCombat), when a
 //    regiment has no men, or two regiments below full strength share a kind (unit type +0x10) and key (+0x64);

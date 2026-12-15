@@ -6965,7 +6965,8 @@ inline bool preview_change_autonomy(preview_catalog& catalog, unsigned country, 
 //   blockaded (flag 0x40); PASSIVE_DEVASTATION_IMPACT (-10) / 12 for an unowned province; SURRENDER_DEVASTATION_IMPACT
 //   (-3.4) / 12 for an owner in unconditional surrender (not simulated);
 // - + the province's local_monthly_devastation (modifier 300) and the owner's global_monthly_devastation (0x1b1): the
-//   static modifiers occupied (+0.2), under_siege (+0.1) and blockaded (+0.25), and scorched earth (not simulated);
+//   static modifiers occupied (+0.2), under_siege (+0.1) and blockaded (+0.25), and the province's timed modifiers
+//   (scorched_earth +0.25, event modifiers);
 // - forts and revanchism (below); not ported: migratory tribes.
 // Devastation stays within 0..100. The devastation static modifier (goods produced -200%, manpower and sailors -200%,
 // development cost +20%, institution spread -200%, supply -50% at 100) applies in proportion (inferred, as for
@@ -7000,6 +7001,7 @@ inline double preview_devastation_change(preview_catalog const& catalog, uint16_
 	if(owner && controller != owner) change += catalog.occupied_devastation;
 	if(sieged) change += catalog.siege_devastation;
 	if(blockaded) change += catalog.blockade_devastation;
+	change += preview_province_timed_modifier(catalog, p, "local_monthly_devastation");
 	if(owner && owner < catalog.countries.size()) change += preview_country_modifier(catalog.countries[owner], "global_monthly_devastation");
 	return change;
 }

@@ -1486,6 +1486,17 @@ struct preview {
 			frontend.leader_select_army = -1;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::army_scorch:
+			// The troop panel's scorch button (preview_scorch_earth); the modifier's other terms are applied as an event's.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				const auto province = data.catalog.armies[size_t(selected_army)].location;
+				if(preview_scorch_earth(data.catalog, size_t(selected_army), preview_day(state.current_date.value)))
+					if(const auto found = data.catalog.named_modifiers.find("scorched_earth"); found != data.catalog.named_modifiers.end())
+						preview_apply_province_modifiers(data.catalog, province, found->second, 1.0);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::army_consolidate:
 			// The troop panel's consolidate regiments button (preview_consolidate).
 			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
@@ -11012,6 +11023,40 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									<< " at_work " << preview_missionary_at(cat, province);
 							}
 							frame_profile << '\n';
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_SCORCH=1: the player's largest land army clicks Scorch Earth; its refusals, then the
+					// province's devastation, monthly devastation change, timed modifiers and the military power are printed.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_SCORCH").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							size_t pick = SIZE_MAX;
+							for(size_t i = 0; i < cat.armies.size(); ++i)
+								if(cat.armies[i].owner == player && !cat.armies[i].navy && (pick == SIZE_MAX || cat.armies[i].units.size() > cat.armies[pick].units.size())) pick = i;
+							if(pick == SIZE_MAX) { frame_profile << "# scorch no army\n"; return; }
+							view.selected_army = int(pick); view.selected_armies.assign(1, int(pick)); view.frontend.selected_army = int(pick); view.frontend.selected_count = 1;
+							const auto p = cat.armies[pick].location;
+							frame_profile << "# scorch army " << pick << " in " << p << " " << simple_fs::native_to_utf8(cat.province_name(p)) << " refusals [";
+							for(const auto key : preview_scorch_refusals(cat, pick)) frame_profile << key << ' ';
+							frame_profile << "]";
+							// Nobody is at war on 11 November 1444: the probe puts the player at war with a neighbour.
+							if(cat.wars.empty() || !std::ranges::any_of(cat.wars, [&](auto const& w) { return std::ranges::find(w.attackers, player) != w.attackers.end() || std::ranges::find(w.defenders, player) != w.defenders.end(); })) {
+								unsigned enemy = 0;
+								for(const auto q : cat.neighbors[p]) if(q < cat.owners.size() && cat.owners[q] && cat.owners[q] != player) { enemy = cat.owners[q]; break; }
+								preview_catalog::war w;
+								w.attackers = {player};
+								w.defenders = {enemy};
+								cat.wars.push_back(w);
+								frame_profile << " (probe war with " << (enemy ? cat.countries[enemy].tag : std::string("-")) << ")";
+							}
+							frame_profile << " devastation " << cat.province_devastation[p] << " change " << preview_devastation_change(cat, p) << " mil " << cat.countries[player].military.power[2];
+							view.activate_ui({preview_ui_action::army_scorch});
+							frame_profile << " -> devastation " << cat.province_devastation[p] << " change " << preview_devastation_change(cat, p) << " mil " << cat.countries[player].military.power[2] << " modifiers";
+							for(auto const& m : cat.province_profiles[p].event_modifiers) frame_profile << ' ' << m.name << " until " << m.until;
+							frame_profile << " refusals now [";
+							for(const auto key : preview_scorch_refusals(cat, pick)) frame_profile << key << ' ';
+							frame_profile << "]\n";
 						});
 					}
 					// MERCATOR_FRAME_PROFILE_FORCE_MARCH=1: the player's largest idle army, without and then with enable_forced_march

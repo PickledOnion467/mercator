@@ -199,6 +199,14 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - At day 30 no country pays (probe `MERCATOR_FRAME_PROFILE_LEADER_UPKEEP`; FRA land 2/2). A third recruited
     general costs France 1 military power a month.
   - The military view's ARMY/NAVY_LEADER_LABEL uses the same counts and pools.
+- **Scorched earth** (`preview_scorch_refusals` / `preview_scorch_earth`, troop panel button): check FUN_140344a40
+  (colony, devastation >= 90, already scorched, not controller/owner/enemy, not at war, retreating, PS_SCORCH_EARTH
+  power; all refusals listed); effect FUN_140d58840: devastation + SCORCHED_DEVASTATION_IMPACT, scorched_earth for
+  SCORCHED_DURATION x 30 days. New `preview_province_timed_modifier` feeds a province's timed modifiers into the
+  monthly devastation (local_monthly_devastation) and army speed (local_hostile/friendly_movement_speed). Live (hook
+  SCORCH, TUR with a probe war vs BYZ): Edirne 0 -> 10 devastation, monthly -0.92 -> -0.67, mil 176 -> 171. AI runs
+  identical to spd-* (the AI never scorches). Not ported: exile, the FUN_140acccf0 check. Nobody is at war on day 0
+  (the 1444 save has no active_war), so it can only be used after a war starts.
 - **Religion view SEND** (action religion_send, row argument -> frontend.owned_row_province): each province row of
   another religion sends a missionary (preview_send_missionary), with its strength or progress in the tooltip.
   Live (hook RELIGION_SEND, TUR): Edirne, 37 -> 38 missionaries.

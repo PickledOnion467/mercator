@@ -1504,4 +1504,13 @@ inline int preview_monarch_age_years(preview_country const& c, int roll) {
 	return 18 + roll % 4;
 }
 inline constexpr float preview_army_slot_texels = 3.f; // spacing between stacks in one province, map texels
+// A modifier key summed over a province's timed modifiers (events, scorched earth, autonomy changes).
+inline double preview_province_timed_modifier(preview_catalog const& catalog, uint16_t p, std::string_view key) {
+	if(p >= catalog.province_profiles.size()) return 0.0;
+	double sum = 0;
+	for(auto const& m : catalog.province_profiles[p].event_modifiers)
+		if(const auto found = catalog.named_modifiers.find(m.name); found != catalog.named_modifiers.end())
+			for(auto const& [k, v] : found->second) if(k == key) sum += v;
+	return sum;
+}
 }

@@ -966,6 +966,44 @@ int main(int argc, char** argv) {
 			a.units.push_back(preview_regiment{uint16_t(1)});
 			expect(same_speed(preview_army_speed_factor(catalog, a, rules), 0.5), "artillery did not set the army's speed");
 		}
+		// Scorched earth (FUN_140344a40 check, FUN_140d58840 effect, the scorched_earth modifier's terms).
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.owners = {0, 2, 1};
+			catalog.controllers = {0, 0, 0};
+			catalog.province_profiles.resize(3);
+			catalog.province_devastation = {0, 0, 0};
+			catalog.named_modifiers["scorched_earth"] = {{"local_hostile_movement_speed", -.5}, {"local_monthly_devastation", .25}};
+			preview_army a;
+			a.owner = 1;
+			a.location = 1;
+			catalog.armies.push_back(a);
+			catalog.countries[1].military.power[2] = 4;
+			const auto has = [&](std::string_view key) { const auto list = preview_scorch_refusals(catalog, 0); return std::ranges::find(list, key) != list.end(); };
+			expect(has("NO_SCORCH_OTHER") && has("NO_SCORCH_AT_WAR") && has("NOSE_NO_POINTS"), "scorch was allowed in a foreign province at peace without power");
+			preview_catalog::war w;
+			w.attackers = {1};
+			w.defenders = {2};
+			catalog.wars = {w};
+			catalog.countries[1].military.power[2] = 9;
+			expect(preview_scorch_refusals(catalog, 0).empty(), "scorch was refused in an enemy province at war");
+			const double before = preview_army_speed_factor(catalog, catalog.armies[0], catalog.sim_rules);
+			expect(preview_scorch_earth(catalog, 0, 100), "scorch failed");
+			expect(catalog.countries[1].military.power[2] == 4 && catalog.province_devastation[1] == 10 &&
+				catalog.province_profiles[1].event_modifiers.size() == 1 && catalog.province_profiles[1].event_modifiers[0].until == 100 + 60 * 30,
+				"scorch did not cost PS_SCORCH_EARTH, add 10 devastation and scorched_earth for 60 months");
+			expect(has("NO_SCORCH_ALREADY") && std::abs(preview_province_timed_modifier(catalog, 1, "local_monthly_devastation") - .25) < 1e-9,
+				"a scorched province could be scorched again or lost its monthly devastation");
+			expect(preview_army_speed_factor(catalog, catalog.armies[0], catalog.sim_rules) < before, "scorched earth did not slow hostile armies");
+			// A mod's defines: impact 95 is clamped to 100 and leaves the province above the 90 limit.
+			catalog.defines.values["NMilitary.SCORCHED_DEVASTATION_IMPACT"] = 95;
+			catalog.defines.values["NCountry.PS_SCORCH_EARTH"] = 1;
+			catalog.armies[0].location = 2;
+			expect(preview_scorch_earth(catalog, 0, 100) && catalog.province_devastation[2] == 95 && catalog.countries[1].military.power[2] == 3, "modded scorch values were not used");
+			catalog.province_profiles[2].event_modifiers.clear();
+			expect(has("NO_SCORCH_HI_DEVASTATION"), "a province devastated past 90 could be scorched");
+		}
 		// Consolidate regiments (FUN_1401a5610 check, FUN_140d691f0 merge, FUN_140adde10 morale by men).
 		{
 			preview_catalog catalog;
