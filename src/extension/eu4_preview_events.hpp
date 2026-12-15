@@ -539,14 +539,20 @@ inline bool preview_event_spent(preview_catalog const& catalog, std::string_view
 // the AI chooses its option when it is due (preview_run_ai_events). A spent fire_only_once event is not queued (eu4.exe's
 // country_event effect FUN_1403ce910 returns when the event has +0xa5f set and FUN_14074b2d0 finds it fired). Two
 // queued copies of one may still wait together; the first delivered spends it and the next is dropped at delivery.
+inline preview_catalog::event_entry const* preview_find_event(preview_catalog const& catalog, std::string_view id);
 inline void preview_queue_event(preview_catalog& catalog, unsigned country, std::string const& id, unsigned from, uint16_t province, preview_day day) {
 	if(!country || country >= catalog.countries.size()) return;
 	if(preview_event_spent(catalog, id)) return;
-	if(catalog.player && country == catalog.player) { catalog.pending_events.push_back({id, from, province, day}); return; }
 	preview_catalog::pending_event event{id, from, province, day};
 	event.country = country;
+	// A hidden event (`hidden = yes`) never waits for a player: it runs like an AI's, unseen (Ante Bellum's on_startup sends
+	// ab_start.0 to `ai = no` countries; original EU4 runs it for the players, Harbor #436). Which option a human's hidden
+	// event takes is not traced: the AI's choice, and these events have one option.
+	const bool human = preview_human(catalog, country, catalog.player);
+	if(human) if(const auto* e = preview_find_event(catalog, id); e && e->hidden) { catalog.ai_events.push_back(std::move(event)); return; }
+	if(catalog.player && country == catalog.player) { catalog.pending_events.push_back({id, from, province, day}); return; }
 	// Another human seat's event waits for its player (preview_answer_seat_event) instead of the AI.
-	if(preview_human(catalog, country, catalog.player)) { catalog.seat_events.push_back(std::move(event)); return; }
+	if(human) { catalog.seat_events.push_back(std::move(event)); return; }
 	catalog.ai_events.push_back(std::move(event));
 }
 // The countries an any_/all_ ally, enemy_country, subject_country or neighbor_country scope runs over.
@@ -6081,6 +6087,10 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		const unsigned against = reverse ? ctx.country : *other;
 		std::erase_if(holder.casus_belli, [&](auto const& cb) { return cb.target == against && cb.type == type; });
 		if(key == "remove_casus_belli"sv) return;
+		// No casus belli against oneself, in either direction: Anbennar's Flavour_Sanghariyar.txt grants to a five-tag list
+		// that includes the recipient, and original EU4 keeps only the 26 pairs between different tags (Codex, Harbor #429
+		// and #434, three dates; observed, the exe's check is not traced).
+		if(*other == ctx.country) return;
 		const int span = months >= 0 ? months : def->second.months;
 		holder.casus_belli.push_back({against, type, span > 0 ? preview_add_months(catalog, int(catalog.today), span) : INT_MAX});
 		return;
@@ -9888,6 +9898,45 @@ inline bool preview_answer_seat_event(preview_catalog& catalog, unsigned country
 	catalog.seat_events.erase(catalog.seat_events.begin() + std::ptrdiff_t(index));
 	if(runnable) preview_apply_event_option(catalog, event.country, *e, option, catalog.today, year, event.from, event.province);
 	return true;
+}
+// A player's unanswered event is answered for them (eu4.exe): TriggerEvent (FUN_1406f4f40) enters every event with options
+// in the pending list with a deadline of the firing date + NGui.AUTO_SELECT_EVENT_MONTHS months (FUN_140756f00); once the
+// date is past it (`deadline < today`) the event window auto-selects (FUN_1410bbeb0 -> FUN_1410bc580, "Auto-selected event
+// option") the first option it lists, the first whose trigger holds (FUN_1410ba1a0: +0x30 takes the first index that
+// passes FUN_1406f6b30). Multiplayer holds it while waiting for players ("Attempted auto-select of event options while
+// waiting for players"); Mercator's simulation does not wait. The firing date is the pending event's due day.
+inline size_t preview_auto_select_option(preview_catalog const& catalog, preview_catalog::event_entry const& e, unsigned country, int year, unsigned from, uint16_t province) {
+	const auto shown = preview_present_event(catalog, e, country, year, false, from, province);
+	return shown.options.empty() ? 0 : shown.options.front();
+}
+inline size_t preview_auto_select_events(preview_catalog& catalog, int year) {
+	const int months = int(catalog.defines.get("NGui.AUTO_SELECT_EVENT_MONTHS", 4.0));
+	const auto expired = [&](preview_catalog::pending_event const& p) {
+		return p.day <= catalog.today && preview_add_months(catalog, int(p.day), months) < int(catalog.today);
+	};
+	size_t answered = 0;
+	for(size_t guard = 0; guard < 1000; ++guard) {
+		const auto due = std::ranges::find_if(catalog.pending_events, expired);
+		if(due == catalog.pending_events.end() || !catalog.player) break;
+		const auto pending = *due;
+		catalog.pending_events.erase(due);
+		if(const auto* e = preview_find_event(catalog, pending.id)) {
+			preview_apply_event_option(catalog, catalog.player, *e, preview_auto_select_option(catalog, *e, catalog.player, year, pending.from, pending.province),
+				catalog.today, year, pending.from, pending.province);
+			++answered;
+		}
+	}
+	for(size_t guard = 0; guard < 1000; ++guard) {
+		const auto due = std::ranges::find_if(catalog.seat_events, expired);
+		if(due == catalog.seat_events.end()) break;
+		const size_t index = size_t(due - catalog.seat_events.begin());
+		const auto seat = due->country;
+		const auto options = preview_seat_event_options(catalog, seat, index, year);
+		if(!preview_answer_seat_event(catalog, seat, index, options.empty() ? 0 : options.front(), year))
+			catalog.seat_events.erase(catalog.seat_events.begin() + std::ptrdiff_t(index));
+		++answered;
+	}
+	return answered;
 }
 }
 #include "eu4_preview_rebels.hpp"

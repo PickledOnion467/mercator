@@ -909,7 +909,7 @@ struct preview_catalog {
 	// and its mean_time_to_happen in months (0 when it has none).
 	std::vector<std::shared_ptr<mercator::eu4::script::Document>> event_documents;
 	// once: fire_only_once = yes (eu4.exe event +0xa5f, parsed by FUN_1406ee910 from token 0x2afd).
-	struct event_entry { std::string id; uint32_t document = 0, node = 0, trigger = 0; bool triggered_only = false; double mtth_months = 0; bool province = false, once = false; };
+	struct event_entry { std::string id; uint32_t document = 0, node = 0, trigger = 0; bool triggered_only = false; double mtth_months = 0; bool province = false, once = false, hidden = false; };
 	std::vector<event_entry> country_events;
 	// decisions/*.txt country_decisions, in load order (the AI takes the first that qualifies): the blocks' node indexes in
 	// event_documents[document], 0 when absent.

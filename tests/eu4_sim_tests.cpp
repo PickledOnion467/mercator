@@ -428,6 +428,58 @@ int main(int argc, char** argv) {
 				preview_eval_trigger(doc, block("c"), scope) == false, "Lower-case not / or / and");
 		}
 		{
+			// Event auto-select (FUN_140756f00 / FUN_1410bbeb0 / FUN_1410ba1a0): a player's event unanswered past its firing
+			// date + NGui.AUTO_SELECT_EVENT_MONTHS (4) takes its first option whose trigger holds; a hidden event never waits.
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = 1;
+			catalog.countries[1].tag = "AAA";
+			catalog.player = 1;
+			catalog.start_days = 1444 * 365 + 304 + 10; // 1444.11.11
+			auto doc = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"country_event = { id = t.1 is_triggered_only = yes option = { trigger = { tag = BBB } set_country_flag = first }"
+				" option = { set_country_flag = second } option = { set_country_flag = third } }"
+				" country_event = { id = t.2 hidden = yes is_triggered_only = yes option = { set_country_flag = hidden_ran } }"));
+			catalog.event_documents.push_back(doc);
+			for(auto n = doc->nodes[0].first_child; n; n = doc->nodes[n].next_sibling) {
+				preview_catalog::event_entry e{{}, 0, n};
+				for(auto f = doc->nodes[n].first_child; f; f = doc->nodes[f].next_sibling) {
+					if(doc->nodes[f].key == "id") e.id = doc->nodes[f].value;
+					if(doc->nodes[f].key == "hidden") e.hidden = doc->nodes[f].value == "yes";
+				}
+				e.triggered_only = true;
+				catalog.country_events.push_back(e);
+			}
+			preview_queue_event(catalog, 1, "t.1", 0, 0, 0);
+			preview_queue_event(catalog, 1, "t.2", 0, 0, 0);
+			expect(catalog.pending_events.size() == 1 && catalog.ai_events.size() == 1, "A hidden event waited for the player");
+			const int deadline = preview_add_months(catalog, 0, 4); // 1445.3.11
+			catalog.today = preview_day(deadline);
+			expect(preview_auto_select_events(catalog, 1445) == 0 && catalog.pending_events.size() == 1, "An event was auto-selected on its deadline");
+			catalog.today = preview_day(deadline + 1);
+			expect(preview_auto_select_events(catalog, 1445) == 1 && catalog.pending_events.empty(), "An expired event was not auto-selected");
+			auto const& flags = catalog.countries[1].flags;
+			expect(std::ranges::find(flags, "second") != flags.end() && std::ranges::find(flags, "first") == flags.end(),
+				"Auto-select did not take the first option whose trigger holds");
+		}
+		{
+			// add_casus_belli / reverse_add_casus_belli against the scope's own tag grant nothing (Harbor #429: original
+			// EU4 keeps no self-targeted casus belli).
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.countries[1].tag = "AAA";
+			catalog.countries[2].tag = "BBB";
+			catalog.countries[1].owned = catalog.countries[2].owned = 1;
+			catalog.cb_types["cb_test"] = {};
+			catalog.tag_index["AAA"] = 1;
+			catalog.tag_index["BBB"] = 2;
+			const auto doc = mercator::eu4::script::parse("x = { add_casus_belli = { target = AAA type = cb_test months = 12 }"
+				" reverse_add_casus_belli = { target = AAA type = cb_test months = 12 } add_casus_belli = { target = BBB type = cb_test months = 12 } }");
+			preview_effect_context ctx{&catalog, 1};
+			preview_run_effects(doc, doc.nodes[0].first_child, ctx);
+			expect(catalog.countries[1].casus_belli.size() == 1 && catalog.countries[1].casus_belli[0].target == 2, "A self-targeted casus belli was granted");
+		}
+		{
 			// Rebels (eu4_preview_rebels.hpp): spawn_rebels' size (FUN_140a86f50), its faction and army, `win`, hostility
 			// without a war, the rebel triggers, and a non-resilient army disbanding on retreat.
 			preview_catalog catalog;

@@ -2667,6 +2667,8 @@ struct preview {
 			for(unsigned id = 1; id < sim.countries.size(); ++id)
 				if(sim.countries[id].owned) { const preview_clock_profile _p("fire_on_action"); preview_fire_on_action(sim, "on_startup", id, &event_dice); }
 		}
+		// A player's event left unanswered for NGui.AUTO_SELECT_EVENT_MONTHS is answered with its first option (eu4.exe).
+		if(preview_auto_select_events(sim, sim_date.to_ymd(state.start_date).year)) day_effects.invalidate = true;
 		{ const preview_clock_profile _p("run_ai_events"); preview_run_ai_events(sim, sim_date.to_ymd(state.start_date).year, event_dice); } // the AI's events that are due
 		if(!sim.pending_cessions.empty()) {
 			for(auto const& [p, to] : sim.pending_cessions) simulate_ownership(p, to, to);

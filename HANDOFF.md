@@ -79,6 +79,16 @@ Questions the owner hasn't answered yet:
 ## 3. State now
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
+- **Event auto-select, hidden events, self-targeted casus belli.**
+  - Auto-select (traced): TriggerEvent FUN_1406f4f40 gives each event with options a deadline of the firing date +
+    NGui.AUTO_SELECT_EVENT_MONTHS (4) months (FUN_140756f00, list at gamestate +0x1e98). Past the deadline the event
+    window (FUN_1410bbeb0 -> FUN_1410bc580) picks the first option whose trigger holds (FUN_1410ba1a0, window +0x30).
+    Multiplayer waits while players are missing. Mercator: `preview_auto_select_events`, daily, for the player's
+    pending_events and the seats' seat_events.
+  - `hidden = yes` events of human countries run like the AI's, without a popup (Harbor #436: Ante Bellum ab_start.0
+    runs for the players in EU4). Partly traced: TriggerEvent sends an event flagged at +0xa61 to the AI option path
+    in multiplayer; that +0xa61 is `hidden`, and single-player behaviour, are not confirmed.
+  - No casus belli against oneself in either direction (Harbor #429, observed in original EU4 with Anbennar).
 - **Lower-case logical operators** (Codex #409). Triggers read `not`, `or` and `and` in any case
   (`preview_logic_key`, eu4_preview_defines.hpp); vanilla writes `not = {` 212 times and `or = {` 92 times. Before
   this they were undecided. flavor_geo.1 (on_startup) now fires as in original EU4: GEO legitimacy 100 -> 80,

@@ -1943,6 +1943,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!f.block && f.key == "id") event.id = f.value;
 					else if(!f.block && f.key == "is_triggered_only") event.triggered_only = f.value == "yes";
 					else if(!f.block && f.key == "fire_only_once") event.once = f.value == "yes";
+					else if(!f.block && f.key == "hidden") event.hidden = f.value == "yes";
 					else if(f.block && f.key == "trigger") event.trigger = field;
 					else if(f.block && f.key == "mean_time_to_happen")
 						for(auto part = f.first_child; part; part = document->nodes[part].next_sibling) {
