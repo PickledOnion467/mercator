@@ -939,6 +939,33 @@ int main(int argc, char** argv) {
 			catalog.countries[1].start_modifiers["enable_forced_march"] = 1;
 			expect(preview_may_force_march(catalog, catalog.countries[1]), "enable_forced_march did not allow forced march");
 		}
+		// Army speed (FUN_1401a6800): 1 + movement_speed + maneuver x 0.05 + FORCE_MARCH_FACTOR, times the slowest unit
+		// kind's speed relative to infantry (artillery first).
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = true;
+			catalog.owners.assign(2, 1);
+			catalog.unit_types.resize(2);
+			catalog.unit_types[0].kind = "infantry";
+			catalog.unit_types[1].kind = "artillery";
+			preview_army a;
+			a.owner = 1; a.location = 1; a.units.push_back(preview_regiment{});
+			auto const& rules = catalog.sim_rules;
+			const auto same_speed = [](double x, double y) { return std::abs(x - y) < 1e-6; };
+			expect(same_speed(preview_army_speed_factor(catalog, a, rules), 1.0), "an unled army's speed factor is not 1");
+			a.general = L"g"; a.general_pips[2] = 3;
+			expect(same_speed(preview_army_speed_factor(catalog, a, rules), 1.15), "a maneuver 3 general did not add 15% speed");
+			a.forced_march = true;
+			catalog.countries[1].start_modifiers["movement_speed"] = 0.1;
+			expect(same_speed(preview_army_speed_factor(catalog, a, rules), 1.75), "forced march and movement_speed did not add to the multiplier");
+			// Modded unit speeds: artillery sets the pace.
+			catalog.defines.values["NMilitary.ARTILLERY_SPEED"] = 0.35;
+			a.forced_march = false; a.general.clear(); catalog.countries[1].start_modifiers.clear();
+			a.units.push_back(preview_regiment{uint16_t(1)});
+			expect(same_speed(preview_army_speed_factor(catalog, a, rules), 0.5), "artillery did not set the army's speed");
+		}
 		// Leader death (FUN_140868e80, daily from FUN_1402ee280): no roll under 5 working years; the chance grows with
 		// (years - 20) / LEADER_WORK_YEARS_DEATH_FACTOR; a recorded death date removes the general from its army.
 		{

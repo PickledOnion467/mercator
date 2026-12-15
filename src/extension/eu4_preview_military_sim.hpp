@@ -525,8 +525,8 @@ inline std::wstring preview_supply_breakdown(preview_catalog const& catalog, uin
 //    all_power_cost (FUN_1409524d0), military power.
 //  - Charged (FUN_140d59df0, from the unit move FUN_140d51520) at the start of each step to the next province. Forced
 //    march turns itself off when the power left is below the next cost.
-//  - Speed (FUN_1401a6800): NMilitary.FORCE_MARCH_FACTOR is added to the movement multiplier. Mercator's
-//    multiplier has no other terms yet (movement_speed, the general's maneuver), so a step takes days / (1 + factor).
+//  - Speed (FUN_1401a6800): NMilitary.FORCE_MARCH_FACTOR is added to the movement multiplier
+//    (preview_army_speed_factor).
 //  - Morale does not recover while the army moves on forced march (the game's NO_MORALE_WHILE_FORCE_MARCH).
 // Not ported: a general's enable_forced_march, and the exe's per-country table (+0x1d48) that makes the charge 0.
 inline double preview_force_march_modifier(preview_country const& c, std::string_view key) {
@@ -571,6 +571,35 @@ inline void preview_force_march_charge(preview_catalog& catalog, preview_army& a
 	const double cost = preview_force_march_cost(catalog, c);
 	c.military.power[2] -= cost;
 	if(c.military.power[2] < cost) army.forced_march = false;
+}
+// A land army's daily progress relative to an infantry army at speed 1 (army.cpp FUN_1401a6800 "vSpeed"):
+//  - The base: NMilitary.ARTILLERY_SPEED with any artillery, else INFANTRY_SPEED with any infantry, else CAVALRY_SPEED;
+//    preview_step_days already divides by INFANTRY_SPEED, so the ratio to it is applied here.
+//  - The multiplier, in thousandths: 1 + movement_speed (modifier 0xfb) + the general's maneuver x 0.05 (the leader's
+//    +0x48 x 50) + FORCE_MARCH_FACTOR on forced march + in a hostile province HOSTILE_TERRITORY_SPEED_MODIFIER
+//    (+ local_hostile_movement_speed); in a friendly one local_friendly_movement_speed. Never below 0.
+//  - The army moves at the slowest of itself and the armies attached to it.
+// Not ported: SHATTERED_RETREAT_SPEED_MODIFIER (Mercator has no shattered retreat), the province movement modifiers
+// (no source sets them yet), the exe's friendliness test (FUN_140368560; here the controller is the owner or an ally)
+// and attached armies. The days-per-texel fit (catalog sim_rules) came from an unled Armée royale, multiplier 1.
+inline double preview_army_speed_factor(preview_catalog const& catalog, preview_army const& army, preview_military_sim_rules const& rules) {
+	if(army.navy) return 1.0;
+	const auto speed = [&](char const* key) { return catalog.defines.get(key, rules.unit_speed); };
+	bool artillery = false, infantry = false;
+	for(auto const& r : army.units)
+		if(r.type < catalog.unit_types.size()) {
+			artillery |= catalog.unit_types[r.type].kind == "artillery";
+			infantry |= catalog.unit_types[r.type].kind == "infantry";
+		}
+	const double base = artillery ? speed("NMilitary.ARTILLERY_SPEED") : infantry ? speed("NMilitary.INFANTRY_SPEED") : speed("NMilitary.CAVALRY_SPEED");
+	double factor = 1.0;
+	if(army.owner < catalog.countries.size()) factor += preview_force_march_modifier(catalog.countries[army.owner], "movement_speed");
+	if(!army.general.empty()) factor += 0.05 * army.general_pips[2];
+	if(army.forced_march) factor += catalog.defines.get("NMilitary.FORCE_MARCH_FACTOR", 0.5);
+	const auto p = army.location;
+	const unsigned holder = p < catalog.controllers.size() && catalog.controllers[p] ? catalog.controllers[p] : p < catalog.owners.size() ? catalog.owners[p] : 0u;
+	if(holder && holder != army.owner && !preview_allied(catalog, army.owner, holder)) factor += catalog.defines.get("NMilitary.HOSTILE_TERRITORY_SPEED_MODIFIER", 0.0);
+	return std::max(0.0, std::floor(factor * 1000.0 + 0.5) / 1000.0) * base / std::max(1e-3, rules.unit_speed);
 }
 inline void preview_order_move(preview_catalog& catalog, unsigned army_index, uint16_t target, glm::vec2 map_size,
 		preview_military_sim_rules const* rules_override = nullptr, bool embark = false) {
@@ -2519,7 +2548,7 @@ inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937&
 		if(army.state != preview_army::activity::moving && army.state != preview_army::activity::retreating) continue;
 		if(army.path.empty()) { army.state = preview_army::activity::idle; continue; }
 		if(army.progress == 0.f) preview_force_march_charge(catalog, army); // each step's start (FUN_140d59df0)
-		army.progress += army.forced_march ? float(1.0 + catalog.defines.get("NMilitary.FORCE_MARCH_FACTOR", 0.5)) : 1.f;
+		army.progress += float(preview_army_speed_factor(catalog, army, rules));
 		if(army.progress < army.travel_days) continue;
 		army.location = army.path.front();
 		army.path.erase(army.path.begin());

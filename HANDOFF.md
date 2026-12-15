@@ -199,6 +199,15 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - At day 30 no country pays (probe `MERCATOR_FRAME_PROFILE_LEADER_UPKEEP`; FRA land 2/2). A third recruited
     general costs France 1 military power a month.
   - The military view's ARMY/NAVY_LEADER_LABEL uses the same counts and pools.
+- **Army speed** (`preview_army_speed_factor`, FUN_1401a6800 "vSpeed"): daily progress x (1 + movement_speed + maneuver
+  x 0.05 + FORCE_MARCH_FACTOR + HOSTILE_TERRITORY_SPEED_MODIFIER when hostile) x (ARTILLERY/INFANTRY/CAVALRY_SPEED of the
+  slowest kind / INFANTRY_SPEED). Not ported: shattered retreat, province local_*_movement_speed, attached armies.
+  The .253 days-per-texel fit came from an unled player Armée royale (multiplier 1) and still reproduces its 3
+  arrivals. **New determinism baseline D:/mercator_runs/det/spd-*** (small changes from 1446).
+- **FINDING, start leaders:** EU4 does not put start generals on armies at load. In England1444_11_13.eu4 only 14 of
+  713 land armies are led (ENG has a general and 2 armies, none led; FRA: Bureau leads the Armée royale, Dunois idle;
+  AI assignments). Mercator gives every start general to an army (eu4_preview_military.hpp "first generals lead the
+  first armies"), so the player starts with Dunois on the Armée royale. Fix needs the AI leader assignment traced.
 - **Script text decoding** (Harbor #139): eu4_preview_events.hpp decodes every script string with preview_script_text
   (UTF-8, else Windows-1252), not utf8_to_native. Fixes define_ruler/heir/consort and advisor names (János came out as
   U+FFFD), and the `dynasty = "..."` trigger (de Trastámara, Rákóczy, Zápolya... never matched the history decoding).
