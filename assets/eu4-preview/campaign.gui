@@ -7758,7 +7758,7 @@ guiTypes = {
 							mercator_binding = "row_religion"
 							mercator_color = "220 110 90"
 							mercator_when = "!row_true_faith"
-							mercator_tooltip = "Not the state religion: conversion needs missionaries, which are not simulated yet."
+							mercator_tooltip = "Not the state religion: a missionary can convert it."
 						}
 						iconType = {
 							name = "religion_province_icon"
@@ -7788,8 +7788,10 @@ guiTypes = {
 							quadTextureSprite = "GFX_button_straight_87_32_notext"
 							buttonText = "SEND"
 							format = "center"
-							mercator_enabled_when = "simulation_available"
-							mercator_tooltip = "Send a missionary: not simulated yet."
+							mercator_action = "religion_send"
+							mercator_argument = "row"
+							mercator_enabled_when = "row_can_send"
+							mercator_tooltip = "{row_send_tooltip}"
 						}
 					}
 				}

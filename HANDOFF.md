@@ -199,6 +199,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - At day 30 no country pays (probe `MERCATOR_FRAME_PROFILE_LEADER_UPKEEP`; FRA land 2/2). A third recruited
     general costs France 1 military power a month.
   - The military view's ARMY/NAVY_LEADER_LABEL uses the same counts and pools.
+- **Religion view SEND** (action religion_send, row argument -> frontend.owned_row_province): each province row of
+  another religion sends a missionary (preview_send_missionary), with its strength or progress in the tooltip.
+  Live (hook RELIGION_SEND, TUR): Edirne, 37 -> 38 missionaries.
 - **Consolidate regiments** (`preview_consolidate`, troop panel button): check FUN_1401a5610 (not in combat; a 0-man
   regiment or two under-strength regiments of a kind; else CANNOT_CONSOLIDATE_FULL_STRENGTH); merge FUN_140d691f0 in
   army order within a unit type, morale averaged by men (FUN_140adde10), empty donors removed. Not ported: the

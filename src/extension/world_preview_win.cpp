@@ -1214,6 +1214,13 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::religion_send:
+			// The religion view's per-province SEND button: the row's province (frontend.owned_cache).
+			if(const auto player = frontend.playing_country(); player && frontend.owned_row_province(size_t(target.argument))) {
+				preview_send_missionary(data.catalog, unsigned(player), frontend.owned_row_province(size_t(target.argument)));
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::change_autonomy:
 			// The province view's decrease (0) / increase (1) autonomy buttons.
 			if(const auto player = frontend.playing_country(); player && selected) {
@@ -10985,6 +10992,28 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						}
 						frame_profile << "# upkeep paying " << paying << '\n';
 					});
+					// MERCATOR_FRAME_PROFILE_RELIGION_SEND=1: the religion view is opened and drawn, and the first province row whose
+					// SEND button is enabled is clicked (religion_send); the missionaries before and after are printed.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_RELIGION_SEND").empty()) {
+						view.frontend.open_management(preview_management_page::religion);
+						view.draw();
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							size_t rows = 0, pick = SIZE_MAX;
+							for(; view.frontend.owned_row_province(rows); ++rows)
+								if(pick == SIZE_MAX && preview_can_send_missionary(cat, player, view.frontend.owned_row_province(rows))) pick = rows;
+							const size_t before = cat.missionaries.size();
+							frame_profile << "# religion_send rows " << rows << " pick " << (pick == SIZE_MAX ? -1 : int(pick));
+							if(pick != SIZE_MAX) {
+								const auto province = view.frontend.owned_row_province(pick);
+								view.activate_ui({preview_ui_action::religion_send, unsigned(pick)});
+								frame_profile << " province " << province << " " << simple_fs::native_to_utf8(cat.province_name(province)) << " missionaries " << before << " -> " << cat.missionaries.size()
+									<< " at_work " << preview_missionary_at(cat, province);
+							}
+							frame_profile << '\n';
+						});
+					}
 					// MERCATOR_FRAME_PROFILE_FORCE_MARCH=1: the player's largest idle army, without and then with enable_forced_march
 					// (granted for the probe, as a policy would), clicks Forced March; then the same march to the farthest own
 					// province within 8 steps runs on two copies of the campaign, on and off, and the days, military power and
