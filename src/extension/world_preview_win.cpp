@@ -1439,6 +1439,13 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::recruit_general:
+			// The military view's Recruit General button (preview_recruit_general): a new general joins the leaders.
+			if(const auto player = frontend.playing_country(); player) {
+				preview_recruit_general(data.catalog, unsigned(player));
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::army_detach_siege:
 			// The troop panel's detach-for-siege button (preview_detach_siege): the detachment becomes the selection.
 			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
@@ -10902,6 +10909,27 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								<< cat.province_profiles[sg.province].fort_level << " need " << preview_siege_force_thousands(cat, cat.sim_rules, sg.province)
 								<< "k before " << before << "| refusal '" << refusal << "'";
 							if(part != SIZE_MAX) frame_profile << " detached " << kinds(cat.armies[part]) << "| kept " << kinds(cat.armies[size_t(pick)]);
+							frame_profile << '\n';
+						}
+					});
+					// MERCATOR_FRAME_PROFILE_RECRUIT_GENERAL=1: the player clicks Recruit General (the military view's button action)
+					// three times; each click prints the cost, the military power before and after, and the new general's pips.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_RECRUIT_GENERAL").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						const unsigned player = unsigned(view.frontend.playing_country());
+						if(!player || player >= cat.management.size()) return;
+						auto& c = cat.countries[player];
+						for(int click = 0; click < 3; ++click) {
+							const double before = c.military.power[2], cost = preview_recruit_general_cost(cat, c);
+							const size_t leaders = cat.management[player].leader_frames.size();
+							view.activate_ui({preview_ui_action::recruit_general, 0});
+							frame_profile << "# recruit_general " << c.tag << " tradition " << c.military.army_tradition << " cost " << cost
+								<< " mil " << before << " -> " << c.military.power[2];
+							if(cat.management[player].leader_frames.size() > leaders) {
+								auto const& f = cat.management[player].leader_frames.back();
+								frame_profile << " pips " << int(f[1]) - 1 << '/' << int(f[2]) - 1 << '/' << int(f[3]) - 1 << '/' << int(f[4]) - 1
+									<< " name " << simple_fs::native_to_utf8(cat.management[player].leaders.back());
+							}
 							frame_profile << '\n';
 						}
 					});

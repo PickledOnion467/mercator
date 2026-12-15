@@ -4826,8 +4826,9 @@ guiTypes = {
 						name = "military_button_recruit_general"
 						position = { x = 215 y = 840 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_recruit_general"
+						mercator_action = "recruit_general"
 						mercator_enabled_when = "mil_can_recruit_general"
-						mercator_tooltip = "Recruit a general: not simulated yet."
+						mercator_tooltip = "{mil_recruit_general_tooltip}"
 						mercator_min_viewport = { x = 0 y = 1048 }
 					}
 					guiButtonType = {

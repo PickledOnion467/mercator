@@ -6386,6 +6386,79 @@ inline bool preview_repeal_policy(preview_catalog& catalog, unsigned country, si
 	}
 	return true;
 }
+// Recruiting a general (eu4.exe leadercommands.cpp CCreateLeaderCommand FUN_14086c1a0; the button's tooltip and check
+// FUN_140b7caf0 / FUN_140307370). The cost (FUN_140951980 type 3): NCountry.PS_BUY_GENERAL x (1 + leader_cost
+// (modifier 0x14e) + general_cost (0x133)), finished as every power cost with all_power_cost (FUN_1409524d0), paid in
+// military power (+0x268). Not ported: the division by (1 - x) for a negative value at country +0x2448 +0x38.
+inline double preview_recruit_general_cost(preview_catalog const& catalog, preview_country const& c) {
+	return std::floor(catalog.defines.get("NCountry.PS_BUY_GENERAL", 50.0) *
+		(1.0 + preview_country_modifier(c, "leader_cost") + preview_country_modifier(c, "general_cost")) *
+		std::max(0.1, 1.0 + preview_country_modifier(c, "all_power_cost")));
+}
+// A new general's pips (leader.cpp FUN_140863420), from its power: army tradition (country +0xe40, FUN_1402c6180) x
+// NMilitary.REGULAR_LEADER_POWER, in thousandths as the exe has them.
+//  - Each skill's maximum (FUN_1408622b0): LEADER_MAX_PIPS + max_general_<skill>. S is their sum.
+//  - The range (FUN_140863210): min = ceil(power / 100 x S / 4) + 1, at least LEADER_MIN_PIPS;
+//    max = round(power / 50 x S / 4) + 6. The total is rand % (max - min + 1) + min.
+//  - A total above 10 gives every skill ((total - 11) / 4) + 1, the rest of the total stays to share.
+//  - Each skill gains its leader modifier, whole pips: siege leader_siege, maneuver leader_land_manuever, fire
+//    leader_land_fire, shock leader_land_shock (the slot order siege, maneuver, fire, shock, checked in the disassembly).
+//  - Each remaining pip: rand % 10: 0 siege, 1-3 shock, 4-6 fire, 7-9 maneuver.
+//  - Each skill is clamped to 0 .. its maximum. The exe's maximum lookup is by index (siege, shock, fire, maneuver),
+//    which may not pair with the slot order; Mercator pairs maxima by skill name (they differ only with max_general_*).
+// Returns fire, shock, maneuver, siege (preview_army::general_pips order).
+inline std::array<int, 4> preview_roll_general_pips(preview_catalog const& catalog, preview_country const& c, std::mt19937& random) {
+	const auto fixed = [](double v) { return (long long)std::llround(v * 1000.0); };
+	const auto whole = [&](char const* key) { return int(fixed(preview_country_modifier(c, key)) / 1000); };
+	const int base_max = int(catalog.defines.get("NMilitary.LEADER_MAX_PIPS", 6));
+	// fire, shock, maneuver, siege
+	const std::array<int, 4> maxima{base_max + whole("max_general_fire"), base_max + whole("max_general_shock"),
+		base_max + whole("max_general_maneuver"), base_max + whole("max_general_siege")};
+	const long long sum = maxima[0] + maxima[1] + maxima[2] + maxima[3];
+	const long long quarter = sum * 1000 * 1000 / 4000;
+	const long long power = fixed(c.military.army_tradition) * fixed(catalog.defines.get("NMilitary.REGULAR_LEADER_POWER", 1.0)) / 1000;
+	const long long low = power * 1000 / 100000 * quarter / 1000;
+	int minimum = int(low / 1000 + (low % 1000 != 0 && low > 0 ? 1 : 0)) + 1;
+	minimum = std::max(minimum, int(catalog.defines.get("NMilitary.LEADER_MIN_PIPS", 1)));
+	const long long high = power * 1000 / 50000 * quarter / 1000;
+	const int maximum = int((high < 0 ? high - 500 : high + 500) / 1000) + 6;
+	const auto draw = [&](int n) { return n > 0 ? int(random() % unsigned(n)) : 0; };
+	int total = draw(maximum - minimum + 1) + minimum;
+	std::array<int, 4> pips{}; // fire, shock, maneuver, siege
+	if(total > 10) {
+		const int each = ((total - 11) >> 2) + 1;
+		for(auto& v : pips) v += each;
+		total -= each * 4;
+	}
+	pips[3] += whole("leader_siege");
+	pips[2] += whole("leader_land_manuever");
+	pips[0] += whole("leader_land_fire");
+	pips[1] += whole("leader_land_shock");
+	for(; total > 0; --total) {
+		const int r = draw(10);
+		++pips[r == 0 ? 3 : r < 4 ? 1 : r < 7 ? 0 : 2];
+	}
+	for(size_t i = 0; i < 4; ++i) pips[i] = std::clamp(pips[i], 0, std::max(0, maxima[i]));
+	return pips;
+}
+inline bool preview_can_recruit_general(preview_catalog const& catalog, preview_country const& c) {
+	return preview_recruit_general_cost(catalog, c) <= std::floor(c.military.power[2]);
+}
+// The recruit: pays the cost, rolls the pips and names the general from the country's leader_names (random, as
+// FUN_140313d90 picks), and adds it to the country's leaders unassigned (catalog.management, as the start leaders).
+inline bool preview_recruit_general(preview_catalog& catalog, unsigned country) {
+	if(!country || country >= catalog.countries.size() || country >= catalog.management.size()) return false;
+	auto& c = catalog.countries[country];
+	if(!preview_can_recruit_general(catalog, c)) return false;
+	c.military.power[2] -= preview_recruit_general_cost(catalog, c);
+	std::mt19937 random(uint32_t(catalog.today) * 7919u + country * 31u + 17u + preview_seed_salt);
+	const auto pips = preview_roll_general_pips(catalog, c, random);
+	std::wstring name = c.leader_names.empty() ? std::wstring(L"General") : c.leader_names[random() % c.leader_names.size()];
+	auto& record = catalog.management[country];
+	record.leaders.push_back(L"General \u00b7 " + name);
+	record.leader_frames.push_back({1, uint8_t(pips[0] + 1), uint8_t(pips[1] + 1), uint8_t(pips[2] + 1), uint8_t(pips[3] + 1)});
+	return true;
+}
 // Reducing war exhaustion (eu4.exe power spending type 0x16). Cost (FUN_1409526d0 case 0x16): NCountry.PS_REDUCE_WAREXHAUSTION
 // (75) x (1 + war_exhaustion_cost, modifier 0x54), finished as every power cost with all_power_cost (FUN_1409524d0, as
 // reduce inflation's in eu4_preview_ai_spending.hpp), in diplomatic power: the precondition FUN_14038d270 compares it

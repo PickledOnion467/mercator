@@ -897,6 +897,40 @@ int main(int argc, char** argv) {
 			expect(catalog.countries[1].factions.size() == (mandate ? 0u : 3u) && catalog.countries[2].factions.size() == 2,
 				mandate ? "the Emperor of China kept factions with Mandate of Heaven" : "the Emperor of China lost its factions without Mandate of Heaven");
 		}
+		// Recruiting a general (FUN_14086c1a0, FUN_140863420, FUN_140863210): 0 tradition rolls 1 to 6 pips, 100 tradition
+		// 7 to 18 before each skill's cap of 6; siege gets a remaining pip 1 time in 10; the cost is PS_BUY_GENERAL military power.
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(2);
+			auto& k = catalog.countries[1];
+			k.owned = true;
+			std::mt19937 random(5);
+			int low_min = 99, low_max = 0;
+			for(int n = 0; n < 400; ++n) {
+				const auto p = preview_roll_general_pips(catalog, k, random);
+				const int sum = p[0] + p[1] + p[2] + p[3];
+				low_min = std::min(low_min, sum); low_max = std::max(low_max, sum);
+			}
+			expect(low_min == 1 && low_max == 6, "a general at 0 army tradition did not roll 1 to 6 pips");
+			k.military.army_tradition = 100;
+			int high_max = 0, siege = 0, fire = 0, over_cap = 0;
+			for(int n = 0; n < 400; ++n) {
+				const auto p = preview_roll_general_pips(catalog, k, random);
+				high_max = std::max(high_max, p[0] + p[1] + p[2] + p[3]);
+				siege += p[3]; fire += p[0];
+				for(const int v : p) over_cap += v > 6;
+			}
+			expect(high_max >= 15 && high_max <= 18 && over_cap == 0 && siege < fire, "a general at 100 army tradition rolled outside eu4.exe's range");
+			catalog.management.resize(2);
+			k.military.power[2] = 60;
+			expect(preview_recruit_general_cost(catalog, k) == 50 && preview_recruit_general(catalog, 1) && k.military.power[2] == 10 &&
+				catalog.management[1].leader_frames.size() == 1 && catalog.management[1].leader_frames[0][0] == 1,
+				"recruiting a general did not take 50 military power and add a general");
+			expect(!preview_recruit_general(catalog, 1), "a general was recruited without the power");
+			catalog.defines.values["NCountry.PS_BUY_GENERAL"] = 5; // a mod's cost
+			expect(preview_recruit_general_cost(catalog, k) == 5 && preview_recruit_general(catalog, 1), "a mod's general cost was not used");
+		}
 		// Policies (FUN_140958e10 enact, FUN_1409594d0 repeal, FUN_14095a000 cost): both idea groups full, one per policy,
 		// up to the possible number; locked for MINIMUM_POLICY_TIME years; active beyond the free cost POLICY_COST a month.
 		{

@@ -158,6 +158,16 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   DirectShow `sound::audio_instance` at asset volume x master x interface volume. Hidden-window runs are silent.
   Open: eu4.exe's own `default_clicksound` (string 141ff5fac, no direct code reference found) is untraced; event,
   war, peace, tab and unit sounds (declarewar, peace_accepted, tab_*, army_click...) are not wired yet; no music.
+- **Recruit General** (military view `military_button_recruit_general`, `preview_recruit_general` in
+  eu4_preview_events.hpp). From eu4.exe:
+  - Cost: PS_BUY_GENERAL x (1 + leader_cost + general_cost), finished with all_power_cost (FUN_140951980 type 3).
+  - Pips: FUN_140863420 / FUN_140863210, rolled from army tradition x REGULAR_LEADER_POWER within
+    LEADER_MIN_PIPS .. LEADER_MAX_PIPS + max_general_*; the leader_land_* modifiers are added.
+  - The general joins the country's leader list unassigned and is named from leader_names.
+  - Live FRA (hook `MERCATOR_FRAME_PROFILE_RECRUIT_GENERAL`): 96 -> 46 military power, 3 pips at 13 tradition
+    (exe range 2-8); the next clicks were refused.
+  - Not done: assigning a recruited general to an army, death and ageing, and the AI recruiting generals.
+    The cost's division for a negative value at +0x2448 +0x38 is not ported.
 - **Emperor of China factions with Mandate of Heaven** (`preview_start_factions`). With the DLC, the Emperor of
   China starts without the celestial factions. Sources: common/factions/00_factions.txt says they are cleared at the
   start under MoH; the 1445 save (no MoH) keeps MNG's three; Codex's live EU4 with MoH drops them (Harbor #91).
