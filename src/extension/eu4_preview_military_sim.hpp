@@ -547,6 +547,30 @@ inline std::vector<size_t> preview_regiments_of_kind(preview_catalog const& cata
 	return list;
 }
 
+// Detaching damaged regiments or ships (the unit card's button; check FUN_140345420, command vtable 0x141d1d8d0: validity
+// FUN_140d635d0, execute FUN_140d63300). Allowed outside combat, for a fleet only without troops aboard
+// (CANT_DETACH_IN_COMBAT, CANT_DETACH_HAS_TROOPS; the latter not modelled, Mercator keeps no embarked armies), when a
+// regiment or ship is below its full strength. Every one below full strength moves to a new unit; when none is at full
+// strength the unit itself is the detached one and nothing moves. eu4.exe then sends a detached fleet to port for repairs
+// and back (FUN_140d6f220) under a DLC flag (DAT_14233ff3c, UNIT_AUTO_REPAIR_DAMAGED); that mission is not ported.
+// The retreat refusal follows the unit's +0x203 flag, read as retreating (inferred from the reorganise check's use).
+inline std::string_view preview_detach_damaged_refusal(preview_catalog const& catalog, size_t index) {
+	if(index >= catalog.armies.size() || catalog.armies[index].units.empty()) return "NO_UNIT";
+	auto const& a = catalog.armies[index];
+	if(a.state == preview_army::activity::fighting || a.state == preview_army::activity::retreating) return "CANT_DETACH_IN_COMBAT";
+	if(std::ranges::none_of(a.units, [](auto const& r) { return r.strength < 1.f; })) return "NONE_DAMAGED";
+	return {};
+}
+inline size_t preview_detach_damaged(preview_catalog& catalog, size_t index) {
+	if(!preview_detach_damaged_refusal(catalog, index).empty()) return SIZE_MAX;
+	auto& a = catalog.armies[index];
+	if(std::ranges::all_of(a.units, [](auto const& r) { return r.strength < 1.f; })) return index;
+	std::vector<size_t> damaged;
+	for(size_t r = 0; r < a.units.size(); ++r)
+		if(a.units[r].strength < 1.f) damaged.push_back(r);
+	return preview_reorg_transfer(catalog, index, SIZE_MAX, damaged);
+}
+
 
 inline float preview_step_days(preview_catalog const& catalog, uint16_t from, uint16_t to, glm::vec2 map_size,
 		preview_military_sim_rules const* rules_override = nullptr) {

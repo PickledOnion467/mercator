@@ -1570,6 +1570,20 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::army_detach_damaged:
+			// The unit card's detach damaged: the new unit (when one was made) becomes the selection, as after a split.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				if(const auto made = preview_detach_damaged(data.catalog, size_t(selected_army)); made != SIZE_MAX) {
+					selected_army = int(made);
+					selected_armies.assign(1, int(made));
+					frontend.selected_army = int(made);
+					frontend.selected_count = 1;
+					frontend.selected_list = selected_armies;
+				}
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::army_merge:
 			// The selection bar's merge: the kept unit becomes the selection.
 			if(const auto player = frontend.playing_country(); player && selected_armies.size() >= 2 && std::ranges::all_of(selected_armies, [&](int u) {
@@ -11148,6 +11162,28 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									<< " at_work " << preview_missionary_at(cat, province);
 							}
 							frame_profile << '\n';
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_DETACH_DAMAGED=1: two regiments of the player's largest army lose men, then the card's
+					// detach damaged (army_detach_damaged); prints the tooltip state and both units after.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_DETACH_DAMAGED").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							size_t pick = SIZE_MAX;
+							for(size_t i = 0; i < cat.armies.size(); ++i)
+								if(cat.armies[i].owner == player && !cat.armies[i].navy && cat.armies[i].units.size() >= 3 &&
+										(pick == SIZE_MAX || cat.armies[i].units.size() > cat.armies[pick].units.size())) pick = i;
+							if(pick == SIZE_MAX) { frame_profile << "# detach_damaged no army\n"; return; }
+							view.selected_army = int(pick); view.selected_armies.assign(1, int(pick)); view.frontend.selected_army = int(pick); view.frontend.selected_count = 1;
+							frame_profile << "# detach_damaged before '" << preview_detach_damaged_refusal(cat, pick) << "'";
+							cat.armies[pick].units[0].strength = .5f;
+							cat.armies[pick].units[2].strength = .75f;
+							frame_profile << " after damage '" << preview_detach_damaged_refusal(cat, pick) << "'";
+							const size_t before = cat.armies[pick].units.size();
+							view.activate_ui({preview_ui_action::army_detach_damaged});
+							frame_profile << " regiments " << before << " -> " << cat.armies[pick].units.size() << " + " << cat.armies[size_t(view.selected_army)].units.size()
+								<< " selected " << view.selected_army << '\n';
 						});
 					}
 					// MERCATOR_FRAME_PROFILE_MERGE=1: the player's largest idle army is split (army_split), both halves are

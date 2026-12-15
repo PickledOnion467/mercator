@@ -1067,6 +1067,20 @@ int main(int argc, char** argv) {
 			catalog.armies[1].state = preview_army::activity::fighting;
 			expect(preview_reorg_transfer(catalog, 1, SIZE_MAX, {0}) == SIZE_MAX, "reorg: a unit in combat reorganized");
 		}
+		// Detach damaged (FUN_140345420 / FUN_140d63300): regiments below full strength form a new unit.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			preview_army a;
+			a.owner = 1;
+			a.units = {{0, 1.f, 1.f}, {0, .6f, 1.f}, {0, 1.f, 1.f}, {0, .9f, 1.f}};
+			catalog.armies = {a};
+			const size_t made = preview_detach_damaged(catalog, 0);
+			expect(made == 1 && catalog.armies[0].units.size() == 2 && catalog.armies[1].units.size() == 2 && catalog.armies[1].units[0].strength == .6f,
+				"detach damaged: the damaged regiments did not form a new unit in order");
+			expect(preview_detach_damaged_refusal(catalog, 0) == "NONE_DAMAGED" && preview_detach_damaged(catalog, 1) == 1 && catalog.armies.size() == 2,
+				"detach damaged: a full unit was allowed, or an all-damaged unit split");
+		}
 		// Merging (FUN_140d60d10 / FUN_140d60020): the lowest slot keeps the units; the better-weighted leader stays.
 		{
 			preview_catalog catalog;

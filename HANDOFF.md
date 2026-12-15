@@ -206,6 +206,11 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Detach damaged** (`preview_detach_damaged`; unit card army_detach_damaged): check FUN_140345420, command
+  0x141d1d8d0 (validity FUN_140d635d0, execute FUN_140d63300). Every regiment or ship below full strength moves to a
+  new unit, which becomes the selection; refused in combat (CANT_DETACH_IN_COMBAT). Not ported: the troops-aboard
+  refusal (no embarked armies), and the DLC repair-and-return mission for fleets (DAT_14233ff3c, FUN_140d6f220,
+  UNIT_AUTO_REPAIR_DAMAGED). Live (hook DETACH_DAMAGED, FRA): 13 -> 11 + 2.
 - **Reorganize window** (`preview_reorg_transfer`, `preview_regiments_of_kind`; actions reorg_open / reorg_move /
   reorg_kind / reorg_select / reorg_close; campaign.gui "reorg_window" after reorg_window_main.gui and
   reorg_window_sub.gui): the unit panel's button opens the army with a new unit made on the first transfer; the

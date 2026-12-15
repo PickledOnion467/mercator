@@ -17561,8 +17561,9 @@ guiTypes = {
 				name = "army_card_action_2"
 				position = { x = 440 y = 262 }
 				quadTextureSprite = "GFX_unitpanel_button_detach_damaged"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Detach damaged regiments: not simulated yet."
+				mercator_action = "army_detach_damaged"
+				mercator_enabled_when = "army_can_detach_damaged"
+				mercator_tooltip = "{army_detach_damaged_tooltip}"
 			}
 			guiButtonType = {
 				name = "army_card_action_3"
