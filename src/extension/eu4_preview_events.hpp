@@ -4710,6 +4710,9 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			if(source == "total_development"sv) amount = double(k.total_development);
 			else if(source == "treasury"sv) amount = k.military.treasury;
 			else if(source == "ADM"sv || source == "DIP"sv || source == "MIL"sv) amount = double(k.ruler_skills[source == "ADM"sv ? 0 : source == "DIP"sv ? 1 : 2]);
+			// liberty_desire (Anbennar's Rahen subjects, Harbor #467): 0 for a country that is no subject; a subject's monthly
+			// value (preview_update_liberty_desire), left unhandled for a subject type Mercator does not compute.
+			else if(source == "liberty_desire"sv) { if(!k.overlord) amount = 0; else if(k.liberty_desire >= 0) amount = k.liberty_desire; }
 		}
 		if(name.empty() || other_key || !amount || !variables) { ++ctx.unhandled; return; }
 		(*variables)[name] = preview_script_fixed(*amount);

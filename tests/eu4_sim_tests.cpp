@@ -495,6 +495,22 @@ int main(int argc, char** argv) {
 			expect(catalog.armies[0].units.size() == 1 && ctx.unhandled == 0, "kill_units did not remove one cavalry regiment");
 			preview_run_effects(*kill, kill->nodes[kx].next_sibling, ctx);
 			expect(catalog.armies[0].units.empty() && ctx.unhandled == 0, "kill_units by unit key did not remove the rest");
+			// export_to_variable liberty_desire (Harbor #467): a subject's value, 0 for a country that is no subject.
+			catalog.countries.resize(3);
+			catalog.countries[2].owned = 1;
+			catalog.countries[2].overlord = 1;
+			catalog.countries[2].liberty_desire = 37.5;
+			catalog.tag_index["AAA"] = 1;
+			catalog.tag_index["BBB"] = 2;
+			catalog.countries[1].tag = "AAA";
+			catalog.countries[2].tag = "BBB";
+			auto ex = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"x = { export_to_variable = { which = ld value = trigger_value:liberty_desire who = BBB } export_to_variable = { which = own value = trigger_value:liberty_desire } }"));
+			preview_effect_context ectx{&catalog, 1};
+			preview_run_effects(*ex, ex->nodes[0].first_child, ectx);
+			auto const& vars = catalog.countries[1].variables;
+			expect(ectx.unhandled == 0 && vars.contains("ld") && vars.contains("own") && vars.at("ld") == preview_script_fixed(37.5) && vars.at("own") == preview_script_fixed(0),
+				"export_to_variable did not export liberty desire");
 		}
 		{
 			// EU4 reads logical operators in any case (flavor_geo.1's `not = { ... }`, which original EU4 fires on_startup).
