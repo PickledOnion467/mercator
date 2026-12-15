@@ -2882,6 +2882,7 @@ struct preview {
 			{ const preview_clock_profile _p("absolutism_month"); preview_absolutism_month(sim); }
 			{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(sim, event_dice); } // FUN_140312c50
 			{ const preview_clock_profile _p("triggered_modifiers_month"); preview_triggered_modifiers_month(sim); } // province triggered modifiers' values
+			{ const preview_clock_profile _p("disasters_month"); preview_disasters_month(sim, &event_dice); } // FUN_1403e0c30
 			{ const preview_clock_profile _p("rank_great_powers"); preview_rank_great_powers(sim); } // FUN_1407cdf50
 			{ const preview_clock_profile _p("trading_bonus_month"); preview_trading_bonus_month(sim); } // an approximation
 			{ const preview_clock_profile _p("ages_month"); preview_ages_month(sim, sim_date.to_ymd(state.start_date).year, &event_dice); } // progress towards the next age
@@ -2968,6 +2969,19 @@ struct preview {
 			const int today = int(catalog.today);
 			active = preview_player_alerts(catalog, unsigned(player), int((catalog.start_days + today) / 365), today);
 			frontend.alert_bindings[42] = {{L"$NUM$", std::to_wstring(catalog.defines.get_int("NDiplomacy.NUM_POSSIBLE_RIVALS", 3))}};
+			// ALERT_DISASTER_ENTRY per looming disaster: name, progress and its monthly change.
+			std::wstring looming;
+			for(const auto& [k, change] : preview_looming_disasters(catalog, unsigned(player))) {
+				auto entry = frontend.text_for("ALERT_DISASTER_ENTRY");
+				const auto cut = entry.find(L"\n");
+				if(cut != entry.npos) entry.resize(cut); // the REASON lines are not built
+				const auto fixed = [](double v, bool sign) { wchar_t b[32]; std::swprintf(b, 32, sign ? L"%+.2f" : L"%.1f", v); return std::wstring(b); };
+				const std::array<std::pair<std::wstring, std::wstring>, 3> parts{{{L"$NAME$", frontend.text_for(catalog.disasters[k].key)},
+					{L"$CURR$", fixed(catalog.countries[player].disaster_progress[k] / 1000.0, false)}, {L"$CHANGE$", fixed(change / 1000.0, true)}}};
+				for(auto const& [mark, words] : parts) if(const auto at = entry.find(mark); at != entry.npos) entry.replace(at, mark.size(), words);
+				looming += (looming.empty() ? L"" : L"\n") + entry;
+			}
+			frontend.alert_bindings[14] = {{L"$LIST$", looming}};
 			std::wstring list;
 			for(const auto k : preview_disputed_successions(catalog, unsigned(player))) list += (list.empty() ? L"" : L"\n") + catalog.countries[k].name;
 			frontend.alert_bindings[15] = {{L"$LIST$", list}};

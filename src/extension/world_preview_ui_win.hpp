@@ -3777,8 +3777,27 @@ private:
 					disaster_rows.push_back(d);
 				}
 			}
-			for(size_t slot = 0; slot < 7 && slot < disaster_rows.size(); ++slot)
-				tech_values.emplace_back("stab_disaster_" + std::to_string(slot + 1), L"GFX_disaster_" + simple_fs::utf8_to_native(catalog.disasters[disaster_rows[slot]].key));
+			// Each slot: its icon, the progress bar (disaster_item's progress, disaster_progress.dds) and a tooltip with the
+			// progress and this month's change (DISASTER_PROGRESS_WHERE / _WHY are not built), or that it is running.
+			tech_values.emplace_back("stab_disaster_bar_texture", L"gfx/interface/disaster_progress.dds");
+			for(size_t slot = 0; slot < 7 && slot < disaster_rows.size(); ++slot) {
+				const auto d = disaster_rows[slot];
+				auto const& disaster = catalog.disasters[d];
+				const auto name = "stab_disaster_" + std::to_string(slot + 1);
+				tech_values.emplace_back(name, L"GFX_disaster_" + simple_fs::utf8_to_native(disaster.key));
+				const bool under_way = preview_disaster_running(k, int(d));
+				const int progress = under_way ? 100000 : preview_disaster_progress(k, int(d));
+				tech_values.emplace_back(name + "_fill", std::to_wstring(progress / 100000.0));
+				std::wstring tip = L"\u00a7Y" + localised_text(disaster.key) + L"\u00a7!\n";
+				if(under_way) tip += L"This disaster is under way.";
+				else {
+					const bool down = preview_disaster_block_true(catalog, nation_country, disaster, disaster.can_stop);
+					const int change = k.disaster_moving.size() > d && k.disaster_moving[d] ? preview_disaster_change(catalog, nation_country, disaster, down)
+						: (preview_disaster_holds(catalog, nation_country, disaster, disaster.can_start) && !down ? preview_disaster_change(catalog, nation_country, disaster, false) : 0);
+					tip += L"Progress: " + fixed(progress / 1000.0, 1) + L"% (" + (change >= 0 ? L"+" : L"") + fixed(change / 1000.0, 2) + L" monthly)";
+				}
+				tech_values.emplace_back(name + "_tip", std::move(tip));
+			}
 		}
 		// Military page with Cradle of Civilization (flag 0x14233ff24, FUN_140fbc0a0): the view moves down by the
 		// army_professionalism window's height (16) and shows CoCbackground; title and close button stay. Markers
@@ -8390,6 +8409,7 @@ void main() {
 		return glm::vec2(u, v);
 	}
 	unsigned playing_country() const { return campaign_country; }
+	std::wstring text_for(std::string const& key) const { return localised_text(key); }
 	void set_map_texels(glm::vec2 size) { map_texels = size; }
 	// The province of a row of the owned-province lists (religion view), 0 when out of range.
 	uint16_t owned_row_province(size_t row) const { return row < owned_cache.size() ? owned_cache[row] : uint16_t(0); }

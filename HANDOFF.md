@@ -79,6 +79,34 @@ Questions the owner hasn't answered yet:
 ## 3. State now
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
+- **Disasters** (owner: "add disasters and all required prerequisites", and the disaster alert).
+  eu4_preview_disasters.hpp, monthly `preview_disasters_month`, traced from FUN_1403e0c30 (country.cpp):
+  - potential, can_start, can_stop, progress and down_progress, in thousandths as eu4.exe keeps them;
+  - with no down_progress, can_stop resets progress to 0 (+0x520);
+  - on_progress_effect, and the `<key>_progress` variable;
+  - the start (FUN_1403e0ab0): on_start event, on_start_effect, the modifier while running;
+  - on_monthly through the on_action runner (both use FUN_140943d00; `preview_run_on_action_block`);
+  - the end in the month can_end holds, with on_end. This is approximate: where eu4.exe ends a disaster is not traced.
+
+  Triggers: has_disaster, has_any_disaster, has_any_estate_disaster_active, has_disaster_progress, plus two that
+  disaster conditions needed: heir_dynasty and average_home_autonomy (a plain mean on the capital's continent,
+  approximate). Effects: end_disaster, add_disaster_progress, add_disaster_modifier (gone at the end).
+
+  Other pieces:
+  - alert_incoming_disaster (case 0xe of FUN_140df5860), with ALERT_DISASTER_ENTRY lines.
+  - The stability view's disaster slots show EU4's progress frame and bar, with a progress/change tooltip.
+  - A history heir whose death_date is before the start is dropped (14 of 16 such countries have no heir in the 1444
+    save, Granada among them).
+
+  Checked against France1445_02_02 (MERCATOR_DLCS=<its meta>): ENG war_of_the_roses 7.5 and GRA
+  granada_succession_war 12.0 on 1445.2.2, both exact; nothing running, as in the save.
+  MERCATOR_TRACE_DISASTERS=1 prints starts, ends, monthly progress and a first-month audit of undecided conditions
+  (none in vanilla now); MERCATOR_TRACE_DISASTER_TAG=<tag> prints one country's can_start answers.
+
+  **Gap: rebels are not simulated.** Disasters whose can_end asks for no rebel armies or rebel-held provinces end one
+  month after they start (CAS infantes_of_aragon, GRA granada_succession_war in a 1100-day all-DLC run); their on_start
+  events' spawn_rebels does nothing. Also not here: ended_by_country_breaking_to_rebels, stability_hit_on_war, the
+  player's start notification, DISASTER_PROGRESS_WHY lines. Cost: disasters_month 2.5 s per 1100 days (94.8 s total).
 - **Alert icons** (owner: "add the popups including sliding animations and dismissal", EU4's alert banners under the
   top bar). eu4_preview_alerts.hpp: the 114 alert ids of FUN_140df20f0 (id = GFX_alerticons frame), categories, banners
   and sounds from common/alerts.txt (mod overlay; unlisted alerts stay disabled). world_preview_ui_win.hpp

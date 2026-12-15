@@ -51,6 +51,7 @@
 #include "eu4_preview_ai_alliances.hpp"
 #include "eu4_preview_ai_rivals.hpp"
 #include "eu4_preview_alerts.hpp"
+#include "eu4_preview_disasters.hpp"
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -356,6 +357,64 @@ int main(int argc, char** argv) {
 		expect(lucky_after(base_game, 1, 1444) == "BBBDDD", "The player must not be a lucky nation");
 		expect(lucky_after(modded, 0, 1444) == "DDD", "A mod's historial_lucky.txt did not replace the base list");
 		// Casus belli triggers: core_claim needs a core, claim a claim (cb_core / cb_conquest).
+		{
+			// Disasters (eu4_preview_disasters.hpp, FUN_1403e0c30): a synthetic disaster rises by its holding progress
+			// modifiers (thousandths), starts at 100 (its modifier and on_start event), runs on_monthly, ends with on_end
+			// once can_end holds; another with down_progress falls when can_stop holds; triggers and effects see them.
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = 1;
+			catalog.countries[1].tag = "AAA";
+			auto doc = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"test_disaster = { potential = { tag = AAA } can_start = { tag = AAA } can_stop = { has_country_flag = stop_it }"
+				" progress = { modifier = { factor = 30 tag = AAA } modifier = { factor = 25 tag = AAA } modifier = { factor = 100 tag = BBB } }"
+				" can_end = { has_country_flag = end_it } modifier = { global_tax_modifier = -0.2 } on_start = test.1 on_end = test.2 }"
+				" slow_disaster = { potential = { tag = AAA } can_start = { tag = AAA } can_stop = { has_country_flag = stop_it }"
+				" progress = { modifier = { factor = 1 tag = AAA } } down_progress = { factor = 2 } }"
+				" e1 = { has_disaster = test_disaster } e2 = { has_any_disaster = yes }"
+				" e3 = { has_disaster_progress = { disaster = slow_disaster value = 3 } }"
+				" x1 = { add_disaster_progress = { disaster = slow_disaster value = 10 } } x2 = { end_disaster = test_disaster }"));
+			catalog.event_documents.push_back(doc);
+			for(auto d = doc->nodes[0].first_child; d; d = doc->nodes[d].next_sibling) {
+				if(!doc->nodes[d].key.ends_with("_disaster")) continue;
+				preview_catalog::disaster_entry entry{doc->nodes[d].key, 0};
+				preview_read_disaster(*doc, d, entry);
+				catalog.disasters.push_back(std::move(entry));
+			}
+			expect(catalog.disasters.size() == 2 && catalog.disasters[0].progress.size() == 3 && catalog.disasters[0].progress[0].first == 30000 &&
+				catalog.disasters[0].reset_on_stop && !catalog.disasters[1].reset_on_stop && catalog.disasters[1].down_base == 2000, "Disaster blocks were not read");
+			auto& c = catalog.countries[1];
+			const auto block = [&](char const* key) { for(auto n = doc->nodes[0].first_child; n; n = doc->nodes[n].next_sibling) if(doc->nodes[n].key == key) return n; return 0u; };
+			const preview_trigger_scope scope{&catalog, 1, 1444, 0, 1};
+			preview_disasters_month(catalog, nullptr);
+			expect(c.disaster_progress[0] == 55000 && c.disaster_moving[0] == 1 && c.disaster_progress[1] == 1000, "Disaster progress did not add its holding modifiers");
+			expect(preview_looming_disasters(catalog, 1) == std::vector<std::pair<size_t, int>>{{0, 55000}, {1, 1000}}, "alert_incoming_disaster's list");
+			catalog.alert_categories[14] = 0;
+			{ const auto list = preview_player_alerts(catalog, 1, 1444, 0); expect(std::ranges::find(list, 14u) != list.end(), "A rising disaster did not raise alert_incoming_disaster"); }
+			preview_disasters_month(catalog, nullptr);
+			expect(preview_disaster_running(c, 0) && c.disaster_progress[0] == 0, "A disaster at 100 did not start");
+			expect(std::abs(c.start_modifiers["global_tax_modifier"] + 0.2) < 1e-9, "A running disaster's modifier is not applied");
+			expect(std::ranges::any_of(catalog.pending_events, [](auto const& e) { return e.id == "test.1"; }) || std::ranges::any_of(catalog.ai_events, [](auto const& e) { return e.id == "test.1"; }),
+				"A starting disaster did not fire its on_start event");
+			expect(preview_eval_trigger(*doc, block("e1"), scope) == true && preview_eval_trigger(*doc, block("e2"), scope) == true, "has_disaster / has_any_disaster");
+			expect(preview_eval_trigger(*doc, block("e3"), scope) == false, "has_disaster_progress below the value");
+			preview_effect_context ctx{&catalog, 1};
+			preview_run_effects(*doc, block("x1"), ctx);
+			expect(c.disaster_progress[1] == 12000 && preview_eval_trigger(*doc, block("e3"), scope) == true, "add_disaster_progress");
+			c.flags.push_back("end_it");
+			preview_disasters_month(catalog, nullptr);
+			expect(!preview_disaster_running(c, 0) && std::abs(c.start_modifiers["global_tax_modifier"]) < 1e-9, "A disaster whose can_end holds did not end");
+			expect(std::ranges::any_of(catalog.ai_events, [](auto const& e) { return e.id == "test.2"; }), "An ending disaster did not fire its on_end event");
+			c.flags.push_back("stop_it");
+			const int before = c.disaster_progress[1];
+			preview_disasters_month(catalog, nullptr);
+			expect(c.disaster_progress[1] == before - 2000, "down_progress did not lower the progress while can_stop holds");
+			expect(c.disaster_progress[0] == 0 && c.disaster_moving[0] == 0, "Without down_progress, can_stop did not reset the progress");
+			c.flags.clear();
+			c.active_disasters.push_back(0);
+			preview_run_effects(*doc, block("x2"), ctx);
+			expect(c.active_disasters.empty(), "end_disaster");
+		}
 		{
 			// Alerts (eu4_preview_alerts.hpp): common/alerts.txt categories and banners (a mod's override, unknown and
 			// unlisted names), and the conditions: an empty advisor seat, an idle merchant with a node it has power in, the

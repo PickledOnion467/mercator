@@ -15,6 +15,7 @@
 #include "eu4_preview_military.hpp"
 #include "eu4_preview_trade.hpp"
 #include "eu4_preview_alerts.hpp"
+#include "eu4_preview_disasters.hpp"
 #include "eu4_preview_ambient.hpp"
 #include "eu4_preview_seasons.hpp"
 #include "eu4_preview_climate.hpp"
@@ -1903,11 +1904,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto d = document->nodes[0].first_child; d; d = document->nodes[d].next_sibling) {
 				if(!document->nodes[d].block) continue;
 				preview_catalog::disaster_entry disaster{document->nodes[d].key, index};
-				for(auto f = document->nodes[d].first_child; f; f = document->nodes[f].next_sibling) {
-					if(!document->nodes[f].block) continue;
-					if(document->nodes[f].key == "potential") disaster.potential = f;
-					else if(document->nodes[f].key == "can_start") disaster.can_start = f;
-				}
+				preview_read_disaster(*document, d, disaster);
 				catalog.disasters.push_back(std::move(disaster));
 			}
 			catalog.event_documents.push_back(std::move(document));
@@ -2848,6 +2845,13 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.regency = record.ruler_regent;
 				entry.heir_female = record.heir_female;
 				entry.heir_claim = record.heir_claim;
+				if(record.heir_dead && !entry.heir.empty()) {
+					entry.heir.clear();
+					entry.heir_dynasty.clear();
+					entry.heir_skills = {};
+					entry.heir_age = -1;
+					entry.heir_birth = INT_MIN;
+				}
 				// The SDK reads only birth_date; the history's birth_Date (126 heirs) comes from the record.
 				if(!entry.heir.empty() && entry.heir_birth == INT_MIN && !record.heir_birth.empty()) {
 					if(const auto date = preview_history_date(record.heir_birth)) entry.heir_birth = preview_calendar_days(date) - catalog.start_days;

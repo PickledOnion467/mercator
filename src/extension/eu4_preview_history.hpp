@@ -68,6 +68,9 @@ struct preview_country_record {
 	// The last heir block (female, claim) and the consort (queen block) since the last monarch.
 	bool heir_female = false;
 	double heir_claim = 0;
+	// The last heir block's death_date is on or before the start: no heir (the 1444 save has none for 14 of the 16
+	// histories like this, Granada's Muhammad of 1411 among them; Brabant and Holland have one).
+	bool heir_dead = false;
 	struct person { std::string name, dynasty, birth, country; std::array<int, 3> skills{}; bool female = true; bool present = false; };
 	person consort;
 	std::string heir_birth; // the last heir's birth_date (any case: some files write birth_Date)
@@ -164,6 +167,7 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 				}
 				if(node.key == "heir") {
 					record.heir_female = p.female; record.heir_birth = p.birth;
+					record.heir_dead = !p.present;
 					record.heir_culture = person_culture; record.heir_religion = person_religion;
 					const auto when = entry_dates.find(index);
 					const uint32_t at = when == entry_dates.end() ? 0 : when->second;

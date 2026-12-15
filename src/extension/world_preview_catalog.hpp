@@ -228,6 +228,12 @@ struct preview_country {
 	// France1445_02_02). Dumped with ai_wanted (MERCATOR_PROVINCE_DUMP=ALL) for the conquer_prov comparison.
 	std::vector<std::pair<uint16_t, int>> ai_scored;
 	std::unordered_map<std::string, preview_day> flag_dates; // day each country flag was set (had_country_flag)
+	// Disasters (eu4_preview_disasters.hpp), by catalog.disasters index: progress in thousandths (100000 starts it),
+	// whether it is moving (FUN_1403e0c30's +0xcc8), and the disasters running.
+	std::vector<int> disaster_progress;
+	std::vector<uint8_t> disaster_moving;
+	std::vector<uint16_t> active_disasters;
+	std::vector<std::pair<int, std::string>> disaster_modifiers; // add_disaster_modifier: (disaster, country modifier) gone at its end
 	// Start-date relations (history/diplomacy) and the subject relation.
 	std::vector<unsigned> allies, royal_marriages, guaranteed_by;
 	unsigned overlord = 0;
@@ -917,8 +923,18 @@ struct preview_catalog {
 		std::wstring title, effect_text; // the modifiers as the idea view writes them
 	};
 	std::vector<policy_entry> policies;
-	// common/disasters: the stability view's disasters_box lists those whose potential holds (UI only for now).
-	struct disaster_entry { std::string key; uint32_t document = 0, potential = 0, can_start = 0; };
+	// common/disasters (eu4_preview_disasters.hpp): the blocks of each disaster (event_documents[document] nodes),
+	// progress/down_progress as (factor, trigger block) in thousandths, the modifier while it runs, and its events.
+	struct disaster_entry {
+		std::string key;
+		uint32_t document = 0, potential = 0, can_start = 0, can_stop = 0, can_end = 0, on_monthly = 0, on_start_effect = 0, on_progress_effect = 0;
+		std::vector<std::pair<int, uint32_t>> progress, down_progress;
+		int down_base = 0; // down_progress's own factor (FUN_14047c240's +0x4f8)
+		bool reset_on_stop = true; // no down_progress block (+0x520): can_stop resets the progress to 0
+		bool ended_by_rebels = true, stability_hit_on_war = true; // ended_by_country_breaking_to_rebels, stability_hit_on_war
+		std::vector<std::pair<std::string, double>> modifiers;
+		std::string on_start, on_end;
+	};
 	std::vector<disaster_entry> disasters;
 	std::vector<std::pair<unsigned, size_t>> decisions_taken; // (country, decision index), in order, for MERCATOR_PROVINCE_DUMP
 	// Per country event (same order), the tag its trigger requires at the top level (`tag = X`), empty when none: a

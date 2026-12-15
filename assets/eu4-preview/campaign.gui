@@ -12891,7 +12891,7 @@ guiTypes = {
 					name = "stability_disasters_icon"
 					position = { x = 230 y = 126 }
 					spriteType = "GFX_disaster_icon"
-					mercator_tooltip = "Disasters whose conditions this country meets; their progress is not simulated yet."
+					mercator_tooltip = "Disasters whose potential this country meets, with their progress."
 				}
 				iconType = {
 					name = "stability_disaster_1"
@@ -12900,8 +12900,24 @@ guiTypes = {
 					size = { x = 44 y = 44 }
 					mercator_sprite_binding = "stab_disaster_1"
 					mercator_when = "stab_disaster_1"
-					mercator_enabled_when = "stab_disaster_1_progress"
-					mercator_tooltip = "Disaster: its progress is not simulated yet."
+					mercator_enabled_when = "stab_disaster_1"
+					mercator_tooltip = "{stab_disaster_1_tip}"
+				}
+				iconType = {
+					name = "stability_disaster_1_frame"
+					# disaster_item progress_frame (1, 33)
+					position = { x = 234 y = 189 }
+					spriteType = "GFX_disaster_progress_frame"
+					mercator_when = "stab_disaster_1"
+				}
+				iconType = {
+					name = "stability_disaster_1_bar"
+					# disaster_item progress (4, 36), GFX_disaster_progress_bar 36 x 4
+					position = { x = 237 y = 192 }
+					size = { x = 36 y = 4 }
+					mercator_sprite_binding = "stab_disaster_bar_texture"
+					mercator_progress = "stab_disaster_1_fill"
+					mercator_when = "stab_disaster_1"
 				}
 				iconType = {
 					name = "stability_disaster_2"
@@ -12909,8 +12925,24 @@ guiTypes = {
 					size = { x = 44 y = 44 }
 					mercator_sprite_binding = "stab_disaster_2"
 					mercator_when = "stab_disaster_2"
-					mercator_enabled_when = "stab_disaster_2_progress"
-					mercator_tooltip = "Disaster: its progress is not simulated yet."
+					mercator_enabled_when = "stab_disaster_2"
+					mercator_tooltip = "{stab_disaster_2_tip}"
+				}
+				iconType = {
+					name = "stability_disaster_2_frame"
+					# disaster_item progress_frame (1, 33)
+					position = { x = 279 y = 189 }
+					spriteType = "GFX_disaster_progress_frame"
+					mercator_when = "stab_disaster_2"
+				}
+				iconType = {
+					name = "stability_disaster_2_bar"
+					# disaster_item progress (4, 36), GFX_disaster_progress_bar 36 x 4
+					position = { x = 282 y = 192 }
+					size = { x = 36 y = 4 }
+					mercator_sprite_binding = "stab_disaster_bar_texture"
+					mercator_progress = "stab_disaster_2_fill"
+					mercator_when = "stab_disaster_2"
 				}
 				iconType = {
 					name = "stability_disaster_3"
@@ -12918,8 +12950,24 @@ guiTypes = {
 					size = { x = 44 y = 44 }
 					mercator_sprite_binding = "stab_disaster_3"
 					mercator_when = "stab_disaster_3"
-					mercator_enabled_when = "stab_disaster_3_progress"
-					mercator_tooltip = "Disaster: its progress is not simulated yet."
+					mercator_enabled_when = "stab_disaster_3"
+					mercator_tooltip = "{stab_disaster_3_tip}"
+				}
+				iconType = {
+					name = "stability_disaster_3_frame"
+					# disaster_item progress_frame (1, 33)
+					position = { x = 324 y = 189 }
+					spriteType = "GFX_disaster_progress_frame"
+					mercator_when = "stab_disaster_3"
+				}
+				iconType = {
+					name = "stability_disaster_3_bar"
+					# disaster_item progress (4, 36), GFX_disaster_progress_bar 36 x 4
+					position = { x = 327 y = 192 }
+					size = { x = 36 y = 4 }
+					mercator_sprite_binding = "stab_disaster_bar_texture"
+					mercator_progress = "stab_disaster_3_fill"
+					mercator_when = "stab_disaster_3"
 				}
 				iconType = {
 					name = "stability_disaster_4"
@@ -12927,8 +12975,24 @@ guiTypes = {
 					size = { x = 44 y = 44 }
 					mercator_sprite_binding = "stab_disaster_4"
 					mercator_when = "stab_disaster_4"
-					mercator_enabled_when = "stab_disaster_4_progress"
-					mercator_tooltip = "Disaster: its progress is not simulated yet."
+					mercator_enabled_when = "stab_disaster_4"
+					mercator_tooltip = "{stab_disaster_4_tip}"
+				}
+				iconType = {
+					name = "stability_disaster_4_frame"
+					# disaster_item progress_frame (1, 33)
+					position = { x = 369 y = 189 }
+					spriteType = "GFX_disaster_progress_frame"
+					mercator_when = "stab_disaster_4"
+				}
+				iconType = {
+					name = "stability_disaster_4_bar"
+					# disaster_item progress (4, 36), GFX_disaster_progress_bar 36 x 4
+					position = { x = 372 y = 192 }
+					size = { x = 36 y = 4 }
+					mercator_sprite_binding = "stab_disaster_bar_texture"
+					mercator_progress = "stab_disaster_4_fill"
+					mercator_when = "stab_disaster_4"
 				}
 				iconType = {
 					name = "stability_disaster_5"
@@ -12936,8 +13000,24 @@ guiTypes = {
 					size = { x = 44 y = 44 }
 					mercator_sprite_binding = "stab_disaster_5"
 					mercator_when = "stab_disaster_5"
-					mercator_enabled_when = "stab_disaster_5_progress"
-					mercator_tooltip = "Disaster: its progress is not simulated yet."
+					mercator_enabled_when = "stab_disaster_5"
+					mercator_tooltip = "{stab_disaster_5_tip}"
+				}
+				iconType = {
+					name = "stability_disaster_5_frame"
+					# disaster_item progress_frame (1, 33)
+					position = { x = 414 y = 189 }
+					spriteType = "GFX_disaster_progress_frame"
+					mercator_when = "stab_disaster_5"
+				}
+				iconType = {
+					name = "stability_disaster_5_bar"
+					# disaster_item progress (4, 36), GFX_disaster_progress_bar 36 x 4
+					position = { x = 417 y = 192 }
+					size = { x = 36 y = 4 }
+					mercator_sprite_binding = "stab_disaster_bar_texture"
+					mercator_progress = "stab_disaster_5_fill"
+					mercator_when = "stab_disaster_5"
 				}
 				iconType = {
 					name = "stability_disaster_6"
@@ -12945,8 +13025,24 @@ guiTypes = {
 					size = { x = 44 y = 44 }
 					mercator_sprite_binding = "stab_disaster_6"
 					mercator_when = "stab_disaster_6"
-					mercator_enabled_when = "stab_disaster_6_progress"
-					mercator_tooltip = "Disaster: its progress is not simulated yet."
+					mercator_enabled_when = "stab_disaster_6"
+					mercator_tooltip = "{stab_disaster_6_tip}"
+				}
+				iconType = {
+					name = "stability_disaster_6_frame"
+					# disaster_item progress_frame (1, 33)
+					position = { x = 459 y = 189 }
+					spriteType = "GFX_disaster_progress_frame"
+					mercator_when = "stab_disaster_6"
+				}
+				iconType = {
+					name = "stability_disaster_6_bar"
+					# disaster_item progress (4, 36), GFX_disaster_progress_bar 36 x 4
+					position = { x = 462 y = 192 }
+					size = { x = 36 y = 4 }
+					mercator_sprite_binding = "stab_disaster_bar_texture"
+					mercator_progress = "stab_disaster_6_fill"
+					mercator_when = "stab_disaster_6"
 				}
 				iconType = {
 					name = "stability_disaster_7"
@@ -12954,8 +13050,24 @@ guiTypes = {
 					size = { x = 44 y = 44 }
 					mercator_sprite_binding = "stab_disaster_7"
 					mercator_when = "stab_disaster_7"
-					mercator_enabled_when = "stab_disaster_7_progress"
-					mercator_tooltip = "Disaster: its progress is not simulated yet."
+					mercator_enabled_when = "stab_disaster_7"
+					mercator_tooltip = "{stab_disaster_7_tip}"
+				}
+				iconType = {
+					name = "stability_disaster_7_frame"
+					# disaster_item progress_frame (1, 33)
+					position = { x = 504 y = 189 }
+					spriteType = "GFX_disaster_progress_frame"
+					mercator_when = "stab_disaster_7"
+				}
+				iconType = {
+					name = "stability_disaster_7_bar"
+					# disaster_item progress (4, 36), GFX_disaster_progress_bar 36 x 4
+					position = { x = 507 y = 192 }
+					size = { x = 36 y = 4 }
+					mercator_sprite_binding = "stab_disaster_bar_texture"
+					mercator_progress = "stab_disaster_7_fill"
+					mercator_when = "stab_disaster_7"
 				}
 				instantTextBoxType = {
 					name = "stability_label"

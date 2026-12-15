@@ -12,6 +12,7 @@
 // condition here never show.
 #include "world_preview_catalog.hpp"
 #include "eu4_preview_events.hpp"
+#include "eu4_preview_disasters.hpp"
 #include <array>
 #include <string_view>
 #include <vector>
@@ -112,6 +113,9 @@ inline std::vector<unsigned> preview_player_alerts(preview_catalog const& catalo
 			break;
 		}
 	}
+	// 14 alert_incoming_disaster (case 0xe of FUN_140df5860): a disaster not running whose potential holds, that is
+	// moving (func_0x1403e1ab0, read as +0xcc8) and rises this month (FUN_14047c240 above 0).
+	if(!preview_looming_disasters(catalog, player).empty()) add(14);
 	// 15 alert_disputed_succession (case 0xf of FUN_140df5860): the player's government has heirs (FUN_1407ac1a0), and
 	// another country with heirs, not elective (FUN_1407ac4c0), whose ruler is of the player's ruler's dynasty
 	// (FUN_140099a80 on +0xf30) has no heir. Not here: the player's own heir test (FUN_14009a3b0), FUN_1407abf60, the

@@ -662,6 +662,34 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 	// value, or a key that names an advisor type or a scripted trigger. MERCATOR_SLOW_TRIGGERS=1 turns this off, to check
 	// that the answers are the same.
 	static const bool slow_triggers = std::getenv("MERCATOR_SLOW_TRIGGERS") != nullptr;
+	// average_home_autonomy (the country's saved average_home_autonomy): the plain mean of the autonomy of its provinces
+	// on the capital's continent. The 1445 save's values (MAL 19.346, KHM 2.973, MAJ 0.125) sit closer to a plain mean
+	// than to one weighted by development; the eu4.exe function is not traced.
+	if(node.key == "average_home_autonomy"sv && !node.block && !scope.province && !value.empty() && (std::isdigit(static_cast<unsigned char>(value[0])) || value[0] == '.')) {
+		double sum = 0;
+		int count = 0;
+		const auto home = c.capital && c.capital < catalog.province_profiles.size() ? catalog.province_profiles[c.capital].continent : 0;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+			if(catalog.owners[p] != scope.country) continue;
+			if(home && catalog.province_profiles[p].continent && catalog.province_profiles[p].continent != home) continue;
+			sum += catalog.province_profiles[p].local_autonomy;
+			++count;
+		}
+		return (count ? sum / count : 0.0) >= std::atof(value.c_str());
+	}
+	// heir_dynasty = <name>: the heir's dynasty (none without an heir).
+	if(node.key == "heir_dynasty"sv && !node.block && !scope.province) return !c.heir.empty() && c.heir_dynasty == preview_script_text(value);
+	if(node.key == "has_disaster_progress"sv && node.block) {
+		std::string_view which;
+		double at = 0;
+		for(auto f = node.first_child; f; f = doc.nodes[f].next_sibling) {
+			if(doc.nodes[f].key == "disaster"sv) which = doc.nodes[f].value;
+			else if(doc.nodes[f].key == "value"sv) at = std::atof(doc.nodes[f].value.c_str());
+		}
+		for(size_t k = 0; k < catalog.disasters.size(); ++k)
+			if(catalog.disasters[k].key == which) return (k < c.disaster_progress.size() ? c.disaster_progress[k] : 0) >= int(std::lround(at * 1000.0));
+		return std::nullopt;
+	}
 	if(!slow_triggers && !node.block && !scope.province && !value.empty() && !std::isdigit(static_cast<unsigned char>(value[0])) && value[0] != '-' && value[0] != '.' &&
 			!(value == "ROOT"sv || value == "FROM"sv || value == "PREV"sv || value == "THIS"sv)) {
 		auto const& k = node.key;
@@ -1461,7 +1489,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	// incidents, personal deities, disasters, privateers, Curia cardinals, reformation centers, the old missions.
 	if(node.key == "has_personal_deity"sv) return c.personal_deity == value;
 	if(node.key == "native_policy"sv || node.key == "has_adopted_cult"sv || node.key == "is_incident_active"sv ||
-			node.key == "has_disaster"sv || node.key == "has_cardinal"sv || node.key == "is_reformation_center"sv || node.key == "has_mission"sv ||
+			node.key == "has_cardinal"sv || node.key == "is_reformation_center"sv || node.key == "has_mission"sv ||
 			node.key == "is_rival"sv || node.key == "mission_completed"sv)
 		return no; // also rivals and completed missions, which only the player's or the AI's choices make
 	// Estate privileges: the history's (granting and revoking during play are the player's or the AI's choice).
@@ -2153,7 +2181,17 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		std::ranges::find(c.heir_flags, value) != c.heir_flags.end();
 	// Not modelled, so none as at the start: colonies (colonisation), trade embargoes, disasters.
 	if((node.key == "num_of_colonies"sv || node.key == "num_of_trade_embargos"sv) && !node.block) return 0.0 >= number();
-	if(node.key == "has_any_disaster"sv && (yes || no)) return no;
+	// Disasters (eu4_preview_disasters.hpp): running ones, and progress in thousandths.
+	if(node.key == "has_any_disaster"sv && (yes || no)) return c.active_disasters.empty() == no;
+	if(node.key == "has_disaster"sv && !node.block) {
+		for(const auto k : c.active_disasters) if(k < catalog.disasters.size() && catalog.disasters[k].key == value) return true;
+		return false;
+	}
+	if(node.key == "has_any_estate_disaster_active"sv && (yes || no)) {
+		const bool any = std::ranges::any_of(c.active_disasters, [&](uint16_t k) {
+			return k < catalog.disasters.size() && catalog.disasters[k].key.starts_with("estate_") && catalog.disasters[k].key.ends_with("_disaster"); });
+		return any == yes;
+	}
 	if(node.key == "imperial_authority"sv && !node.block) return catalog.imperial_authority >= number();
 	// has_leader = "Name": a living leader of the country has that name (the history's leaders as the management panel
 	// lists them, "Type · Name"; leaders recruited or killed in play are not tracked).
@@ -5582,6 +5620,48 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_mil_power"sv) { c.military.power[2] += number; return; }
 	if(key == "add_years_of_income"sv) { const double v = number * 12.0 * (c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold); c.military.treasury += v; if(v >= 0) c.military.income_book[11] += v; else c.military.expense_book[19] -= v; return; }
 	if(key == "set_country_flag"sv) { preview_set_country_flag(c, value); c.flag_dates.try_emplace(value, ctx.today); return; }
+	// Disasters (eu4_preview_disasters.hpp). end_disaster ends a running one without its on_end event; its modifier and
+	// those of add_disaster_modifier go with it.
+	if(key == "end_disaster"sv && !node.block) {
+		for(size_t k = 0; k < catalog.disasters.size(); ++k) {
+			if(catalog.disasters[k].key != value) continue;
+			const auto at = std::ranges::find(c.active_disasters, uint16_t(k));
+			if(at == c.active_disasters.end()) return;
+			c.active_disasters.erase(at);
+			for(auto const& [mod, amount] : catalog.disasters[k].modifiers) c.start_modifiers[mod] -= amount;
+			std::vector<std::string> expiring;
+			std::erase_if(c.disaster_modifiers, [&](auto const& m) { if(m.first == int(k)) { expiring.push_back(m.second); return true; } return false; });
+			for(auto const& name : expiring) preview_remove_country_modifier(catalog, ctx.country, name);
+			return;
+		}
+		return;
+	}
+	if((key == "add_disaster_progress"sv || key == "add_disaster_modifier"sv) && node.block) {
+		std::string which, name;
+		double amount = 0;
+		int days = -1;
+		for(auto f = node.first_child; f; f = doc.nodes[f].next_sibling) {
+			auto const& n = doc.nodes[f];
+			std::string v = n.value;
+			std::erase(v, '"');
+			if(n.key == "disaster"sv) which = v;
+			else if(n.key == "value"sv) amount = std::atof(v.c_str());
+			else if(n.key == "name"sv) name = v;
+			else if(n.key == "duration"sv) days = std::atoi(v.c_str());
+		}
+		for(size_t k = 0; k < catalog.disasters.size(); ++k) {
+			if(catalog.disasters[k].key != which) continue;
+			if(key == "add_disaster_progress"sv) {
+				if(c.disaster_progress.size() < catalog.disasters.size()) { c.disaster_progress.resize(catalog.disasters.size(), 0); c.disaster_moving.resize(catalog.disasters.size(), 0); }
+				c.disaster_progress[k] = std::clamp(c.disaster_progress[k] + int(std::lround(amount * 1000.0)), 0, 100000);
+			} else if(!name.empty() && preview_add_country_modifier(catalog, ctx.country, name, ctx.today, days)) {
+				c.disaster_modifiers.emplace_back(int(k), name); // EXPIRES_AT_END_OF_DISASTER
+			}
+			return;
+		}
+		++ctx.unhandled;
+		return;
+	}
 	// set_in_empire = yes / no (country scope): all the country's provinces join or leave the Holy Roman Empire.
 	if(key == "set_in_empire"sv && (value == "yes"sv || value == "no"sv)) {
 		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
@@ -6098,10 +6178,8 @@ inline preview_catalog::event_entry const* preview_find_event(preview_catalog co
 // An on_action fires for a country (eu4.exe FUN_140943d00 with the on_action's slot): its effects run in the country's
 // scope, its `events` whose trigger holds are queued, and one of its `random_events` is picked by weight among those
 // whose trigger holds, the id 0 standing for no event (preview_queue_event: the player's window or the AI).
-inline void preview_fire_on_action(preview_catalog& catalog, std::string const& name, unsigned country, std::mt19937* dice) {
-	const auto found = catalog.on_actions.find(name);
-	if(found == catalog.on_actions.end() || !country || country >= catalog.countries.size()) return;
-	++catalog.on_actions_fired[name];
+// One on_action-style block (also a disaster's on_monthly, which eu4.exe runs through the same FUN_140943d00).
+inline void preview_run_on_action_block(preview_catalog& catalog, uint32_t document, uint32_t block, unsigned country, std::mt19937* dice) {
 	const int days = catalog.start_days + int(catalog.today);
 	const int year = days >= 0 ? days / 365 : -((-days + 364) / 365);
 	const auto valid = [&](std::string const& id) {
@@ -6110,7 +6188,7 @@ inline void preview_fire_on_action(preview_catalog& catalog, std::string const& 
 		if(!e->trigger) return true;
 		return preview_eval_trigger(*catalog.event_documents[e->document], e->trigger, {&catalog, country, year}) == true;
 	};
-	for(auto const& [document, block] : found->second) {
+	{
 		const auto keep = catalog.event_documents[document]; // the document outlives effects that load more
 		auto const& doc = *keep;
 		preview_effect_context ctx{&catalog, country, catalog.today, year, &catalog.pending_events};
@@ -6141,6 +6219,12 @@ inline void preview_fire_on_action(preview_catalog& catalog, std::string const& 
 			}
 		}
 	}
+}
+inline void preview_fire_on_action(preview_catalog& catalog, std::string const& name, unsigned country, std::mt19937* dice) {
+	const auto found = catalog.on_actions.find(name);
+	if(found == catalog.on_actions.end() || !country || country >= catalog.countries.size()) return;
+	++catalog.on_actions_fired[name];
+	for(auto const& [document, block] : found->second) preview_run_on_action_block(catalog, document, block, country, dice);
 }
 // The k-th `option` block of an event (0 when it has fewer).
 inline uint32_t preview_event_option(preview_catalog const& catalog, preview_catalog::event_entry const& e, size_t k) {
