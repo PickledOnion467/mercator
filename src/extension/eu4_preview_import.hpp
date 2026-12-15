@@ -2863,6 +2863,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				entry.heir_religion_key = record.heir_religion;
 				entry.ruler_personalities = record.ruler_personalities;
 				entry.ruler_flags = record.ruler_flags;
+				entry.ruler_flag_days.clear();
+				for(const auto d : record.ruler_flag_dates) entry.ruler_flag_days.push_back(d ? preview_calendar_days(d) - catalog.start_days : INT_MIN);
 				entry.is_elector = record.elector;
 				entry.regency = record.ruler_regent;
 				entry.heir_female = record.heir_female;
@@ -2879,7 +2881,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(const auto date = preview_history_date(record.heir_birth)) entry.heir_birth = preview_calendar_days(date) - catalog.start_days;
 				}
 				if(!entry.heir.empty() && !record.heir_flags.empty()) {
-					for(auto const& f : record.heir_flags) entry.heir_flags.push_back(f.first);
+					for(auto const& f : record.heir_flags) {
+						entry.heir_flags.push_back(f.first);
+						entry.heir_flag_days.push_back(f.second ? preview_calendar_days(f.second) - catalog.start_days : INT_MIN);
+					}
 					entry.heir_flags_of = entry.heir;
 					entry.heir_flags_birth = entry.heir_birth;
 				}

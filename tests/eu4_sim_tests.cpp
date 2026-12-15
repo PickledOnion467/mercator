@@ -426,6 +426,26 @@ int main(int argc, char** argv) {
 			expect(catalog.countries[2].disaster_moving.size() == catalog.disasters.size(), "A progress-only disaster record was not given its moving flags");
 		}
 		{
+			// Ruler and heir flags keep the day they were set; clearing one drops its day; a new heir starts afresh.
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			auto& c = catalog.countries[1];
+			c.owned = 1;
+			c.heir = L"Heir";
+			c.heir_birth = -1000;
+			auto doc = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"a = { set_ruler_flag = r1 set_heir_flag = h1 } b = { set_ruler_flag = r2 clr_ruler_flag = r1 set_ruler_flag = r2 }"));
+			catalog.today = 10;
+			preview_effect_context ctx{&catalog, 1, 10};
+			preview_run_effects(*doc, doc->nodes[0].first_child, ctx);
+			catalog.today = 25;
+			preview_effect_context later{&catalog, 1, 25};
+			preview_run_effects(*doc, doc->nodes[doc->nodes[0].first_child].next_sibling, later);
+			expect(c.ruler_flags == std::vector<std::string>{"r2"} && c.ruler_flag_days == std::vector<int>{25} &&
+				c.heir_flags == std::vector<std::string>{"h1"} && c.heir_flag_days == std::vector<int>{10},
+				"Ruler and heir flags did not keep the days they were set");
+		}
+		{
 			// A country without an infantry type raises its whole start army as cavalry (FUN_1403771b0; Anbennar's centaurs).
 			preview_catalog catalog;
 			catalog.countries.resize(2);

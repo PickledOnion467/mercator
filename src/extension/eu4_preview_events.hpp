@@ -2917,6 +2917,21 @@ inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document 
 // duration in days, -1 permanent), remove_country_modifier, set_country_flag, clr_country_flag, country_event (queued
 // for the player), if / else_if / else with limit, hidden_effect, and the no-op custom_tooltip / tooltip. Others are
 // counted in `unhandled` and skipped.
+// A ruler or heir flag with the day it was set, the two lists kept in step (a list of days shorter than its flags, as a
+// capture without days restores, is padded with INT_MIN: unknown).
+inline void preview_set_person_flag(std::vector<std::string>& flags, std::vector<int>& days, std::string const& flag, int day) {
+	days.resize(flags.size(), INT_MIN);
+	if(std::ranges::find(flags, flag) != flags.end()) return;
+	flags.push_back(flag);
+	days.push_back(day);
+}
+inline void preview_clear_person_flag(std::vector<std::string>& flags, std::vector<int>& days, std::string_view flag) {
+	days.resize(flags.size(), INT_MIN);
+	if(const auto at = std::ranges::find(flags, flag); at != flags.end()) {
+		days.erase(days.begin() + (at - flags.begin()));
+		flags.erase(at);
+	}
+}
 struct preview_effect_context {
 	preview_catalog* catalog = nullptr;
 	unsigned country = 0;
@@ -3064,7 +3079,7 @@ inline void preview_fire_succession(preview_catalog& catalog, unsigned country, 
 		junior.ruler_modifiers.clear();
 		junior.ruler_personalities.clear();
 		junior.personalities_rolled = false;
-		junior.ruler_flags.clear(); junior.ruler_leader = false;
+		junior.ruler_flags.clear(); junior.ruler_flag_days.clear(); junior.ruler_leader = false;
 		if(preview_country_modifier(junior, "no_stability_loss_on_monarch_death") <= 0 && !junior.gov_religion && !junior.regency)
 			{ preview_stab_reason = "junior_death"; preview_set_stability(catalog, j, std::clamp(junior.stability - 1.0, -3.0, 3.0)); }
 		preview_copy_ruler(catalog.countries[country], junior);
@@ -4205,7 +4220,7 @@ inline void preview_kill_ruler(preview_catalog& catalog, unsigned country, std::
 	c.ruler_modifiers.clear();
 	c.ruler_personalities.clear();
 	c.personalities_rolled = false;
-	c.ruler_flags.clear(); c.ruler_leader = false;
+	c.ruler_flags.clear(); c.ruler_flag_days.clear(); c.ruler_leader = false;
 	preview_monarch_leader_gone(catalog, country, false);
 	const bool had_consort = c.has_consort;
 	c.has_consort = false;
@@ -5747,13 +5762,14 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			if(catalog.owners[p] == ctx.country) catalog.province_profiles[p].hre = value == "yes"sv;
 		return;
 	}
-	if(key == "set_ruler_flag"sv) { if(std::ranges::find(c.ruler_flags, value) == c.ruler_flags.end()) c.ruler_flags.push_back(value); return; }
-	if(key == "clr_ruler_flag"sv) { std::erase(c.ruler_flags, value); return; }
+	// Ruler and heir flags keep the day they were set beside them (a native save writes ruler_flags = { key = date }).
+	if(key == "set_ruler_flag"sv) { preview_set_person_flag(c.ruler_flags, c.ruler_flag_days, value, int(ctx.today)); return; }
+	if(key == "clr_ruler_flag"sv) { preview_clear_person_flag(c.ruler_flags, c.ruler_flag_days, value); return; }
 	if(key == "set_heir_flag"sv || key == "clr_heir_flag"sv) {
 		if(c.heir.empty()) return;
-		if(c.heir_flags_of != c.heir || c.heir_flags_birth != c.heir_birth) { c.heir_flags.clear(); c.heir_flags_of = c.heir; c.heir_flags_birth = c.heir_birth; }
-		if(key == "clr_heir_flag"sv) std::erase(c.heir_flags, value);
-		else if(std::ranges::find(c.heir_flags, value) == c.heir_flags.end()) c.heir_flags.push_back(value);
+		if(c.heir_flags_of != c.heir || c.heir_flags_birth != c.heir_birth) { c.heir_flags.clear(); c.heir_flag_days.clear(); c.heir_flags_of = c.heir; c.heir_flags_birth = c.heir_birth; }
+		if(key == "clr_heir_flag"sv) preview_clear_person_flag(c.heir_flags, c.heir_flag_days, value);
+		else preview_set_person_flag(c.heir_flags, c.heir_flag_days, value, int(ctx.today));
 		return;
 	}
 	if(key == "clr_country_flag"sv) { preview_clear_country_flag(c, value); c.flag_dates.erase(value); return; }
@@ -5820,7 +5836,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			c.ruler_modifiers.clear();
 			c.ruler_personalities.clear();
 			c.personalities_rolled = false;
-			c.ruler_flags.clear(); c.ruler_leader = false;
+			c.ruler_flags.clear(); c.ruler_flag_days.clear(); c.ruler_leader = false;
 			c.regency = false;
 			c.consort_regent = false;
 			if(!name.empty()) c.ruler = preview_script_text(name);

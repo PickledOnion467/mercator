@@ -328,6 +328,8 @@ struct preview_country {
 	int last_war_ended = INT_MIN; bool last_war_known = true;
 	// set_heir_flag: flags of the heir they were set for (its name and birth day); a new heir starts without any.
 	std::vector<std::string> heir_flags; std::wstring heir_flags_of; int heir_flags_birth = INT_MIN;
+	// The day each heir flag was set, beside heir_flags (catalog.today's scale, negative before the start; INT_MIN unknown).
+	std::vector<int> heir_flag_days;
 	bool ruler_leader = false;
 	double patriarch_authority = 0, patriarch_applied = 0; // 0-1; the share of patriarch_authority_global applied
 	// Government mechanic powers ("mechanic|power" -> value; absent: the power's default), frozen ones, the scaled
@@ -336,6 +338,7 @@ struct preview_country {
 	std::unordered_set<std::string> gov_powers_frozen;
 	std::wstring gov_power_ruler; // the ruler leads armies (a history monarch with a leader block; cleared with a new ruler)
 	std::vector<std::string> heir_personalities, consort_personalities; // rolled by age (preview_ruler_personalities_month)
+	std::vector<int> ruler_flag_days; // the day each ruler flag was set, beside ruler_flags (as heir_flag_days)
 	std::vector<std::string> ruler_flags; // set_ruler_flag (history and events) for the current ruler
 	// Start-date facts for triggers during play: the start conditions' country facts (is_part_of_hre, dominant_religion
 	// ...), the capital's area / region / superregion / continent, and the starting reforms' custom attributes.

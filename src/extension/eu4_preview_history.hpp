@@ -58,6 +58,7 @@ struct preview_country_record {
 	std::string ruler_religion, heir_culture, heir_religion; // the last monarch's religion, the last heir's culture and religion
 	std::vector<std::string> ruler_personalities; // add_ruler_personality since the last `monarch`
 	std::vector<std::string> ruler_flags; // set_ruler_flag since the last `monarch`
+	std::vector<uint32_t> ruler_flag_dates; // each one's date (YYYYMMDD; 0 unknown)
 	// set_heir_flag with its date: the heir of the start has them unless a later-dated `heir` replaced it (the 1444 save
 	// gives Aragon's heir Joan joan_trastamara_flag, set on the same date just before her heir block).
 	std::vector<std::pair<std::string, uint32_t>> heir_flags;
@@ -109,6 +110,7 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 				record.ruler_modifiers.clear();
 				record.ruler_personalities.clear();
 				record.ruler_flags.clear();
+				record.ruler_flag_dates.clear();
 				record.ruler_female = false;
 				record.ruler_regent = false;
 				record.ruler_leader = false;
@@ -181,7 +183,11 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 			return;
 		}
 		if(node.key == "add_ruler_personality" && !node.value.empty()) record.ruler_personalities.push_back(node.value);
-		else if(node.key == "set_ruler_flag" && !node.value.empty()) record.ruler_flags.push_back(node.value);
+		else if(node.key == "set_ruler_flag" && !node.value.empty()) { // repeats kept, as before (Anbennar's I29 starts with one)
+			const auto when = entry_dates.find(index);
+			record.ruler_flags.push_back(node.value);
+			record.ruler_flag_dates.push_back(when == entry_dates.end() ? 0u : when->second);
+		}
 		else if(node.key == "set_heir_flag" && !node.value.empty()) {
 			const auto when = entry_dates.find(index);
 			record.heir_flags.emplace_back(node.value, when == entry_dates.end() ? 0u : when->second);
@@ -191,7 +197,12 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 		else if(node.key == "mercantilism") record.mercantilism = std::atof(node.value.c_str());
 		else if(node.key == "add_piety") record.piety += std::atof(node.value.c_str());
 		else if(node.key == "add_army_professionalism") record.army_professionalism += std::atof(node.value.c_str());
-		else if(node.key == "clr_ruler_flag") std::erase(record.ruler_flags, node.value);
+		else if(node.key == "clr_ruler_flag") {
+			if(const auto at = std::ranges::find(record.ruler_flags, node.value); at != record.ruler_flags.end()) {
+				record.ruler_flag_dates.erase(record.ruler_flag_dates.begin() + (at - record.ruler_flags.begin()));
+				record.ruler_flags.erase(at);
+			}
+		}
 		else if(node.key == "remove_ruler_personality") std::erase(record.ruler_personalities, node.value);
 		else if(node.key == "clear_scripted_personalities") record.ruler_personalities.clear();
 		else if(node.key == "government") record.reforms.clear();
