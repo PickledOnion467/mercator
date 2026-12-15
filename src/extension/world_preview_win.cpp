@@ -10701,6 +10701,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							if(dec.effect && (!dec.potential || preview_eval_trigger(doc, dec.potential, scope) == true) &&
 									(!dec.allow || preview_eval_trigger(doc, dec.allow, scope) == true)) pick = d;
 						}
+						if(pick < cat.decisions.size())
+							frame_profile << "# decision_tooltip " << simple_fs::native_to_utf8(preview_decision_tooltip(cat, pick, player, view.frontend.event_year)) << '\n';
 						const size_t before = cat.decisions_taken.size();
 						if(pick < cat.decisions.size()) view.activate_ui({preview_ui_action::take_decision, unsigned(pick + 1)});
 						frame_profile << "# decision " << (pick < cat.decisions.size() ? cat.decisions[pick].key : std::string("none")) << " taken "

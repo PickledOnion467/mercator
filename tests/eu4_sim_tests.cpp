@@ -826,6 +826,10 @@ int main(int argc, char** argv) {
 				expect(preview_ai_pick_decision(catalog, 1, 1444) < 0, "ai_will_do factor 0 must keep the AI from the decision");
 				expect(preview_player_take_decision(catalog, 1, 0, 0, 1444) && std::abs(catalog.countries[1].military.treasury - 35) < 1e-9 &&
 					catalog.decisions_taken.size() == 1, "the player's decision did not run its effect"); }
+			{ preview_catalog catalog; setup(catalog, "always = yes", "always = yes always = no");
+				const auto tip = preview_decision_tooltip(catalog, 0, 1, 1444);
+				expect(tip.find(L"(yes) always = yes") != tip.npos && tip.find(L"(no) always = no") != tip.npos && tip.find(L"Effects:") != tip.npos &&
+					tip.find(L"Effects:") > tip.find(L"(no) always = no"), "The decision tooltip did not list each requirement's result and then the effects"); }
 			{ preview_catalog catalog; setup(catalog, "always = yes", "always = no");
 				expect(!preview_player_take_decision(catalog, 1, 0, 0, 1444) && catalog.countries[1].military.treasury == 10, "a decision whose allow fails was taken"); }
 			{ preview_catalog catalog; setup(catalog, "always = no", "always = yes");

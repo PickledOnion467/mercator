@@ -6316,6 +6316,34 @@ inline bool preview_player_take_decision(preview_catalog& catalog, unsigned coun
 	preview_ai_take_decision(catalog, country, which, today, year);
 	return true;
 }
+// The decision's tooltip: each top-level condition of allow with whether it holds now for the country (evaluated by the
+// trigger code; written as the script writes it, not in EU4's localised wording), then the effects as the event window
+// describes an option's. Undecided conditions are marked as such.
+inline void preview_describe_effects(preview_catalog const& catalog, mercator::eu4::script::Document const& doc, uint32_t block,
+		unsigned country, int year, uint16_t province, std::wstring& out, unsigned depth);
+inline std::wstring preview_decision_tooltip(preview_catalog const& catalog, size_t which, unsigned country, int year) {
+	if(which >= catalog.decisions.size()) return {};
+	auto const& d = catalog.decisions[which];
+	auto const& doc = *catalog.event_documents[d.document];
+	const preview_trigger_scope scope{&catalog, country, year, 0, country};
+	std::wstring out = d.title;
+	if(d.allow && doc.nodes[d.allow].first_child) {
+		out += L"\nRequirements:";
+		for(auto child = doc.nodes[d.allow].first_child; child; child = doc.nodes[child].next_sibling) {
+			auto const& n = doc.nodes[child];
+			const auto held = preview_eval_trigger_node(doc, child, scope);
+			out += held ? (*held ? L"\n  (yes) " : L"\n  (no) ") : L"\n  (unknown) ";
+			out += preview_script_text(n.key);
+			out += n.block ? std::wstring(L" = { ... }") : L" = " + preview_script_text(n.value);
+		}
+	}
+	if(d.effect) {
+		std::wstring effects;
+		preview_describe_effects(catalog, doc, d.effect, country, year, 0, effects, 0);
+		if(!effects.empty()) out += L"\nEffects:\n" + effects;
+	}
+	return out;
+}
 inline void preview_ai_decisions(preview_catalog& catalog, unsigned country, preview_day today, int year) {
 	if(const int which = preview_ai_pick_decision(catalog, country, year); which >= 0) preview_ai_take_decision(catalog, country, size_t(which), today, year);
 }

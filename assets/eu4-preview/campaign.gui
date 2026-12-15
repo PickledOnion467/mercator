@@ -13556,7 +13556,7 @@ guiTypes = {
 							name = "decisions_row_info"
 							position = { x = 363 y = 6 }
 							spriteType = "GFX_info_decision"
-							mercator_tooltip = "{row_title}: requirements and effects are not shown yet."
+							mercator_tooltip = "{row_tooltip}"
 						}
 						guiButtonType = {
 							name = "decisions_row_execute"
@@ -13565,7 +13565,7 @@ guiTypes = {
 							mercator_action = "take_decision"
 							mercator_argument = "row"
 							mercator_enabled_when = "row_allowed"
-							mercator_tooltip = "Take {row_title}."
+							mercator_tooltip = "{row_tooltip}"
 						}
 					}
 				}

@@ -163,8 +163,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   potential and allow, ignores ai_will_do and runs the effect as the AI's path does. The button is enabled only on the
   player's own page. Sim tests: allowed, allow fails, potential fails, unknown index or country. Live check:
   `MERCATOR_FRAME_PROFILE_DECISION=1` with the command day presses it; as TUR on day 30 it took
-  enforce_religion_muslim on the simulation thread (FRA, ENG and CAS had none available). Not done: the decision's
-  requirement and effect tooltips, and EU4's confirmation popup.
+  enforce_religion_muslim on the simulation thread (FRA, ENG and CAS had none available). The info icon and the
+  execute button show `preview_decision_tooltip`: each allow condition with (yes)/(no)/(unknown) as evaluated now, in
+  script wording rather than EU4's localisation, then the effects as the event window describes them (TUR's matched
+  the script's else branch). Not done: EU4's localised condition wording, and its confirmation popup.
 - **Player diplomatic actions** (1d864a3): the diplomacy view's action rows send `preview_ui_action::diplomatic_action`
   (argument: one-based index into `catalog.diplomatic_actions`, which now keeps each action's `key`).
   `preview_player_diplomatic_action` (eu4_preview_ai_alliances.hpp) handles alliance (target's

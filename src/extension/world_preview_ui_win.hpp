@@ -2676,6 +2676,7 @@ private:
 				auto const& decision = catalog.decisions[decision_rows[row].first];
 				if(field == "row_title") return decision.title;
 				if(field == "row_major") return decision.major ? L"yes" : L"";
+				if(field == "row_tooltip") return preview_decision_tooltip(catalog, decision_rows[row].first, nation_country, event_year);
 				if(field == "row_minor") return decision.major ? L"" : L"yes";
 				if(field == "row_allowed") return decision_rows[row].second && campaign_country && campaign_country == nation_country ? L"yes" : L"";
 				if(field == "row_color") {
