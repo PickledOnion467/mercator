@@ -1771,8 +1771,8 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			if(k.owned && k.capital && k.capital < catalog.province_profiles.size() && catalog.province_profiles[k.capital].hre) ++members;
 		return double(members) >= number();
 	}
-	// was_player: the country is the one played (the preview plays one country for the whole game).
-	if(node.key == "was_player"sv && (yes || no)) return (catalog.player && scope.country == catalog.player) == yes;
+	// was_player: the country is played by a human (every seat; a seat taken over by the AI is not remembered).
+	if(node.key == "was_player"sv && (yes || no)) return preview_human(catalog, scope.country, catalog.player) == yes;
 	// colony = N: colonies being settled; the preview has no colonisation yet.
 	if(node.key == "colony"sv) return 0.0 >= number();
 	// Mechanics none have in the preview: Janissaries, Protestant church aspects (chosen by the player or the AI).
@@ -5559,7 +5559,8 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	// country_event / province_event = { id days }: queued for the scope's country (only the player's events are run;
 	// other countries' are chosen by the AI, not simulated). FROM in the new event is this event's country.
 	// declare_war_with_cb = { who casus_belli }: the scope declares war on `who` with that casus belli
-	// (preview_declare_war), when the player is one side. Nothing happens when they are already at war.
+	// (preview_declare_war), between any two countries (the AI makes peace: preview_ai_peace_day). Nothing happens when
+	// they are already at war.
 	if(key == "declare_war_with_cb"sv && node.block) {
 		std::string who;
 		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
@@ -5567,12 +5568,11 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		const auto target = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, who);
 		if(!target) { ++ctx.unhandled; return; }
 		if(!*target || !catalog.countries[*target].owned || preview_at_war_with(catalog, ctx.country, *target)) return;
-		// Between two AI countries the war could never end: making peace is the military AI's, which is deferred. Such a
-		// declaration is left undone (counted as unhandled) until it is.
-		if(!catalog.player || (ctx.country != catalog.player && *target != catalog.player)) { ++ctx.unhandled; return; }
 		std::string cb;
 		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
 			if(doc.nodes[part].key == "casus_belli"sv) cb = doc.nodes[part].value;
+		static const bool log = std::getenv("MERCATOR_SCRIPT_WAR_DEBUG") != nullptr; // stderr: each scripted declaration
+		if(log) std::fprintf(stderr, "script war %d %s %s %s\n", int(catalog.today), catalog.countries[ctx.country].tag.c_str(), catalog.countries[*target].tag.c_str(), cb.c_str());
 		preview_declare_war(catalog, ctx.country, *target, cb);
 		return;
 	}

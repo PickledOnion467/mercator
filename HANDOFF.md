@@ -222,6 +222,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   precondition, FUN_1403f8520 executor, cost case 0x23 (PS_STRENGTHEN_GOVERNMENT, military power). The value raised by
   eu4.exe's order: horde unity, meritocracy, legitimacy (monarchy), republican tradition (republic or dictatorship),
   devotion; STRENGTHEN_GOVERNMENT_* defines; STR_GOV_* tooltips. Revolutionary zeal not modelled.
+- **Scripted wars between AI countries** (declare_war_with_cb in eu4_preview_events.hpp): no longer limited to wars
+  involving the player, now that the AI makes peace. MERCATOR_SCRIPT_WAR_DEBUG=1 logs each on stderr. In 1100 days:
+  TIM -> QOM (cb_tim_crush_rebellion) and SRH -> DLH (cb_core); baseline b9 (1447: 33 wars, 25 started; EU4 starts about
+  9 a year, so the excess is the declaration funnel's, not these). was_player is true for every human seat.
 - **The AI strengthens its government and promotes mercantilism** (preview_ai_spend_power, FUN_1400ba2b0): military
   block, in place of the last development step, when FUN_1400bea40 holds (horde unity / a monarchy's legitimacy below
   80, republican tradition below 90, devotion below 80; never meritocracy alone) and the cost is within the power;
