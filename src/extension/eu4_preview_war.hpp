@@ -774,7 +774,12 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 			if(p < catalog.province_sailors.size()) catalog.province_sailors[p] *= ratio;
 		}
 	}
-	for(const auto p : taken) { catalog.owners[p] = winner; catalog.controllers[p] = winner; }
+	{
+		std::vector<unsigned> ceders;
+		for(const auto p : taken) if(std::ranges::find(ceders, catalog.owners[p]) == ceders.end()) ceders.push_back(catalog.owners[p]);
+		for(const auto p : taken) { catalog.owners[p] = winner; catalog.controllers[p] = winner; }
+		for(const auto ceder : ceders) preview_drop_stale_states(catalog, ceder);
+	}
 	for(const auto t : terms.vassals)
 		if(t < catalog.countries.size() && catalog.countries[t].owned && !catalog.countries[t].overlord) {
 			const auto& types = catalog.subject_types;

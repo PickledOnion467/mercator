@@ -1517,6 +1517,19 @@ inline int preview_monarch_age_years(preview_country const& c, int roll) {
 	return 18 + roll % 4;
 }
 inline constexpr float preview_army_slot_texels = 3.f; // spacing between stacks in one province, map texels
+// A country's states in areas where it no longer owns a province are dropped (inferred: EU4 saves' map_area_data lists a
+// state only with an owned province of its country; Harbor #266). Called for the countries that lose provinces.
+inline void preview_drop_stale_states(preview_catalog& catalog, unsigned country) {
+	if(!country || catalog.states.empty()) return;
+	std::unordered_set<std::string_view> owned;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		if(catalog.owners[p] == country) owned.insert(catalog.province_profiles[p].area_key);
+	const std::string suffix = "|" + std::to_string(country);
+	std::erase_if(catalog.states, [&](auto const& entry) {
+		auto const& key = entry.first;
+		return key.size() > suffix.size() && key.ends_with(suffix) && !owned.contains(std::string_view(key).substr(0, key.size() - suffix.size()));
+	});
+}
 // The autonomy a province's yields are cut by: its local autonomy, at least the static modifier territory_core /
 // territory_non_core's min_local_autonomy (90) in a territory (an area that is not a state of its owner; EU4 saves keep the
 // raw value, Harbor #236: 9.6 raw, trade power as at 90). Before the start's states are registered nothing is a territory.

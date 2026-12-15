@@ -1112,6 +1112,26 @@ int main(int argc, char** argv) {
 			preview_enforce_peace(catalog, 0, true, &taken, &none, 0.0);
 			expect(catalog.wars.size() == 1 && catalog.sieges.size() == 1 && catalog.sieges[0].province == 2, "the peace left its siege, or lifted another war's");
 		}
+		// A state is dropped when its country cedes its last province in the area, kept while one remains.
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(3);
+			for(auto& k : catalog.countries) k.owned = 1;
+			catalog.owners = {0, 2, 2, 2};
+			catalog.controllers = {0, 1, 1, 2};
+			catalog.province_profiles.resize(4);
+			catalog.province_profiles[1].area_key = "lost";
+			catalog.province_profiles[2].area_key = "split"; catalog.province_profiles[3].area_key = "split";
+			catalog.states = {{"lost|2", true}, {"split|2", true}, {"lost|1", true}};
+			catalog.wars.resize(1);
+			catalog.wars[0].attackers = {1}; catalog.wars[0].defenders = {2};
+			double taken = 0;
+			const std::vector<uint16_t> chosen{1, 2};
+			preview_enforce_peace(catalog, 0, true, &taken, &chosen, 1000.0);
+			expect(catalog.owners[1] == 1 && !catalog.states.contains("lost|2") && catalog.states.contains("split|2") && catalog.states.contains("lost|1"),
+				"a ceded area's state was kept, or a state with a remaining province (or the winner's) was dropped");
+		}
 		// Promote mercantilism (FUN_1403f47a0 / FUN_1409526d0 case 0x1a / executor 0x1a).
 		{
 			preview_catalog catalog;

@@ -82,6 +82,7 @@ inline std::vector<uint16_t> preview_complete_annexation(preview_catalog& catalo
 			if(p < catalog.controllers.size()) catalog.controllers[p] = overlord;
 			changed.push_back(uint16_t(p));
 		}
+	preview_drop_stale_states(catalog, subject);
 	auto& o = catalog.countries[overlord];
 	std::erase_if(o.subjects, [&](auto const& x) { return x.first == subject; });
 	auto& s = catalog.countries[subject];

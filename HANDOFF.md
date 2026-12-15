@@ -206,6 +206,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Stale states dropped** (preview_drop_stale_states in world_preview_catalog.hpp; Harbor #266): after a peace
+  cession, an annexation or a colonial-nation release, the losing country's states in areas where it owns nothing are
+  removed (inferred from saves' map_area_data). Identical to b6 over 1100 days.
 - **Promote mercantilism** (trade view; preview_promote_mercantilism in eu4_preview_events.hpp): FUN_1403f47a0's
   checks (ALREADY_MAX_MERC at 100, NO_PROMOTE_MERC_NO_POINTS), cost PS_PROMOTE_MERCANTILISM x (1 + mercantilism_cost) with
   all_power_cost in diplomatic power, +PROMOTE_MERCANTILISM_INCREASE. Tooltip PROMOTE_MERCANTILISM + PROMOTE_MERC_IRO.
@@ -222,8 +225,7 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Territory autonomy floor** (preview_effective_autonomy in world_preview_catalog.hpp; Harbor #236): a province in an
   area that is not its owner's state has at least territory_core / territory_non_core's min_local_autonomy (90) for
   tax, production, gold, force limits, trade power, institutions and the AI's building value. Saves keep the raw value
-  (KAZ's white_sea provinces: raw 9.6, and EU4's trade power 1.168 vs 2.023 is exactly x0.55 / x0.952). Gaps: colonial_core's 50, a state is not dropped when its last
-  province is lost, manpower at the start-time scaling. Baseline b4 (D:/mercator_runs/det/b4-*).
+  (KAZ's white_sea provinces: raw 9.6, and EU4's trade power 1.168 vs 2.023 is exactly x0.55 / x0.952). Gaps: colonial_core's 50, manpower at the start-time scaling. Baseline b4 (D:/mercator_runs/det/b4-*).
 - **Mothball all / activate all forts** (military view; preview_set_all_forts_mothballed, preview_fort_counts): the
   player's forts all mothballed (half upkeep, FUN_140157890) or maintained; the label shows active/total, tooltips
   MOTHBALL_ALL / ACTIVATE_ALL with NO_FORTS / ALL_MOTHBALLED / ALL_ACTIVATED while disabled (FUN_140fb4d30). Gaps: EU4's

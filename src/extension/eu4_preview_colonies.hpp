@@ -147,6 +147,7 @@ inline std::vector<uint16_t> preview_colonial_nations_month(preview_catalog& cat
 			if(debug) std::fprintf(stderr, "ai colonial nation %s of %s in %s: %zu provinces\n", k.tag.c_str(), o.tag.c_str(), region.c_str(), provinces.size());
 		}
 	}
+	if(!changed.empty()) for(unsigned c = 1; c < countries; ++c) if(!held[c].empty()) preview_drop_stale_states(catalog, c);
 	return changed;
 }
 // A colony's monthly upkeep (FUN_14034b7a0, COLONY_MAINTENANCE_COST; the expense line FUN_14036a540 [1] at full
