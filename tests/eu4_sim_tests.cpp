@@ -414,6 +414,12 @@ int main(int argc, char** argv) {
 			c.active_disasters.push_back(0);
 			preview_run_effects(*doc, block("x2"), ctx);
 			expect(c.active_disasters.empty(), "end_disaster");
+			// A country without disaster slots (a save that has none) gains none from add_disaster_progress (Harbor #405).
+			catalog.countries.resize(3);
+			catalog.countries[2].owned = 1;
+			preview_effect_context other{&catalog, 2};
+			preview_run_effects(*doc, block("x1"), other);
+			expect(catalog.countries[2].disaster_progress.empty(), "add_disaster_progress created a country's disaster slots");
 		}
 		{
 			// EU4 reads logical operators in any case (flavor_geo.1's `not = { ... }`, which original EU4 fires on_startup).

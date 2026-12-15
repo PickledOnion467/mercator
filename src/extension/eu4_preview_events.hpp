@@ -5695,7 +5695,10 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		for(size_t k = 0; k < catalog.disasters.size(); ++k) {
 			if(catalog.disasters[k].key != which) continue;
 			if(key == "add_disaster_progress"sv) {
-				if(c.disaster_progress.size() < catalog.disasters.size()) { c.disaster_progress.resize(catalog.disasters.size(), 0); c.disaster_moving.resize(catalog.disasters.size(), 0); }
+				// Only into an existing slot: the country reset (FUN_1402e1a30) sizes and zeroes every country's progress
+				// (+0xcb0) and moving (+0xcc8) arrays to the disaster count, and a save without them loads with none, where
+				// original EU4 changed nothing (Harbor #405). Mercator sizes them at the start (startup_fired).
+				if(k >= c.disaster_progress.size()) break;
 				c.disaster_progress[k] = std::clamp(c.disaster_progress[k] + int(std::lround(amount * 1000.0)), 0, 100000);
 			} else if(!name.empty() && preview_add_country_modifier(catalog, ctx.country, name, ctx.today, days)) {
 				c.disaster_modifiers.emplace_back(int(k), name); // EXPIRES_AT_END_OF_DISASTER

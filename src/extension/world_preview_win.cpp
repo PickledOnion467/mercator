@@ -2350,6 +2350,9 @@ struct preview {
 		if(!sim.startup_fired) {
 			// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
 			sim.startup_fired = true;
+			// Every country's disaster slots, zeroed, as the country reset FUN_1402e1a30 leaves them (a restored save keeps its own).
+			for(auto& k : sim.countries)
+				if(k.disaster_progress.empty()) { k.disaster_progress.assign(sim.disasters.size(), 0); k.disaster_moving.assign(sim.disasters.size(), 0); }
 			// MERCATOR_UNDECIDED_DUMP=<file>: count the leaf conditions left undecided during the run (written with the economy dump).
 			if(std::getenv("MERCATOR_UNDECIDED_DUMP")) { static std::unordered_map<std::string, size_t> undecided; preview_undecided_keys = &undecided; }
 			assign_port_seas();

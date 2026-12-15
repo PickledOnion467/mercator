@@ -89,6 +89,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     runs for the players in EU4). Partly traced: TriggerEvent sends an event flagged at +0xa61 to the AI option path
     in multiplayer; that +0xa61 is `hidden`, and single-player behaviour, are not confirmed.
   - No casus belli against oneself in either direction (Harbor #429, observed in original EU4 with Anbennar).
+  - Disaster slots (Harbor #405): the country reset FUN_1402e1a30 sizes and zeroes progress (+0xcb0) and moving
+    (+0xcc8) to the disaster count, and the save reader keeps a missing vector empty. Mercator sizes every country's
+    slots at the start, and add_disaster_progress changes nothing without a slot. Still differs: the monthly update
+    sizes slots for owned countries, and what EU4 does monthly with an empty vector is not traced.
 - **Lower-case logical operators** (Codex #409). Triggers read `not`, `or` and `and` in any case
   (`preview_logic_key`, eu4_preview_defines.hpp); vanilla writes `not = {` 212 times and `or = {` 92 times. Before
   this they were undecided. flavor_geo.1 (on_startup) now fires as in original EU4: GEO legitimacy 100 -> 80,
