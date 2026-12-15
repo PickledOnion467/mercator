@@ -1592,15 +1592,16 @@ guiTypes = {
 					mercator_tooltip = "Increase Rank\\nRaising the country's rank is not simulated yet."
 				}
 				# interface/countrygovernmentview.gui strengthen_government (56, 188) with this window's (+7, +10). EU4 shows it
-				# disabled at the start (FUN_140f35910 sets it from FUN_1403f78e0); strengthening is not simulated either.
+				# disabled at the start (FUN_140f35910 sets it from FUN_1403f78e0: no 100 military power).
 				guiButtonType = {
 					name = "strengthen_government"
 					position = { x = 63 y = 198 }
 					quadTextureSprite = "GFX_standard_button_224"
 					buttonText = "Strengthen Government"
 					buttonFont = "vic_18"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Strengthen Government\\nStrengthening the government is not simulated yet."
+					mercator_action = "strengthen_government"
+					mercator_enabled_when = "nation_can_strengthen_government"
+					mercator_tooltip = "{nation_strengthen_government_tooltip}"
 				}
 				# interface/countrygovernmentview.gui government_type_icon (60, 116, scale 0.8) and government_name (95, 118,
 				# 200x32, borderSize 4), with this window's (+7, +10). EU4 draws the text at the border's top: the box is

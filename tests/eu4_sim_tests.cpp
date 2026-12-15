@@ -1165,6 +1165,29 @@ int main(int argc, char** argv) {
 			c.military.power[1] = 500;
 			expect(std::string(preview_promote_mercantilism_refusal(catalog, c)) == "ALREADY_MAX_MERC", "promote mercantilism is allowed at 100");
 		}
+		// Strengthen government (FUN_1403f78e0 / FUN_1409526d0 case 0x23 / FUN_1403f8520): the value by eu4.exe's order,
+		// the military power cost, the gain from the defines (a mod's here), the refusals.
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			preview_country c;
+			expect(std::string(preview_strengthen_government_refusal(catalog, c)) == "-", "a government with no legitimacy-like value could strengthen");
+			c.gov_monarchy = true;
+			c.legitimacy = 95;
+			c.military.power[2] = 99;
+			expect(std::string(preview_strengthen_government_refusal(catalog, c)) == "STR_GOV_NO_POINTS", "strengthening was allowed under 100 military power");
+			c.military.power[2] = 150;
+			expect(preview_strengthen_government(catalog, c) && c.legitimacy == 100 && c.military.power[2] == 50, "a monarchy did not gain legitimacy (capped at 100) for 100 military power");
+			expect(std::string(preview_strengthen_government_refusal(catalog, c)) == "STR_GOV_ALREADY_MAX_LEGITIMACY", "strengthening was allowed at 100 legitimacy");
+			c.gov_monarchy = false;
+			c.gov_republic = c.gov_meritocracy = true; // meritocracy comes before republican tradition
+			c.military.power[2] = 100;
+			catalog.defines.values["NCountry.STRENGTHEN_GOVERNMENT_MERITOCRACY"] = 7; // a mod's gain
+			expect(preview_strengthen_government(catalog, c) && c.meritocracy == 7 && c.republican_tradition == 0, "meritocracy did not take precedence, or a mod's gain was not used");
+			c.gov_meritocracy = false;
+			c.military.power[2] = 100;
+			expect(preview_strengthen_government(catalog, c) && c.republican_tradition == 3, "a republic did not gain 3 republican tradition");
+		}
 		// An occupied province's trade power counts for its controller, with its mercantilism, and occupied's -0.5 added
 		// (Harbor #275: KAZ, mercantilism 9, occupying PRM's capital Perm, dev 8 and centre 1: 6.6 x 0.68 = 4.488).
 		{

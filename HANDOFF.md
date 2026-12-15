@@ -218,6 +218,11 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Stale states dropped** (preview_drop_stale_states in world_preview_catalog.hpp; Harbor #266): after a peace
   cession, an annexation or a colonial-nation release, the losing country's states in areas where it owns nothing are
   removed (inferred from saves' map_area_data). Identical to b6 over 1100 days.
+- **Strengthen government** (government view; preview_strengthen_government in eu4_preview_events.hpp): FUN_1403f78e0
+  precondition, FUN_1403f8520 executor, cost case 0x23 (PS_STRENGTHEN_GOVERNMENT, military power). The value raised by
+  eu4.exe's order: horde unity, meritocracy, legitimacy (monarchy), republican tradition (republic or dictatorship),
+  devotion; STRENGTHEN_GOVERNMENT_* defines; STR_GOV_* tooltips. Player-only (the AI does not use it yet); revolutionary
+  zeal not modelled.
 - **Promote mercantilism** (trade view; preview_promote_mercantilism in eu4_preview_events.hpp): FUN_1403f47a0's
   checks (ALREADY_MAX_MERC at 100, NO_PROMOTE_MERC_NO_POINTS), cost PS_PROMOTE_MERCANTILISM x (1 + mercantilism_cost) with
   all_power_cost in diplomatic power, +PROMOTE_MERCANTILISM_INCREASE. Tooltip PROMOTE_MERCANTILISM + PROMOTE_MERC_IRO.

@@ -6793,6 +6793,69 @@ inline bool preview_promote_mercantilism(preview_catalog& catalog, preview_count
 	c.mercantilism = std::clamp(c.mercantilism + catalog.defines.get("NCountry.PROMOTE_MERCANTILISM_INCREASE", 1.0), 0.0, 100.0);
 	return true;
 }
+// Strengthening the government (the government view's strengthen_government; power spending type 0x23). The value it
+// raises, in eu4.exe's order (precondition FUN_1403f78e0, executor FUN_1403f8520): horde unity for a horde
+// (FUN_1407ac7f0; here steppe_horde with The Cossacks), meritocracy (FUN_1407ac710, government +0xd0), legitimacy for a
+// monarchy (FUN_1407ac1a0, +0xf0), republican tradition for a republic or dictatorship without meritocracy
+// (FUN_1407ac3a0: +0x98 / +0xa0), devotion for a has_devotion government without meritocracy (FUN_1407ac6e0); none of
+// these: no button. At 100 the refusal is STR_GOV_ALREADY_MAX_*; then the cost (FUN_1409526d0 case 0x23:
+// NCountry.PS_STRENGTHEN_GOVERNMENT, no specific modifier, finished with all_power_cost) within the military power
+// (+0x268; else STR_GOV_NO_POINTS). The executor adds NCountry.STRENGTHEN_GOVERNMENT_* clamped to 0..100. Not modelled:
+// the revolutionary zeal gain (REVOLUTIONARY_ZEAL_GAIN_STRENGTHEN_GOVERNMENT) for a revolutionary government.
+enum class preview_government_value { none, horde_unity, meritocracy, legitimacy, republican_tradition, devotion };
+inline preview_government_value preview_strengthen_government_value(preview_catalog const& catalog, preview_country const& c) {
+	if(preview_uses_horde_unity(catalog, c)) return preview_government_value::horde_unity;
+	if(c.gov_meritocracy) return preview_government_value::meritocracy;
+	if(c.gov_monarchy) return preview_government_value::legitimacy;
+	if(c.gov_republic || c.gov_dictatorship) return preview_government_value::republican_tradition;
+	if(c.gov_devotion) return preview_government_value::devotion;
+	return preview_government_value::none;
+}
+inline double* preview_government_value_of(preview_country& c, preview_government_value v) {
+	switch(v) {
+		case preview_government_value::horde_unity: return &c.horde_unity;
+		case preview_government_value::meritocracy: return &c.meritocracy;
+		case preview_government_value::legitimacy: return &c.legitimacy;
+		case preview_government_value::republican_tradition: return &c.republican_tradition;
+		case preview_government_value::devotion: return &c.devotion;
+		default: return nullptr;
+	}
+}
+// The define's key suffix, the refusal at 100 and the gain line, per value.
+inline std::array<char const*, 3> preview_government_value_keys(preview_government_value v) {
+	switch(v) {
+		case preview_government_value::horde_unity: return {"HORDE_UNITY", "STR_GOV_ALREADY_MAX_HORDE_UNIT", "STR_HORDE_UNITY"};
+		case preview_government_value::meritocracy: return {"MERITOCRACY", "STR_GOV_ALREADY_MAX_MERITOCRACY", "STR_MERITOCRACY"};
+		case preview_government_value::legitimacy: return {"LEGITIMACY", "STR_GOV_ALREADY_MAX_LEGITIMACY", "STR_LEGITIMACY"};
+		case preview_government_value::republican_tradition: return {"REPUBLICAN_TRADITION", "STR_GOV_ALREADY_MAX_REP_TRAD", "STR_REPUBLIC"};
+		case preview_government_value::devotion: return {"DEVOTION", "STR_GOV_ALREADY_MAX_DEVOTION", "STR_DEVOITION"};
+		default: return {"", "", ""};
+	}
+}
+inline double preview_strengthen_government_gain(preview_catalog const& catalog, preview_government_value v) {
+	// Vanilla's values (defines.lua) when a define is missing: 3 republican tradition, 10 for the others.
+	return catalog.defines.get(std::string("NCountry.STRENGTHEN_GOVERNMENT_") + preview_government_value_keys(v)[0],
+		v == preview_government_value::republican_tradition ? 3.0 : v == preview_government_value::none ? 0.0 : 10.0);
+}
+inline double preview_strengthen_government_cost(preview_catalog const& catalog, preview_country const& c) {
+	return std::floor(catalog.defines.get("NCountry.PS_STRENGTHEN_GOVERNMENT", 100.0) * std::max(0.1, 1.0 + preview_country_modifier(c, "all_power_cost")));
+}
+// "" when allowed, else the refusal's key ("-" when the government has none of the values: no tooltip).
+inline char const* preview_strengthen_government_refusal(preview_catalog const& catalog, preview_country const& c) {
+	const auto v = preview_strengthen_government_value(catalog, c);
+	if(v == preview_government_value::none) return "-";
+	if(*preview_government_value_of(const_cast<preview_country&>(c), v) >= 100.0) return preview_government_value_keys(v)[1];
+	if(preview_strengthen_government_cost(catalog, c) > c.military.power[2]) return "STR_GOV_NO_POINTS";
+	return "";
+}
+inline bool preview_strengthen_government(preview_catalog& catalog, preview_country& c) {
+	if(*preview_strengthen_government_refusal(catalog, c)) return false;
+	const auto v = preview_strengthen_government_value(catalog, c);
+	c.military.power[2] -= preview_strengthen_government_cost(catalog, c);
+	double& value = *preview_government_value_of(c, v);
+	value = std::clamp(value + preview_strengthen_government_gain(catalog, v), 0.0, 100.0);
+	return true;
+}
 inline bool preview_can_reduce_war_exhaustion(preview_catalog const& catalog, preview_country const& c) {
 	return c.war_exhaustion > 0.0 && preview_reduce_war_exhaustion_cost(catalog, c) <= c.military.power[1];
 }

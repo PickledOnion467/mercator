@@ -1708,6 +1708,13 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::strengthen_government:
+			// The government view's Strengthen Government button (FUN_1403f78e0, executor FUN_1403f8520).
+			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
+				preview_strengthen_government(data.catalog, data.catalog.countries[player]);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::promote_mercantilism:
 			// The trade view's Promote Mercantilism button (FUN_1403f47a0, executor case 0x1a).
 			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
