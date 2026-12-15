@@ -206,6 +206,15 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Ruler / heir as general** (`preview_convert_monarch_to_general`, `preview_monarch_general_refusal`,
+  leader_record::person; military view monarch_general 1 / 2, tooltip after FUN_140b7caf0): free; pips roll as a
+  recruited general's with tradition = military skill x 7 + army tradition / 2 (FUN_140a51370). Ruler refusals
+  (FUN_140307600): regency, already a general (also history / define_ruler_to_general), female without
+  may_recruit_female_generals; heir (FUN_140307910): none, elective, already, female, under 15. The general leaves with
+  the person (kill_ruler, kill_heir / remove_heir); the heir's becomes the ruler's at the crowning; a ruler-general
+  killed as a leader kills the ruler (succession), an heir-general the heir. is_heir_leader now reads the roster. Not
+  ported: union junior, government and game-rule refusals. Live (hook MONARCH_GENERAL): FRA Charles VII 2/1/2/0,
+  Louis 0/2/0/1; CAS Juan II, Enrique. Also: the military view's leader pip icons show EU4's hints. AI runs identical.
 - **War losses per party** (preview_catalog::war::participants, `preview_war_record_loss`; contract in
   docs/CAMPAIGN_PERSISTENCE.md "Wars: parties and losses"): Codex's 21-value losses.members layout (Harbor #206),
   credited to the unit's owner from land battles, naval battles (sunk, captured), assaults and attrition. Attrition goes

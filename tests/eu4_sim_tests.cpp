@@ -1067,6 +1067,29 @@ int main(int argc, char** argv) {
 			catalog.armies[1].state = preview_army::activity::fighting;
 			expect(preview_reorg_transfer(catalog, 1, SIZE_MAX, {0}) == SIZE_MAX, "reorg: a unit in combat reorganized");
 		}
+		// Ruler and heir as generals (FUN_140307600 / FUN_140307910 / FUN_140a51370): tradition = mil x 7 + half the army
+		// tradition; the general leaves with the person, and the heir's becomes the ruler's at the crowning.
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(2);
+			catalog.management.resize(2);
+			auto& c = catalog.countries[1];
+			c.ruler = L"Rex";
+			c.ruler_skills = {3, 3, 5};
+			c.heir = L"Puer";
+			c.heir_skills = {1, 1, 2};
+			c.heir_birth = -20 * 365;
+			c.military.army_tradition = 20;
+			expect(preview_monarch_general_power(c, false) == 45000, "ruler general tradition is not mil x 7 + tradition / 2");
+			expect(preview_convert_monarch_to_general(catalog, 1, false) && c.ruler_leader && catalog.management[1].roster.back().person == 1, "the ruler did not become a general");
+			expect(preview_monarch_general_refusal(catalog, 1, false) == "CONVERT_RULER_NOT_POSSIBLE_IRO", "the ruler converted twice");
+			expect(preview_convert_monarch_to_general(catalog, 1, true) && preview_monarch_general_refusal(catalog, 1, true) == "CONVHEIR_ALREADY", "the heir did not become a general");
+			preview_kill_ruler(catalog, 1, nullptr);
+			auto const& roster = catalog.management[1].roster;
+			expect(roster[0].death <= catalog.start_days + int(catalog.today) && roster[1].person == 1 && roster[1].death == INT_MAX && c.ruler == L"Puer" && c.ruler_leader,
+				"the dead ruler's general stayed, or the crowned heir's general did not become the ruler's");
+		}
 		// War losses (Harbor #206): per participant, attackers then defenders, 7 kinds x (battle, attrition, captured).
 		{
 			preview_catalog catalog;

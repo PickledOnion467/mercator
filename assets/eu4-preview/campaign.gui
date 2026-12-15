@@ -4877,16 +4877,20 @@ guiTypes = {
 						name = "military_button_makerulergeneral"
 						position = { x = 423 y = 840 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_convert_ruler_to_general"
+						mercator_action = "monarch_general"
+						mercator_argument = "1"
 						mercator_enabled_when = "mil_can_ruler_general"
-						mercator_tooltip = "Make the ruler a general: not simulated yet."
+						mercator_tooltip = "{mil_ruler_general_tooltip}"
 						mercator_min_viewport = { x = 0 y = 1048 }
 					}
 					guiButtonType = {
 						name = "military_button_makeheirgeneral"
 						position = { x = 475 y = 840 } # 2 px lower, as drawn in 05_country_tab_11
 						quadTextureSprite = "GFX_convert_heir_to_general"
+						mercator_action = "monarch_general"
+						mercator_argument = "2"
 						mercator_enabled_when = "mil_can_heir_general"
-						mercator_tooltip = "Make the heir a general: not simulated yet."
+						mercator_tooltip = "{mil_heir_general_tooltip}"
 						mercator_min_viewport = { x = 0 y = 1048 }
 					}
 					instantTextBoxType = {
@@ -4911,29 +4915,25 @@ guiTypes = {
 						name = "military_icon_leader_fire"
 						position = { x = 410 y = 350 }
 						quadTextureSprite = "GFX_military_view_icon_fire"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Icon leader fire: not simulated yet."
+						mercator_tooltip = "{hint_leader_fire}"
 					}
 					guiButtonType = {
 						name = "military_icon_leader_shock"
 						position = { x = 431 y = 350 }
 						quadTextureSprite = "GFX_military_view_icon_shock"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Icon leader shock: not simulated yet."
+						mercator_tooltip = "{hint_leader_shock}"
 					}
 					guiButtonType = {
 						name = "military_icon_leader_maneuver"
 						position = { x = 452 y = 350 }
 						quadTextureSprite = "GFX_military_view_icon_maneuver"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Icon leader maneuver: not simulated yet."
+						mercator_tooltip = "{hint_leader_maneuver}"
 					}
 					guiButtonType = {
 						name = "military_icon_leader_siege"
 						position = { x = 473 y = 350 }
 						quadTextureSprite = "GFX_military_view_icon_siege"
-						mercator_enabled_when = "simulation_available"
-						mercator_tooltip = "Icon leader siege: not simulated yet."
+						mercator_tooltip = "{hint_leader_siege}"
 					}
 					listBoxType = {
 						name = "military_leaderlist"

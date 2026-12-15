@@ -1570,6 +1570,13 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::monarch_general:
+			// The military view's make-ruler (1) / make-heir (2) general buttons.
+			if(const auto player = frontend.playing_country(); player && (target.argument == 1 || target.argument == 2)) {
+				preview_convert_monarch_to_general(data.catalog, unsigned(player), target.argument == 2);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::army_detach_damaged:
 			// The unit card's detach damaged: the new unit (when one was made) becomes the selection, as after a split.
 			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
@@ -11174,6 +11181,28 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									<< " at_work " << preview_missionary_at(cat, province);
 							}
 							frame_profile << '\n';
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_MONARCH_GENERAL=1: the military view's make-ruler and make-heir general buttons
+					// (monarch_general 1 and 2); prints each refusal before, the new roster entry and the refusal after.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_MONARCH_GENERAL").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							auto const& c = cat.countries[player];
+							for(const unsigned arg : {1u, 2u}) {
+								const bool heir = arg == 2;
+								frame_profile << "# monarch_general " << (heir ? "heir " : "ruler ") << simple_fs::native_to_utf8(heir ? c.heir : c.ruler)
+									<< " mil " << (heir ? c.heir_skills[2] : c.ruler_skills[2]) << " tradition " << c.military.army_tradition
+									<< " power " << preview_monarch_general_power(c, heir) << " refusal '" << preview_monarch_general_refusal(cat, player, heir) << "'";
+								const auto before = cat.management[player].roster.size();
+								view.activate_ui({preview_ui_action::monarch_general, arg});
+								if(cat.management[player].roster.size() > before) {
+									auto const& r = cat.management[player].roster.back();
+									frame_profile << " -> " << simple_fs::native_to_utf8(r.name) << " pips " << r.pips[0] << r.pips[1] << r.pips[2] << r.pips[3] << " person " << int(r.person);
+								}
+								frame_profile << " after '" << preview_monarch_general_refusal(cat, player, heir) << "'\n";
+							}
 						});
 					}
 					// MERCATOR_FRAME_PROFILE_DETACH_DAMAGED=1: two regiments of the player's largest army lose men, then the card's

@@ -659,6 +659,7 @@ struct preview_historical_management {
 		std::array<int, 4> pips{};
 		int recruited = 0;
 		int death = INT_MAX;
+		uint8_t person = 0; // 1: the ruler as general, 2: the heir as general (preview_convert_monarch_to_general)
 	};
 	std::vector<leader_record> roster;
 	std::array<int64_t, 3> development{};

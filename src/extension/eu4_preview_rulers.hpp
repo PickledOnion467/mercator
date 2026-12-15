@@ -216,9 +216,20 @@ inline void preview_advance_leaders(preview_catalog& catalog) {
 	const int year = now >= 0 ? now / 365 : -((-now + 364) / 365);
 	const int factor = std::max(1, int(catalog.defines.get("NMilitary.LEADER_WORK_YEARS_DEATH_FACTOR", 2.0)));
 	const auto retire = [&](size_t country, size_t index) {
+		const uint8_t person = catalog.management[country].roster[index].person;
 		catalog.management[country].roster[index].death = now;
 		for(auto& army : catalog.armies)
 			if(army.owner == country && army.leader == int(index)) { army.general.clear(); army.general_pips = {}; army.leader = -1; }
+		// A ruler or heir leading as general dies with the general (preview_convert_monarch_to_general): the ruler's death
+		// succeeds as a natural one (with dice from the leader hash), the heir is gone.
+		if(person == 1) {
+			std::mt19937 succession(uint32_t(preview_leader_hash(uint64_t(uint32_t(now)) << 32 ^ uint64_t(country) << 8 ^ 0x5eu) + preview_seed_salt));
+			preview_kill_ruler(catalog, unsigned(country), &succession);
+		} else if(person == 2) {
+			auto& c = catalog.countries[country];
+			catalog.management[country].roster[index].person = 0;
+			c.heir.clear(); c.heir_birth = INT_MIN; c.heir_claim = 0; c.heir_personalities.clear();
+		}
 	};
 	for(size_t id = 1; id < catalog.countries.size() && id < catalog.management.size(); ++id) {
 		if(!catalog.countries[id].owned) continue;

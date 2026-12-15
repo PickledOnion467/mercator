@@ -1716,7 +1716,11 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	// None in the preview yet: imperial incidents, the Council of Trent (no reformation), heirs leading armies.
 	if(node.key == "active_imperial_incident"sv) return false;
 	if(node.key == "council_position"sv) return false;
-	if(node.key == "is_heir_leader"sv && (yes || no)) return no;
+	if(node.key == "is_heir_leader"sv && (yes || no)) {
+		const int now = catalog.start_days + int(catalog.today);
+		const bool leads = scope.country < catalog.management.size() && std::ranges::any_of(catalog.management[scope.country].roster, [&](auto const& r) { return r.person == 2 && r.death > now; });
+		return leads == yes;
+	}
 	// has_discovered = <province id> (country scope): the province's history discovered_by names the country's technology
 	// group or tag, or the country owns it (exploration during play is not simulated).
 	if(node.key == "has_discovered"sv && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
@@ -2996,6 +3000,7 @@ inline bool preview_draw_monarch_name(preview_country const& c, std::mt19937& di
 	}
 	return false;
 }
+inline void preview_monarch_leader_gone(preview_catalog& catalog, unsigned country, bool heir); // below
 // The heir is crowned (FUN_14030b170): legitimacy = the heir's claim, the heir's person becomes the ruler.
 inline void preview_crown_heir(preview_catalog& catalog, unsigned country, std::mt19937* dice = nullptr) {
 	auto& c = catalog.countries[country];
@@ -3015,6 +3020,10 @@ inline void preview_crown_heir(preview_catalog& catalog, unsigned country, std::
 	c.heir.clear();
 	c.heir_birth = INT_MIN;
 	c.heir_claim = 0;
+	// The heir's general is now the ruler's.
+	if(country < catalog.management.size())
+		for(auto& r : catalog.management[country].roster)
+			if(r.person == 2 && r.death > catalog.start_days + int(catalog.today)) { r.person = 1; c.ruler_leader = true; }
 	preview_fire_succession(catalog, country, dice);
 }
 // The dynasty of a new person (FUN_1402d07e0): a government with maintain_dynasty (government attribute, read by
@@ -4028,6 +4037,7 @@ inline void preview_kill_ruler(preview_catalog& catalog, unsigned country, std::
 	c.ruler_personalities.clear();
 	c.personalities_rolled = false;
 	c.ruler_flags.clear(); c.ruler_leader = false;
+	preview_monarch_leader_gone(catalog, country, false);
 	const bool had_consort = c.has_consort;
 	c.has_consort = false;
 	c.consort_personalities.clear();
@@ -5440,7 +5450,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	}
 	if(key == "kill_ruler"sv && (value == "yes"sv || node.block)) { preview_kill_ruler(catalog, ctx.country, ctx.random); return; }
 	// remove_heir = {}: the heir is removed as kill_heir removes it (no death of a ruler-to-be is reported in the preview).
-	if((key == "kill_heir"sv || key == "remove_heir"sv) && (value == "yes"sv || node.block)) { c.heir.clear(); c.heir_birth = INT_MIN; c.heir_claim = 0; c.heir_personalities.clear(); return; }
+	if((key == "kill_heir"sv || key == "remove_heir"sv) && (value == "yes"sv || node.block)) { preview_monarch_leader_gone(catalog, ctx.country, true); c.heir.clear(); c.heir_birth = INT_MIN; c.heir_claim = 0; c.heir_personalities.clear(); return; }
 	if(key == "add_heir_personality"sv) { if(std::ranges::find(c.heir_personalities, value) == c.heir_personalities.end()) c.heir_personalities.push_back(value); return; }
 	if(key == "add_queen_personality"sv || key == "add_consort_personality"sv) { if(std::ranges::find(c.consort_personalities, value) == c.consort_personalities.end()) c.consort_personalities.push_back(value); return; }
 	if((key == "remove_consort"sv || key == "kill_consort"sv) && (value == "yes"sv || node.block)) { c.has_consort = false; return; }
@@ -6583,7 +6593,8 @@ inline double preview_recruit_general_cost(preview_catalog const& catalog, previ
 // leader_siege); conquistadors and explorers scale the tradition by NMilitary.EXPLORER_LEADER_POWER instead of
 // REGULAR_LEADER_POWER. The roll is otherwise the general's.
 // Returns fire, shock, maneuver, siege (preview_army::general_pips order).
-inline std::array<int, 4> preview_roll_leader_pips(preview_catalog const& catalog, preview_country const& c, preview_leader_kind kind, std::mt19937& random) {
+inline std::array<int, 4> preview_roll_leader_pips(preview_catalog const& catalog, preview_country const& c, preview_leader_kind kind, std::mt19937& random,
+		long long power_override = LLONG_MIN) {
 	const bool naval = preview_leader_kind_naval(kind);
 	const auto fixed = [](double v) { return (long long)std::llround(v * 1000.0); };
 	const auto whole = [&](char const* key) { return int(fixed(preview_country_modifier(c, key)) / 1000); };
@@ -6595,7 +6606,7 @@ inline std::array<int, 4> preview_roll_leader_pips(preview_catalog const& catalo
 	const long long sum = maxima[0] + maxima[1] + maxima[2] + maxima[3];
 	const long long quarter = sum * 1000 * 1000 / 4000;
 	const bool scout = kind == preview_leader_kind::conquistador || kind == preview_leader_kind::explorer;
-	const long long power = fixed(naval ? c.navy_tradition : c.military.army_tradition) *
+	const long long power = power_override != LLONG_MIN ? power_override : fixed(naval ? c.navy_tradition : c.military.army_tradition) *
 		fixed(scout ? catalog.defines.get("NMilitary.EXPLORER_LEADER_POWER", 0.8) : catalog.defines.get("NMilitary.REGULAR_LEADER_POWER", 1.0)) / 1000;
 	const long long low = power * 1000 / 100000 * quarter / 1000;
 	int minimum = int(low / 1000 + (low % 1000 != 0 && low > 0 ? 1 : 0)) + 1;
@@ -6673,6 +6684,70 @@ inline bool preview_recruit_leader(preview_catalog& catalog, unsigned country, p
 	record.roster.push_back({catalog.next_leader_id++, frame, name, pips, catalog.start_days + int(catalog.today), INT_MAX});
 	return true;
 }
+// The ruler or heir as general (the military view's button_makerulergeneral / button_makeheirgeneral; tooltip
+// FUN_140b7caf0). The ruler may (FUN_140307600) without a regency council (CONVERT_RULER_NOT_POSSIBLE_3), when not
+// female unless may_recruit_female_generals (modifier 0xd5; _2) and not already a leader (_IRO); the heir
+// (FUN_140307910) with an heir (CONVHEIR_NO_HEIR), not elective (CONVHEIR_ELECTIVE), not already (CONVHEIR_ALREADY), not
+// female unless allowed (CONVHEIR_FEMALE), 15 or older (CONVHEIR_AGE, its _DESC: "15 years or older"). Not ported: the
+// junior union partner refusal (_4, CONVHEIR_UNION), the government's heirs_may_lead check (CONVHEIR_NO_GOV) and the
+// historical-monarchs game rule (CONVHEIR_NO_RULES). Free (NO_MIL_COST_MAINT). The pips roll as a recruited general's with the
+// person's tradition (FUN_140a51370): military skill x 7 + half the army tradition, in place of the army tradition.
+// The general leaves with the person: preview_monarch_leader_gone (a dead ruler's, a removed heir's); the heir's
+// becomes the ruler's at the crowning; a ruler-general killed as a leader kills the ruler (preview_advance_leaders).
+inline std::string_view preview_monarch_general_refusal(preview_catalog const& catalog, unsigned country, bool heir) {
+	if(!country || country >= catalog.countries.size() || country >= catalog.management.size()) return "NO_COUNTRY";
+	auto const& c = catalog.countries[country];
+	const int now = catalog.start_days + int(catalog.today);
+	const bool leads = std::ranges::any_of(catalog.management[country].roster, [&](auto const& r) { return r.person == (heir ? 2 : 1) && r.death > now; });
+	if(!heir) {
+		if(c.regency || c.ruler.empty() || c.ruler == L"-") return "CONVERT_RULER_NOT_POSSIBLE_3_IRO";
+		if(c.ruler_leader || leads) return "CONVERT_RULER_NOT_POSSIBLE_IRO"; // also a general by history or define_ruler_to_general
+		if(c.ruler_female && preview_country_modifier(c, "may_recruit_female_generals") <= 0) return "CONVERT_RULER_NOT_POSSIBLE_2_IRO";
+		return {};
+	}
+	if(c.heir.empty()) return "CONVHEIR_NO_HEIR";
+	if(c.gov_elective) return "CONVHEIR_ELECTIVE";
+	if(leads) return "CONVHEIR_ALREADY";
+	if(c.heir_female && preview_country_modifier(c, "may_recruit_female_generals") <= 0) return "CONVHEIR_FEMALE";
+	if(c.heir_birth != INT_MIN) {
+		const auto year = [&](int d) { const int days = catalog.start_days + d; return days >= 0 ? days / 365 : -((-days + 364) / 365); };
+		if(year(int(catalog.today)) - year(c.heir_birth) < 15) return "CONVHEIR_AGE";
+	}
+	return {};
+}
+inline long long preview_monarch_general_power(preview_country const& c, bool heir) {
+	const int mil = heir ? c.heir_skills[2] : c.ruler_skills[2];
+	return (long long)mil * 7000 + (long long)std::llround(c.military.army_tradition * 1000.0) * 500 / 1000;
+}
+inline bool preview_convert_monarch_to_general(preview_catalog& catalog, unsigned country, bool heir) {
+	if(!preview_monarch_general_refusal(catalog, country, heir).empty()) return false;
+	auto& c = catalog.countries[country];
+	std::mt19937 random(uint32_t(catalog.today) * 7919u + country * 31u + (heir ? 211u : 197u) + preview_seed_salt);
+	const auto pips = preview_roll_leader_pips(catalog, c, preview_leader_kind::general, random, preview_monarch_general_power(c, heir));
+	const auto title_found = catalog.event_texts.find("GENERAL");
+	const std::wstring title = title_found != catalog.event_texts.end() && !title_found->second.empty() ? title_found->second : std::wstring(L"General");
+	const std::wstring name = heir ? c.heir : c.ruler;
+	auto& record = catalog.management[country];
+	record.leaders.push_back(title + L" \u00b7 " + name);
+	record.leader_frames.push_back({1, uint8_t(pips[0] + 1), uint8_t(pips[1] + 1), uint8_t(pips[2] + 1), uint8_t(pips[3] + 1)});
+	record.roster.push_back({catalog.next_leader_id++, 1, name, pips, catalog.start_days + int(catalog.today), INT_MAX, uint8_t(heir ? 2 : 1)});
+	if(!heir) c.ruler_leader = true;
+	return true;
+}
+// The ruler's (heir's) general leaves with the person: dead today, off any army it led.
+inline void preview_monarch_leader_gone(preview_catalog& catalog, unsigned country, bool heir) {
+	if(country >= catalog.management.size()) return;
+	const int now = catalog.start_days + int(catalog.today);
+	auto& roster = catalog.management[country].roster;
+	for(size_t l = 0; l < roster.size(); ++l) {
+		if(roster[l].person != (heir ? 2 : 1) || roster[l].death <= now) continue;
+		roster[l].death = now;
+		roster[l].person = 0;
+		for(auto& army : catalog.armies)
+			if(army.owner == country && army.leader == int(l)) { army.general.clear(); army.general_pips = {}; army.leader = -1; }
+	}
+}
+
 // Reducing war exhaustion (eu4.exe power spending type 0x16). Cost (FUN_1409526d0 case 0x16): NCountry.PS_REDUCE_WAREXHAUSTION
 // (75) x (1 + war_exhaustion_cost, modifier 0x54), finished as every power cost with all_power_cost (FUN_1409524d0, as
 // reduce inflation's in eu4_preview_ai_spending.hpp), in diplomatic power: the precondition FUN_14038d270 compares it
