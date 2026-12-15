@@ -330,7 +330,7 @@ struct preview_country {
 	// development and province count of the nation's provinces of each culture.
 	struct reform { std::wstring name, effect, icon; };
 	std::vector<reform> reforms;
-	struct culture_share { std::wstring name; int64_t development = 0; unsigned provinces = 0; };
+	struct culture_share { std::wstring name; int64_t development = 0; unsigned provinces = 0; std::string key; };
 	std::vector<culture_share> accepted_cultures, other_cultures;
 	// Estates the nation has at the start date (name, GFX_estates_icons frame); `estates_known` is false when
 	// a trigger could not be decided, so the page explains instead of listing a partial set.

@@ -1201,6 +1201,54 @@ int main(int argc, char** argv) {
 			catalog.defines.values["NCountry.PS_BUY_GENERAL"] = 5; // a mod's cost
 			expect(preview_recruit_general_cost(catalog, k) == 5 && preview_recruit_general(catalog, 1), "a mod's general cost was not used");
 		}
+		// Promoting and demoting cultures (FUN_1402fae60 / FUN_1402fb700, effects FUN_14094fcb0 cases 0x21 / 0x22).
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(2);
+			auto& k = catalog.countries[1];
+			k.owned = true;
+			k.culture_key = "english";
+			k.start_modifiers["num_accepted_cultures"] = 1;
+			k.military.power[1] = 150;
+			catalog.owners = {0, 1, 1, 1};
+			catalog.province_profiles.resize(4);
+			catalog.province_local_unrest.assign(4, 0.0);
+			for(size_t q = 1; q < 4; ++q) {
+				catalog.province_profiles[q].kind = preview_province_kind::land;
+				catalog.province_profiles[q].culture_key = "welsh";
+				catalog.province_profiles[q].area_key = q < 3 ? "wales_area" : "far_area";
+				catalog.province_profiles[q].development = {3, 3, 3};
+			}
+			catalog.named_modifiers["accepted_culture_demoted"] = {{"local_unrest", 5}};
+			catalog.states["wales_area|1"] = true;
+			// 18 development in states (the third province is outside one): below CULTURE_MIN_DEVELOPMENT_TO_PROMOTE (20).
+			expect(preview_promote_culture_refusal(catalog, 1, "welsh") == "ADD_ACC_CULTURE_TOO_WEAK", "a culture with 18 state development could be promoted");
+			catalog.province_profiles[1].development = {5, 3, 3};
+			expect(preview_promote_culture(catalog, 1, "welsh") && k.military.power[1] == 50 && preview_culture_accepted(k, "welsh"),
+				"promoting cost other than 100 diplomatic power or did not accept the culture");
+			k.military.power[1] = 150;
+			expect(preview_promote_culture_refusal(catalog, 1, "breton") == "NO_COUNTRY" || preview_promote_culture_refusal(catalog, 1, "breton") == "ADD_ACC_CULTURE_TOO_WEAK", "an absent culture could be promoted");
+			catalog.province_profiles[3].area_key = "wales_area";
+			catalog.province_profiles[3].culture_key = "cornish";
+			catalog.province_profiles[3].development = {10, 10, 10};
+			expect(preview_promote_culture_refusal(catalog, 1, "cornish") == "ADD_ACC_CULTURE_TOO_MANY", "a culture was promoted past num_accepted_cultures");
+			catalog.today = 100;
+			expect(preview_demote_culture(catalog, 1, "welsh") && k.military.power[1] == 140 && !preview_culture_accepted(k, "welsh") &&
+				catalog.province_local_unrest[1] == 5 && catalog.province_local_unrest[2] == 5 && catalog.province_local_unrest[3] == 0 &&
+				catalog.province_profiles[1].event_modifiers.size() == 1 && catalog.province_profiles[1].event_modifiers[0].until == 100 + 5 * 360,
+				"demoting did not cost 10, or did not give the culture's provinces +5 unrest for 5 x 360 days");
+			expect(preview_demote_culture_refusal(catalog, 1, "english") == "NO_COUNTRY", "the primary culture could be demoted");
+			// A mod's values.
+			catalog.defines.values["NCountry.PS_ADD_ACCEPTED_CULTURE"] = 40;
+			k.start_modifiers["promote_culture_cost"] = -.5;
+			expect(preview_culture_change_cost(catalog, k, true) == 20, "a mod's promote cost or promote_culture_cost was not used");
+			// The add_accepted_culture / remove_accepted_culture effects.
+			preview_set_culture_accepted(catalog, 1, "cornish", true);
+			expect(preview_culture_accepted(k, "cornish"), "add_accepted_culture did not accept the culture");
+			preview_set_culture_accepted(catalog, 1, "cornish", false);
+			expect(!preview_culture_accepted(k, "cornish"), "remove_accepted_culture did not remove the culture");
+		}
 		// Admirals, conquistadors and explorers (FUN_14086c1a0 cost types 4-6 and power kind, FUN_140863420 naval pips).
 		{
 			preview_catalog catalog;

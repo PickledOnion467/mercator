@@ -1809,7 +1809,9 @@ guiTypes = {
 							quadTextureSprite = "GFX_promote_button"
 							mercator_when = "row_can_promote"
 							mercator_enabled_when = "row_promote_enabled"
-							mercator_tooltip = "Promote Culture\\nPromoting cultures is not simulated yet."
+							mercator_action = "culture_promote"
+							mercator_argument = "row"
+							mercator_tooltip = "{row_promote_tooltip}"
 						}
 						guiButtonType = {
 							name = "government_accepted_row_demote"
@@ -1818,7 +1820,9 @@ guiTypes = {
 							mercator_frame_binding = "row_demote_frame"
 							mercator_when = "row_can_demote"
 							mercator_enabled_when = "row_demote_enabled"
-							mercator_tooltip = "Demote Culture\\nDemoting cultures is not simulated yet."
+							mercator_action = "culture_demote"
+							mercator_argument = "row"
+							mercator_tooltip = "{row_demote_tooltip}"
 						}
 					}
 				}
@@ -1914,7 +1918,9 @@ guiTypes = {
 							quadTextureSprite = "GFX_promote_button"
 							mercator_when = "row_can_promote"
 							mercator_enabled_when = "row_promote_enabled"
-							mercator_tooltip = "Promote Culture\\nPromoting cultures is not simulated yet."
+							mercator_action = "culture_promote"
+							mercator_argument = "row"
+							mercator_tooltip = "{row_promote_tooltip}"
 						}
 						guiButtonType = {
 							name = "government_other_row_demote"
@@ -1923,7 +1929,9 @@ guiTypes = {
 							mercator_frame_binding = "row_demote_frame"
 							mercator_when = "row_can_demote"
 							mercator_enabled_when = "row_demote_enabled"
-							mercator_tooltip = "Demote Culture\\nDemoting cultures is not simulated yet."
+							mercator_action = "culture_demote"
+							mercator_argument = "row"
+							mercator_tooltip = "{row_demote_tooltip}"
 						}
 					}
 				}

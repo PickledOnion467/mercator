@@ -4193,6 +4193,98 @@ inline void preview_fill_advisor_pools(preview_catalog& catalog, int today, std:
 		}
 	}
 }
+// Accepted cultures: promoting and demoting (the government view's promote_button / demote_button).
+//  - Promote (check FUN_1402fae60): not the primary culture (+0x1228) nor already accepted (FUN_1402fc3e0); the
+//    culture's development in the country's provinces that are in a state (+0x2e0) at least
+//    NCountry.CULTURE_MIN_DEVELOPMENT_TO_PROMOTE (ADD_ACC_CULTURE_TOO_WEAK); the accepted cultures (+0x1240) below the
+//    slots (FUN_1402faaf0: num_accepted_cultures; ADD_ACC_CULTURE_TOO_MANY); diplomatic power (+0x264) for the cost
+//    (FUN_1409526d0 type 0x21: PS_ADD_ACCEPTED_CULTURE x (1 + promote_culture_cost, modifier 0x138), finished with
+//    all_power_cost; ADD_ACCEPTED_CULTURE_NO_POINTS). The effect (dispatcher FUN_14094fcb0 case 0x21) adds the culture
+//    (FUN_1402fc110).
+//  - Demote (check FUN_1402fb700): an accepted culture other than the primary; the cost (type 0x22:
+//    PS_REMOVE_ACCEPTED_CULTURE x (1 + promote_culture_cost)) in diplomatic power (REM_ACCEPTED_CULTURE_NO_POINTS). The
+//    effect (case 0x22) removes it (FUN_1402fc270) and gives each of the country's provinces of that culture the static
+//    modifier accepted_culture_demoted for PS_REMOVE_ACCEPTED_CULTURE_UNREST_DURATION x 360 days (FUN_1409f9de0).
+// The add_accepted_culture / remove_accepted_culture effects change the list without cost or unrest.
+// Approximated: an empire's whole culture group is accepted at the start (eu4_preview_import.hpp) and is counted
+// against the slots here; EU4 may keep those apart.
+inline double preview_culture_change_cost(preview_catalog const& catalog, preview_country const& c, bool promote) {
+	return std::floor(catalog.defines.get(promote ? "NCountry.PS_ADD_ACCEPTED_CULTURE" : "NCountry.PS_REMOVE_ACCEPTED_CULTURE", promote ? 100.0 : 10.0) *
+		(1.0 + preview_country_modifier(c, "promote_culture_cost")) * std::max(0.1, 1.0 + preview_country_modifier(c, "all_power_cost")));
+}
+inline int64_t preview_culture_state_development(preview_catalog const& catalog, unsigned country, std::string_view culture) {
+	int64_t total = 0;
+	for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q) {
+		auto const& profile = catalog.province_profiles[q];
+		if(catalog.owners[q] != country || profile.kind != preview_province_kind::land || profile.culture_key != culture) continue;
+		if(!catalog.states.contains(profile.area_key + "|" + std::to_string(country))) continue;
+		total += profile.development[0] + profile.development[1] + profile.development[2];
+	}
+	return total;
+}
+inline bool preview_culture_accepted(preview_country const& c, std::string_view culture) {
+	return culture == c.culture_key || std::ranges::find(c.accepted_culture_keys, culture) != c.accepted_culture_keys.end();
+}
+inline std::string_view preview_promote_culture_refusal(preview_catalog const& catalog, unsigned country, std::string_view culture) {
+	if(!country || country >= catalog.countries.size() || culture.empty()) return "NO_COUNTRY";
+	auto const& c = catalog.countries[country];
+	if(preview_culture_accepted(c, culture)) return "NO_COUNTRY";
+	if(preview_culture_state_development(catalog, country, culture) < int64_t(catalog.defines.get("NCountry.CULTURE_MIN_DEVELOPMENT_TO_PROMOTE", 20.0))) return "ADD_ACC_CULTURE_TOO_WEAK";
+	if(double(c.accepted_culture_keys.size()) >= std::floor(preview_country_modifier(c, "num_accepted_cultures") + 1e-9)) return "ADD_ACC_CULTURE_TOO_MANY";
+	if(std::floor(c.military.power[1]) < preview_culture_change_cost(catalog, c, true)) return "ADD_ACCEPTED_CULTURE_NO_POINTS";
+	return {};
+}
+inline std::string_view preview_demote_culture_refusal(preview_catalog const& catalog, unsigned country, std::string_view culture) {
+	if(!country || country >= catalog.countries.size() || culture.empty()) return "NO_COUNTRY";
+	auto const& c = catalog.countries[country];
+	if(culture == c.culture_key || std::ranges::find(c.accepted_culture_keys, culture) == c.accepted_culture_keys.end()) return "NO_COUNTRY";
+	if(std::floor(c.military.power[1]) < preview_culture_change_cost(catalog, c, false)) return "REM_ACCEPTED_CULTURE_NO_POINTS";
+	return {};
+}
+// Adds or removes an accepted culture, and moves its row between the government view's lists.
+inline void preview_set_culture_accepted(preview_catalog& catalog, unsigned country, std::string const& culture, bool accepted) {
+	auto& c = catalog.countries[country];
+	auto& keys = c.accepted_culture_keys;
+	if(accepted == (std::ranges::find(keys, culture) != keys.end()) || culture == c.culture_key) return;
+	if(accepted) keys.push_back(culture);
+	else std::erase(keys, culture);
+	auto& from = accepted ? c.other_cultures : c.accepted_cultures;
+	auto& to = accepted ? c.accepted_cultures : c.other_cultures;
+	if(const auto row = std::ranges::find(from, culture, &preview_country::culture_share::key); row != from.end()) {
+		to.push_back(*row);
+		from.erase(row);
+	} else if(accepted) {
+		const auto label = catalog.culture_labels.find(culture);
+		to.push_back({label != catalog.culture_labels.end() ? label->second : simple_fs::utf8_to_native(culture), 0, 0, culture});
+	}
+}
+inline bool preview_promote_culture(preview_catalog& catalog, unsigned country, std::string const& culture) {
+	if(!preview_promote_culture_refusal(catalog, country, culture).empty()) return false;
+	auto& c = catalog.countries[country];
+	c.military.power[1] -= preview_culture_change_cost(catalog, c, true);
+	preview_set_culture_accepted(catalog, country, culture, true);
+	return true;
+}
+inline bool preview_demote_culture(preview_catalog& catalog, unsigned country, std::string const& culture) {
+	if(!preview_demote_culture_refusal(catalog, country, culture).empty()) return false;
+	auto& c = catalog.countries[country];
+	c.military.power[1] -= preview_culture_change_cost(catalog, c, false);
+	preview_set_culture_accepted(catalog, country, culture, false);
+	const auto modifier = catalog.named_modifiers.find("accepted_culture_demoted");
+	if(modifier == catalog.named_modifiers.end()) return true;
+	const preview_day until = preview_day(int(catalog.today) + int(catalog.defines.get("NCountry.PS_REMOVE_ACCEPTED_CULTURE_UNREST_DURATION", 5.0)) * 360);
+	for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q) {
+		auto& profile = catalog.province_profiles[q];
+		if(catalog.owners[q] != country || profile.culture_key != culture) continue;
+		if(const auto held = std::ranges::find(profile.event_modifiers, std::string("accepted_culture_demoted"), &preview_province_profile::timed_modifier::name); held != profile.event_modifiers.end())
+			held->until = until;
+		else {
+			profile.event_modifiers.push_back({"accepted_culture_demoted", until});
+			preview_apply_province_modifiers(catalog, uint16_t(q), modifier->second, 1.0);
+		}
+	}
+	return true;
+}
 inline void preview_run_effects(mercator::eu4::script::Document const& doc, uint32_t block, preview_effect_context& ctx);
 inline void preview_trade_modifier_add(preview_catalog& catalog, mercator::eu4::script::Document const& doc, uint32_t index,
 		preview_trigger_scope const& scope, uint16_t node) {
@@ -5033,6 +5125,12 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		return;
 	}
 	if(key == "add_prestige"sv) { c.prestige = std::clamp(c.prestige + number, -100.0, 100.0); return; }
+	if((key == "add_accepted_culture"sv || key == "remove_accepted_culture"sv) && !node.block) {
+		std::string culture{value};
+		if(culture == "ROOT"sv || culture == "FROM"sv || culture == "PREV"sv) { ++ctx.unhandled; return; }
+		preview_set_culture_accepted(catalog, ctx.country, culture, key == "add_accepted_culture"sv);
+		return;
+	}
 	if(key == "add_treasury"sv) { c.military.treasury += number; if(number >= 0) c.military.income_book[11] += number; else c.military.expense_book[19] -= number; return; }
 	// add_war_exhaustion (FUN_1405f9bf0): added through FUN_140364c20, which keeps it at 0 or more (no upper clamp there).
 	// add_heir_claim = N: the heir's claim, within 0 and 100.

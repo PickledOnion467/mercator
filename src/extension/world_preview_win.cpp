@@ -1454,6 +1454,17 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::culture_promote:
+		case preview_ui_action::culture_demote:
+			// The government view's promote (other cultures' rows) / demote (accepted rows) buttons; the argument is the row.
+			if(const auto player = frontend.playing_country(); player) {
+				const bool promote = target.action == preview_ui_action::culture_promote;
+				const auto key = frontend.culture_row_key(promote ? 1 : 0, size_t(target.argument));
+				if(!key.empty() && (promote ? preview_promote_culture(data.catalog, unsigned(player), key) : preview_demote_culture(data.catalog, unsigned(player), key)))
+					preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::recruit_leader:
 			// The military view's Recruit Admiral (1) / Conquistador (2) / Explorer (3) buttons (preview_recruit_leader).
 			if(const auto player = frontend.playing_country(); player && target.argument >= 1 && target.argument <= 3) {
@@ -11030,6 +11041,41 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									<< " at_work " << preview_missionary_at(cat, province);
 							}
 							frame_profile << '\n';
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_CULTURE=1: the government view is drawn; the first other-culture row whose Promote is
+					// enabled is clicked, then the first accepted row (not the primary) is demoted. Each prints the culture, the
+					// diplomatic power and the accepted cultures.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_CULTURE").empty()) {
+						view.frontend.open_management(preview_management_page::government);
+						view.draw();
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							auto& c = cat.countries[player];
+							const auto accepted = [&] { std::string out; for(auto const& k : c.accepted_culture_keys) out += k + ","; return out; };
+							frame_profile << "# culture start dip " << c.military.power[1] << " accepted [" << accepted() << "]\n";
+							for(size_t row = 0; !view.frontend.culture_row_key(1, row).empty(); ++row) {
+								const auto key = view.frontend.culture_row_key(1, row);
+								const auto refusal = preview_promote_culture_refusal(cat, player, key);
+								frame_profile << "# culture other " << row << " " << key << " dev " << preview_culture_state_development(cat, player, key) << " refusal '" << refusal << "'\n";
+								if(refusal.empty()) {
+									view.activate_ui({preview_ui_action::culture_promote, unsigned(row)});
+									frame_profile << "# culture promoted " << key << " dip " << c.military.power[1] << " accepted [" << accepted() << "]\n";
+									break;
+								}
+							}
+							for(size_t row = 0; !view.frontend.culture_row_key(0, row).empty(); ++row) {
+								const auto key = view.frontend.culture_row_key(0, row);
+								if(key == c.culture_key || !preview_demote_culture_refusal(cat, player, key).empty()) continue;
+								uint16_t sample = 0;
+								for(size_t q = 1; q < cat.owners.size() && !sample; ++q) if(cat.owners[q] == player && cat.province_profiles[q].culture_key == key) sample = uint16_t(q);
+								const double before = sample ? preview_province_unrest(cat, sample).total : 0.0;
+								view.activate_ui({preview_ui_action::culture_demote, unsigned(row)});
+								frame_profile << "# culture demoted " << key << " dip " << c.military.power[1] << " accepted [" << accepted() << "] sample " << sample
+									<< " unrest " << before << " -> " << (sample ? preview_province_unrest(cat, sample).total : 0.0) << "\n";
+								break;
+							}
 						});
 					}
 					// MERCATOR_FRAME_PROFILE_RECRUIT_LEADER=1: the military view's Recruit Admiral / Conquistador / Explorer buttons are

@@ -199,6 +199,14 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - At day 30 no country pays (probe `MERCATOR_FRAME_PROFILE_LEADER_UPKEEP`; FRA land 2/2). A third recruited
     general costs France 1 military power a month.
   - The military view's ARMY/NAVY_LEADER_LABEL uses the same counts and pools.
+- **Promote / demote culture** (`preview_promote_culture` / `preview_demote_culture`, government view rows, actions
+  culture_promote / culture_demote with the row; frontend.culture_row_key maps rows to keys): checks FUN_1402fae60 /
+  FUN_1402fb700, costs FUN_1409526d0 types 0x21 / 0x22 (PS_ADD / PS_REMOVE_ACCEPTED_CULTURE x (1 + promote_culture_cost)),
+  demote gives the culture's provinces accepted_culture_demoted for PS_REMOVE_ACCEPTED_CULTURE_UNREST_DURATION x 360 days.
+  Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
+  demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
+  identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots. Not done: the
+  primary-culture Select button.
 - **Recruit admiral / conquistador / explorer** (`preview_recruit_leader`, military view buttons, action recruit_leader
   1-3): CCreateLeaderCommand FUN_14086c1a0. Cost types 4-6 (PS_BUY_ADMIRAL x (1 + leader_cost + admiral_cost);
   conquistador and explorer x (1 + leader_cost)); admiral and explorer paid in diplomatic power. Pips FUN_140863420:
