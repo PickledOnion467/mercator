@@ -10945,6 +10945,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							frame_profile << '\n';
 						}
 					});
+					// MERCATOR_FRAME_PROFILE_ANNEX=1: every diplomatic annexation in progress, with its start day and progress.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_ANNEX").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						for(auto const& k : cat.countries)
+							if(k.annexing) frame_profile << "# annex " << k.tag << " -> " << cat.countries[k.annexing].tag << " started " << k.annex_started
+								<< " progress " << k.annex_progress << " today " << cat.today << '\n';
+					});
 					// MERCATOR_FRAME_PROFILE_LEADER_UPKEEP=1: every country paying leader upkeep (preview_leader_upkeep), with its
 					// land and naval leader counts and pools.
 					if(!env_text(L"MERCATOR_FRAME_PROFILE_LEADER_UPKEEP").empty()) view.sim_transaction([&] {

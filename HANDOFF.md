@@ -211,6 +211,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     as generals die. s45 exactness is identical.
 - **Missionary dispatch day** (Harbor #121): `preview_catalog::missionary::sent` holds catalog.today at
   preview_send_missionary. The annexing country is `preview_country::annexing`, beside `annex_progress`.
+  - `preview_country::annex_started` (catalog.today when the AI picks the subject, 0 when cleared) is for the saved
+    annexation start_date (Harbor #128). It sits on the overlord's entry. Probe MERCATOR_FRAME_PROFILE_ANNEX=1 lists
+    them; on 1444 FRA all seven start on day 21.
     The cost's division for a negative value at +0x2448 +0x38 is not ported.
 - **Emperor of China factions with Mandate of Heaven** (`preview_start_factions`). With the DLC, the Emperor of
   China starts without the celestial factions. Sources: common/factions/00_factions.txt says they are cleared at the

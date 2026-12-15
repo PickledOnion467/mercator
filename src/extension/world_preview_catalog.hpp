@@ -239,6 +239,7 @@ struct preview_country {
 	std::string colonial_nation_region; // a colonial nation: its colonial region's key (common/colonial_regions)
 	int call_for_peace = 0; // months of call for peace (country +0xbb4, FUN_1402f36c0 / FUN_1403c5200)
 	unsigned annexing = 0; int annex_progress = 0; // diplomatic annexation of a subject in progress (eu4_preview_ai_annex.hpp), progress in thousandths
+	preview_day annex_started = 0; // the day (catalog.today) the annexation began, for native saves (diplomacy annexation start_date); 0 with none
 	std::array<unsigned, 3> tech{}; // administrative, diplomatic, military technology levels
 	std::vector<std::string> institutions; // embraced institutions (common/institutions keys)
 	std::vector<std::string> accepted_culture_keys; // the history's accepted cultures (keys)
