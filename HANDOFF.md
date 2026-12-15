@@ -206,6 +206,14 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Attach / allow attach** (`preview_can_attach`, `preview_toggle_attach`, preview_army::attached_to / allow_attach;
+  unit panel buttons army_attach / army_allow_attach): check FUN_141487390 over the province's units with
+  FUN_140d565b0 (same kind, friendly owner, own or allow-attach target, target not attached or fighting, neither
+  moving). Movement: followers skip their own march and mirror the leader's location / path / progress; the leader
+  moves at the slowest of itself and its followers; followers join the leader's battles; preview_order_move on a
+  follower, a missing leader or a retreat detaches. Not ported: Shift (attach to a moving unit), the target picker
+  (first qualifying unit taken). The AI never attaches. Live (hook ATTACH, FRA): split Armée royale, the half attaches
+  and arrives with the leader after 4 steps (day 25). AI runs identical to spd-*.
 - **Primary culture** (`preview_set_primary_culture`, the accepted rows' Select button, action culture_select): check
   FUN_1402fa1f0 (accepted or same group; >= 500 thousandths of state development; PS_SET_PRIMARY_CULTURE diplomatic
   power), effect case 0x20 (new primary leaves the accepted list, the old primary is accepted). Not ported:

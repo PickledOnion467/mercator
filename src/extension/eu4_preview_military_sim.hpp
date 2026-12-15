@@ -611,11 +611,48 @@ inline void preview_unassign_start_leaders(preview_catalog& catalog, unsigned co
 	for(auto& army : catalog.armies)
 		if(army.owner == country) { army.general.clear(); army.general_pips = {}; army.leader = -1; }
 }
+// Attaching (the unit panel's attach button; check FUN_141487390 over the units in the province, FUN_140d565b0):
+// a unit may follow another of the same kind (army / fleet), not itself, when
+//  - the target's owner is friendly to the attacher's (FUN_140368560, for armies through the owners' tags (vfunc +0x60),
+//    for fleets through +0xd0; here: the same country or an ally);
+//  - the target is the attacher's own or allows attachment (FUN_140d4f0c0, the allow-attach toggle);
+//  - the target is not attached itself (+0x50) nor in combat (FUN_140099ca0);
+//  - neither is moving (vfunc +0x118), unless Shift is held (not ported).
+// An attached unit no longer moves by itself: it keeps the leader's location, path and progress; the leader moves at
+// the slowest of itself and its followers (FUN_1401a6800), and the followers enter its battles. Ordering the follower
+// to move, the leader's disbanding or the follower's retreat ends it. Not ported: attaching to a moving unit with
+// Shift, and the target picker when several qualify (the first in the province is taken).
+inline bool preview_can_attach(preview_catalog const& catalog, size_t attacher, size_t target) {
+	if(attacher == target || attacher >= catalog.armies.size() || target >= catalog.armies.size()) return false;
+	auto const& a = catalog.armies[attacher];
+	auto const& t = catalog.armies[target];
+	if(a.navy != t.navy || t.units.empty() || a.units.empty() || a.location != t.location) return false;
+	if(t.owner != a.owner && !preview_allied(catalog, a.owner, t.owner)) return false;
+	if(t.owner != a.owner && !t.allow_attach) return false;
+	if(t.attached_to != UINT_MAX || t.battle != UINT_MAX || t.state == preview_army::activity::fighting) return false;
+	const auto moving = [](preview_army const& x) { return x.state == preview_army::activity::moving || x.state == preview_army::activity::retreating || !x.path.empty(); };
+	return !moving(a) && !moving(t);
+}
+inline size_t preview_attach_target(preview_catalog const& catalog, size_t attacher) {
+	for(size_t j = 0; j < catalog.armies.size(); ++j) if(preview_can_attach(catalog, attacher, j)) return j;
+	return SIZE_MAX;
+}
+// Attaches to the first unit that qualifies, or detaches an attached one; false when neither applies.
+inline bool preview_toggle_attach(preview_catalog& catalog, size_t attacher) {
+	if(attacher >= catalog.armies.size()) return false;
+	auto& a = catalog.armies[attacher];
+	if(a.attached_to != UINT_MAX) { a.attached_to = UINT_MAX; return true; }
+	const size_t target = preview_attach_target(catalog, attacher);
+	if(target == SIZE_MAX) return false;
+	a.attached_to = unsigned(target);
+	return true;
+}
 inline void preview_order_move(preview_catalog& catalog, unsigned army_index, uint16_t target, glm::vec2 map_size,
 		preview_military_sim_rules const* rules_override = nullptr, bool embark = false) {
 	auto const& rules = rules_override ? *rules_override : catalog.sim_rules;
 	auto& army = catalog.armies.at(army_index);
 	if(army.state == preview_army::activity::fighting) return;
+	army.attached_to = UINT_MAX; // a follower ordered elsewhere leaves its leader
 	army.path = preview_find_path(catalog, army.location, target, army.navy, map_size, embark);
 	army.progress = 0;
 	army.travel_days = army.path.empty() ? 0.f : preview_step_days(catalog, army.location, army.path.front(), map_size, &rules);
@@ -2645,14 +2682,31 @@ inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937&
 	for(auto const& army : catalog.armies)
 		if(army.location < catalog.owners.size() && catalog.owners[army.location] && catalog.owners[army.location] != army.owner)
 			catalog.province_foreign_army[army.location] = {uint32_t(catalog.today), army.owner};
+	// Attached units (preview_can_attach): followers whose leader is gone, or who retreat, are released.
+	std::vector<std::pair<unsigned, unsigned>> followers; // (follower, leader)
+	for(size_t i = 0; i < catalog.armies.size(); ++i) {
+		auto& f = catalog.armies[i];
+		if(f.attached_to == UINT_MAX) continue;
+		auto const* leader = f.attached_to < catalog.armies.size() ? &catalog.armies[f.attached_to] : nullptr;
+		if(!leader || leader->units.empty() || f.units.empty() || leader->navy != f.navy || leader->attached_to != UINT_MAX ||
+				f.state == preview_army::activity::retreating || (f.state != preview_army::activity::fighting && leader->location != f.location)) {
+			f.attached_to = UINT_MAX;
+			continue;
+		}
+		followers.emplace_back(unsigned(i), f.attached_to);
+	}
 	for(size_t i = 0; i < catalog.armies.size(); ++i) {
 		auto& army = catalog.armies[i];
+		if(army.attached_to != UINT_MAX) continue; // moved with its leader
 		if(army.state != preview_army::activity::moving && army.state != preview_army::activity::retreating) continue;
 		if(army.path.empty()) { army.state = preview_army::activity::idle; continue; }
 		if(army.progress == 0.f) preview_force_march_charge(catalog, army); // each step's start (FUN_140d59df0)
-		army.progress += float(preview_army_speed_factor(catalog, army, rules));
+		double speed = preview_army_speed_factor(catalog, army, rules);
+		for(auto const& [f, l] : followers) if(l == i) speed = std::min(speed, preview_army_speed_factor(catalog, catalog.armies[f], rules));
+		army.progress += float(speed);
 		if(army.progress < army.travel_days) continue;
 		army.location = army.path.front();
+		for(auto const& [f, l] : followers) if(l == i && catalog.armies[f].state != preview_army::activity::fighting) catalog.armies[f].location = army.location;
 		army.path.erase(army.path.begin());
 		army.progress = 0;
 		const bool retreating = army.state == preview_army::activity::retreating;
@@ -2671,11 +2725,23 @@ inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937&
 		b.province = army.location;
 		b.naval = army.navy;
 		b.attacker.armies.push_back(unsigned(i));
+		for(auto const& [f, l] : followers)
+			if(l == i && catalog.armies[f].state != preview_army::activity::fighting && catalog.armies[f].location == army.location) b.attacker.armies.push_back(f);
 		b.defender.armies = enemies;
 		const unsigned index = unsigned(catalog.battles.size());
 		for(const auto a : b.attacker.armies) { catalog.armies[a].state = preview_army::activity::fighting; catalog.armies[a].battle = index; catalog.armies[a].path.clear(); }
 		for(const auto a : b.defender.armies) { catalog.armies[a].state = preview_army::activity::fighting; catalog.armies[a].battle = index; catalog.armies[a].path.clear(); }
 		catalog.battles.push_back(std::move(b));
+	}
+	// Followers keep their leader's march.
+	for(auto const& [f, l] : followers) {
+		auto& follower = catalog.armies[f];
+		auto const& leader = catalog.armies[l];
+		if(follower.state == preview_army::activity::fighting || leader.state == preview_army::activity::fighting || follower.location != leader.location) continue;
+		follower.path = leader.path;
+		follower.progress = leader.progress;
+		follower.travel_days = leader.travel_days;
+		follower.state = leader.state == preview_army::activity::retreating ? preview_army::activity::moving : leader.state;
 	}
 	preview_advance_battles(catalog, dice, rules);
 	preview_advance_recruitment(catalog);

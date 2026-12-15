@@ -17833,8 +17833,15 @@ guiTypes = {
 				mercator_when = "!lower_window_shown"
 				position = { x = 401 y = 330 }
 				quadTextureSprite = "GFX_unitpanel_button_allow_attach"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Allow other armies to attach: not simulated yet."
+				mercator_action = "army_allow_attach"
+				mercator_enabled_when = "army_own"
+				mercator_tooltip = "{army_allow_attach_tooltip}"
+			}
+			iconType = {
+				name = "army_allow_attach_glow"
+				mercator_when = "army_allow_attach_on&!lower_window_shown"
+				position = { x = 401 y = 330 }
+				spriteType = "GFX_unitpanel_button_large_glow"
 			}
 			guiButtonType = {
 				name = "army_button_show_siege"
@@ -17849,8 +17856,15 @@ guiTypes = {
 				mercator_when = "!lower_window_shown"
 				position = { x = 401 y = 374 }
 				quadTextureSprite = "GFX_unitpanel_button_attach"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Attach to another army: not simulated yet."
+				mercator_action = "army_attach"
+				mercator_enabled_when = "army_can_attach"
+				mercator_tooltip = "{army_attach_tooltip}"
+			}
+			iconType = {
+				name = "army_attach_glow"
+				mercator_when = "army_attached&!lower_window_shown"
+				position = { x = 401 y = 374 }
+				spriteType = "GFX_unitpanel_button_large_glow"
 			}
 			guiButtonType = {
 				name = "army_button_reorganize"

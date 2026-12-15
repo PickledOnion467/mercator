@@ -1512,6 +1512,16 @@ struct preview {
 			frontend.leader_select_army = -1;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::army_attach:
+		case preview_ui_action::army_allow_attach:
+			// The unit panel's attach (follow the first unit that qualifies, or let go) and allow-attach toggle.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				if(target.action == preview_ui_action::army_attach) preview_toggle_attach(data.catalog, size_t(selected_army));
+				else data.catalog.armies[size_t(selected_army)].allow_attach = !data.catalog.armies[size_t(selected_army)].allow_attach;
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::army_scorch:
 			// The troop panel's scorch button (preview_scorch_earth); the modifier's other terms are applied as an event's.
 			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
@@ -11049,6 +11059,44 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									<< " at_work " << preview_missionary_at(cat, province);
 							}
 							frame_profile << '\n';
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_ATTACH=1: the player's largest idle army is split in half (army_split), the new half
+					// clicks Attach (army_attach), the other half is ordered to the farthest own province within 4 steps; a copy
+					// of the campaign then runs day by day and prints both halves' locations until the leader arrives.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_ATTACH").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							size_t pick = SIZE_MAX;
+							for(size_t i = 0; i < cat.armies.size(); ++i)
+								if(cat.armies[i].owner == player && !cat.armies[i].navy && cat.armies[i].path.empty() && cat.armies[i].units.size() >= 2 &&
+										(pick == SIZE_MAX || cat.armies[i].units.size() > cat.armies[pick].units.size())) pick = i;
+							if(pick == SIZE_MAX) { frame_profile << "# attach no army\n"; return; }
+							view.selected_army = int(pick); view.selected_armies.assign(1, int(pick)); view.frontend.selected_army = int(pick); view.frontend.selected_count = 1;
+							view.activate_ui({preview_ui_action::army_split});
+							const size_t half = size_t(view.selected_army);
+							frame_profile << "# attach split " << pick << " -> " << half << " targets " << (preview_attach_target(cat, half) == SIZE_MAX ? -1 : int(preview_attach_target(cat, half)));
+							view.activate_ui({preview_ui_action::army_attach});
+							frame_profile << " attached_to " << int(cat.armies[half].attached_to) << '\n';
+							const auto map = view.map_size_texels();
+							uint16_t target = 0; size_t steps = 0;
+							for(size_t q = 1; q < cat.owners.size(); ++q)
+								if(cat.owners[q] == player) {
+									const auto path = preview_find_path(cat, cat.armies[pick].location, uint16_t(q), false, map);
+									if(path.size() > steps && path.size() <= 4) { steps = path.size(); target = uint16_t(q); }
+								}
+							preview_catalog copy = cat;
+							preview_order_move(copy, unsigned(pick), target, map);
+							std::mt19937 dice(3);
+							int day = 0;
+							for(; day < 200 && (copy.armies[pick].location != target || !copy.armies[pick].path.empty()); ++day) {
+								preview_advance_military_day(copy, dice, map);
+								if(copy.armies[pick].progress == 0.f || copy.armies[pick].path.empty())
+									frame_profile << "# attach day " << day + 1 << " leader " << copy.armies[pick].location << " follower " << copy.armies[half].location
+										<< " attached " << int(copy.armies[half].attached_to) << '\n';
+							}
+							frame_profile << "# attach arrived day " << day << " target " << target << " steps " << steps << " follower at " << copy.armies[half].location << '\n';
 						});
 					}
 					// MERCATOR_FRAME_PROFILE_CULTURE=1: the government view is drawn; the first other-culture row whose Promote is

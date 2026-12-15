@@ -1004,6 +1004,48 @@ int main(int argc, char** argv) {
 			catalog.province_profiles[2].event_modifiers.clear();
 			expect(has("NO_SCORCH_HI_DEVASTATION"), "a province devastated past 90 could be scorched");
 		}
+		// Attaching (FUN_141487390 / FUN_140d565b0): a follower keeps its leader's march at the slower speed, and leaves when
+		// ordered elsewhere.
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(3);
+			catalog.owners = {0, 1, 1, 1};
+			catalog.controllers = {0, 0, 0, 0};
+			catalog.province_profiles.resize(4);
+			catalog.unit_types.resize(2);
+			catalog.unit_types[0].kind = "infantry";
+			catalog.unit_types[1].kind = "artillery";
+			preview_army leader, follower, foreign;
+			leader.owner = follower.owner = 1;
+			foreign.owner = 2;
+			leader.location = follower.location = foreign.location = 1;
+			leader.units = {{0, 1.f, 1.f}};
+			follower.units = {{1, 1.f, 1.f}};
+			foreign.units = {{0, 1.f, 1.f}};
+			catalog.armies = {leader, follower, foreign};
+			expect(preview_can_attach(catalog, 1, 0) && !preview_can_attach(catalog, 1, 2) && !preview_can_attach(catalog, 1, 1),
+				"attach targets: an own army should qualify, a foreign army without allow-attach or the army itself not");
+			catalog.armies[2].allow_attach = true;
+			expect(!preview_can_attach(catalog, 1, 2), "a non-allied foreign army qualified");
+			expect(preview_toggle_attach(catalog, 1) && catalog.armies[1].attached_to == 0, "the army did not attach to its own army");
+			auto& l = catalog.armies[0];
+			l.path = {2};
+			l.state = preview_army::activity::moving;
+			l.travel_days = 4;
+			l.general = L"General";
+			l.general_pips = {0, 0, 4, 0}; // maneuver 4: +20% speed, which the follower lacks
+			std::mt19937 dice(1);
+			const double slow = preview_army_speed_factor(catalog, catalog.armies[1], catalog.sim_rules);
+			expect(slow < preview_army_speed_factor(catalog, l, catalog.sim_rules), "the led army was not faster than its follower");
+			int days = 0;
+			for(; days < 40 && catalog.armies[0].location != 2; ++days) preview_advance_military_day(catalog, dice, {1.f, 1.f});
+			expect(catalog.armies[0].location == 2 && catalog.armies[1].location == 2 && days == int(std::ceil(4.0 / slow - 1e-9)),
+				"the leader did not march at the follower's speed, or the follower was left behind");
+			expect(catalog.armies[1].attached_to == 0, "the follower left its leader");
+			preview_toggle_attach(catalog, 1);
+			expect(catalog.armies[1].attached_to == UINT_MAX, "attach did not toggle off");
+		}
 		// Consolidate regiments (FUN_1401a5610 check, FUN_140d691f0 merge, FUN_140adde10 morale by men).
 		{
 			preview_catalog catalog;

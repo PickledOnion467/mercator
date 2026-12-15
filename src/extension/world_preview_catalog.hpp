@@ -565,6 +565,8 @@ struct preview_army {
 	float attrition = 0.f;          // last month's attrition, percent of strength
 	bool forced_march = false;      // on forced march (eu4.exe army +0x201, eu4_preview_military_sim.hpp)
 	bool protect_trade = false;     // a fleet on EU4's protect-trade mission in the node of its sea zone
+	unsigned attached_to = UINT_MAX; // the army it follows (EU4's attach, eu4_preview_military_sim.hpp), UINT_MAX when none
+	bool allow_attach = false;      // other countries' units may attach to it (the unit panel's allow-attach toggle)
 };
 enum class preview_site_type : unsigned { city = 2, port, fort, sprawl, flag, crown };
 struct preview_site {
