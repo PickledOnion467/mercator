@@ -199,6 +199,16 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - At day 30 no country pays (probe `MERCATOR_FRAME_PROFILE_LEADER_UPKEEP`; FRA land 2/2). A third recruited
     general costs France 1 military power a month.
   - The military view's ARMY/NAVY_LEADER_LABEL uses the same counts and pools.
+- **Leader death** (`preview_advance_leaders`, eu4_preview_rulers.hpp; daily after the rulers).
+  - From FUN_140868e80 (rolled daily by FUN_1402ee280): no roll under 5 working years. The chance is
+    max(0, (years - 20) / LEADER_WORK_YEARS_DEATH_FACTOR) + 1, plus 1 in command or 6 in battle; death when
+    roll % 18250 < chance.
+  - The dead leader leaves its army, and the roster keeps today as its death.
+  - History leaders also die on their recorded death_date (stored on leaders in saves; the exe check isn't located).
+  - The roll is a hash of day, country, leader and seed, not the exe's dice, so the other streams are untouched.
+  - Not ported: ruler/heir/consort leaders' age term and the exemption list.
+  - **New determinism baseline: D:/mercator_runs/det/ldeath-***. It matches mng-* through 1446 and diverges in 1447
+    as generals die. s45 exactness is identical.
 - **Missionary dispatch day** (Harbor #121): `preview_catalog::missionary::sent` holds catalog.today at
   preview_send_missionary. The annexing country is `preview_country::annexing`, beside `annex_progress`.
     The cost's division for a negative value at +0x2448 +0x38 is not ported.

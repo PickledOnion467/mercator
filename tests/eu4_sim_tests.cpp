@@ -45,6 +45,7 @@
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_spending.hpp"
 #include "eu4_preview_ai_buildings.hpp"
+#include "eu4_preview_rulers.hpp"
 #include "eu4_preview_ai_institutions.hpp"
 #include "eu4_preview_ai_alliances.hpp"
 #include "eu4_preview_ai_rivals.hpp"
@@ -897,6 +898,48 @@ int main(int argc, char** argv) {
 			catalog.today = 77;
 			expect(preview_send_missionary(catalog, 1, 2, false) && catalog.missionaries.size() == 1 && catalog.missionaries[0].sent == 77,
 				"a missionary did not record the day it was sent");
+		}
+		// Leader death (FUN_140868e80, daily from FUN_1402ee280): no roll under 5 working years; the chance grows with
+		// (years - 20) / LEADER_WORK_YEARS_DEATH_FACTOR; a recorded death date removes the general from its army.
+		{
+			const auto run = [&](double factor, int activation_year, int days) {
+				preview_catalog catalog;
+				catalog.defines = vanilla_defines;
+				catalog.defines.values["NMilitary.LEADER_WORK_YEARS_DEATH_FACTOR"] = factor;
+				catalog.countries.resize(2);
+				catalog.countries[1].owned = true;
+				catalog.management.resize(2);
+				catalog.start_days = 1444 * 365;
+				for(int n = 0; n < 200; ++n)
+					catalog.management[1].roster.push_back({uint32_t(n + 1), 1, L"x", {}, activation_year * 365, INT_MAX});
+				catalog.management[1].leader_frames.assign(200, {1, 1, 1, 1, 1});
+				catalog.management[1].leaders.assign(200, L"x");
+				int dead = 0;
+				for(int d = 0; d < days; ++d) { catalog.today = preview_day(d); preview_advance_leaders(catalog); }
+				for(auto const& r : catalog.management[1].roster) dead += r.death != INT_MAX;
+				return dead;
+			};
+			expect(run(2, 1441, 365) == 0, "a leader under 5 working years died");
+			const int old = run(2, 1364, 365), older_factor = run(20, 1364, 365); // 80 years: chance 31 a day vs 4
+			// 31 / 18250 a day is 46% over a year (about 92 of 200); 4 / 18250 is 7.7% (about 15).
+			expect(old > 70 && old < 115 && older_factor > 5 && older_factor < 30,
+				(std::string("old leaders did not die as often as (years - 20) / factor gives: ") + std::to_string(old) + " and " + std::to_string(older_factor)).c_str());
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = true;
+			catalog.management.resize(2);
+			catalog.start_days = 1444 * 365;
+			catalog.management[1].roster.push_back({1, 1, L"y", {}, 1443 * 365, 1444 * 365 + 3});
+			catalog.management[1].leader_frames.assign(1, {1, 2, 2, 2, 2});
+			catalog.management[1].leaders.assign(1, L"General \u00b7 y");
+			preview_army a;
+			a.owner = 1; a.units.push_back(preview_regiment{}); a.general = L"y"; a.leader = 0;
+			catalog.armies.push_back(a);
+			for(int d = 0; d < 3; ++d) { catalog.today = preview_day(d); preview_advance_leaders(catalog); }
+			expect(catalog.armies[0].leader == 0, "a general died before its death date");
+			catalog.today = 3;
+			preview_advance_leaders(catalog);
+			expect(catalog.armies[0].leader == -1 && catalog.armies[0].general.empty(), "a general outlived its recorded death date");
 		}
 		// Split in half (FUN_14147fa70, FUN_140d63920, FUN_140d63700): ceil(n / 2) leave, shared per kind (floor of the
 		// ratio, the shortfall to infantry first), the first of each kind in army order; refused in combat or retreating.

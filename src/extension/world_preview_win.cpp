@@ -1873,6 +1873,7 @@ struct preview {
 		sim.today = preview_day(sim_date.value);
 		{ const preview_clock_profile _p("place_historical_advisors"); preview_place_historical_advisors(sim, int(sim_date.value)); } // history/advisors join pools
 		{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(sim, event_dice); } // natural deaths of rulers and heirs, heir births
+		{ const preview_clock_profile _p("advance_leaders"); preview_advance_leaders(sim); } // leader deaths (FUN_140868e80)
 		if(const auto ymd = sim_date.to_ymd(state.start_date); ymd.month == 12 && ymd.day == 31)
 			preview_refresh_tolerance_legitimacy(sim); // before the day's marriages (inferred, see preview_religion_tolerance)
 		for(auto const& m : sim.rolled_marriages)
