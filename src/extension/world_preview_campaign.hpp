@@ -67,9 +67,26 @@ inline std::string preview_campaign_validate(preview_campaign_capture const& cap
 	if(c.province_profiles.size() != loaded.province_profiles.size()) return "province count differs";
 	if(c.owners.size() != loaded.owners.size() || c.controllers.size() != c.owners.size()) return "owner or controller table size differs";
 	if(c.countries.size() < 2) return "no countries";
-	for(size_t i = 1; i < loaded.countries.size() && i < c.countries.size(); ++i)
-		if(!loaded.countries[i].tag.empty() && c.countries[i].tag != loaded.countries[i].tag)
-			return "country " + std::to_string(i) + " is " + c.countries[i].tag + ", the content has " + loaded.countries[i].tag;
+	// Slots are matched by their immutable start_tag (a formed nation's slot carries another tag, change_tag); captures
+	// without one (made before start_tag existed) by the current tag. The current tags must then be a permutation the
+	// tag index agrees with.
+	for(size_t i = 1; i < loaded.countries.size() && i < c.countries.size(); ++i) {
+		auto const& want = loaded.countries[i].start_tag.empty() ? loaded.countries[i].tag : loaded.countries[i].start_tag;
+		auto const& have = c.countries[i].start_tag.empty() ? c.countries[i].tag : c.countries[i].start_tag;
+		if(!want.empty() && have != want)
+			return "country " + std::to_string(i) + " is " + have + ", the content has " + want;
+	}
+	{
+		std::unordered_map<std::string, size_t> seen;
+		for(size_t i = 1; i < c.countries.size(); ++i) {
+			auto const& tag = c.countries[i].tag;
+			if(tag.empty()) continue;
+			if(!seen.emplace(tag, i).second) return "tag " + tag + " is held by two countries";
+			if(!c.tag_index.empty())
+				if(const auto f = c.tag_index.find(tag); f == c.tag_index.end() || f->second != i)
+					return "the tag index does not map " + tag + " to country " + std::to_string(i);
+		}
+	}
 	if(c.countries.size() < loaded.countries.size()) return "fewer countries than the content defines";
 	if(capture.player >= c.countries.size()) return "player index out of range";
 	for(size_t p = 0; p < c.owners.size(); ++p)

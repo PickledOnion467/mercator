@@ -1060,6 +1060,25 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		// A trade route branch's steer_button (trade map mode): the player's merchant goes to the link's source node to steer
+		// trade down that link (preview_merchant_command). Refused, it opens the node's send_merchant_window with the reason.
+		// Where the player's merchant already steers down it, nothing changes. The button's handler is not traced; this is
+		// what the button offers in EU4.
+		case preview_ui_action::steer_trade:
+			if(const auto player = frontend.playing_country(); player && target.argument) {
+				const auto node = uint16_t((target.argument - 1) / 64);
+				const unsigned link = (target.argument - 1) % 64;
+				if(node >= data.catalog.trade_outgoing.size() || link >= data.catalog.trade_outgoing[node].size()) break;
+				auto const& placed = data.catalog.countries[player].merchants_placed;
+				if(std::ranges::any_of(placed, [&](auto const& m) { return m.node == node && m.steer && m.direction == link; })) break;
+				const auto refusal = preview_merchant_command(data.catalog, unsigned(player), node, true, link);
+				if(refusal != preview_merchant_refusal::none) {
+					frontend.merchant_node = node;
+					frontend.merchant_message.assign(preview_merchant_refusal_text(refusal));
+				}
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::merchant_collect:
 		case preview_ui_action::merchant_transfer:
 			if(const auto player = frontend.playing_country(); player && frontend.merchant_node) {
@@ -2188,6 +2207,8 @@ struct preview {
 					if(m.days_left && --m.days_left == 0) arrived = true;
 			if(arrived) { const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(sim); }
 		}
+		preview_colonists_day(sim); // colonists arrive on their day
+
 		for(const auto [province, controller] : preview_advance_sieges(sim, military_dice))
 			simulate_ownership(province, sim.owners[province], controller);
 		{ const preview_clock_profile _p("expire_country_modifiers"); preview_expire_country_modifiers(sim, sim_date.value); } // timed country modifiers run out
@@ -3437,6 +3458,7 @@ struct preview {
 		update_label();
 	}
 	void select_map_mode(preview_map_mode mode) {
+		frontend.clear_map_icon_hits(); // the trade mode's clickable panels belong to the last frame drawn in it
 		if(data.synthetic || (mode == preview_map_mode::terrain && !terrain_available())) return;
 		const bool previous_diagnostic = diagnostic_mode();
 		map_mode = mode;
@@ -5171,6 +5193,7 @@ struct preview {
 		// power (+200) in whole percent "%)". total_value: the node's value (the incoming flows +0xf0 plus +0xb4 - +0xbc);
 		// the big panel adds the coin. Its decimals (0.62, 4.9, 7.0 on mm_3_trade: two significant figures) are measured.
 		// Not yet: the potential bar, the port icon and FUN_140b58e90's bracketed part of the value.
+		frontend.clear_map_icon_hits();
 		if(frontend.active && map_mode == preview_map_mode::trade) {
 			auto const& catalog = data.catalog;
 			const unsigned player = frontend.playing_country();
@@ -5189,6 +5212,18 @@ struct preview {
 				return std::wstring(b);
 			};
 			const auto shown = size_t(std::max(0, catalog.defines.get_int("NDiplomacy.MAX_TRADE_NODE_FLAGS_SHOWN", 5)));
+			// FUN_14132e300's depth rule, as for the goods icons: hidden past 0.995, shrunk to half between 0.976 and 0.995.
+			// The fade's alpha is not applied to the panels yet. Measured: mm_3_trade's Champagne panel is 0.65 of its size.
+			const float near_plane = pose.near_plane, far_plane = pose.far_plane;
+			const auto depth_scale = [&](glm::vec3 at) -> std::optional<float> {
+				const float view = pose.view_depth(at);
+				if(view <= 0.f) return std::nullopt;
+				const float depth = far_plane / (far_plane - near_plane) * (1.f - near_plane / view);
+				if(depth < 0.f || depth > 0.995f) return std::nullopt;
+				return depth > 0.976f ? (1.f - (depth - 0.976f) / 0.019f) * 0.5f + 0.5f : 1.f;
+			};
+			const auto home = player && player < catalog.countries.size() && catalog.countries[player].capital < catalog.province_profiles.size() ?
+				catalog.province_profiles[catalog.countries[player].capital].trade_node_index : uint16_t(0);
 			std::vector<decltype(frontend)::trade_node_panel> panels;
 			for(size_t node = 1; node < catalog.trade_node_location.size(); ++node) {
 				const auto original = catalog.trade_node_location[node];
@@ -5200,7 +5235,12 @@ struct preview {
 				const auto anchor = catalog.trade_positions[original] + glm::vec2(-2.f, 2.f);
 				const glm::vec2 uv = anchor / texels;
 				const float rise = terrain_amount() * map_icon_height(anchor.x);
-				const auto point = pose.screen(glm::vec3(map_displacement(uv, pose), rise));
+				const glm::vec3 at3(map_displacement(uv, pose), rise);
+				const auto fade = pose.perspective ? depth_scale(at3) : std::optional<float>(1.f);
+				if(!fade) continue;
+				node_panel.scale = *fade;
+				node_panel.port = node == home;
+				const auto point = pose.screen(at3);
 				node_panel.at = POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))};
 				node_panel.inland = node < catalog.trade_node_inland.size() && catalog.trade_node_inland[node];
 				const double value = node < catalog.trade_node_value.size() ? catalog.trade_node_value[node] : 0.0;
@@ -5227,6 +5267,58 @@ struct preview {
 				} else node_panel.value = value_text(value);
 				panels.push_back(std::move(node_panel));
 			}
+			// The branch panels (see draw_trade_branch_panels), drawn before the node panels so those stay on top. The anchor is
+			// the route object's +0xc8 point, taken as the link's first control point (common/tradenodes control); not traced.
+			// The value is what the link carries, (node value - retained) x the link's share; EU4's +0x10 also holds the 5%
+			// a steered link adds (+0x14), which this leaves out.
+			std::vector<decltype(frontend)::trade_branch_panel> branches;
+			std::unordered_map<uint64_t, glm::vec2> link_anchor;
+			for(auto const& curve : catalog.trade_route_curves)
+				if(!curve.control.empty()) link_anchor.emplace(uint64_t(curve.from) << 32 | curve.to, curve.control.front());
+			for(size_t node = 1; node < catalog.trade_outgoing.size() && node < catalog.trade_node_location.size(); ++node) {
+				const auto original = catalog.trade_node_location[node];
+				if(original >= compact_of.size()) continue;
+				const auto id = compact_of[original];
+				if(!id || (visibility.active() && visibility.target_unexplored(id))) continue;
+				auto const& out = catalog.trade_outgoing[node];
+				const double value = node < catalog.trade_node_value.size() ? catalog.trade_node_value[node] : 0.0;
+				const double kept = node < catalog.trade_node_retained.size() ? catalog.trade_node_retained[node] : 0.0;
+				for(size_t k = 0; k < out.size() && k < 63; ++k) {
+					if(out[k] >= catalog.trade_node_location.size()) continue;
+					const auto found = link_anchor.find(uint64_t(original) << 32 | catalog.trade_node_location[out[k]]);
+					if(found == link_anchor.end()) continue;
+					decltype(frontend)::trade_branch_panel branch;
+					branch.node = unsigned(node);
+					branch.link = unsigned(k);
+					const glm::vec2 uv = found->second / texels;
+					const float rise = terrain_amount() * map_icon_height(found->second.x);
+					const glm::vec3 at3(map_displacement(uv, pose), rise);
+					const auto fade = pose.perspective ? depth_scale(at3) : std::optional<float>(1.f);
+					if(!fade) continue;
+					branch.scale = *fade;
+					const auto point = pose.screen(at3);
+					branch.at = POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))};
+					const double share = node < catalog.trade_node_split.size() && k < catalog.trade_node_split[node].size() ? catalog.trade_node_split[node][k] : 0.0;
+					const auto thousandths = std::llround(std::max(0.0, value - kept) * share * 1000.0);
+					wchar_t b[32];
+					std::swprintf(b, 32, L"%lld.%02lld", thousandths / 1000, thousandths % 1000 / 10);
+					branch.income = b;
+					std::vector<std::pair<double, unsigned>> directors;
+					for(unsigned c = 1; c < catalog.countries.size(); ++c)
+						for(auto const& m : catalog.countries[c].merchants_placed)
+							if(m.node == node && m.steer && !m.days_left && (m.direction == k || out.size() < 2)) {
+								double power = 0;
+								if(node < catalog.trade_node_power.size())
+									if(const auto f = catalog.trade_node_power[node].find(c); f != catalog.trade_node_power[node].end()) power = f->second;
+								directors.emplace_back(power, c);
+								if(c == player) branch.steer_frame = 1;
+							}
+					std::ranges::sort(directors, [](auto const& a, auto const& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
+					for(auto const& d : directors) branch.directors.push_back(d.second);
+					branches.push_back(std::move(branch));
+				}
+			}
+			frontend.draw_trade_branch_panels(width, height, catalog, branches);
 			frontend.draw_trade_node_panels(width, height, catalog, panels);
 		}
 		// EU4's trade goods map icons (FUN_141329d80 -> FUN_14132e860), in the trade goods map mode: every land province that
@@ -5236,6 +5328,39 @@ struct preview {
 		// 0.976 (DAT_141dc15ec) f = 1 - (depth - 0.976) / 0.019 (DAT_141dc14fc) shrinks it to 0.5 f + 0.5 (DAT_141d99d94)
 		// and fades it to 0.95 f + 0.05 (DAT_141dc15e8, DAT_141dc151c). Not modelled: the picked-good view (the
 		// +0x7484 branch), which hides other goods' icons.
+		// The religion map mode's cardinal icons (FUN_14132db70 -> FUN_141337c90 type 0x1a, mapicons.gui "cardinal_mapicon"):
+		// a province holding a cardinal (+0x848) shows GFX_cardinal_icon at the anchor FUN_140a412b0 gives (the goods
+		// icons' anchor), placed and faded by FUN_14132e300 as they are. The icon is enabled by the map mode's icon flags
+		// (bit 56); that the religion mode is the one setting it is observed in EU4, the flag table is not traced.
+		if(frontend.active && map_mode == preview_map_mode::religions && pose.perspective) {
+			auto const& catalog = data.catalog;
+			const auto texels = map_size_texels();
+			const float near_plane = pose.near_plane, far_plane = pose.far_plane;
+			std::vector<std::tuple<unsigned, POINT, unsigned, float, unsigned>> icons;
+			for(const auto id : catalog.cardinals) {
+				if(!id || id >= catalog.source_ids.size()) continue;
+				const auto source = catalog.source_ids[id];
+				if(source >= catalog.province_centroids.size() || catalog.province_centroids[source].x < 0.f) continue;
+				if(visibility.active() && visibility.target_unexplored(id)) continue;
+				const glm::vec2 uv = catalog.province_centroids[source] / texels;
+				const float rise = terrain_amount() * map_icon_height(catalog.province_centroids[source].x);
+				const glm::vec3 at(map_displacement(uv, pose), rise);
+				const float view = pose.view_depth(at);
+				if(view <= 0.f) continue;
+				const float depth = far_plane / (far_plane - near_plane) * (1.f - near_plane / view);
+				if(depth < 0.f || depth > 0.995f) continue;
+				float scale = 1.f, alpha = 1.f;
+				if(depth > 0.976f) {
+					const float f = 1.f - (depth - 0.976f) / 0.019f;
+					scale = f * 0.5f + 0.5f;
+					alpha = f * 0.95f + 0.05f;
+				}
+				const auto point = pose.screen(at);
+				icons.emplace_back(id, POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))},
+					0u, scale, unsigned(std::lround(alpha * 255.f)));
+			}
+			frontend.draw_goods_icons(width, height, icons, "GFX_cardinal_icon", 48.f);
+		}
 		if(frontend.active && map_mode == preview_map_mode::goods && pose.perspective) {
 			auto const& catalog = data.catalog;
 			const auto texels = map_size_texels();
@@ -9221,6 +9346,26 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						view.draw();
 						// Political too, now with France as the player (the run's first capture has no country, so no fog).
 						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-" + std::to_wstring(unsigned(mode)) + L".bmp"));
+					}
+					// The trade mode up close, at the English Channel node: the buoy, the trade boats and the node panel.
+					if(const auto channel = std::ranges::find_if(data.catalog.trade_node_names, [](auto const& n) { return n == L"english_channel"; }); channel != data.catalog.trade_node_names.end()) {
+						const auto node = size_t(channel - data.catalog.trade_node_names.begin());
+						const auto original = node < data.catalog.trade_node_location.size() ? data.catalog.trade_node_location[node] : 0u;
+						if(original < data.catalog.trade_positions.size() && data.catalog.trade_positions[original].x >= 0.f) {
+							const auto camera_before = state.map_state.pos;
+							const auto zoom_before = state.map_state.zoom;
+							view.select_map_mode(preview_map_mode::trade);
+							state.map_state.pos = data.catalog.trade_positions[original] /
+								glm::vec2(float(state.map_state.map_data.size_x), float(state.map_state.map_data.size_y));
+							for(float level : {9.f, 20.f}) {
+								state.map_state.zoom = level;
+								for(int frame = 0; frame < 3; ++frame) view.draw();
+								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-trade-close-" + std::to_wstring(int(level)) + L".bmp"));
+							}
+							state.map_state.pos = camera_before;
+							state.map_state.zoom = zoom_before;
+							view.select_map_mode(preview_map_mode::political);
+						}
 					}
 					if(mapmode_armies) parked_armies = std::exchange(data.catalog.armies, {});
 					view.sites = sites_before;

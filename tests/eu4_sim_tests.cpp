@@ -2035,11 +2035,13 @@ int main(int argc, char** argv) {
 			c.start_modifiers = {{"infantry_power", 0.1}, {"global_tax_modifier", 0.1}};
 			c.missions.push_back({}); c.missions.back().key = "cas_mission";
 			c.capital = 1; c.culture_key = "castillian";
+			c.start_tag = c.mission_start_tag = "CAS";
 			auto& d = catalog.countries[2];
 			d.tag = "SPA"; d.name = d.label = L"Spain"; d.adjective = L"Spanish"; d.flag = "gfx/flags/SPA.tga";
 			d.national_traditions = {{"morale", 0.15}};
 			d.national_idea_modifiers = {{{"colonists", 1.0}}, {{"global_trade_power", 0.1}}};
 			d.missions.push_back({}); d.missions.back().key = "spa_mission";
+			d.start_tag = d.mission_start_tag = "SPA";
 			catalog.tag_index = {{"CAS", 1u}, {"SPA", 2u}};
 			catalog.owners = {0, 1, 1};
 			catalog.province_profiles.resize(3);
@@ -2068,6 +2070,8 @@ int main(int argc, char** argv) {
 			expect(c.missions.size() == 1 && c.missions[0].key == "spa_mission" && c.rank == 3 && c.capital == 2 &&
 				c.culture_key == "andalucian" && c.culture_group_key == "iberian",
 				"the formation's missions, rank, capital or culture were not applied");
+			expect(c.start_tag == "CAS" && d.start_tag == "SPA" && c.mission_start_tag == "SPA" && d.mission_start_tag == "CAS",
+				"start_tag changed, or mission_start_tag did not follow the swapped mission trees");
 			expect(run("override_country_name = SPA_ALT") == 0 && c.name == L"Hispania" && run("restore_country_name = yes") == 0 &&
 				c.name == L"Spain", "override_country_name or restore_country_name did not change the name");
 			expect(run("change_tag = CAS", 1) == 0 && c.tag == "CAS" && run("change_tag = SPA", 2) == 1,
@@ -2142,6 +2146,14 @@ int main(int argc, char** argv) {
 			catalog.province_profiles.emplace_back().discovered_by = {"TST"};
 			catalog.army_positions.push_back({.3f, 0.f});
 			expect(preview_send_colonist_refusal(catalog, 1, 4, map) == "NOCOLONISTS", "a second colonist went out with one colonist");
+			// The colonist arrives on its day (preview_colonists_day): settlers only once the travel days have run out.
+			{
+				const int days = catalog.colonies[0].travel_days;
+				for(int d = 1; d < days; ++d) preview_colonists_day(catalog);
+				expect(catalog.colonies[0].travel_days == 1 && catalog.colonies[0].settlers == 0, "the colonist arrived before its travel time");
+				preview_colonists_day(catalog);
+				expect(catalog.colonies[0].travel_days == 0 && catalog.colonies[0].settlers == 10000, "the colonist did not settle on its arrival day");
+			}
 			// A month's growth is a twelfth of the yearly colonial growth (FUN_1409f8720; Harbor #345: 54.583 -> 57.916 at 40).
 			catalog.colonies = {{2, 1, 0, 54583}};
 			k.start_modifiers["global_colonial_growth"] = 40;

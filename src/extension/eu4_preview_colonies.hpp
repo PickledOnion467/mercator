@@ -309,6 +309,14 @@ inline std::string preview_send_colonist_refusal(preview_catalog const& catalog,
 	return {};
 }
 // The colonist's travel in days (FUN_140352c10: COLONIST_TIME (0.3) x (distance + 1) x max(0.1, 1 + envoy_travel_time) + 1).
+// Colonists on their way arrive day by day (Harbor #351: EU4 settled a colonist sent 2 March with 12 days' travel on
+// 14 March, so the 1 April tick found 10 settlers grown to 13.333): the colony starts with
+// NCountry.INITIAL_REGULAR_COLONY settlers on its arrival day and grows from the next month tick.
+inline void preview_colonists_day(preview_catalog& catalog) {
+	for(auto& col : catalog.colonies)
+		if(col.travel_days > 0 && --col.travel_days == 0)
+			col.settlers = int(std::lround(catalog.defines.get("NCountry.INITIAL_REGULAR_COLONY", 10.0) * 1000.0));
+}
 inline int preview_colonist_travel_days(preview_catalog const& catalog, unsigned c, double distance) {
 	const double speed = std::max(0.1, 1.0 + preview_country_modifier(catalog.countries[c], "envoy_travel_time"));
 	return int(0.3 * (distance + 1.0) * speed) + 1;
@@ -341,11 +349,7 @@ inline std::vector<uint16_t> preview_ai_colonies_month(preview_catalog& catalog,
 	for(auto& col : catalog.colonies) {
 		if(col.owner >= catalog.countries.size() || !catalog.countries[col.owner].owned || catalog.owners[col.province]) { col.owner = 0; continue; }
 		auto const& k = catalog.countries[col.owner];
-		if(col.travel_days > 0) {
-			col.travel_days -= 30;
-			if(col.travel_days <= 0) col.settlers = int(std::lround(catalog.defines.get("NCountry.INITIAL_REGULAR_COLONY", 10.0) * 1000.0));
-			continue;
-		}
+		if(col.travel_days > 0) continue; // still on the way (preview_colonists_day)
 		// The growth is yearly: FUN_1409f8720 returns total x 1000 / 12000 a month (Harbor #345: EU4 grew a colony
 		// 54.583 -> 57.916 -> 61.249, a twelfth of 40 a month, where adding the whole year each month gave +25).
 		col.settlers += int(std::lround(preview_country_modifier(k, "global_colonial_growth") * 1000.0)) / 12;

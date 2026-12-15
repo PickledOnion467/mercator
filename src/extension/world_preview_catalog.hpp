@@ -259,6 +259,12 @@ struct preview_country {
 	// Nation formation (change_tag): the slot that now holds the tag this country had (for swap_non_generic_missions),
 	// and the tag's own name kept while override_country_name shows another (restore_country_name).
 	unsigned formed_from = 0;
+	// The tag this slot had when the catalog was built; never changes (change_tag swaps `tag`), so saves can map slots
+	// to their starting identity across formations.
+	std::string start_tag;
+	// The tag whose mission tree this slot holds: start_tag until swap_non_generic_missions swaps it with the trees
+	// (change_tag alone keeps the old tree), so mission state can be keyed by the tree's own tag.
+	std::string mission_start_tag;
 	std::wstring default_name;
 	unsigned national_ideas_unlocked = 0;
 	// Overextension as a fraction (0.496 = 49.6%), and the share of the over_extension static modifier now in

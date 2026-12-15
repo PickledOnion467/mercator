@@ -51,7 +51,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 
 enum class preview_ui_action { none, single_player, main_menu, random_country, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus, diplomacy_tab,
 	map_mode_slot, map_mode_category, map_mode_pick, map_mode_remove, map_mode_add, map_mode_list_close, diplomatic_action, toggle_shadows,
-	merchant_collect, merchant_transfer, merchant_recall, merchant_cancel, take_decision, reduce_war_exhaustion, army_goto, army_next, army_prev, army_disband, army_split, army_detach_siege, recruit_general, policy_slot, policy_choose, policy_close, leader_open, leader_choose, leader_none, leader_close, leader_dismiss, leader_detach, army_force_march, army_consolidate, religion_send, army_scorch, recruit_leader, culture_promote, culture_demote, culture_select, army_attach, army_allow_attach, army_merge, reorg_open, reorg_close, reorg_move, reorg_kind, reorg_select, army_detach_damaged, monarch_general, war_taxes, debase_currency, go_bankrupt, siege_view_close, siege_view_toggle, mothball_all_forts, activate_all_forts, promote_mercantilism, strengthen_government, upgrade_rank, complete_mission, send_colonist, colonial_ok, colonial_type };
+	merchant_collect, merchant_transfer, merchant_recall, merchant_cancel, take_decision, reduce_war_exhaustion, army_goto, army_next, army_prev, army_disband, army_split, army_detach_siege, recruit_general, policy_slot, policy_choose, policy_close, leader_open, leader_choose, leader_none, leader_close, leader_dismiss, leader_detach, army_force_march, army_consolidate, religion_send, army_scorch, recruit_leader, culture_promote, culture_demote, culture_select, army_attach, army_allow_attach, army_merge, reorg_open, reorg_close, reorg_move, reorg_kind, reorg_select, army_detach_damaged, monarch_general, war_taxes, debase_currency, go_bankrupt, siege_view_close, siege_view_toggle, mothball_all_forts, activate_all_forts, promote_mercantilism, strengthen_government, upgrade_rank, complete_mission, send_colonist, colonial_ok, colonial_type, steer_trade };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -289,6 +289,7 @@ class preview_world_interface {
 	std::unordered_map<uint32_t, int> campaign_scroll;
 	preview_ui_target focused{};
 	hit_regions targets, navigation_hits, clock_hits;
+	hit_regions map_icon_hits; // the trade map mode's node panels and steer buttons, drawn over the map each frame
 	preview_ui_target hovered{};
 	bool tooltip = false;
 	std::chrono::steady_clock::time_point hover_since{};
@@ -7746,7 +7747,8 @@ void main() {
 	struct trade_node_panel {
 		unsigned node = 0;
 		POINT at{};
-		bool big = false, inland = false, merchant = false;
+		bool big = false, inland = false, merchant = false, port = false;
+		float scale = 1.f; // FUN_14132e300's depth scale, as the goods icons (about the anchor)
 		std::wstring influence, value;
 		unsigned ships = 0;
 		std::vector<unsigned> flags;
@@ -7774,10 +7776,12 @@ void main() {
 		constexpr float top = -16.f;
 		for(auto const& panel : panels) {
 			const int w = int(u(160.f)), h = int(u(160.f));
-			const long left = panel.at.x - u(64.f), canvas_top = panel.at.y - u(64.f) + u(top);
-			if(left + w < 0 || canvas_top + h < 0 || left >= viewport_width || canvas_top >= viewport_height) continue;
+			const auto s = [&](float v) { return long(std::lround(v * z * panel.scale)); };
+			const long left = panel.at.x - s(64.f), canvas_top = panel.at.y - s(64.f) + s(top);
+			const int dw = std::max(1, int(s(160.f))), dh = std::max(1, int(s(160.f)));
+			if(left + dw < 0 || canvas_top + dh < 0 || left >= viewport_width || canvas_top >= viewport_height) continue;
 			std::wstring key = (panel.big ? L"B" : L"S") + panel.influence + L"|" + panel.value + L"|" + std::to_wstring(panel.ships) +
-				(panel.inland ? L"i" : L"") + (panel.merchant ? L"m" : L"");
+				(panel.inland ? L"i" : L"") + (panel.merchant ? L"m" : L"") + (panel.port ? L"p" : L"");
 			for(const auto c : panel.flags) key += L"," + std::to_wstring(c);
 			auto& entry = trade_panel_textures[panel.node];
 			if(!entry.texture) {
@@ -7809,6 +7813,8 @@ void main() {
 				if(panel.big) {
 					sprite("GFX_tradenode_bg", 20.f, -5.f);
 					if(panel.inland) sprite("GFX_inland_icon", 125.f, 4.f);
+					// trade_port_icon: the player's home node (country +0x14c8's node, FUN_1413db0e0).
+					if(panel.port) sprite("GFX_port_icon", 67.f, -12.f);
 					text(panel.influence, 42.f, 14.f, 80.f, ui::alignment::centered);
 					text(panel.value, 42.f, 33.f, 85.f, ui::alignment::centered);
 					if(panel.merchant) sprite("GFX_icon_merchant", 95.f, 49.f, .75f);
@@ -7840,9 +7846,130 @@ void main() {
 				entry.width = w;
 				entry.height = h;
 			}
-			glViewport(left, viewport_height - (canvas_top + h), w, h);
+			glViewport(left, viewport_height - (canvas_top + dh), dw, dh);
 			glBindTexture(GL_TEXTURE_2D, entry.texture);
 			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			// expand_interface: the panel's background is a button. EU4 opens the node's trade view; Mercator opens the node's
+			// send_merchant_window, which offers what that view's merchant row does.
+			if(const auto* bg = named_artwork(panel.big ? "GFX_tradenode_bg" : "GFX_tradenode_bg2")) {
+				const long bx = panel.at.x - s(64.f) + s(20.f), by = panel.at.y - s(64.f) - s(5.f);
+				map_icon_hits.push_back({logical_rect(RECT{bx, by, bx + s(float(bg->frame_width())), by + s(float(bg->height))}),
+					{preview_ui_action::merchant, panel.node}, true});
+			}
+		}
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
+	// EU4's trade route branch panels (FUN_1410a6ec0 -> FUN_1413378c0, mapicons.gui "trade_route_branch"), one per trade
+	// link whose source node's location the player has discovered, in the trade map mode: an 80 x 40 window centred on the
+	// route's anchor. GFX_trade_branch_panel_bg at (0, -45); branch_income, the value sent along the link (link +0x10, in
+	// thousandths cut to two decimals), centred in 50 px at (0, -28) beside GFX_icon_font_gold at (43, -28); steer_button
+	// (GFX_trade_steer_button, two frames) at (20, -7), frame 1 where the player's merchant steers down this link and 2
+	// otherwise (FUN_1413fcd80); director_flags at (-17, 13), 100 px wide and centred, the countries whose merchants steer
+	// down it, strongest first.
+	struct trade_branch_panel {
+		unsigned node = 0, link = 0;
+		POINT at{};
+		std::wstring income;
+		unsigned steer_frame = 2;
+		float scale = 1.f;
+		std::vector<unsigned> directors;
+	};
+	std::unordered_map<unsigned, army_counter_texture> trade_branch_textures;
+	void draw_trade_branch_panels(int viewport_width, int viewport_height, preview_catalog const& catalog,
+			std::span<const trade_branch_panel> panels) {
+		if(!active || !program || panels.empty()) return;
+		const float z = float(layout_dpi) / 96.f;
+		const auto u = [z](float v) { return long(std::lround(v * z)); };
+		const auto* font = installed_font("standard_18");
+		const auto* steer = named_artwork("GFX_trade_steer_button");
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		// The canvas spans the window's children: x from -20 to 100, y from -45 to 45 (window coordinates).
+		constexpr float left_edge = -20.f, top_edge = -45.f;
+		for(auto const& panel : panels) {
+			const int w = int(u(120.f)), h = int(u(90.f));
+			const auto s = [&](float v) { return long(std::lround(v * z * panel.scale)); };
+			const long origin_x = panel.at.x - s(40.f), origin_y = panel.at.y - s(20.f);
+			const long left = origin_x + s(left_edge), top = origin_y + s(top_edge);
+			const int dw = std::max(1, int(s(120.f))), dh = std::max(1, int(s(90.f)));
+			if(left + dw < 0 || top + dh < 0 || left >= viewport_width || top >= viewport_height) continue;
+			std::wstring key = panel.income + L"|" + std::to_wstring(panel.steer_frame);
+			for(const auto c : panel.directors) key += L"," + std::to_wstring(c);
+			auto& entry = trade_branch_textures[panel.node * 64u + panel.link];
+			if(!entry.texture) {
+				glGenTextures(1, &entry.texture);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			if(entry.key != key || entry.width != w || entry.height != h) {
+				canvas out(w, h, true);
+				if(!out.pixels) continue;
+				const auto at = [&](float x, float y, float width, float height) {
+					return RECT{u(x - left_edge), u(y - top_edge), u(x - left_edge + width), u(y - top_edge + height)};
+				};
+				const auto sprite = [&](std::string const& name, float x, float y) {
+					if(const auto* art = named_artwork(name)) {
+						const auto r = at(x, y, float(art->frame_width()), float(art->height));
+						out.blit(*art, r, 255, &r);
+					}
+				};
+				sprite("GFX_trade_branch_panel_bg", 0.f, -45.f);
+				if(font) {
+					RECT r = at(0.f, -28.f, 50.f, 18.f);
+					font->draw(out, panel.income, r, scale(font->line_height), ui::alignment::centered, RGB(255, 255, 255));
+				}
+				sprite("GFX_icon_font_gold", 43.f, -28.f);
+				if(steer && steer->frames >= 1 && panel.steer_frame >= 1) {
+					const auto frame = std::min(panel.steer_frame - 1, steer->frames - 1);
+					const auto r = at(20.f, -7.f, float(steer->frame_width()), float(steer->height));
+					out.blit(*steer, r, 255, &r, frame);
+				}
+				// director_flags: an overlapping box, centred in its 100 px; flags as the node panels draw them.
+				const float count = float(panel.directors.size());
+				const float start = -17.f + std::max(0.f, (100.f - 16.f * count) * .5f);
+				for(size_t i = 0; i < panel.directors.size(); ++i) {
+					const auto* flag_art = country_flag(catalog, panel.directors[i]);
+					if(!flag_art) continue;
+					const float x = start + 16.f * float(i);
+					out.fill(at(x, 13.f, 15.f, 11.f), RGB(16, 16, 16));
+					const auto inner = at(x + 1.f, 14.f, 13.f, 9.f);
+					out.blit(*flag_art, inner, 255, &inner);
+				}
+				GdiFlush();
+				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+				glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+				glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+				glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+				entry.key = std::move(key);
+				entry.width = w;
+				entry.height = h;
+			}
+			glViewport(left, viewport_height - (top + dh), dw, dh);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			if(steer) {
+				const long sx = origin_x + s(20.f), sy = origin_y + s(-7.f);
+				map_icon_hits.push_back({logical_rect(RECT{sx, sy, sx + s(float(steer->frame_width())), sy + s(float(steer->height))}),
+					{preview_ui_action::steer_trade, panel.node * 64u + panel.link + 1u}, true});
+			}
 		}
 		glDisable(GL_BLEND);
 		glUniform1i(panel_alpha, 0);
@@ -7853,12 +7980,16 @@ void main() {
 	// GFX_resource_icon_transparent frame of the province's good at (0, 0). FUN_14132e300 places the window's top-left
 	// 32 px above and left of the anchor; the icon is scaled by `scale` and moved by (1 - scale) x 32 on both axes
 	// (DAT_141dc1868), so it stays centred, and drawn at `alpha` (0-255).
-	std::unordered_map<unsigned, army_counter_texture> goods_icon_textures;
+	// The same placement draws the religion mode's cardinal icons (mapicons.gui "cardinal_mapicon", a 48 x 48 window
+	// holding GFX_cardinal_icon at (0, 0)): `sprite`, `window` and their own texture cache.
+	std::unordered_map<unsigned, army_counter_texture> goods_icon_textures, cardinal_icon_textures;
 	void draw_goods_icons(int viewport_width, int viewport_height,
-			std::span<const std::tuple<unsigned, POINT, unsigned, float, unsigned>> placed) {
+			std::span<const std::tuple<unsigned, POINT, unsigned, float, unsigned>> placed, char const* sprite = "GFX_resource_icon_transparent",
+			float window = 64.f) {
 		if(!active || !program || placed.empty()) return;
-		const auto* strip = named_artwork("GFX_resource_icon_transparent");
+		const auto* strip = named_artwork(sprite);
 		if(!strip) return;
+		auto& textures = window == 64.f ? goods_icon_textures : cardinal_icon_textures;
 		const float z = float(layout_dpi) / 96.f;
 		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
 		glDisable(GL_FRAMEBUFFER_SRGB);
@@ -7872,14 +8003,14 @@ void main() {
 		glUniform1i(panel_alpha, 1);
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-		const int side = int(std::lround(64.f * z));
+		const int side = int(std::lround(window * z));
 		for(auto const& [province, at, frame, scale, alpha] : placed) {
-			if(frame >= strip->frames || alpha == 0) continue;
-			const int drawn = std::max(1, int(std::lround(64.f * z * scale)));
-			const long left = at.x - long(std::lround(32.f * z * scale)), top = at.y - long(std::lround(32.f * z * scale));
+			if(frame >= std::max(1u, strip->frames) || alpha == 0) continue;
+			const int drawn = std::max(1, int(std::lround(window * z * scale)));
+			const long left = at.x - long(std::lround(window * .5f * z * scale)), top = at.y - long(std::lround(window * .5f * z * scale));
 			if(left + drawn < 0 || top + drawn < 0 || left >= viewport_width || top >= viewport_height) continue;
 			const std::wstring key = std::to_wstring(frame) + L"|" + std::to_wstring(alpha);
-			auto& entry = goods_icon_textures[province];
+			auto& entry = textures[province];
 			if(!entry.texture) {
 				glGenTextures(1, &entry.texture);
 				glBindTexture(GL_TEXTURE_2D, entry.texture);
@@ -7891,7 +8022,9 @@ void main() {
 			if(entry.key != key || entry.width != side) {
 				canvas out(side, side, true);
 				if(!out.pixels) continue;
-				const RECT cell{0, 0, side, side};
+				const int fw = window == 64.f ? side : int(std::lround(float(strip->frame_width()) * z));
+				const int fh = window == 64.f ? side : int(std::lround(float(strip->height) * z));
+				const RECT cell{0, 0, fw, fh};
 				out.blit(*strip, cell, alpha, &cell, frame);
 				GdiFlush();
 				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
@@ -8281,11 +8414,13 @@ void main() {
 		dirty = true;
 		targets.clear();
 	}
+	void clear_map_icon_hits() { map_icon_hits.clear(); }
 	void invalidate() { dirty = true; navigation_dirty = true; clock_dirty = true; }
 	void select(unsigned country) { reveal(country); pending_reveal = country; invalidate(); }
 	bool covers(int x, int y) const {
 		if(!active) return false;
 		const POINT cursor{x, y};
+		if(campaign_country && ui::hit_test<preview_ui_target>(map_icon_hits, x, y, true).action != preview_ui_action::none) return true;
 		if(PtInRect(&clock_bounds, cursor)) return true;
 		if(authored()) {
 			const auto inside = [&](RECT const& rect) { return PtInRect(&rect, cursor) != FALSE; };
@@ -8312,7 +8447,9 @@ void main() {
 			const auto nav = ui::hit_test<preview_ui_target>(navigation_hits, x, y, true);
 			if(nav.action != preview_ui_action::none) return nav;
 		}
-		return ui::hit_test<preview_ui_target>(targets, x, y, true);
+		const auto panel = ui::hit_test<preview_ui_target>(targets, x, y, true);
+		if(panel.action != preview_ui_action::none || !campaign_country) return panel;
+		return ui::hit_test<preview_ui_target>(map_icon_hits, x, y, true);
 	}
 	std::optional<POINT> point(preview_ui_target target) const {
 		const auto locate = [target](hit_regions const& regions) -> std::optional<POINT> {
@@ -8327,7 +8464,9 @@ void main() {
 			if(const auto point = locate(mapmode_list_hits)) return point;
 		if(campaign_country)
 			if(const auto point = locate(navigation_hits)) return point;
-		return locate(targets);
+		if(const auto point = locate(targets)) return point;
+		if(campaign_country) return locate(map_icon_hits);
+		return std::nullopt;
 	}
 	void cycle_focus(bool backwards) {
 		hit_regions choices = clock_hits;

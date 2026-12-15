@@ -5345,6 +5345,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 			std::swap(c.missions, other.missions);
 			std::swap(c.mission_rows, other.mission_rows);
 			std::swap(c.mission_arrows, other.mission_arrows);
+			std::swap(c.mission_start_tag, other.mission_start_tag);
 		}
 		return;
 	}

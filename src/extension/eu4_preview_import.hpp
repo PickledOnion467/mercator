@@ -1052,6 +1052,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		if(!definition.ruler.name.empty()) entry.profile += L"\r\nRuler " + wide(definition.ruler.name);
 		if(!definition.heir.name.empty()) entry.profile += L" | Heir " + wide(definition.heir.name);
 		entry.tag = definition.tag;
+		entry.start_tag = definition.tag;
+		entry.mission_start_tag = definition.tag;
 		tags.emplace(definition.tag, unsigned(i));
 		entry.flag = definition.flag;
 		const auto& color = sdk.countries[i].color;
@@ -3872,6 +3874,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			std::snprintf(tag, sizeof tag, "C%02d", i);
 			preview_country slot;
 			slot.tag = tag;
+			slot.start_tag = tag;
+			slot.mission_start_tag = tag;
 			slot.label = slot.name = simple_fs::utf8_to_native(tag);
 			catalog.colonial_nation_slots.push_back(unsigned(catalog.countries.size()));
 			catalog.countries.push_back(std::move(slot));
