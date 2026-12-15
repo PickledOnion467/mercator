@@ -10944,6 +10944,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							frame_profile << '\n';
 						}
 					});
+					// MERCATOR_FRAME_PROFILE_LEADER_UPKEEP=1: every country paying leader upkeep (preview_leader_upkeep), with its
+					// land and naval leader counts and pools.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_LEADER_UPKEEP").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						size_t paying = 0;
+						for(size_t id = 1; id < cat.countries.size(); ++id) {
+							if(!cat.countries[id].owned) continue;
+							const double mil = preview_leader_upkeep(cat, id, 2), dip = preview_leader_upkeep(cat, id, 1);
+							if(mil <= 0 && dip <= 0 && id != cat.player) continue;
+							++paying;
+							frame_profile << "# upkeep " << cat.countries[id].tag << " land " << preview_leader_count(cat, id, false) << '/' << preview_leader_pool(cat, id, false)
+								<< " navy " << preview_leader_count(cat, id, true) << '/' << preview_leader_pool(cat, id, true) << " mil " << mil << " dip " << dip
+								<< " flimit " << cat.countries[id].economy.land_force_limit << '/' << cat.countries[id].economy.naval_force_limit << '\n';
+						}
+						frame_profile << "# upkeep paying " << paying << '\n';
+					});
 					// MERCATOR_FRAME_PROFILE_LEADER=1: the player's first army is selected and its leader button clicked; Recruit
 					// General is clicked in the picker and the new general chosen; the picker is opened again and, with
 					// MERCATOR_FRAME_PROFILE_LEADER_CAPTURE=<file.bmp>, drawn and saved.

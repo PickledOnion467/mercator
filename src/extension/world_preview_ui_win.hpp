@@ -4803,22 +4803,21 @@ private:
 			}
 			// ARMY_LEADER_LABEL / NAVY_LEADER_LABEL (FUN_140fb2010): leaders of each side against the leader pool
 			// (FUN_1403841b0: free_leader_pool + free_land_leader_pool; FUN_140384450 the navy's), whole numbers.
-			unsigned land_leaders = 0, navy_leaders = 0;
-			for(auto const& frames : records.leader_frames) (frames[0] == 1 || frames[0] == 3 ? land_leaders : navy_leaders) += 1;
-			const int pool = int(preview_country_modifier(nation, "free_leader_pool") + 1e-9);
-			const auto leader_label = [&](char const* key, unsigned current, char const* own) {
+			// The counts and pools are the leader upkeep's (preview_leader_count / preview_leader_pool): living leaders.
+			const unsigned land_leaders = unsigned(preview_leader_count(catalog, viewed, false)), navy_leaders = unsigned(preview_leader_count(catalog, viewed, true));
+			const auto leader_label = [&](char const* key, unsigned current, bool navy) {
 				const auto found = catalog.event_texts.find(key);
 				std::wstring text = found != catalog.event_texts.end() ? found->second : std::wstring{};
 				const auto put = [&](std::wstring_view mark, std::wstring const& value) {
 					for(size_t at; (at = text.find(mark)) != std::wstring::npos;) text.replace(at, mark.size(), value);
 				};
 				put(L"$CURR$", std::to_wstring(current));
-				put(L"$FREE$", std::to_wstring(pool + int(preview_country_modifier(nation, own) + 1e-9)));
+				put(L"$FREE$", std::to_wstring(preview_leader_pool(catalog, viewed, navy)));
 				put(L"$MISSION$", L""); // the leaders on missions: none at the start
 				return text;
 			};
-			owned_values.emplace_back("military_army_label", leader_label("ARMY_LEADER_LABEL", land_leaders, "free_land_leader_pool"));
-			owned_values.emplace_back("military_navy_label", leader_label("NAVY_LEADER_LABEL", navy_leaders, "free_navy_leader_pool"));
+			owned_values.emplace_back("military_army_label", leader_label("ARMY_LEADER_LABEL", land_leaders, false));
+			owned_values.emplace_back("military_navy_label", leader_label("NAVY_LEADER_LABEL", navy_leaders, true));
 			const auto& e = nation.economy;
 			// The stats column (FUN_140fafb40). Traditions "§G" + one decimal; morale two decimals, green (red below 0);
 			// discipline one decimal "%", red below 100%, yellow at it, green above; tactics one decimal, green above the

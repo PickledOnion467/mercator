@@ -853,6 +853,37 @@ int main(int argc, char** argv) {
 				record.roster[0].death == 1444 * 365 + 10 && !preview_leader_listed(catalog, 1, 0) && preview_leader_listed(catalog, 1, 1) &&
 				!preview_assign_leader(catalog, 0, 0), "detach then dismiss did not retire the leader");
 		}
+		// Leader upkeep (FUN_140384a60, pools FUN_1403841b0 / FUN_140384450): land leaders over whole free_leader_pool plus
+		// whole free_land_leader_pool (with the land_forcelimit static per 100 force limit) cost LEADER_MAINTENANCE_COST
+		// military power each; admirals cost diplomatic; the AI's ai_nation adds to the pool; dead leaders do not count.
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(3);
+			catalog.player = 1;
+			catalog.ai_nation_leader_pool = 1;
+			catalog.forcelimit_land_leader_pool = 1.25;
+			catalog.management.resize(3);
+			for(size_t id = 1; id < 3; ++id) {
+				catalog.countries[id].owned = true;
+				catalog.countries[id].start_modifiers["free_leader_pool"] = 1;
+				auto& r = catalog.management[id];
+				r.leaders = {L"a", L"b", L"c", L"d"};
+				r.leader_frames = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}, {3, 1, 1, 1, 1}, {2, 1, 1, 1, 1}};
+				r.roster = {{1, 1, L"a", {}, 0, INT_MAX}, {2, 1, L"b", {}, 0, INT_MAX}, {3, 3, L"c", {}, 0, INT_MAX}, {4, 2, L"d", {}, 0, INT_MAX}};
+			}
+			expect(preview_leader_upkeep(catalog, 1, 2) == 2 && preview_leader_upkeep(catalog, 1, 1) == 0 && preview_leader_upkeep(catalog, 1, 0) == 0,
+				"the player's three land leaders over a pool of 1 did not cost 2 military power");
+			expect(preview_leader_upkeep(catalog, 2, 2) == 1, "ai_nation's free_leader_pool did not count for the AI");
+			catalog.countries[1].economy.land_force_limit = 80; // 1.25 x 0.8 = 1 more
+			expect(preview_leader_upkeep(catalog, 1, 2) == 1, "80 force limit did not add a free land leader");
+			catalog.management[1].roster[0].death = 0;
+			expect(preview_leader_upkeep(catalog, 1, 2) == 0, "a dead general still cost upkeep");
+			catalog.management[2].leader_frames.push_back({2, 1, 1, 1, 1});
+			catalog.management[2].leader_frames.push_back({4, 1, 1, 1, 1});
+			catalog.defines.values["NMilitary.LEADER_MAINTENANCE_COST"] = 3; // a mod's cost
+			expect(preview_leader_upkeep(catalog, 2, 1) == 3 && preview_leader_upkeep(catalog, 2, 2) == 3, "a mod's leader cost was not used");
+		}
 		// Split in half (FUN_14147fa70, FUN_140d63920, FUN_140d63700): ceil(n / 2) leave, shared per kind (floor of the
 		// ratio, the shortfall to infantry first), the first of each kind in army order; refused in combat or retreating.
 		{

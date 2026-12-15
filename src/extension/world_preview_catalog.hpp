@@ -1401,6 +1401,9 @@ struct preview_catalog {
 	// every 30 days and a resumed game must use the lists of the day they were built. Not published to the interface.
 	preview_opaque_state ai_lists;
 	double ai_nation_diplomats = 0; // static_modifiers ai_nation: the AI's extra diplomat (removed from the player's country)
+	double ai_nation_leader_pool = 0; // static_modifiers ai_nation: free_leader_pool, the AI's only
+	// static_modifiers land_forcelimit / naval_forcelimit: free_land_leader_pool / free_navy_leader_pool per 100 force limit
+	double forcelimit_land_leader_pool = 0, forcelimit_navy_leader_pool = 0;
 	std::vector<double> country_trade_income; // per country, ducats a month (eu4_preview_trade.hpp), refreshed monthly
 	std::vector<double> trade_node_value;      // per node: local + incoming, ducats a month
 	std::vector<double> trade_node_retained;   // per node: the part its collectors keep

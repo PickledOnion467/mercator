@@ -477,6 +477,9 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	};
 	// Every country starts as the AI's: ai_nation gives it an extra diplomat (the player's country gives it back on entry).
 	catalog.ai_nation_diplomats = static_value("ai_nation", "diplomats");
+	catalog.ai_nation_leader_pool = static_value("ai_nation", "free_leader_pool");
+	catalog.forcelimit_land_leader_pool = static_value("land_forcelimit", "free_land_leader_pool");
+	catalog.forcelimit_navy_leader_pool = static_value("naval_forcelimit", "free_navy_leader_pool");
 	catalog.city_tax_term = static_value("city", "local_tax_modifier");
 	catalog.core_tax_term = static_value("core", "local_tax_modifier");
 	catalog.same_group_tax_term = static_value("same_culture_group", "local_tax_modifier");

@@ -860,6 +860,47 @@ inline void preview_choose_lucky_nations(preview_catalog& catalog) {
 		std::fprintf(stderr, "\n");
 	}
 }
+// Leader upkeep (eu4.exe FUN_140384a60, the monthly power cost after the policies'):
+//  - military power (kind 2): the land leaders (generals and conquistadors) beyond the land pool;
+//  - diplomatic power (kind 1): the naval leaders (admirals and explorers) beyond the naval pool;
+//  - each costs NMilitary.LEADER_MAINTENANCE_COST.
+// Leaders that are rulers, heirs or consorts are not counted (Mercator has none), nor are conquistadors and explorers
+// on an exploration mission (none either).
+// The pools (FUN_1403841b0 land, FUN_140384450 naval): whole free_leader_pool plus whole free_land_leader_pool
+// (free_navy_leader_pool), each truncated. Their sources:
+//  - free_leader_pool: start_modifiers holds base_values and the power_projection static; the ai_nation static adds
+//    its value for AI countries;
+//  - the land_forcelimit / naval_forcelimit statics give their value per 100 force limit ("#80 Army forcelimit -> +1
+//    free leader", common/static_modifiers). The exe's scaling of these statics is not traced.
+// A leader counts while its registry entry is alive (preview_historical_management::roster).
+inline int preview_leader_pool(preview_catalog const& catalog, size_t id, bool navy) {
+	auto const& k = catalog.countries[id];
+	const auto modifier = [&](std::string_view key) { const auto found = k.start_modifiers.find(key); return found == k.start_modifiers.end() ? 0.0 : found->second; };
+	// The static's share in eu4.exe's fixed point (thousandths, truncated), as preview_fixed_term.
+	const double scaled = (navy ? catalog.forcelimit_navy_leader_pool : catalog.forcelimit_land_leader_pool) *
+		(navy ? k.economy.naval_force_limit : k.economy.land_force_limit) / 100.0 * 1000.0;
+	const double general = modifier("free_leader_pool") + (id != catalog.player ? catalog.ai_nation_leader_pool : 0.0);
+	const double own = modifier(navy ? "free_navy_leader_pool" : "free_land_leader_pool") + std::trunc(scaled + (scaled < 0 ? -1e-6 : 1e-6)) / 1000.0;
+	return int(std::trunc(general + 1e-9)) + int(std::trunc(own + 1e-9));
+}
+inline int preview_leader_count(preview_catalog const& catalog, size_t id, bool navy) {
+	if(id >= catalog.management.size()) return 0;
+	auto const& record = catalog.management[id];
+	int n = 0;
+	for(size_t l = 0; l < record.leader_frames.size(); ++l) {
+		const uint8_t type = record.leader_frames[l][0];
+		if(navy ? (type != 2 && type != 4) : (type != 1 && type != 3)) continue;
+		if(l < record.roster.size() && record.roster[l].death <= catalog.start_days + int(catalog.today)) continue;
+		++n;
+	}
+	return n;
+}
+inline double preview_leader_upkeep(preview_catalog const& catalog, size_t id, size_t kind) {
+	if(kind == 0) return 0.0;
+	const bool navy = kind == 1;
+	const int over = preview_leader_count(catalog, id, navy) - preview_leader_pool(catalog, id, navy);
+	return over > 0 ? over * catalog.defines.get("NMilitary.LEADER_MAINTENANCE_COST", 1.0) : 0.0;
+}
 inline void preview_start_month_tick(preview_catalog& catalog) {
 	catalog.start_tick_done = true;
 	for(size_t id = 1; id < catalog.countries.size(); ++id) {
@@ -868,7 +909,8 @@ inline void preview_start_month_tick(preview_catalog& catalog) {
 		if(id != catalog.player && country.military.focus < 0) country.military.focus = 0;
 		for(size_t k = 0; k < 3; ++k) {
 			const double gain = preview_monthly_power(catalog.defines, country, k);
-			country.military.power[k] = std::min(999.0, country.military.power[k] + gain) - preview_policy_cost(catalog.defines, country, k);
+			country.military.power[k] = std::min(999.0, country.military.power[k] + gain) - preview_policy_cost(catalog.defines, country, k) -
+				preview_leader_upkeep(catalog, id, k);
 			if(id != catalog.player) preview_ai_pool_month(catalog.defines, country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
 		}
 	}
@@ -1048,8 +1090,9 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		if(id != catalog.player && country.owned && country.military.focus < 0) country.military.focus = 0;
 		for(size_t k = 0; k < 3; ++k) {
 			const double gain = preview_monthly_power(catalog.defines, country, k);
-			// The policies' monthly cost (preview_policy_cost) after the gain.
-			country.military.power[k] = std::min(999.0, country.military.power[k] + gain) - preview_policy_cost(catalog.defines, country, k);
+			// The policies' monthly cost (preview_policy_cost) and the leaders' (preview_leader_upkeep) after the gain.
+			country.military.power[k] = std::min(999.0, country.military.power[k] + gain) - preview_policy_cost(catalog.defines, country, k) -
+				preview_leader_upkeep(catalog, id, k);
 			if(id != catalog.player) preview_ai_pool_month(catalog.defines, country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
 		}
 		preview_prestige_month(country);

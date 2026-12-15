@@ -189,6 +189,16 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     (`preview_leader_listed`); dead or dismissed leaders cannot be assigned.
   - Detach applies the reassignment checks (its confirm command is not traced). The confirmation dialogs are skipped.
   - Live FRA (`MERCATOR_FRAME_PROFILE_LEADER`): Bureau was detached then dismissed, Dunois dismissed.
+- **Leader upkeep** (`preview_leader_upkeep`, eu4_preview_military_sim.hpp; both monthly power loops).
+  - From FUN_140384a60: land leaders beyond the land pool cost NMilitary.LEADER_MAINTENANCE_COST military power each
+    per month, and naval leaders beyond the naval pool cost diplomatic power.
+  - Pools (FUN_1403841b0 / FUN_140384450): whole free_leader_pool plus whole free_land/navy_leader_pool.
+    free_leader_pool comes from base_values, the power_projection static and ai_nation for AI countries.
+  - The land_forcelimit / naval_forcelimit statics add 1.25 per 100 force limit. That scale comes from the game
+    file's comment; the exe's scaling isn't traced.
+  - At day 30 no country pays (probe `MERCATOR_FRAME_PROFILE_LEADER_UPKEEP`; FRA land 2/2). A third recruited
+    general costs France 1 military power a month.
+  - The military view's ARMY/NAVY_LEADER_LABEL uses the same counts and pools.
     The cost's division for a negative value at +0x2448 +0x38 is not ported.
 - **Emperor of China factions with Mandate of Heaven** (`preview_start_factions`). With the DLC, the Emperor of
   China starts without the celestial factions. Sources: common/factions/00_factions.txt says they are cleared at the
