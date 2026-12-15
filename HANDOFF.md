@@ -158,6 +158,16 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   DirectShow `sound::audio_instance` at asset volume x master x interface volume. Hidden-window runs are silent.
   Open: eu4.exe's own `default_clicksound` (string 141ff5fac, no direct code reference found) is untraced; event,
   war, peace, tab and unit sounds (declarewar, peace_accepted, tab_*, army_click...) are not wired yet; no music.
+- **Policies** (common/policies; decisions page slots and the `new_policy_window` picker). Rules from eu4.exe:
+  - enact (FUN_140958e10): refused if already active, if potential/allow fail, or at the category's possible number;
+  - repeal (FUN_1409594d0): locked for MINIMUM_POLICY_TIME x 365 days;
+  - monthly cost (FUN_14095a000, part of FUN_140384a60): max(0, active - free) x POLICY_COST per category, taken after
+    the month's gain;
+  - modifiers held while active; effect / removed_effect run.
+  State: `preview_country::active_policies` (transferred with the campaign capture; Codex's frame needs it for
+  native saves). Sim tests include a modded cost, free count and lock. Live: `MERCATOR_FRAME_PROFILE_POLICY=1` gives
+  the player two full groups (a test setup) and enacts the_combination_act through the slot and picker.
+  Not done: the AI never enacts policies (ai_will_do unused); the picker is Mercator's layout, not EU4's.
 - **Troop panel: disband, go to, next, previous.** `preview_disband_refusal` / `preview_disband_army`
   (eu4_preview_military_sim.hpp, eu4.exe FUN_1403428c0): refused in battle, in a province an enemy controls
   (IN_ENEMY_TERRITORY), or with an enemy land army in or next to the province (DISBAND_UNIT_CANT). Men return only

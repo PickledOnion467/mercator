@@ -13297,47 +13297,98 @@ guiTypes = {
 				}
 				# Policy slots: countrydecisionsview_possiblepolicy's button at (-19, 8) in the boxes at (77, 18/64/110); the
 				# OverlappingElementsBox places the 100-wide entries 150 apart from x 17 (as measured in the live view).
-				iconType = {
+				guiButtonType = {
 					name = "decisions_adm_slot_1_free"
 					position = { x = 82 y = 151 }
-					spriteType = "GFX_policy_icon_frame_free"
+					quadTextureSprite = "GFX_policy_icon_frame_free"
 					mercator_when = "policy_adm_slot_1_free"
-					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "1"
+					mercator_enabled_when = "policy_adm_slot_1_open"
+					mercator_tooltip = "A free policy slot: choose a policy."
 				}
-				iconType = {
+				guiButtonType = {
 					name = "decisions_adm_slot_1_empty"
 					position = { x = 82 y = 151 }
-					spriteType = "GFX_policy_icon_frame_empty"
+					quadTextureSprite = "GFX_policy_icon_frame_empty"
 					mercator_when = "policy_adm_slot_1_empty"
-					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "1"
+					mercator_enabled_when = "policy_adm_slot_1_open"
+					mercator_tooltip = "A policy slot: choose a policy (it costs power each month)."
 				}
-				iconType = {
+				guiButtonType = {
+					name = "decisions_adm_slot_1_active"
+					position = { x = 82 y = 151 }
+					quadTextureSprite = "GFX_policy_icon_frame"
+					mercator_when = "policy_adm_slot_1_active"
+					mercator_action = "policy_slot"
+					mercator_argument = "1"
+					buttonFont = "vic_18"
+					mercator_binding = "policy_adm_slot_1_name"
+					mercator_tooltip = "{policy_adm_slot_1_tip}"
+				}
+				guiButtonType = {
 					name = "decisions_adm_slot_2_free"
 					position = { x = 232 y = 151 }
-					spriteType = "GFX_policy_icon_frame_free"
+					quadTextureSprite = "GFX_policy_icon_frame_free"
 					mercator_when = "policy_adm_slot_2_free"
-					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "2"
+					mercator_enabled_when = "policy_adm_slot_2_open"
+					mercator_tooltip = "A free policy slot: choose a policy."
 				}
-				iconType = {
+				guiButtonType = {
 					name = "decisions_adm_slot_2_empty"
 					position = { x = 232 y = 151 }
-					spriteType = "GFX_policy_icon_frame_empty"
+					quadTextureSprite = "GFX_policy_icon_frame_empty"
 					mercator_when = "policy_adm_slot_2_empty"
-					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "2"
+					mercator_enabled_when = "policy_adm_slot_2_open"
+					mercator_tooltip = "A policy slot: choose a policy (it costs power each month)."
 				}
-				iconType = {
+				guiButtonType = {
+					name = "decisions_adm_slot_2_active"
+					position = { x = 232 y = 151 }
+					quadTextureSprite = "GFX_policy_icon_frame"
+					mercator_when = "policy_adm_slot_2_active"
+					mercator_action = "policy_slot"
+					mercator_argument = "2"
+					buttonFont = "vic_18"
+					mercator_binding = "policy_adm_slot_2_name"
+					mercator_tooltip = "{policy_adm_slot_2_tip}"
+				}
+				guiButtonType = {
 					name = "decisions_adm_slot_3_free"
 					position = { x = 382 y = 151 }
-					spriteType = "GFX_policy_icon_frame_free"
+					quadTextureSprite = "GFX_policy_icon_frame_free"
 					mercator_when = "policy_adm_slot_3_free"
-					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "3"
+					mercator_enabled_when = "policy_adm_slot_3_open"
+					mercator_tooltip = "A free policy slot: choose a policy."
 				}
-				iconType = {
+				guiButtonType = {
 					name = "decisions_adm_slot_3_empty"
 					position = { x = 382 y = 151 }
-					spriteType = "GFX_policy_icon_frame_empty"
+					quadTextureSprite = "GFX_policy_icon_frame_empty"
 					mercator_when = "policy_adm_slot_3_empty"
-					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "3"
+					mercator_enabled_when = "policy_adm_slot_3_open"
+					mercator_tooltip = "A policy slot: choose a policy (it costs power each month)."
+				}
+				guiButtonType = {
+					name = "decisions_adm_slot_3_active"
+					position = { x = 382 y = 151 }
+					quadTextureSprite = "GFX_policy_icon_frame"
+					mercator_when = "policy_adm_slot_3_active"
+					mercator_action = "policy_slot"
+					mercator_argument = "3"
+					buttonFont = "vic_18"
+					mercator_binding = "policy_adm_slot_3_name"
+					mercator_tooltip = "{policy_adm_slot_3_tip}"
 				}
 				iconType = {
 					name = "decisions_dip_capacity_icon"
@@ -13372,47 +13423,98 @@ guiTypes = {
 					format = "centre"
 					mercator_binding = "policy_dip_cost"
 				}
-				iconType = {
+				guiButtonType = {
 					name = "decisions_dip_slot_1_free"
 					position = { x = 82 y = 197 }
-					spriteType = "GFX_policy_icon_frame_free"
+					quadTextureSprite = "GFX_policy_icon_frame_free"
 					mercator_when = "policy_dip_slot_1_free"
-					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "11"
+					mercator_enabled_when = "policy_dip_slot_1_open"
+					mercator_tooltip = "A free policy slot: choose a policy."
 				}
-				iconType = {
+				guiButtonType = {
 					name = "decisions_dip_slot_1_empty"
 					position = { x = 82 y = 197 }
-					spriteType = "GFX_policy_icon_frame_empty"
+					quadTextureSprite = "GFX_policy_icon_frame_empty"
 					mercator_when = "policy_dip_slot_1_empty"
-					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "11"
+					mercator_enabled_when = "policy_dip_slot_1_open"
+					mercator_tooltip = "A policy slot: choose a policy (it costs power each month)."
 				}
-				iconType = {
+				guiButtonType = {
+					name = "decisions_dip_slot_1_active"
+					position = { x = 82 y = 197 }
+					quadTextureSprite = "GFX_policy_icon_frame"
+					mercator_when = "policy_dip_slot_1_active"
+					mercator_action = "policy_slot"
+					mercator_argument = "11"
+					buttonFont = "vic_18"
+					mercator_binding = "policy_dip_slot_1_name"
+					mercator_tooltip = "{policy_dip_slot_1_tip}"
+				}
+				guiButtonType = {
 					name = "decisions_dip_slot_2_free"
 					position = { x = 232 y = 197 }
-					spriteType = "GFX_policy_icon_frame_free"
+					quadTextureSprite = "GFX_policy_icon_frame_free"
 					mercator_when = "policy_dip_slot_2_free"
-					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "12"
+					mercator_enabled_when = "policy_dip_slot_2_open"
+					mercator_tooltip = "A free policy slot: choose a policy."
 				}
-				iconType = {
+				guiButtonType = {
 					name = "decisions_dip_slot_2_empty"
 					position = { x = 232 y = 197 }
-					spriteType = "GFX_policy_icon_frame_empty"
+					quadTextureSprite = "GFX_policy_icon_frame_empty"
 					mercator_when = "policy_dip_slot_2_empty"
-					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "12"
+					mercator_enabled_when = "policy_dip_slot_2_open"
+					mercator_tooltip = "A policy slot: choose a policy (it costs power each month)."
 				}
-				iconType = {
+				guiButtonType = {
+					name = "decisions_dip_slot_2_active"
+					position = { x = 232 y = 197 }
+					quadTextureSprite = "GFX_policy_icon_frame"
+					mercator_when = "policy_dip_slot_2_active"
+					mercator_action = "policy_slot"
+					mercator_argument = "12"
+					buttonFont = "vic_18"
+					mercator_binding = "policy_dip_slot_2_name"
+					mercator_tooltip = "{policy_dip_slot_2_tip}"
+				}
+				guiButtonType = {
 					name = "decisions_dip_slot_3_free"
 					position = { x = 382 y = 197 }
-					spriteType = "GFX_policy_icon_frame_free"
+					quadTextureSprite = "GFX_policy_icon_frame_free"
 					mercator_when = "policy_dip_slot_3_free"
-					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "13"
+					mercator_enabled_when = "policy_dip_slot_3_open"
+					mercator_tooltip = "A free policy slot: choose a policy."
 				}
-				iconType = {
+				guiButtonType = {
 					name = "decisions_dip_slot_3_empty"
 					position = { x = 382 y = 197 }
-					spriteType = "GFX_policy_icon_frame_empty"
+					quadTextureSprite = "GFX_policy_icon_frame_empty"
 					mercator_when = "policy_dip_slot_3_empty"
-					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "13"
+					mercator_enabled_when = "policy_dip_slot_3_open"
+					mercator_tooltip = "A policy slot: choose a policy (it costs power each month)."
+				}
+				guiButtonType = {
+					name = "decisions_dip_slot_3_active"
+					position = { x = 382 y = 197 }
+					quadTextureSprite = "GFX_policy_icon_frame"
+					mercator_when = "policy_dip_slot_3_active"
+					mercator_action = "policy_slot"
+					mercator_argument = "13"
+					buttonFont = "vic_18"
+					mercator_binding = "policy_dip_slot_3_name"
+					mercator_tooltip = "{policy_dip_slot_3_tip}"
 				}
 				iconType = {
 					name = "decisions_mil_capacity_icon"
@@ -13447,47 +13549,98 @@ guiTypes = {
 					format = "centre"
 					mercator_binding = "policy_mil_cost"
 				}
-				iconType = {
+				guiButtonType = {
 					name = "decisions_mil_slot_1_free"
 					position = { x = 82 y = 243 }
-					spriteType = "GFX_policy_icon_frame_free"
+					quadTextureSprite = "GFX_policy_icon_frame_free"
 					mercator_when = "policy_mil_slot_1_free"
-					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "21"
+					mercator_enabled_when = "policy_mil_slot_1_open"
+					mercator_tooltip = "A free policy slot: choose a policy."
 				}
-				iconType = {
+				guiButtonType = {
 					name = "decisions_mil_slot_1_empty"
 					position = { x = 82 y = 243 }
-					spriteType = "GFX_policy_icon_frame_empty"
+					quadTextureSprite = "GFX_policy_icon_frame_empty"
 					mercator_when = "policy_mil_slot_1_empty"
-					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "21"
+					mercator_enabled_when = "policy_mil_slot_1_open"
+					mercator_tooltip = "A policy slot: choose a policy (it costs power each month)."
 				}
-				iconType = {
+				guiButtonType = {
+					name = "decisions_mil_slot_1_active"
+					position = { x = 82 y = 243 }
+					quadTextureSprite = "GFX_policy_icon_frame"
+					mercator_when = "policy_mil_slot_1_active"
+					mercator_action = "policy_slot"
+					mercator_argument = "21"
+					buttonFont = "vic_18"
+					mercator_binding = "policy_mil_slot_1_name"
+					mercator_tooltip = "{policy_mil_slot_1_tip}"
+				}
+				guiButtonType = {
 					name = "decisions_mil_slot_2_free"
 					position = { x = 232 y = 243 }
-					spriteType = "GFX_policy_icon_frame_free"
+					quadTextureSprite = "GFX_policy_icon_frame_free"
 					mercator_when = "policy_mil_slot_2_free"
-					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "22"
+					mercator_enabled_when = "policy_mil_slot_2_open"
+					mercator_tooltip = "A free policy slot: choose a policy."
 				}
-				iconType = {
+				guiButtonType = {
 					name = "decisions_mil_slot_2_empty"
 					position = { x = 232 y = 243 }
-					spriteType = "GFX_policy_icon_frame_empty"
+					quadTextureSprite = "GFX_policy_icon_frame_empty"
 					mercator_when = "policy_mil_slot_2_empty"
-					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "22"
+					mercator_enabled_when = "policy_mil_slot_2_open"
+					mercator_tooltip = "A policy slot: choose a policy (it costs power each month)."
 				}
-				iconType = {
+				guiButtonType = {
+					name = "decisions_mil_slot_2_active"
+					position = { x = 232 y = 243 }
+					quadTextureSprite = "GFX_policy_icon_frame"
+					mercator_when = "policy_mil_slot_2_active"
+					mercator_action = "policy_slot"
+					mercator_argument = "22"
+					buttonFont = "vic_18"
+					mercator_binding = "policy_mil_slot_2_name"
+					mercator_tooltip = "{policy_mil_slot_2_tip}"
+				}
+				guiButtonType = {
 					name = "decisions_mil_slot_3_free"
 					position = { x = 382 y = 243 }
-					spriteType = "GFX_policy_icon_frame_free"
+					quadTextureSprite = "GFX_policy_icon_frame_free"
 					mercator_when = "policy_mil_slot_3_free"
-					mercator_tooltip = "A free policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "23"
+					mercator_enabled_when = "policy_mil_slot_3_open"
+					mercator_tooltip = "A free policy slot: choose a policy."
 				}
-				iconType = {
+				guiButtonType = {
 					name = "decisions_mil_slot_3_empty"
 					position = { x = 382 y = 243 }
-					spriteType = "GFX_policy_icon_frame_empty"
+					quadTextureSprite = "GFX_policy_icon_frame_empty"
 					mercator_when = "policy_mil_slot_3_empty"
-					mercator_tooltip = "A policy slot: choosing policies is not available yet."
+					mercator_action = "policy_slot"
+					mercator_argument = "23"
+					mercator_enabled_when = "policy_mil_slot_3_open"
+					mercator_tooltip = "A policy slot: choose a policy (it costs power each month)."
+				}
+				guiButtonType = {
+					name = "decisions_mil_slot_3_active"
+					position = { x = 382 y = 243 }
+					quadTextureSprite = "GFX_policy_icon_frame"
+					mercator_when = "policy_mil_slot_3_active"
+					mercator_action = "policy_slot"
+					mercator_argument = "23"
+					buttonFont = "vic_18"
+					mercator_binding = "policy_mil_slot_3_name"
+					mercator_tooltip = "{policy_mil_slot_3_tip}"
 				}
 				instantTextBoxType = {
 					name = "decisions_modifiers_title"
@@ -14704,6 +14857,67 @@ guiTypes = {
 				position = { x = 966 y = 11 }
 				quadTextureSprite = "GFX_button_close"
 				mercator_action = "idea_select_close"
+			}
+		}
+		# EU4's policy picker (interface/countrydecisionsview.gui `new_policy_window`, items `countrydecisionsview_pickpolicy`):
+		# the possible policies of the chosen category; one whose conditions fail is listed disabled, with its requirements.
+		containerWindowType = {
+			name = "new_policy_window"
+			position = { x = -180 y = -300 }
+			size = { x = 360 y = 600 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_when = "policy_select_shown"
+			iconType = {
+				name = "policy_window_bg"
+				position = { x = 0 y = 0 }
+				spriteType = "GFX_policy_entry_bg"
+			}
+			instantTextBoxType = {
+				name = "policy_title"
+				position = { x = 20 y = 14 }
+				size = { x = 300 y = 28 }
+				font = "vic_22"
+				format = "centre"
+				text = "Choose a policy"
+			}
+			instantTextBoxType = {
+				name = "no_policy_explanation"
+				position = { x = 20 y = 60 }
+				size = { x = 320 y = 60 }
+				font = "vic_18"
+				format = "left"
+				mercator_when = "policy_select_none"
+				text = "No policy available to pick. We can unlock more policies by completing idea groups."
+			}
+			listBoxType = {
+				name = "policy_listbox"
+				position = { x = 20 y = 56 }
+				size = { x = 320 y = 520 }
+				mercator_repeat = "policies_select"
+				clipping = "yes"
+				containerWindowType = {
+					name = "countrydecisionsview_pickpolicy"
+					position = { x = 0 y = 0 }
+					size = { x = 320 y = 40 }
+					guiButtonType = {
+						name = "policy_pick"
+						position = { x = 0 y = 0 }
+						quadTextureSprite = "GFX_button_straight_213_29"
+						buttonFont = "vic_18"
+						mercator_binding = "row_label"
+						mercator_action = "policy_choose"
+						mercator_argument = "row"
+						mercator_enabled_when = "row_allowed"
+						mercator_tooltip = "{row_tooltip}"
+					}
+				}
+			}
+			guiButtonType = {
+				name = "policy_close"
+				position = { x = 326 y = 8 }
+				quadTextureSprite = "GFX_button_close"
+				mercator_action = "policy_close"
 			}
 		}
 		# The event window: EU4 interface/eventwindow.gui `EventWindow` (564 x 620, centred; sprites, fonts and the title,

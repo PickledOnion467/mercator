@@ -1370,6 +1370,30 @@ struct preview {
 			refresh_peace_map();
 			frontend.invalidate();
 			break;
+		case preview_ui_action::policy_slot:
+			// A policy slot on the decisions page (argument: category x 10 + slot, one-based slot): an active policy is
+			// repealed (preview_repeal_policy, when its lock is over), a free or empty slot opens the policy picker.
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
+				const unsigned kind = target.argument / 10, slot = target.argument % 10;
+				auto const& nation = data.catalog.countries[player];
+				std::vector<uint16_t> active;
+				for(auto const& a : nation.active_policies) if(a.category == kind) active.push_back(a.policy);
+				if(slot >= 1 && slot <= active.size()) preview_repeal_policy(data.catalog, unsigned(player), active[slot - 1], frontend.event_year);
+				else if(kind < 3) frontend.policy_select_category = int(kind);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::policy_choose:
+			// A policy in the picker (argument: its index in catalog.policies + 1): enacted when preview_policy_refusal allows it.
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
+				if(preview_enact_policy(data.catalog, unsigned(player), target.argument - 1, frontend.event_year)) frontend.policy_select_category = -1;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::policy_close:
+			frontend.policy_select_category = -1;
+			frontend.invalidate();
+			break;
 		case preview_ui_action::army_goto:
 			// The troop panel's Go to: the camera centres on the army's province (its centroid), zoom kept.
 			if(selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size()) {
@@ -10742,6 +10766,26 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					// MERCATOR_FRAME_PROFILE_DECISION=1: also press the decisions page's execute button on the first decision the
 					// player can take, as a click sends it.
+					// MERCATOR_FRAME_PROFILE_POLICY=1: give the player aristocracy and innovativeness ideas complete (a test setup:
+					// no country has two full groups in 1444), then press the first administrative slot and the_combination_act.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_POLICY").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						const unsigned player = unsigned(view.frontend.playing_country());
+						auto& k = cat.countries[player];
+						k.idea_choices.clear();
+						for(size_t g = 0; g < cat.idea_groups.size(); ++g)
+							if(cat.idea_groups[g].key == "aristocracy_ideas" || cat.idea_groups[g].key == "innovativeness_ideas")
+								k.idea_choices.push_back({uint16_t(g), uint8_t(cat.idea_groups[g].idea_modifiers.size())});
+						size_t combination = cat.policies.size();
+						for(size_t q = 0; q < cat.policies.size(); ++q) if(cat.policies[q].key == "the_combination_act") combination = q;
+						const double before = preview_country_modifier(k, "production_efficiency");
+						view.activate_ui({preview_ui_action::policy_slot, 1});
+						const int picker = view.frontend.policy_select_category;
+						if(combination < cat.policies.size()) view.activate_ui({preview_ui_action::policy_choose, unsigned(combination + 1)});
+						frame_profile << "# policy loaded " << cat.policies.size() << " groups " << k.idea_choices.size() << " picker " << picker << "->" << view.frontend.policy_select_category
+							<< " active " << k.active_policies.size() << " production_efficiency " << before << "->"
+							<< preview_country_modifier(k, "production_efficiency") << " adm_cost " << preview_policy_cost(cat.defines, k, 0) << '\n';
+					});
 					// MERCATOR_FRAME_PROFILE_ARMY=1: select the player's first army, press next, go to and disband, as clicks do.
 					if(!env_text(L"MERCATOR_FRAME_PROFILE_ARMY").empty()) view.sim_transaction([&] {
 						auto& cat = view.data.catalog;

@@ -1764,6 +1764,35 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(document->nodes[top].block) catalog.scripted_effects.insert_or_assign(document->nodes[top].key, std::pair{index, top});
 			catalog.event_documents.push_back(std::move(document));
 		}
+		// Policies (common/policies/*.txt, key = { monarch_power potential allow <modifiers> effect removed_effect ai_will_do }).
+		for(auto const& entry : files.list("common/policies", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling) {
+				if(!document->nodes[top].block) continue;
+				preview_catalog::policy_entry policy;
+				policy.key = document->nodes[top].key;
+				policy.document = index;
+				policy.title = term(policy.key);
+				for(auto f = document->nodes[top].first_child; f; f = document->nodes[f].next_sibling) {
+					auto const& n = document->nodes[f];
+					if(n.block) {
+						if(n.key == "potential") policy.potential = f;
+						else if(n.key == "allow") policy.allow = f;
+						else if(n.key == "effect") policy.effect = f;
+						else if(n.key == "removed_effect") policy.removed_effect = f;
+						else if(n.key == "ai_will_do") policy.ai_will_do = f;
+					} else if(n.key == "monarch_power") policy.category = n.value == "DIP" ? 1 : n.value == "MIL" ? 2 : 0;
+					else policy.modifiers.emplace_back(n.key, preview_script_number(n.value));
+				}
+				policy.effect_text = effect_text(policy.modifiers);
+				catalog.policies.push_back(std::move(policy));
+			}
+			catalog.event_documents.push_back(std::move(document));
+		}
 		// Decisions (decisions/*.txt, country_decisions = { key = { potential allow effect ai_will_do } }), for the AI's
 		// monthly pass (preview_ai_decisions).
 		for(auto const& entry : files.list("decisions", ".txt")) {

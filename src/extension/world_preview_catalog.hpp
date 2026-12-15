@@ -193,6 +193,10 @@ struct preview_country {
 	std::array<double, 3> neighbor_tech_applied{};
 	double neighbor_corruption_applied = 0;
 	int neighbor_tech_months = -1; // -1: never computed
+	// Active policies (common/policies), in the order enacted: the policy (index into preview_catalog::policies), its
+	// power category (0 adm, 1 dip, 2 mil) and the day it was enacted (preview_catalog::today).
+	struct active_policy { uint16_t policy = 0; uint8_t category = 0; int32_t day = 0; };
+	std::vector<active_policy> active_policies;
 	// Root out corruption: the budget slider (0-1, the player's) and the share of root_out_corruption now applied.
 	double root_out_slider = 0, root_out_applied = 0;
 	// The army and navy maintenance sliders (country +0xe0c / +0xe10, 0-1; the player's): upkeep x (0.5 + slider / 2),
@@ -465,6 +469,30 @@ inline double preview_stability_cost(preview_defines const& defines, preview_cou
 // the ruler's skill + the employed advisor's skill in that category + the national focus (+2 in it, -1 in the others)
 // + the country_admin/diplomatic/military_power modifier (whole points). Not modelled: +1 at current_power_projection 50
 // (power projection is not simulated; no country nears 50 at the start) and a cached country term.
+// Free and possible policies of a category (eu4.exe FUN_140959d30 and FUN_140959a80): NCountry.BASE_FREE_POLICIES +
+// free_<category>_policy, and NCountry.BASE_POSSIBLE_POLICIES + possible_policy + possible_<category>_policy.
+inline int preview_policies_free(preview_defines const& defines, preview_country const& country, size_t kind) {
+	static constexpr std::array<char const*, 3> keys{"free_adm_policy", "free_dip_policy", "free_mil_policy"};
+	const auto found = kind < 3 ? country.start_modifiers.find(keys[kind]) : country.start_modifiers.end();
+	return int(defines.get("NCountry.BASE_FREE_POLICIES", 1) + (found == country.start_modifiers.end() ? 0.0 : found->second));
+}
+inline int preview_policies_possible(preview_defines const& defines, preview_country const& country, size_t kind) {
+	static constexpr std::array<char const*, 3> keys{"possible_adm_policy", "possible_dip_policy", "possible_mil_policy"};
+	double extra = 0;
+	if(const auto found = country.start_modifiers.find("possible_policy"); found != country.start_modifiers.end()) extra += found->second;
+	if(kind < 3) if(const auto found = country.start_modifiers.find(keys[kind]); found != country.start_modifiers.end()) extra += found->second;
+	return int(defines.get("NCountry.BASE_POSSIBLE_POLICIES", 3) + extra);
+}
+inline int preview_policies_active(preview_country const& country, size_t kind) {
+	int n = 0;
+	for(auto const& p : country.active_policies) n += p.category == kind;
+	return n;
+}
+// The month's power cost of a category's policies (FUN_14095a000): the active ones beyond the free, times
+// NCountry.POLICY_COST; part of the monthly power costs (FUN_140384a60) taken after the gain.
+inline double preview_policy_cost(preview_defines const& defines, preview_country const& country, size_t kind) {
+	return std::max(0, preview_policies_active(country, kind) - preview_policies_free(defines, country, kind)) * defines.get("NCountry.POLICY_COST", 1.0);
+}
 inline double preview_monthly_power(preview_defines const& defines, preview_country const& country, size_t kind) {
 	double gain = defines.get("NCountry.BASE_POWER_INCREASE", 3.0) + (country.ruler.empty() ? 0 : country.ruler_skills[kind]);
 	if(kind < 3 && country.advisors[kind]) gain += country.advisors[kind]->skill;
@@ -839,6 +867,15 @@ struct preview_catalog {
 	// event_documents[document], 0 when absent.
 	struct decision_entry { std::string key; uint32_t document = 0, potential = 0, allow = 0, effect = 0, ai_will_do = 0; std::wstring title; bool major = false; std::optional<std::array<int, 3>> color; };
 	std::vector<decision_entry> decisions;
+	// common/policies: each policy's power category, triggers, modifiers (every plain numeric entry) and effects.
+	struct policy_entry {
+		std::string key;
+		uint32_t document = 0, potential = 0, allow = 0, effect = 0, removed_effect = 0, ai_will_do = 0;
+		uint8_t category = 0;
+		std::vector<std::pair<std::string, double>> modifiers;
+		std::wstring title, effect_text; // the modifiers as the idea view writes them
+	};
+	std::vector<policy_entry> policies;
 	// common/disasters: the stability view's disasters_box lists those whose potential holds (UI only for now).
 	struct disaster_entry { std::string key; uint32_t document = 0, potential = 0, can_start = 0; };
 	std::vector<disaster_entry> disasters;

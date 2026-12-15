@@ -802,6 +802,52 @@ int main(int argc, char** argv) {
 			{ preview_catalog catalog; setup(catalog, 1.0, 100, "factor = 12 modifier = { factor = 3 always = yes }"); preview_ai_embrace_month(catalog, 1, nullptr);
 				expect(embraced(catalog), "a holding modifier multiplies the weight (12 x 3 x 1.0 >= 25)"); }
 		}
+		// Policies (FUN_140958e10 enact, FUN_1409594d0 repeal, FUN_14095a000 cost): both idea groups full, one per policy,
+		// up to the possible number; locked for MINIMUM_POLICY_TIME years; active beyond the free cost POLICY_COST a month.
+		{
+			const auto setup = [](preview_catalog& catalog, uint8_t full_a, uint8_t full_b) {
+				catalog.countries.resize(2);
+				catalog.countries[1].owned = true;
+				preview_catalog::idea_group_def a, b; a.key = "a_ideas"; b.key = "b_ideas";
+				a.idea_modifiers.resize(7); b.idea_modifiers.resize(7);
+				catalog.idea_groups = {a, b};
+				catalog.countries[1].idea_choices = {{0, full_a}, {1, full_b}};
+				catalog.event_documents.push_back(std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+					"p = { potential = { has_idea_group = a_ideas has_idea_group = b_ideas } allow = { full_idea_group = a_ideas full_idea_group = b_ideas } "
+					"production_efficiency = 0.2 }")));
+				auto const& doc = *catalog.event_documents[0];
+				catalog.policies.clear();
+				for(int n = 0; n < 3; ++n) {
+					preview_catalog::policy_entry e; e.key = "p" + std::to_string(n); e.category = 0;
+					auto f = doc.nodes[doc.nodes[0].first_child].first_child;
+					e.potential = f; e.allow = doc.nodes[f].next_sibling;
+					e.modifiers = {{"production_efficiency", 0.2}};
+					catalog.policies.push_back(e);
+				}
+			};
+			auto& defs = vanilla_defines;
+			{ preview_catalog catalog; setup(catalog, 7, 6); catalog.defines = defs;
+				expect(preview_policy_refusal(catalog, 1, 0, 1444) == "NO_POLICY_AVAILABLE", "a policy whose idea group is not full was allowed"); }
+			{ preview_catalog catalog; setup(catalog, 7, 7); catalog.defines = defs;
+				auto& k = catalog.countries[1];
+				expect(preview_enact_policy(catalog, 1, 0, 1444) && std::abs(k.start_modifiers["production_efficiency"] - 0.2) < 1e-9, "enacting did not apply the modifiers");
+				expect(preview_policy_refusal(catalog, 1, 0, 1444) == "ALREADY_HAS_POLICY", "an active policy could be enacted twice");
+				expect(preview_policy_cost(catalog.defines, k, 0) == 0, "the first policy is free");
+				expect(preview_enact_policy(catalog, 1, 1, 1444) && preview_policy_cost(catalog.defines, k, 0) == 1 && preview_policy_cost(catalog.defines, k, 1) == 0,
+					"a second administrative policy costs 1 a month in its category only");
+				k.start_modifiers["possible_adm_policy"] = -1;
+				expect(preview_policy_refusal(catalog, 1, 2, 1444) == "MAX_POLICIES_ALREADY", "a category at its possible number took another policy");
+				catalog.today = 3649;
+				expect(!preview_repeal_policy(catalog, 1, 0, 1444), "a policy was repealed within 10 years");
+				catalog.today = 3650;
+				expect(preview_repeal_policy(catalog, 1, 0, 1444) && std::abs(k.start_modifiers["production_efficiency"] - 0.2) < 1e-9 &&
+					k.active_policies.size() == 1, "repealing after 10 years did not remove the policy and its modifiers"); }
+			{ preview_catalog catalog; setup(catalog, 7, 7); catalog.defines = mod_defines;
+				catalog.defines.values["NCountry.BASE_FREE_POLICIES"] = 0; catalog.defines.values["NCountry.POLICY_COST"] = 3; catalog.defines.values["NCountry.MINIMUM_POLICY_TIME"] = 1;
+				preview_enact_policy(catalog, 1, 0, 1444);
+				expect(preview_policy_cost(catalog.defines, catalog.countries[1], 0) == 3 && preview_policy_repeal_day(catalog, catalog.countries[1], 0) == 365,
+					"a mod's policy defines were not used"); }
+		}
 		// Disbanding (FUN_1403428c0): refused in battle, in a province an enemy controls, or with an enemy land army in the
 		// province or next to it; men return only with may_return_manpower_on_disband, up to the maximum.
 		{

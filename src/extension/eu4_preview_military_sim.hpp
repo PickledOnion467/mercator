@@ -701,7 +701,7 @@ inline void preview_start_month_tick(preview_catalog& catalog) {
 		if(id != catalog.player && country.military.focus < 0) country.military.focus = 0;
 		for(size_t k = 0; k < 3; ++k) {
 			const double gain = preview_monthly_power(catalog.defines, country, k);
-			country.military.power[k] = std::min(999.0, country.military.power[k] + gain);
+			country.military.power[k] = std::min(999.0, country.military.power[k] + gain) - preview_policy_cost(catalog.defines, country, k);
 			if(id != catalog.player) preview_ai_pool_month(catalog.defines, country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
 		}
 	}
@@ -881,7 +881,8 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 		if(id != catalog.player && country.owned && country.military.focus < 0) country.military.focus = 0;
 		for(size_t k = 0; k < 3; ++k) {
 			const double gain = preview_monthly_power(catalog.defines, country, k);
-			country.military.power[k] = std::min(999.0, country.military.power[k] + gain);
+			// The policies' monthly cost (preview_policy_cost) after the gain.
+			country.military.power[k] = std::min(999.0, country.military.power[k] + gain) - preview_policy_cost(catalog.defines, country, k);
 			if(id != catalog.player) preview_ai_pool_month(catalog.defines, country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
 		}
 		preview_prestige_month(country);

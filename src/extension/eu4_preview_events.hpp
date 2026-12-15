@@ -6316,6 +6316,74 @@ inline bool preview_player_take_decision(preview_catalog& catalog, unsigned coun
 	preview_ai_take_decision(catalog, country, which, today, year);
 	return true;
 }
+// Policies (common/policies). Enacting (eu4.exe FUN_140958e10): refused when the policy is active already
+// (ALREADY_HAS_POLICY), when its conditions do not hold (potential and allow here), or when the category's active
+// policies have reached its possible number (MAX_POLICIES_ALREADY, preview_policies_possible). Repealing
+// (FUN_1409594d0): refused until NCountry.MINIMUM_POLICY_TIME years (365 days each: eu4.exe's 8,760 hours) after it
+// was enacted (NOT_CANCEL_POLICY_UNTIL). The policy's modifiers hold while it is active; effect runs on enacting,
+// removed_effect on repealing. The monthly cost is preview_policy_cost.
+inline std::string_view preview_policy_refusal(preview_catalog const& catalog, unsigned country, size_t which, int year) {
+	if(!country || country >= catalog.countries.size() || which >= catalog.policies.size()) return "NO_POLICY_AVAILABLE";
+	auto const& k = catalog.countries[country];
+	auto const& p = catalog.policies[which];
+	if(std::ranges::any_of(k.active_policies, [&](auto const& a) { return a.policy == which; })) return "ALREADY_HAS_POLICY";
+	auto const& doc = *catalog.event_documents[p.document];
+	const preview_trigger_scope scope{&catalog, country, year};
+	if(p.potential && preview_eval_trigger(doc, p.potential, scope) != true) return "NO_POLICY_AVAILABLE";
+	if(p.allow && preview_eval_trigger(doc, p.allow, scope) != true) return "NO_POLICY_AVAILABLE";
+	if(preview_policies_active(k, p.category) >= preview_policies_possible(catalog.defines, k, p.category)) return "MAX_POLICIES_ALREADY";
+	return {};
+}
+// The policy's allow conditions as the decision tooltip lists them (preview_decision_tooltip's format).
+inline std::wstring preview_policy_requirements(preview_catalog const& catalog, size_t which, unsigned country, int year) {
+	auto const& p = catalog.policies[which];
+	auto const& doc = *catalog.event_documents[p.document];
+	const preview_trigger_scope scope{&catalog, country, year, 0, country};
+	std::wstring out = L"Requirements:";
+	for(auto child = p.allow ? doc.nodes[p.allow].first_child : 0u; child; child = doc.nodes[child].next_sibling) {
+		auto const& n = doc.nodes[child];
+		const auto held = preview_eval_trigger_node(doc, child, scope);
+		out += held ? (*held ? L"\n  (yes) " : L"\n  (no) ") : L"\n  (unknown) ";
+		out += preview_script_text(n.key) + (n.block ? std::wstring(L" = { ... }") : L" = " + preview_script_text(n.value));
+	}
+	return out;
+}
+inline bool preview_enact_policy(preview_catalog& catalog, unsigned country, size_t which, int year) {
+	if(!preview_policy_refusal(catalog, country, which, year).empty()) return false;
+	auto& k = catalog.countries[country];
+	auto const& p = catalog.policies[which];
+	k.active_policies.push_back({uint16_t(which), p.category, int32_t(catalog.today)});
+	for(auto const& [key, value] : p.modifiers) k.start_modifiers[key] += value;
+	if(p.effect) {
+		std::mt19937 random(uint32_t(catalog.today) * 7919u + country + preview_seed_salt);
+		preview_effect_context ctx{&catalog, country, catalog.today, year, &catalog.pending_events};
+		ctx.random = &random;
+		preview_run_effects(*catalog.event_documents[p.document], p.effect, ctx);
+	}
+	return true;
+}
+// The day a policy may be repealed from, or -1 when it is not active.
+inline int preview_policy_repeal_day(preview_catalog const& catalog, preview_country const& k, size_t which) {
+	for(auto const& a : k.active_policies)
+		if(a.policy == which) return a.day + int(catalog.defines.get("NCountry.MINIMUM_POLICY_TIME", 10) * 365);
+	return -1;
+}
+inline bool preview_repeal_policy(preview_catalog& catalog, unsigned country, size_t which, int year) {
+	if(!country || country >= catalog.countries.size() || which >= catalog.policies.size()) return false;
+	auto& k = catalog.countries[country];
+	const int from = preview_policy_repeal_day(catalog, k, which);
+	if(from < 0 || int(catalog.today) < from) return false;
+	auto const& p = catalog.policies[which];
+	std::erase_if(k.active_policies, [&](auto const& a) { return a.policy == which; });
+	for(auto const& [key, value] : p.modifiers) k.start_modifiers[key] -= value;
+	if(p.removed_effect) {
+		std::mt19937 random(uint32_t(catalog.today) * 7919u + country + preview_seed_salt);
+		preview_effect_context ctx{&catalog, country, catalog.today, year, &catalog.pending_events};
+		ctx.random = &random;
+		preview_run_effects(*catalog.event_documents[p.document], p.removed_effect, ctx);
+	}
+	return true;
+}
 // Reducing war exhaustion (eu4.exe power spending type 0x16). Cost (FUN_1409526d0 case 0x16): NCountry.PS_REDUCE_WAREXHAUSTION
 // (75) x (1 + war_exhaustion_cost, modifier 0x54), finished as every power cost with all_power_cost (FUN_1409524d0, as
 // reduce inflation's in eu4_preview_ai_spending.hpp), in diplomatic power: the precondition FUN_14038d270 compares it
