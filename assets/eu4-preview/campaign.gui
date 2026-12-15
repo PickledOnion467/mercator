@@ -17853,8 +17853,16 @@ guiTypes = {
 				mercator_when = "!army_navy&!lower_window_shown"
 				position = { x = 401 y = 498 }
 				quadTextureSprite = "GFX_unitpanel_button_force_march"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Forced march: not simulated yet."
+				mercator_action = "army_force_march"
+				mercator_enabled_when = "army_can_force_march"
+				mercator_tooltip = "{army_force_march_tooltip}"
+			}
+			# EU4 unitpanel_main.gui enable_force_march_button_glow: shown over the button while the army is on forced march.
+			iconType = {
+				name = "army_force_march_glow"
+				mercator_when = "army_force_march_on&!army_navy&!lower_window_shown"
+				position = { x = 401 y = 498 }
+				spriteType = "GFX_unitpanel_button_large_glow"
 			}
 			guiButtonType = {
 				name = "army_button_attack_natives"

@@ -899,6 +899,46 @@ int main(int argc, char** argv) {
 			expect(preview_send_missionary(catalog, 1, 2, false) && catalog.missionaries.size() == 1 && catalog.missionaries[0].sent == 77,
 				"a missionary did not record the day it was sent");
 		}
+		// Forced march (FUN_1403809e0 eligibility, FUN_1409526d0 case 8 cost, FUN_140d59df0 charge).
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = true;
+			catalog.countries[1].military.power[2] = 5;
+			catalog.technologies[0].resize(16);
+			catalog.technologies[0][15].unlocks.push_back("may_force_march");
+			preview_army a;
+			a.owner = 1; a.units.push_back(preview_regiment{});
+			catalog.armies.push_back(a);
+			preview_army f = a; f.navy = true;
+			catalog.armies.push_back(f);
+			expect(preview_force_march_refusal(catalog, 0) == "NOT_TECH_FOR_FORCE_MARCH", "forced march allowed below the may_force_march technology");
+			catalog.countries[1].tech[0] = 15;
+			expect(preview_force_march_refusal(catalog, 1) == "NOT_AN_ARMY_FM", "a fleet could force march");
+			catalog.armies[0].path.push_back(3);
+			expect(preview_force_march_refusal(catalog, 0) == "IS_MOVING_FM", "a moving army could start a forced march");
+			catalog.armies[0].path.clear();
+			expect(preview_toggle_force_march(catalog, 0) && catalog.armies[0].forced_march, "forced march did not turn on");
+			expect(preview_force_march_refusal(catalog, 0) == "ALREADY_ON_FM", "forced march was not reported as already on");
+			// Each step costs PS_FORCE_MARCH (2); it turns off when the power left (1) is below the next cost.
+			preview_force_march_charge(catalog, catalog.armies[0]);
+			expect(catalog.countries[1].military.power[2] == 3 && catalog.armies[0].forced_march, "a forced march step did not cost PS_FORCE_MARCH");
+			preview_force_march_charge(catalog, catalog.armies[0]);
+			expect(catalog.countries[1].military.power[2] == 1 && !catalog.armies[0].forced_march, "forced march did not stop without power for the next step");
+			expect(preview_force_march_refusal(catalog, 0) == "NOFM_NO_POINTS", "forced march allowed without the military power");
+			// Modded: force_march_free makes it cost nothing; a modded PS_FORCE_MARCH and all_power_cost scale it.
+			catalog.countries[1].start_modifiers["force_march_free"] = 1;
+			expect(preview_force_march_cost(catalog, catalog.countries[1]) == 0 && preview_force_march_refusal(catalog, 0).empty(), "force_march_free did not make forced march free");
+			catalog.countries[1].start_modifiers.erase("force_march_free");
+			catalog.countries[1].start_modifiers["all_power_cost"] = 0.5;
+			catalog.defines.values["NCountry.PS_FORCE_MARCH"] = 10;
+			expect(preview_force_march_cost(catalog, catalog.countries[1]) == 15, "PS_FORCE_MARCH and all_power_cost did not set the cost");
+			// enable_forced_march allows it without the technology.
+			catalog.countries[1].tech[0] = 3;
+			catalog.countries[1].start_modifiers["enable_forced_march"] = 1;
+			expect(preview_may_force_march(catalog, catalog.countries[1]), "enable_forced_march did not allow forced march");
+		}
 		// Leader death (FUN_140868e80, daily from FUN_1402ee280): no roll under 5 working years; the chance grows with
 		// (years - 20) / LEADER_WORK_YEARS_DEATH_FACTOR; a recorded death date removes the general from its army.
 		{

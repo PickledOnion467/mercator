@@ -563,6 +563,7 @@ struct preview_army {
 	std::array<int, 4> general_pips{}; // fire, shock, maneuver, siege
 	int leader = -1;                // the general's index in catalog.management[owner].leaders, -1 when none or unknown
 	float attrition = 0.f;          // last month's attrition, percent of strength
+	bool forced_march = false;      // on forced march (eu4.exe army +0x201, eu4_preview_military_sim.hpp)
 	bool protect_trade = false;     // a fleet on EU4's protect-trade mission in the node of its sea zone
 };
 enum class preview_site_type : unsigned { city = 2, port, fort, sprawl, flag, crown };

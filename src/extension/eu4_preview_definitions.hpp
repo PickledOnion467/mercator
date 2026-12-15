@@ -303,6 +303,9 @@ inline preview_modifier_list preview_modifiers_of(mercator::eu4::script::Documen
 		const char c = node.value.front();
 		// may_explore = yes (Exploration's first idea and a few national ideas) is kept as 1: colonisation reads it.
 		if(node.key == "may_explore" && node.value == "yes") { modifiers.emplace_back(node.key, 1.0); continue; }
+		// enable_forced_march and force_march_free = yes (policies, ages, mission modifiers) are kept as 1: forced march
+		// reads them (eu4_preview_military_sim.hpp).
+		if((node.key == "enable_forced_march" || node.key == "force_march_free") && node.value == "yes") { modifiers.emplace_back(node.key, 1.0); continue; }
 		if(c != '-' && c != '+' && c != '.' && !std::isdigit(static_cast<unsigned char>(c))) continue; // yes/no unlocks
 		modifiers.emplace_back(node.key, preview_script_number(node.value));
 	}

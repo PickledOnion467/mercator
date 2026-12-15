@@ -199,6 +199,16 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - At day 30 no country pays (probe `MERCATOR_FRAME_PROFILE_LEADER_UPKEEP`; FRA land 2/2). A third recruited
     general costs France 1 military power a month.
   - The military view's ARMY/NAVY_LEADER_LABEL uses the same counts and pools.
+- **Forced march** (eu4_preview_military_sim.hpp `preview_force_march_*`; troop panel button, glow, tooltip).
+  - Allowed (FUN_1403809e0) with enable_forced_march or a may_force_march technology (adm 15), for a stationary army
+    not already on it, with the cost in military power. Refusals use the EU4 keys (NOT_TECH_FOR_FORCE_MARCH etc.).
+  - Cost (FUN_1409526d0 case 8): 0 with force_march_free, else PS_FORCE_MARCH x max(0.1, 1 + all_power_cost).
+  - Charged at each step's start (FUN_140d59df0); it turns off when the power left is below the next cost.
+  - Speed: +FORCE_MARCH_FACTOR on the movement multiplier (FUN_1401a6800). No morale recovery while moving on it.
+  - Tooltip FUN_14147dc70: FORCE_MARCH_IRO / DISABLE_FORCE_MARCH ($SPEED$ 150, $COST$), the refusal, FORCED_MARCH_STATIONARY.
+  - Live (hook FORCE_MARCH, 1444 FRA): refused at adm 3; with the grant a 7-step march takes 37 days vs 53 and costs 14.
+  - Not ported: the AI's use (FORCE_MARCH_MIN_SIZE), a general's enable_forced_march, the exe's +0x1d48 free-charge
+    table; Mercator's speed has no movement_speed or maneuver terms yet. Determinism identical to ldeath-*.
 - **Leader death** (`preview_advance_leaders`, eu4_preview_rulers.hpp; daily after the rulers).
   - From FUN_140868e80 (rolled daily by FUN_1402ee280): no roll under 5 working years. The chance is
     max(0, (years - 20) / LEADER_WORK_YEARS_DEATH_FACTOR) + 1, plus 1 in command or 6 in battle; death when

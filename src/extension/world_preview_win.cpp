@@ -1478,6 +1478,14 @@ struct preview {
 			frontend.leader_select_army = -1;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::army_force_march:
+			// The troop panel's forced march toggle (preview_toggle_force_march).
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				preview_toggle_force_march(data.catalog, size_t(selected_army));
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::army_detach_siege:
 			// The troop panel's detach-for-siege button (preview_detach_siege): the detachment becomes the selection.
 			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
@@ -10968,6 +10976,53 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						}
 						frame_profile << "# upkeep paying " << paying << '\n';
 					});
+					// MERCATOR_FRAME_PROFILE_FORCE_MARCH=1: the player's largest idle army, without and then with enable_forced_march
+					// (granted for the probe, as a policy would), clicks Forced March; then the same march to the farthest own
+					// province within 8 steps runs on two copies of the campaign, on and off, and the days, military power and
+					// morale are printed. With MERCATOR_FRAME_PROFILE_FORCE_MARCH_CAPTURE=<file.bmp> the troop panel is saved.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_FORCE_MARCH").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							size_t pick = SIZE_MAX;
+							for(size_t i = 0; i < cat.armies.size(); ++i)
+								if(cat.armies[i].owner == player && !cat.armies[i].navy && cat.armies[i].path.empty() && cat.armies[i].state == preview_army::activity::idle &&
+										(pick == SIZE_MAX || cat.armies[i].units.size() > cat.armies[pick].units.size())) pick = i;
+							if(pick == SIZE_MAX) { frame_profile << "# force_march no army\n"; return; }
+							view.selected_army = int(pick); view.selected_armies.assign(1, int(pick)); view.frontend.selected_army = int(pick); view.frontend.selected_count = 1;
+							frame_profile << "# force_march army " << pick << " refusal before '" << preview_force_march_refusal(cat, pick) << "'";
+							view.activate_ui({preview_ui_action::army_force_march});
+							frame_profile << " on " << cat.armies[pick].forced_march;
+							cat.countries[player].start_modifiers["enable_forced_march"] = 1;
+							const double power = cat.countries[player].military.power[2];
+							view.activate_ui({preview_ui_action::army_force_march});
+							frame_profile << " | granted: on " << cat.armies[pick].forced_march << " cost " << preview_force_march_cost(cat, cat.countries[player]) << " mil " << power << '\n';
+							const auto map = view.map_size_texels();
+							uint16_t target = 0; size_t steps = 0;
+							for(size_t q = 1; q < cat.owners.size(); ++q)
+								if(cat.owners[q] == player) {
+									const auto path = preview_find_path(cat, cat.armies[pick].location, uint16_t(q), false, map);
+									if(path.size() <= 8 && path.size() > steps) { steps = path.size(); target = uint16_t(q); }
+								}
+							for(const bool on : {false, true}) {
+								preview_catalog copy = cat;
+								auto& a = copy.armies[pick];
+								a.forced_march = on;
+								for(auto& r : a.units) r.morale = 0.5f;
+								const double start_power = copy.countries[player].military.power[2];
+								preview_order_move(copy, unsigned(pick), target, map);
+								std::mt19937 dice(7);
+								int days = 0;
+								while(!copy.armies[pick].path.empty() && days < 400) { preview_advance_military_day(copy, dice, map); ++days; }
+								frame_profile << "# force_march " << (on ? "on " : "off") << " steps " << steps << " to " << target << " days " << days
+									<< " mil " << start_power << " -> " << copy.countries[player].military.power[2] << " still_on " << copy.armies[pick].forced_march << '\n';
+							}
+						});
+						if(const auto shot = env_text(L"MERCATOR_FRAME_PROFILE_FORCE_MARCH_CAPTURE"); !shot.empty()) {
+							for(int i = 0; i < 3; ++i) { view.draw(); glFinish(); }
+							view.capture(std::filesystem::path(shot));
+						}
+					}
 					// MERCATOR_FRAME_PROFILE_LEADER=1: the player's first army is selected and its leader button clicked; Recruit
 					// General is clicked in the picker and the new general chosen; the picker is opened again and, with
 					// MERCATOR_FRAME_PROFILE_LEADER_CAPTURE=<file.bmp>, drawn and saved.

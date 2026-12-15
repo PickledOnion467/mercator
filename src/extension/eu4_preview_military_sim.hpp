@@ -516,6 +516,62 @@ inline std::wstring preview_supply_breakdown(preview_catalog const& catalog, uin
 	text += L"Maximum unit weight that the province can supply without causing attrition. Actual attrition depends on various other factors as well.";
 	return text;
 }
+// Forced march (eu4.exe):
+//  - Allowed (FUN_1403809e0) when the country has enable_forced_march (modifier 0x1f6) or a technology with
+//    may_force_march (administrative 15 in vanilla), for an army (not a fleet) not already on forced march, standing
+//    still, whose owner has the cost in military power. The refusals are NOT_TECH_FOR_FORCE_MARCH, NOT_AN_ARMY_FM,
+//    ALREADY_ON_FM, IS_MOVING_FM and NOFM_NO_POINTS. Turning it off is always allowed.
+//  - Cost (FUN_1409526d0 case 8): 0 with force_march_free (0xe2), else NCountry.PS_FORCE_MARCH, finished with
+//    all_power_cost (FUN_1409524d0), military power.
+//  - Charged (FUN_140d59df0, from the unit move FUN_140d51520) at the start of each step to the next province. Forced
+//    march turns itself off when the power left is below the next cost.
+//  - Speed (FUN_1401a6800): NMilitary.FORCE_MARCH_FACTOR is added to the movement multiplier. Mercator's
+//    multiplier has no other terms yet (movement_speed, the general's maneuver), so a step takes days / (1 + factor).
+//  - Morale does not recover while the army moves on forced march (the game's NO_MORALE_WHILE_FORCE_MARCH).
+// Not ported: a general's enable_forced_march, and the exe's per-country table (+0x1d48) that makes the charge 0.
+inline double preview_force_march_modifier(preview_country const& c, std::string_view key) {
+	const auto found = c.start_modifiers.find(key);
+	return found == c.start_modifiers.end() ? 0.0 : found->second;
+}
+inline bool preview_may_force_march(preview_catalog const& catalog, preview_country const& c) {
+	if(preview_force_march_modifier(c, "enable_forced_march") > 0) return true;
+	auto const& levels = catalog.technologies[0];
+	for(size_t level = 0; level <= c.tech[0] && level < levels.size(); ++level)
+		if(std::ranges::find(levels[level].unlocks, std::string("may_force_march")) != levels[level].unlocks.end()) return true;
+	return false;
+}
+inline double preview_force_march_cost(preview_catalog const& catalog, preview_country const& c) {
+	if(preview_force_march_modifier(c, "force_march_free") > 0) return 0;
+	return std::floor(catalog.defines.get("NCountry.PS_FORCE_MARCH", 2.0) * std::max(0.1, 1.0 + preview_force_march_modifier(c, "all_power_cost")));
+}
+// The refusal's localisation key (empty when allowed) for turning forced march on.
+inline std::string preview_force_march_refusal(preview_catalog const& catalog, size_t army_index) {
+	if(army_index >= catalog.armies.size()) return "NOT_AN_ARMY_FM";
+	auto const& army = catalog.armies[army_index];
+	if(army.owner >= catalog.countries.size()) return "NOT_AN_ARMY_FM";
+	auto const& c = catalog.countries[army.owner];
+	if(!preview_may_force_march(catalog, c)) return "NOT_TECH_FOR_FORCE_MARCH";
+	if(army.navy) return "NOT_AN_ARMY_FM";
+	if(army.forced_march) return "ALREADY_ON_FM";
+	if(!army.path.empty()) return "IS_MOVING_FM";
+	if(c.military.power[2] < preview_force_march_cost(catalog, c)) return "NOFM_NO_POINTS";
+	return {};
+}
+inline bool preview_toggle_force_march(preview_catalog& catalog, size_t army_index) {
+	if(army_index >= catalog.armies.size()) return false;
+	auto& army = catalog.armies[army_index];
+	if(army.forced_march) { army.forced_march = false; return true; }
+	if(!preview_force_march_refusal(catalog, army_index).empty()) return false;
+	army.forced_march = true;
+	return true;
+}
+inline void preview_force_march_charge(preview_catalog& catalog, preview_army& army) {
+	if(!army.forced_march || army.owner >= catalog.countries.size()) return;
+	auto& c = catalog.countries[army.owner];
+	const double cost = preview_force_march_cost(catalog, c);
+	c.military.power[2] -= cost;
+	if(c.military.power[2] < cost) army.forced_march = false;
+}
 inline void preview_order_move(preview_catalog& catalog, unsigned army_index, uint16_t target, glm::vec2 map_size,
 		preview_military_sim_rules const* rules_override = nullptr, bool embark = false) {
 	auto const& rules = rules_override ? *rules_override : catalog.sim_rules;
@@ -1138,11 +1194,12 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 	for(auto& army : catalog.armies) {
 		if(army.units.empty() || army.navy || army.state == preview_army::activity::fighting) continue;
 		auto& owner = catalog.countries[army.owner];
+		const bool marching = army.forced_march && !army.path.empty(); // NO_MORALE_WHILE_FORCE_MARCH
 		const bool home = army.location < catalog.controllers.size() && catalog.controllers[army.location] == army.owner;
 		const double max_morale = preview_max_morale(owner, false);
 		const double recovery = (rules.morale_recovery + (home ? rules.morale_recovery_home : 0.0)) * max_morale;
 		for(auto& unit : army.units) {
-			unit.morale = float(std::min(max_morale, unit.morale + recovery));
+			if(!marching) unit.morale = float(std::min(max_morale, unit.morale + recovery));
 			const double wanted = std::min<double>(rules.monthly_reinforce, 1.0 - unit.strength) * 1000.0;
 			const double taken = std::min(wanted, std::max(0.0, owner.military.manpower));
 			owner.military.manpower -= taken;
@@ -2461,7 +2518,8 @@ inline void preview_advance_military_day(preview_catalog& catalog, std::mt19937&
 		auto& army = catalog.armies[i];
 		if(army.state != preview_army::activity::moving && army.state != preview_army::activity::retreating) continue;
 		if(army.path.empty()) { army.state = preview_army::activity::idle; continue; }
-		army.progress += 1.f;
+		if(army.progress == 0.f) preview_force_march_charge(catalog, army); // each step's start (FUN_140d59df0)
+		army.progress += army.forced_march ? float(1.0 + catalog.defines.get("NMilitary.FORCE_MARCH_FACTOR", 0.5)) : 1.f;
 		if(army.progress < army.travel_days) continue;
 		army.location = army.path.front();
 		army.path.erase(army.path.begin());
