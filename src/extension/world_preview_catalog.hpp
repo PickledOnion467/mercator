@@ -345,7 +345,8 @@ struct preview_country {
 	std::vector<merchant> merchants_placed;
 	int merchant_ai_next = -1; // the AI's next merchant evaluation day (eu4.exe: every 10-24 days)
 	double advisor_budget = -1; // the AI's advisor budget post (+0x430[0]), kept month to month; -1: not set yet
-	int last_debase = INT_MIN; // the day of the last debase_currency (country +0x109c, in months there)
+	int last_debase = INT_MIN; // the day of the last debase_currency (the AI's test, preview_ai_debase)
+	int debase_months = 0; // months of debase charges in use (country +0x109c): + DEBASE_MONTHS_PER_CHARGE a charge, - 1 a month
 	int last_bankruptcy = INT_MIN; // the day the country last went bankrupt (country +0xe00, GoBankrupt FUN_14033b770)
 	std::vector<double> estate_influence, estate_land;
 	// Per estate (same order): loyalty (ESTATE_DEFAULT_LOYALTY 30 at the start; no drift toward an equilibrium yet) and

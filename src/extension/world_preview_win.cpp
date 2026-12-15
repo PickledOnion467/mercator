@@ -1570,6 +1570,20 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::go_bankrupt:
+			// The economy view's declare bankruptcy button (FUN_14033b600, then GoBankrupt).
+			if(const auto player = frontend.playing_country(); player && preview_bankruptcy_check(data.catalog, unsigned(player)) == "VOLUNTEER_BANKRUPT") {
+				preview_go_bankrupt(data.catalog, unsigned(player));
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::debase_currency:
+			// The economy view's debase currency button: one charge, the most possible with Shift (FUN_1405d4900).
+			if(const auto player = frontend.playing_country(); player) {
+				preview_debase_currency(data.catalog, unsigned(player), GetKeyState(VK_SHIFT) < 0 ? INT_MAX : 1);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::war_taxes:
 			// The economy view's raise / stop war taxes button.
 			if(const auto player = frontend.playing_country(); player) {
@@ -11188,6 +11202,25 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									<< " at_work " << preview_missionary_at(cat, province);
 							}
 							frame_profile << '\n';
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_DEBASE=1: the economy view's debase currency and declare bankruptcy buttons; prints
+					// the charges, treasury and corruption around a debase, then the bankruptcy refusal, a loan, and after.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_DEBASE").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							auto& c = cat.countries[player];
+							frame_profile << "# debase charges " << preview_debase_charges(cat, c) << " most " << preview_debase_most(cat, c) << " amount " << preview_debase_amount(cat, player)
+								<< " treasury " << c.military.treasury << " corruption " << c.corruption;
+							view.activate_ui({preview_ui_action::debase_currency, 0});
+							frame_profile << " -> treasury " << c.military.treasury << " corruption " << c.corruption << " charges " << preview_debase_charges(cat, c) << "\n";
+							frame_profile << "# bankrupt check '" << preview_bankruptcy_check(cat, player) << "'";
+							preview_take_loan(cat, player);
+							frame_profile << " loan -> '" << preview_bankruptcy_check(cat, player) << "'";
+							view.activate_ui({preview_ui_action::go_bankrupt, 0});
+							frame_profile << " -> loans " << c.military.loans.size() << " power " << c.military.power[0] << " bankruptcy " << preview_has_country_modifier(c, "bankruptcy")
+								<< " then '" << preview_bankruptcy_check(cat, player) << "'\n";
 						});
 					}
 					// MERCATOR_FRAME_PROFILE_WAR_TAXES=1: the economy view's war taxes button (war_taxes); prints the cost,

@@ -1067,6 +1067,31 @@ int main(int argc, char** argv) {
 			catalog.armies[1].state = preview_army::activity::fighting;
 			expect(preview_reorg_transfer(catalog, 1, SIZE_MAX, {0}) == SIZE_MAX, "reorg: a unit in combat reorganized");
 		}
+		// Debase currency (FUN_1405d4900 / FUN_14033e360 / FUN_1403f6e60): 5 charges stored, each the whole loan size and
+		// +2 corruption; at most ceil((90 - corruption) / 2) + 1 at once; refused above 90 corruption.
+		{
+			preview_catalog catalog;
+			catalog.defines = vanilla_defines;
+			catalog.countries.resize(2);
+			catalog.owners = {0, 1};
+			catalog.province_profiles.resize(2);
+			catalog.province_profiles[1].development = {10, 10, 10}; // loan size 6 x 0.085 x 30 = 15.3
+			auto& c = catalog.countries[1];
+			expect(preview_debase_charges(catalog, c) == 5 && preview_can_debase(catalog, c) && preview_debase_amount(catalog, 1) == 15, "debase: 5 charges of 15 ducats");
+			expect(preview_debase_currency(catalog, 1, 2) && c.military.treasury == 30 && c.corruption == 4 && c.debase_months == 24 && preview_debase_charges(catalog, c) == 3,
+				"debasing twice did not give 30 ducats and 4 corruption, or did not use two charges");
+			c.corruption = 87.5;
+			expect(preview_debase_most(catalog, c) == 3, "the most charges at 87.5 corruption is not ceil(2.5 / 2) + 1");
+			c.corruption = 90.5;
+			expect(!preview_can_debase(catalog, c) && !preview_debase_currency(catalog, 1, 1), "debased above DEBASE_MAX_CORRUPTION");
+			// Declaring bankruptcy (FUN_14033b600): needs a loan, then not again within BANKRUPTCY_DURATION years.
+			expect(preview_bankruptcy_check(catalog, 1) == "VOLUNTEER_BANKRUPT_NO_LOANS", "bankruptcy allowed without loans");
+			c.military.loans.push_back({100, 4, 60});
+			expect(preview_bankruptcy_check(catalog, 1) == "VOLUNTEER_BANKRUPT", "bankruptcy refused with a loan");
+			preview_go_bankrupt(catalog, 1);
+			c.military.loans.push_back({100, 4, 60});
+			expect(c.last_bankruptcy == int(catalog.today) && preview_bankruptcy_check(catalog, 1) == "VOLUNTEER_BANKRUPT_IN_BANKRUPT", "bankrupt twice within the duration");
+		}
 		// War taxes (FUN_14033ce70 / FUN_140384a60 / FUN_1402f36c0): PS_RAISE_WAR_TAXES x (1 + war_taxes_cost_modifier)
 		// military power a month while raised and at war, the war_taxes static then, stopped below 1 power.
 		{

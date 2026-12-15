@@ -392,6 +392,51 @@ inline bool preview_ai_debase(preview_catalog& catalog, unsigned country, int to
 	c.military.treasury += preview_loan_size(catalog, country);
 	c.corruption = std::min(100.0, c.corruption + 2.0);
 	c.last_debase = today;
+	c.debase_months += catalog.defines.get_int("NEconomy.DEBASE_MONTHS_PER_CHARGE", 12);
+	return true;
+}
+// The player's debase_currency (the economy view's button; FUN_1405d4900, the command's count 1, or the most with Shift).
+//  - Stored charges: (DEBASE_MAX_STORED_MONTHS - debase_months) / DEBASE_MONTHS_PER_CHARGE. Recharging is a month off
+//    debase_months each month (preview_advance_military_month; the rate from DEBASE_CURRENCY_EXPLAIN, "takes $MONTHS$
+//    months to recharge", inferred).
+//  - Allowed (FUN_14033e360) with a whole charge stored and corruption at most DEBASE_MAX_CORRUPTION.
+//  - At most (FUN_1403f6e60) ceil((DEBASE_MAX_CORRUPTION - corruption) / DEBASE_ADDED_CORRUPTION) + 1 charges, and the
+//    stored ones.
+//  - n charges give n x the whole loan size in ducats (+0xe3c x 6, truncated; income kind 9 as loans, FUN_140338540)
+//    and n x DEBASE_ADDED_CORRUPTION corruption (clamped to 0..100), and use n charges.
+// Not ported: the multiplayer nation-ruining rule's block (FUN_1403ed490) and a modifier 0x346b term (FUN_1402a0a20).
+inline int preview_debase_charges(preview_catalog const& catalog, preview_country const& c) {
+	const int per = std::max(1, catalog.defines.get_int("NEconomy.DEBASE_MONTHS_PER_CHARGE", 12));
+	return std::max(0, catalog.defines.get_int("NEconomy.DEBASE_MAX_STORED_MONTHS", 60) - c.debase_months) / per;
+}
+inline bool preview_can_debase(preview_catalog const& catalog, preview_country const& c) {
+	return preview_debase_charges(catalog, c) >= 1 && c.corruption <= catalog.defines.get("NEconomy.DEBASE_MAX_CORRUPTION", 90.0);
+}
+inline int preview_debase_most(preview_catalog const& catalog, preview_country const& c) {
+	const long long room = std::llround((catalog.defines.get("NEconomy.DEBASE_MAX_CORRUPTION", 90.0) - c.corruption) * 1000.0);
+	const long long added = std::llround(catalog.defines.get("NEconomy.DEBASE_ADDED_CORRUPTION", 2.0) * 1000.0);
+	int most = -1;
+	if(added != 0) {
+		const long long q = room * 1000 / added;
+		most = int(q / 1000) + (q % 1000 != 0 && q > 0 ? 1 : 0);
+	}
+	return std::min(most + 1, preview_debase_charges(catalog, c));
+}
+inline double preview_debase_amount(preview_catalog const& catalog, unsigned country) {
+	return std::floor(preview_loan_size(catalog, country));
+}
+inline bool preview_debase_currency(preview_catalog& catalog, unsigned country, int requested) {
+	if(!country || country >= catalog.countries.size()) return false;
+	auto& c = catalog.countries[country];
+	if(!preview_can_debase(catalog, c)) return false;
+	const int n = std::min(requested, preview_debase_most(catalog, c));
+	if(n <= 0) return false;
+	const double amount = preview_debase_amount(catalog, country) * n;
+	c.military.treasury += amount;
+	c.military.income_book[9] += amount;
+	c.corruption = std::clamp(c.corruption + n * catalog.defines.get("NEconomy.DEBASE_ADDED_CORRUPTION", 2.0), 0.0, 100.0);
+	c.debase_months += n * catalog.defines.get_int("NEconomy.DEBASE_MONTHS_PER_CHARGE", 12);
+	c.last_debase = int(catalog.today);
 	return true;
 }
 // GoBankrupt (eu4.exe FUN_14033b770): the date is kept (+0xe00), the `bankruptcy` static modifier is added (FUN_140337a40
@@ -401,6 +446,17 @@ inline bool preview_ai_debase(preview_catalog& catalog, unsigned country, int to
 // buildings of the last BANKRUPTCY_BUILDING_DESTRUCTION_THRESHOLD years destroyed, BANKRUPTCY_PROVINCE_DEVASTATION_GAIN
 // devastation, and the units disbanded; when the last bankruptcy is over 5 years old, +0xbd4 also loses a quarter
 // (not identified).
+// Whether the player may declare bankruptcy (the economy view's go_bankrupt button; FUN_14033b600): not within
+// NEconomy.BANKRUPTCY_DURATION years of the last one (+0xe00; VOLUNTEER_BANKRUPT_IN_BANKRUPT) and with a loan (+0xdf8;
+// VOLUNTEER_BANKRUPT_NO_LOANS). Returns the refusal key, or VOLUNTEER_BANKRUPT when allowed. A scripted trigger it also
+// evaluates (FUN_140acd3a0 +0x88, not identified) is taken as passing.
+inline std::string_view preview_bankruptcy_check(preview_catalog const& catalog, unsigned country) {
+	auto const& c = catalog.countries[country];
+	if(c.last_bankruptcy != INT_MIN && !(c.last_bankruptcy + catalog.defines.get_int("NEconomy.BANKRUPTCY_DURATION", 5) * 365 < int(catalog.today)))
+		return "VOLUNTEER_BANKRUPT_IN_BANKRUPT";
+	if(c.military.loans.empty()) return "VOLUNTEER_BANKRUPT_NO_LOANS";
+	return "VOLUNTEER_BANKRUPT";
+}
 inline void preview_go_bankrupt(preview_catalog& catalog, unsigned country) {
 	auto& c = catalog.countries[country];
 	c.last_bankruptcy = int(catalog.today);

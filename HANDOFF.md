@@ -206,6 +206,15 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Debase currency and declare bankruptcy, the player's buttons** (economy view actions debase_currency, go_bankrupt;
+  tooltips after FUN_140ec1aa0). Debase (`preview_debase_currency`, FUN_1405d4900): stored charges (DEBASE_MAX_STORED_MONTHS
+  - debase_months) / DEBASE_MONTHS_PER_CHARGE (country +0x109c, now preview_country::debase_months; -1 a month, the
+  recharge rate inferred from DEBASE_CURRENCY_EXPLAIN); allowed with a charge and corruption <= DEBASE_MAX_CORRUPTION
+  (FUN_14033e360); one charge, or with Shift the most (FUN_1403f6e60: ceil((max - corruption) / added) + 1, at most the
+  stored); n x the whole loan size in ducats and n x DEBASE_ADDED_CORRUPTION. The AI's debase also fills debase_months
+  (its own test still reads last_debase). Bankruptcy (`preview_bankruptcy_check`, FUN_14033b600): needs a loan and no
+  bankruptcy in the last BANKRUPTCY_DURATION years. Live (hook DEBASE): FRA +128 ducats, +2 corruption, 4 charges left;
+  bankruptcy cleared the loan, set the static. AI runs identical.
 - **War taxes** (`preview_set_war_taxes`, preview_country::war_taxes = country +0xd08; economy view action war_taxes,
   GFX_raise_war_tax frame 2 while raised, tooltip after FUN_140ec1aa0): while raised and at war the war_taxes static
   applies and the month costs NCountry.PS_RAISE_WAR_TAXES x (1 + war_taxes_cost_modifier) military power, clamped to

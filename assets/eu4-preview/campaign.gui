@@ -4239,8 +4239,9 @@ guiTypes = {
 					name = "economy_debase_currency"
 					position = { x = 493 y = 506 }
 					quadTextureSprite = "GFX_debase_currency"
-					# drawn enabled as EU4 shows it at the start; the action is not simulated
-					mercator_tooltip = "Debase currency: not simulated yet."
+					mercator_action = "debase_currency"
+					mercator_enabled_when = "economy_can_debase"
+					mercator_tooltip = "{economy_debase_tooltip}"
 				}
 				guiButtonType = {
 					name = "economy_take_loan"
@@ -4301,8 +4302,9 @@ guiTypes = {
 					name = "economy_go_bankrupt"
 					position = { x = 142 y = 506 }
 					quadTextureSprite = "GFX_declare_bankruptcy"
-					mercator_enabled_when = "simulation_available"
-					mercator_tooltip = "Go bankrupt: not simulated yet."
+					mercator_action = "go_bankrupt"
+					mercator_enabled_when = "economy_can_bankrupt"
+					mercator_tooltip = "{economy_bankrupt_tooltip}"
 				}
 			}
 			containerWindowType = {

@@ -1450,6 +1450,7 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 				preview_leader_upkeep(catalog, id, k) - preview_war_taxes_upkeep(catalog, id, k);
 			if(id != catalog.player) preview_ai_pool_month(catalog.defines, country, k, gain); // the AI's short-term pool (FUN_1402f36c0)
 		}
+		if(country.debase_months > 0) --country.debase_months; // debase charges recharge a month at a time (preview_debase_currency)
 		// Raised war taxes stop when the military power runs out (FUN_1402f36c0), else their modifier follows the wars.
 		if(country.war_taxes && preview_war_taxes_active(catalog, unsigned(id)) && int(country.military.power[2]) < 1) country.war_taxes = false;
 		if(country.war_taxes || preview_has_country_modifier(country, "war_taxes")) preview_sync_war_taxes_modifier(catalog, unsigned(id));
