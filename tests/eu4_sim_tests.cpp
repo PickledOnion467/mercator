@@ -802,6 +802,41 @@ int main(int argc, char** argv) {
 			{ preview_catalog catalog; setup(catalog, 1.0, 100, "factor = 12 modifier = { factor = 3 always = yes }"); preview_ai_embrace_month(catalog, 1, nullptr);
 				expect(embraced(catalog), "a holding modifier multiplies the weight (12 x 3 x 1.0 >= 25)"); }
 		}
+		// Split in half (FUN_14147fa70, FUN_140d63920, FUN_140d63700): ceil(n / 2) leave, shared per kind (floor of the
+		// ratio, the shortfall to infantry first), the first of each kind in army order; refused in combat or retreating.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = true;
+			catalog.countries[1].army_names = {L"First", L"Second"};
+			catalog.unit_types.resize(3);
+			catalog.unit_types[0].kind = "infantry"; catalog.unit_types[1].kind = "cavalry"; catalog.unit_types[2].kind = "artillery";
+			preview_army a;
+			a.owner = 1; a.location = 5; a.name = L"First"; a.general = L"G";
+			// 5 infantry, 3 cavalry, 1 artillery, interleaved: n = 9, take 5, ratio 0.555 -> 2 / 1 / 0, shortfall 2 to infantry.
+			for(const int t : {0, 1, 0, 2, 1, 0, 0, 1, 0}) { preview_regiment r{}; r.type = uint16_t(t); r.home = uint16_t(a.units.size()); a.units.push_back(r); }
+			catalog.armies.push_back(a);
+			const auto half = preview_split_army(catalog, 0);
+			expect(half == 1, "the split made no new army");
+			if(half == 1) {
+				auto const& h = catalog.armies[1];
+				auto const& o = catalog.armies[0];
+				int inf = 0, cav = 0, art = 0;
+				for(auto const& r : h.units) (r.type == 0 ? inf : r.type == 1 ? cav : art)++;
+				expect(h.units.size() == 5 && inf == 4 && cav == 1 && art == 0 && o.units.size() == 4, "the split did not share the regiments as FUN_140d63920");
+				expect(h.units[0].home == 0 && h.units[1].home == 1 && h.units[2].home == 2 && h.units[3].home == 5 && h.units[4].home == 6,
+					"the split did not take the first regiments of each kind");
+				expect(h.name == L"Second" && h.location == 5 && h.general.empty() && o.general == L"G", "the new half's name, place or general is wrong");
+			}
+			catalog.armies[0].state = preview_army::activity::retreating;
+			expect(preview_split_refusal(catalog, 0) == "NO_REORGANISE_UNIT_RETREATING" && preview_split_army(catalog, 0) == SIZE_MAX, "a retreating army split");
+			catalog.armies[0].state = preview_army::activity::idle;
+			catalog.armies[0].battle = 0;
+			expect(preview_split_refusal(catalog, 0) == "NO_REORGANISE_UNIT_IN_COMBAT", "an army in battle could split");
+			catalog.armies[0].battle = UINT_MAX;
+			catalog.armies[0].units.resize(1);
+			expect(!preview_split_refusal(catalog, 0).empty(), "a one-regiment army could split");
+		}
 		// Policies (FUN_140958e10 enact, FUN_1409594d0 repeal, FUN_14095a000 cost): both idea groups full, one per policy,
 		// up to the possible number; locked for MINIMUM_POLICY_TIME years; active beyond the free cost POLICY_COST a month.
 		{

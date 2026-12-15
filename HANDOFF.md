@@ -158,6 +158,14 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   DirectShow `sound::audio_instance` at asset volume x master x interface volume. Hidden-window runs are silent.
   Open: eu4.exe's own `default_clicksound` (string 141ff5fac, no direct code reference found) is untraced; event,
   war, peace, tab and unit sounds (declarewar, peace_accepted, tab_*, army_click...) are not wired yet; no music.
+- **Split in half** (troop panel `army_card_action_0`, `preview_split_army`). From eu4.exe:
+  - button FUN_14147fa70: ceil(n / 2) regiments leave;
+  - check FUN_140d63fc0 / FUN_140d45de0: refused in combat, retreating, or embarked (NO_REORGANISE_UNIT_*); needs two
+    or more regiments;
+  - shares FUN_140d63920: per kind floor(count x truncated ratio), the shortfall filled kind by kind (infantry first);
+  - FUN_140d63700: the first regiments of each kind in army order.
+  The general stays. The new army is named as a recruit's and becomes the selection. Live: FRA 10 inf / 3 cav -> 6/1 leave;
+  TUR 11/4 -> 6/2 (`MERCATOR_FRAME_PROFILE_SPLIT=1`). Not ported: garrisons, locks, condottieri, mercenary companies.
 - **Policies** (common/policies; decisions page slots and the `new_policy_window` picker). Rules from eu4.exe:
   - enact (FUN_140958e10): refused if already active, if potential/allow fail, or at the category's possible number;
   - repeal (FUN_1409594d0): locked for MINIMUM_POLICY_TIME x 365 days;

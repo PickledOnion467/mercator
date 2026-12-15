@@ -180,6 +180,68 @@ inline bool preview_at_war(preview_catalog const& catalog, unsigned a, unsigned 
 	}
 	return false;
 }
+// Split in half (the army panel's split_half button, eu4.exe FUN_14147fa70 / FUN_14147f8c0, command FUN_140d63680).
+// Allowed (FUN_140d63fc0 / FUN_140d45de0) for an army of two or more regiments that is not in combat
+// (NO_REORGANISE_UNIT_IN_COMBAT), not retreating (NO_REORGANISE_UNIT_RETREATING) and, for a land army, not at sea
+// (NO_REORGANISE_UNIT_EMBARKED). Not ported, as Mercator has none of them: garrisons, locked units, condottieri,
+// mercenary companies, fleets on transfer.
+inline std::string_view preview_split_refusal(preview_catalog const& catalog, size_t index) {
+	if(index >= catalog.armies.size()) return "NO_UNIT";
+	auto const& army = catalog.armies[index];
+	if(army.units.size() < 2) return "NO_UNIT";
+	if(army.battle != UINT_MAX || army.state == preview_army::activity::fighting) return "NO_REORGANISE_UNIT_IN_COMBAT";
+	if(army.state == preview_army::activity::retreating) return "NO_REORGANISE_UNIT_RETREATING";
+	if(!army.navy && army.location < catalog.water_province.size() && catalog.water_province[army.location]) return "NO_REORGANISE_UNIT_EMBARKED";
+	return {};
+}
+// The split: ceil(n / 2) regiments (FUN_14147fa70) leave for a new army in the same province. FUN_140d63920 shares them
+// over the seven unit kinds (infantry, cavalry, artillery, heavy, light, galley, transport): each kind gets
+// floor(count x take / n) with the ratio truncated to thousandths, and the shortfall is filled kind by kind in that order
+// up to each kind's count. FUN_140d63700 then moves the first regiments of each kind in the army's order. The general
+// stays. Returns the new army's index, or SIZE_MAX when refused.
+inline size_t preview_split_army(preview_catalog& catalog, size_t index) {
+	if(!preview_split_refusal(catalog, index).empty()) return SIZE_MAX;
+	static constexpr std::array<std::string_view, 7> kinds{"infantry", "cavalry", "artillery", "heavy_ship", "light_ship", "galley", "transport"};
+	const auto kind_of = [&](preview_regiment const& r) {
+		if(r.type >= catalog.unit_types.size()) return size_t(7);
+		return size_t(std::ranges::find(kinds, std::string_view(catalog.unit_types[r.type].kind)) - kinds.begin());
+	};
+	auto& army = catalog.armies[index];
+	const int n = int(army.units.size());
+	const int take = (n * 1000 + 1999) / 2000;
+	std::array<int, 7> count{}, share{};
+	for(auto const& r : army.units) if(const auto k = kind_of(r); k < 7) ++count[k];
+	int total = 0;
+	for(const int c : count) total += c;
+	const int want = std::min(take, total);
+	if(want < 1) return SIZE_MAX;
+	const long long ratio = (long long)want * 1000 * 1000 / ((long long)total * 1000);
+	int sum = 0;
+	for(size_t k = 0; k < 7; ++k) sum += share[k] = int(count[k] * 1000LL * ratio / 1000 / 1000);
+	for(size_t k = 0; k < 7 && sum < want;) {
+		if(share[k] < count[k]) ++share[k], ++sum;
+		else ++k;
+	}
+	preview_army half;
+	half.owner = army.owner;
+	half.location = army.location;
+	half.navy = army.navy;
+	std::vector<preview_regiment> keep;
+	for(auto const& r : army.units) {
+		const auto k = kind_of(r);
+		if(k < 7 && share[k] > 0) { --share[k]; half.units.push_back(r); }
+		else keep.push_back(r);
+	}
+	army.units = std::move(keep);
+	// The new army's name as a recruited one's (preview_advance_recruitment): the country's next army or fleet name.
+	if(half.owner < catalog.countries.size()) {
+		auto const& names = half.navy ? catalog.countries[half.owner].fleet_names : catalog.countries[half.owner].army_names;
+		const auto existing = size_t(std::ranges::count_if(catalog.armies, [&](auto const& a) { return a.owner == half.owner && a.navy == half.navy; }));
+		half.name = existing < names.size() ? names[existing] : std::wstring(half.navy ? L"Fleet " : L"Army ") + std::to_wstring(existing + 1);
+	}
+	catalog.armies.push_back(std::move(half));
+	return catalog.armies.size() - 1;
+}
 
 // Disbanding an army or fleet (eu4.exe FUN_1403428c0, the check; localisation DISBAND_UNIT_CANT). Refused while it
 // fights (EStopMissionReason_InCombat); a land army also in a province whose controller is at war with its owner

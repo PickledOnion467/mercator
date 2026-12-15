@@ -17519,8 +17519,9 @@ guiTypes = {
 				name = "army_card_action_0"
 				position = { x = 380 y = 262 }
 				quadTextureSprite = "GFX_unitpanel_button_split_in_half02"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Split in half: not simulated yet."
+				mercator_action = "army_split"
+				mercator_enabled_when = "army_can_split"
+				mercator_tooltip = "{army_split_tooltip}"
 			}
 			guiButtonType = {
 				name = "army_card_action_1"
