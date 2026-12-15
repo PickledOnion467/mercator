@@ -17981,8 +17981,9 @@ guiTypes = {
 				name = "army_selection_merge"
 				position = { x = 445 y = 210 }
 				quadTextureSprite = "GFX_multi_merge_button"
-				mercator_enabled_when = "simulation_available"
-				mercator_tooltip = "Merge the selected armies: not simulated yet."
+				mercator_action = "army_merge"
+				mercator_enabled_when = "army_can_merge"
+				mercator_tooltip = "{army_merge_tooltip}"
 			}
 			guiButtonType = {
 				name = "army_selection_deselect"

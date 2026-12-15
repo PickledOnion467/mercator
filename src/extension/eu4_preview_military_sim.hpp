@@ -435,6 +435,63 @@ inline std::vector<uint16_t> preview_find_path(preview_catalog const& catalog, u
 	return path;
 }
 
+// Merging the selected units (the selection bar's merge button FUN_1414813a0, command vtable 0x141d1dbd8: validity
+// FUN_140d60d10, execute FUN_140d60020; the tooltip check FUN_141480d00 with the per-unit FUN_140d45de0). Refused with
+// fewer than two units (NO_REORGANISE_SINGLE_UNIT), units of another country (NO_MERGE_UNITS_OF_DIFFERENT_COUNTRIES), in
+// other provinces (NO_REORGANISE_UNITS_DIFFERENT_LOCATION), a unit in combat (NO_REORGANISE_UNIT_IN_COMBAT) or retreating
+// (NO_REORGANISE_UNIT_RETREATING); armies and fleets never merge together (the validity check fails, with no text).
+// Not modelled: mercenary companies, mothballed fleets, embarked armies.
+inline std::string preview_merge_refusal(preview_catalog const& catalog, std::vector<int> const& units) {
+	std::vector<preview_army const*> list;
+	for(const int u : units)
+		if(u >= 0 && size_t(u) < catalog.armies.size() && !catalog.armies[size_t(u)].units.empty()) list.push_back(&catalog.armies[size_t(u)]);
+	if(list.size() < 2) return "NO_REORGANISE_SINGLE_UNIT";
+	for(auto const* a : list) {
+		if(a->owner != list.front()->owner) return "NO_MERGE_UNITS_OF_DIFFERENT_COUNTRIES";
+		if(a->location != list.front()->location) return "NO_REORGANISE_UNITS_DIFFERENT_LOCATION";
+		if(a->state == preview_army::activity::fighting) return "NO_REORGANISE_UNIT_IN_COMBAT";
+		if(a->state == preview_army::activity::retreating) return "NO_REORGANISE_UNIT_RETREATING";
+		if(a->navy != list.front()->navy) return "MERGE_UNITS";
+	}
+	return {};
+}
+// The merge itself (FUN_140d60020): the units join the selected unit standing first in the province (here the lowest
+// slot), which keeps its own march. A merged unit's leader takes over when the kept unit has none, or when its pips weigh
+// more: fire, shock, maneuver, siege weighted 1, 1, 2, 2 for generals and conquistadors (DAT_141c34380) and 0, 2, 1, 1
+// for admirals and explorers (DAT_141cbc218), the displaced leader going back to the pool. Units attached to a merged
+// unit now follow the kept one. Returns the kept unit, or SIZE_MAX when refused.
+inline size_t preview_merge_armies(preview_catalog& catalog, std::vector<int> const& units) {
+	if(!preview_merge_refusal(catalog, units).empty()) return SIZE_MAX;
+	size_t keep = SIZE_MAX;
+	for(const int u : units)
+		if(u >= 0 && size_t(u) < catalog.armies.size() && !catalog.armies[size_t(u)].units.empty()) keep = std::min(keep, size_t(u));
+	auto& into = catalog.armies[keep];
+	const auto weight = [](preview_army const& a) {
+		static constexpr std::array<int, 4> land{1, 1, 2, 2}, naval{0, 2, 1, 1};
+		auto const& w = a.navy ? naval : land;
+		return w[0] * a.general_pips[0] + w[1] * a.general_pips[1] + w[2] * a.general_pips[2] + w[3] * a.general_pips[3];
+	};
+	for(const int u : units) {
+		if(u < 0 || size_t(u) >= catalog.armies.size() || size_t(u) == keep || catalog.armies[size_t(u)].units.empty()) continue;
+		auto& from = catalog.armies[size_t(u)];
+		into.units.insert(into.units.end(), from.units.begin(), from.units.end());
+		if(!from.general.empty() && (into.general.empty() || weight(into) < weight(from))) {
+			into.general = from.general;
+			into.general_pips = from.general_pips;
+			into.leader = from.leader;
+		}
+		from.units.clear();
+		from.general.clear();
+		from.leader = -1;
+		from.path.clear();
+		from.state = preview_army::activity::idle;
+		from.attached_to = UINT_MAX;
+		for(auto& other : catalog.armies)
+			if(other.attached_to == unsigned(u)) other.attached_to = &other == &into ? UINT_MAX : unsigned(keep);
+	}
+	return keep;
+}
+
 inline float preview_step_days(preview_catalog const& catalog, uint16_t from, uint16_t to, glm::vec2 map_size,
 		preview_military_sim_rules const* rules_override = nullptr) {
 	auto const& rules = rules_override ? *rules_override : catalog.sim_rules;

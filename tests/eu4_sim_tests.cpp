@@ -1046,6 +1046,29 @@ int main(int argc, char** argv) {
 			preview_toggle_attach(catalog, 1);
 			expect(catalog.armies[1].attached_to == UINT_MAX, "attach did not toggle off");
 		}
+		// Merging (FUN_140d60d10 / FUN_140d60020): the lowest slot keeps the units; the better-weighted leader stays.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			preview_army a, b, c, away;
+			a.owner = b.owner = away.owner = 1;
+			c.owner = 2;
+			a.location = b.location = c.location = 1;
+			away.location = 2;
+			a.units = {{0, 1.f, 1.f}};
+			b.units = {{0, 1.f, 1.f}, {0, 1.f, 1.f}};
+			c.units = away.units = {{0, 1.f, 1.f}};
+			a.general = L"A"; a.general_pips = {3, 3, 0, 0}; // land weight 6
+			b.general = L"B"; b.general_pips = {0, 0, 2, 2}; // land weight 8
+			catalog.armies = {a, b, c, away};
+			expect(preview_merge_refusal(catalog, {0}) == "NO_REORGANISE_SINGLE_UNIT" && preview_merge_refusal(catalog, {0, 2}) == "NO_MERGE_UNITS_OF_DIFFERENT_COUNTRIES" &&
+				preview_merge_refusal(catalog, {0, 3}) == "NO_REORGANISE_UNITS_DIFFERENT_LOCATION", "merge refusals");
+			catalog.armies[2].attached_to = 1;
+			catalog.armies[2].owner = 1;
+			expect(preview_merge_armies(catalog, {1, 0}) == 0 && catalog.armies[0].units.size() == 3 && catalog.armies[1].units.empty() && catalog.armies[0].general == L"B",
+				"merge: the first slot keeps all regiments and the heavier-weighted general");
+			expect(catalog.armies[2].attached_to == 0, "a unit attached to a merged army did not move to the kept one");
+		}
 		// Consolidate regiments (FUN_1401a5610 check, FUN_140d691f0 merge, FUN_140adde10 morale by men).
 		{
 			preview_catalog catalog;

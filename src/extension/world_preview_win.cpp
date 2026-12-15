@@ -884,6 +884,7 @@ struct preview {
 		selected_army = selected_armies.empty() ? -1 : selected_armies.front();
 		frontend.selected_army = selected_army;
 		frontend.selected_count = unsigned(selected_armies.size());
+		frontend.selected_list = selected_armies;
 		if(selected_army >= 0) frontend.close_province();
 		frontend.invalidate();
 	}
@@ -1511,6 +1512,20 @@ struct preview {
 		case preview_ui_action::leader_close:
 			frontend.leader_select_army = -1;
 			frontend.invalidate();
+			break;
+		case preview_ui_action::army_merge:
+			// The selection bar's merge: the kept unit becomes the selection.
+			if(const auto player = frontend.playing_country(); player && selected_armies.size() >= 2 && std::ranges::all_of(selected_armies, [&](int u) {
+					return u >= 0 && size_t(u) < data.catalog.armies.size() && data.catalog.armies[size_t(u)].owner == unsigned(player); })) {
+				if(const auto kept = preview_merge_armies(data.catalog, selected_armies); kept != SIZE_MAX) {
+					selected_army = int(kept);
+					selected_armies.assign(1, int(kept));
+					frontend.selected_army = int(kept);
+					frontend.selected_count = 1;
+					frontend.selected_list = selected_armies;
+				}
+				frontend.invalidate();
+			}
 			break;
 		case preview_ui_action::army_attach:
 		case preview_ui_action::army_allow_attach:
@@ -11059,6 +11074,28 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									<< " at_work " << preview_missionary_at(cat, province);
 							}
 							frame_profile << '\n';
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_MERGE=1: the player's largest idle army is split (army_split), both halves are
+					// selected, and the selection bar's merge (army_merge) joins them again; prints the tooltip and the result.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_MERGE").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							size_t pick = SIZE_MAX;
+							for(size_t i = 0; i < cat.armies.size(); ++i)
+								if(cat.armies[i].owner == player && !cat.armies[i].navy && cat.armies[i].path.empty() && cat.armies[i].units.size() >= 2 &&
+										(pick == SIZE_MAX || cat.armies[i].units.size() > cat.armies[pick].units.size())) pick = i;
+							if(pick == SIZE_MAX) { frame_profile << "# merge no army\n"; return; }
+							const size_t before = cat.armies[pick].units.size();
+							view.selected_army = int(pick); view.selected_armies.assign(1, int(pick)); view.frontend.selected_army = int(pick); view.frontend.selected_count = 1;
+							view.activate_ui({preview_ui_action::army_split});
+							const int half = view.selected_army;
+							view.selected_armies = {half, int(pick)}; view.frontend.selected_count = 2; view.frontend.selected_list = view.selected_armies;
+							frame_profile << "# merge split " << pick << " (" << before << ") -> " << cat.armies[pick].units.size() << " + " << cat.armies[size_t(half)].units.size()
+								<< " refusal '" << preview_merge_refusal(cat, view.selected_armies) << "'\n";
+							view.activate_ui({preview_ui_action::army_merge});
+							frame_profile << "# merge kept " << view.selected_army << " regiments " << cat.armies[size_t(view.selected_army)].units.size() << " other " << cat.armies[size_t(half) == size_t(view.selected_army) ? pick : size_t(half)].units.size() << '\n';
 						});
 					}
 					// MERCATOR_FRAME_PROFILE_ATTACH=1: the player's largest idle army is split in half (army_split), the new half

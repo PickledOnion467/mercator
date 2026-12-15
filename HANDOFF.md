@@ -206,6 +206,11 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Also new: the add_accepted_culture / remove_accepted_culture effects (were unhandled). Live (hook CULTURE): TUR
   demotes Bulgarian (96 -> 86 dip, unrest +7 = 5 + the non-accepted term), CAS Galician refused TOO_MANY. AI runs
   identical to spd-*. Approximation: empires' auto-accepted group cultures count against the slots.
+- **Merge selected units** (`preview_merge_refusal`, `preview_merge_armies`; selection bar army_merge): validity
+  FUN_140d60d10 / execute FUN_140d60020. Same owner and province, none fighting or retreating, armies and fleets apart;
+  the lowest slot keeps everything; the leader with the higher weighted pips stays (1,1,2,2 land, 0,2,1,1 naval:
+  DAT_141c34380 / DAT_141cbc218). Live (hook MERGE, FRA): 13 -> 6 + 7 -> 13. Not modelled: mercenary companies,
+  mothballed fleets, embarked armies. AI runs identical to spd-*.
 - **Attach / allow attach** (`preview_can_attach`, `preview_toggle_attach`, preview_army::attached_to / allow_attach;
   unit panel buttons army_attach / army_allow_attach): check FUN_141487390 over the province's units with
   FUN_140d565b0 (same kind, friendly owner, own or allow-attach target, target not attached or fighting, neither
