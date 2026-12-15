@@ -2524,6 +2524,37 @@ Scratchpad `cmptp.py` compares the `tp=` of the unrest lines with each province'
 
 `merchant_republic_mechanics_modifier` (`state_governing_cost` +0.25) applies to every country whose reforms have `can_form_trade_league` (`plutocratic_reform`, `veche_republic`, `merchants_reform` ...), not only `is_merchant_republic`. In the 1445 save (6 DLCs) many Asian monarchies were moved to `plutocratic_reform` at the start, and their capital states cost 0.25 × development (Lan Na 55 × 0.25 = 13.75, Pegu 47 → 11.75, Samboja 31 → 7.75). Novgorod's veche and Vijayanagar, Ayutthaya, Khmer and Lan Xang were about 30% low here. `MERCATOR_PROVINCE_DUMP=ALL` writes `gov TAG used capacity reforms...`; scratchpad `cmpgov.py` compares it with the save's `used_governing_capacity`. Within 1%: 664 of 665 (601); the last is Waikato (4 against 0.04).
 
+## Start army composition and placement (2026-12-15, partly traced)
+
+Composition (FUN_1403771b0, implemented): regiments = STARTING_ARMY_SIZE x the land force limit. The cavalry share is
+infantry cost / (infantry + cavalry cost). With an artillery type, artillery takes the next 100 thousandths. Without
+an infantry type, the infantry share goes to cavalry: Anbennar's centaurs raise only cavalry (Harbor #463). A
+regiment whose type the country lacks is not created. Each created regiment counts 400 toward the manpower draw.
+Each regiment's home comes from the linked list at country +0x14b0 -> +0x338, taken in turn and wrapping.
+
+Grouping and placement (FUN_1403763a0, not implemented):
+- Army size cap FUN_1403ed2f0 = 15 x (1 + country +0x2440 -> +0x8c) x (1 + min(50, modifier at +0xd18) / 100).
+  The armies number regiments / cap, rounded up.
+- The first army goes to the capital (+0x14b8) when the capital's owner is the country, else to the first province of
+  the +0x1348 list.
+- Then for each entry of the country list +0x13d8 that passes FUN_14019c850 or holds more than 5 provinces:
+  count / 8 armies (at least 1), one fewer for the capital's own list (+0x14b0 -> +0x338). This stops once enough
+  armies exist and their capacity covers the regiments.
+- Each army's province is FUN_140375de0's pick among that list's unused provinces, by the highest score:
+  - start from supply limit (FUN_1409fbce0, the TERRAIN_COLON tooltip) + 2000 x fort level (+0x2de0) + 1000;
+  - x 1.5 when the province's +0x468 tag differs from the country's;
+  - + 10000 for each non-sea neighbour (adjacency type != 3) whose owner is a foreign country that is either in the
+    country's list +0x1548 or not one of the special tags REB/PIR/NAT.
+  The army's capacity is the summed (province +0x3e4 + the capital's value) / 1000, divided by 10 for a province
+  without +0x2e0.
+- Leftover regiments go into extra armies picked from the capital's list.
+- Regiments are then spread over the armies in proportion to their capacity (from line 350 of the decompile on).
+
+Unidentified: the +0x13d8 entries (taken to be the country's states or areas with their province counts),
+FUN_14019c850, the +0x1548 list, and the +0x338 list's order. Mercator still places start armies at the capital and
+the next most developed provinces, and gives regiments homes in descending base manpower. So Anbennar's setup
+kill_units at I78's 5146 and 5134 finds no units there (Harbor #486).
+
 ## Army tradition: maintained forts, and rulers' skills in upper case
 
 **`maintained_forts`** (traced: `FUN_140933b90` / `FUN_1403eca90`; `FORT_PER_DEV_RATIO` 50) is a static scaled by min(1, 50 × Σ over owned, unmothballed fort provinces of min(1, fort level / the country's highest) / total development). It gives `army_tradition` +1 a year and `nobles_loyalty_modifier_forts` +0.1. Mercator had no such term, so army tradition only decayed: the 1445 save has Hungary 5 → 5.29 and Denmark 9 → 9.23. The country's highest level is taken from its own forts (eu4.exe: country +0x2020).
