@@ -1680,6 +1680,13 @@ struct preview {
 			dump << '\n';
 		}
 		for(auto const& [who, which] : data.catalog.decisions_taken) dump << "decision " << who << ' ' << which << '\n';
+		// Countries with active policies: the three powers, then each policy's key and the day it was enacted.
+		for(auto const& k : data.catalog.countries) {
+			if(!k.owned || k.active_policies.empty()) continue;
+			dump << "policies " << k.tag << ' ' << k.military.power[0] << ' ' << k.military.power[1] << ' ' << k.military.power[2];
+			for(auto const& a : k.active_policies) dump << ' ' << data.catalog.policies[a.policy].key << '@' << a.day;
+			dump << '\n';
+		}
 		dump << "pending " << data.catalog.pending_events.size() << " wars " << data.catalog.wars.size() << '\n';
 		{
 			size_t claims = 0, own = 0, dead = 0;
@@ -10766,25 +10773,34 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					// MERCATOR_FRAME_PROFILE_DECISION=1: also press the decisions page's execute button on the first decision the
 					// player can take, as a click sends it.
-					// MERCATOR_FRAME_PROFILE_POLICY=1: give the player aristocracy and innovativeness ideas complete (a test setup:
-					// no country has two full groups in 1444), then press the first administrative slot and the_combination_act.
+					// MERCATOR_FRAME_PROFILE_POLICY=1: a test setup (no country has full idea groups in 1444). First the_combination_act
+					// through the picker without the groups (refused), then with aristocracy, innovativeness and economic ideas
+					// complete: the_combination_act and the_court_of_wards_and_liveries, two administrative policies, so one costs
+					// POLICY_COST a month (compare the state dump's administrative power with a run without this hook).
 					if(!env_text(L"MERCATOR_FRAME_PROFILE_POLICY").empty()) view.sim_transaction([&] {
 						auto& cat = view.data.catalog;
 						const unsigned player = unsigned(view.frontend.playing_country());
 						auto& k = cat.countries[player];
+						const auto find = [&](std::string_view key) { for(size_t q = 0; q < cat.policies.size(); ++q) if(cat.policies[q].key == key) return q + 1; return size_t(0); };
+						const size_t combination = find("the_combination_act"), wards = find("the_court_of_wards_and_liveries");
+						view.activate_ui({preview_ui_action::policy_slot, 1});
+						const auto refused = preview_policy_refusal(cat, player, combination - 1, view.frontend.event_year);
+						view.activate_ui({preview_ui_action::policy_choose, unsigned(combination)});
+						frame_profile << "# policy refused " << refused << " active " << k.active_policies.size() << '\n';
 						k.idea_choices.clear();
 						for(size_t g = 0; g < cat.idea_groups.size(); ++g)
-							if(cat.idea_groups[g].key == "aristocracy_ideas" || cat.idea_groups[g].key == "innovativeness_ideas")
+							if(cat.idea_groups[g].key == "aristocracy_ideas" || cat.idea_groups[g].key == "innovativeness_ideas" || cat.idea_groups[g].key == "economic_ideas")
 								k.idea_choices.push_back({uint16_t(g), uint8_t(cat.idea_groups[g].idea_modifiers.size())});
-						size_t combination = cat.policies.size();
-						for(size_t q = 0; q < cat.policies.size(); ++q) if(cat.policies[q].key == "the_combination_act") combination = q;
 						const double before = preview_country_modifier(k, "production_efficiency");
-						view.activate_ui({preview_ui_action::policy_slot, 1});
-						const int picker = view.frontend.policy_select_category;
-						if(combination < cat.policies.size()) view.activate_ui({preview_ui_action::policy_choose, unsigned(combination + 1)});
-						frame_profile << "# policy loaded " << cat.policies.size() << " groups " << k.idea_choices.size() << " picker " << picker << "->" << view.frontend.policy_select_category
-							<< " active " << k.active_policies.size() << " production_efficiency " << before << "->"
-							<< preview_country_modifier(k, "production_efficiency") << " adm_cost " << preview_policy_cost(cat.defines, k, 0) << '\n';
+						view.activate_ui({preview_ui_action::policy_choose, unsigned(combination)});
+						view.activate_ui({preview_ui_action::policy_slot, 2});
+						view.activate_ui({preview_ui_action::policy_choose, unsigned(wards)});
+						frame_profile << "# policy loaded " << cat.policies.size() << " picker " << view.frontend.policy_select_category << " active " << k.active_policies.size()
+							<< " production_efficiency " << before << "->" << preview_country_modifier(k, "production_efficiency") << " adm_cost " << preview_policy_cost(cat.defines, k, 0)
+							<< " adm " << k.military.power[0] << " gain " << preview_monthly_power(cat.defines, k, 0) << " repeal_day " << preview_policy_repeal_day(cat, k, combination - 1)
+							<< " today " << cat.today << '\n';
+						view.activate_ui({preview_ui_action::policy_slot, 1}); // the lock: no repeal
+						frame_profile << "# policy after repeal click active " << k.active_policies.size() << '\n';
 					});
 					// MERCATOR_FRAME_PROFILE_ARMY=1: select the player's first army, press next, go to and disband, as clicks do.
 					if(!env_text(L"MERCATOR_FRAME_PROFILE_ARMY").empty()) view.sim_transaction([&] {

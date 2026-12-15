@@ -832,6 +832,13 @@ int main(int argc, char** argv) {
 				auto& k = catalog.countries[1];
 				expect(preview_enact_policy(catalog, 1, 0, 1444) && std::abs(k.start_modifiers["production_efficiency"] - 0.2) < 1e-9, "enacting did not apply the modifiers");
 				expect(preview_policy_refusal(catalog, 1, 0, 1444) == "ALREADY_HAS_POLICY", "an active policy could be enacted twice");
+				{
+					const auto doc = mercator::eu4::script::parse("t = { has_active_policy = p0 } u = { has_active_policy = p1 }");
+					const preview_trigger_scope scope{&catalog, 1, 1444};
+					const auto t = doc.nodes[0].first_child;
+					expect(preview_eval_trigger(doc, t, scope) == true && preview_eval_trigger(doc, doc.nodes[t].next_sibling, scope) == false,
+						"has_active_policy did not read the active policies");
+				}
 				expect(preview_policy_cost(catalog.defines, k, 0) == 0, "the first policy is free");
 				expect(preview_enact_policy(catalog, 1, 1, 1444) && preview_policy_cost(catalog.defines, k, 0) == 1 && preview_policy_cost(catalog.defines, k, 1) == 0,
 					"a second administrative policy costs 1 a month in its category only");

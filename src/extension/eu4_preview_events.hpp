@@ -1736,10 +1736,12 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	if(node.key == "uses_devotion"sv && (yes || no) && c.gov_known) return c.gov_devotion == yes;
 	// uses_piety / uses_karma / ... = yes: the country's religion has that flag.
 	if(node.key.starts_with("uses_") && (yes || no)) return catalog.religion_uses.contains(c.religion_key + ":" + node.key) == yes;
-	// None in the preview yet: former colonial nations, revolutions, policies (the player's or the AI's choice).
+	// None in the preview yet: former colonial nations, revolutions.
 	if(node.key == "is_former_colonial_nation"sv && (yes || no)) return no;
 	if(node.key == "revolution_target_exists"sv && (yes || no)) return no;
-	if(node.key == "has_active_policy"sv) return false;
+	// has_active_policy = <policy>: the policy is among the country's active ones (preview_enact_policy).
+	if(node.key == "has_active_policy"sv)
+		return std::ranges::any_of(c.active_policies, [&](auto const& a) { return a.policy < catalog.policies.size() && catalog.policies[a.policy].key == value; });
 	// <religion> = N / <trade good> = N (country scope): at least N owned provinces of that religion / producing it.
 	if(!scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
 		if(catalog.goods_keys_seen.empty())

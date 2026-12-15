@@ -167,6 +167,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   State: `preview_country::active_policies` (transferred with the campaign capture; Codex's frame needs it for
   native saves). Sim tests include a modded cost, free count and lock. Live: `MERCATOR_FRAME_PROFILE_POLICY=1` gives
   the player two full groups (a test setup) and enacts the_combination_act through the slot and picker.
+  `has_active_policy` reads the active policies. The state dump writes `policies <tag> <adm> <dip> <mil>
+  <key>@<day>...` for countries with any. Live FRA check (hook at day 30, unthreaded): refused without the groups
+  (NO_POLICY_AVAILABLE); two administrative policies enacted; administrative power +5 per month (gain 6 - cost 1)
+  at both month ticks; production efficiency 0.02 -> 0.22; a repeal click inside the lock changed nothing.
   Not done: the AI never enacts policies (ai_will_do unused); the picker is Mercator's layout, not EU4's.
 - **Troop panel: disband, go to, next, previous.** `preview_disband_refusal` / `preview_disband_army`
   (eu4_preview_military_sim.hpp, eu4.exe FUN_1403428c0): refused in battle, in a province an enemy controls
