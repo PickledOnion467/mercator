@@ -94,6 +94,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     and countries with +0xd28 set (unknown, not done). REB, first, takes a once-only event any country qualifies
     for (Anbennar centaur.3). A due AI copy of a once-only event now counts as spent, as TriggerEvent marks it at
     once; REB/PIR/NAT run their events. Vanilla's day-5 events are unchanged.
+  - PREV = { } from a province scope entered from a country now enters that country (it was skipped), and
+    infantry/cavalry/artillery = PREV there raises the country's regiment in that province: Anbennar's centaur.3 and
+    centaur.200 give I72/I74 four cavalry in original EU4 (Harbor #452/#456, observed, not traced in eu4.exe).
+  - Disaster progress and moving lists are sized independently (#447: a restored record may carry only progress).
   - Disaster slots (Harbor #405): the country reset FUN_1402e1a30 sizes and zeroes progress (+0xcb0) and moving
     (+0xcc8) to the disaster count, and the save reader keeps a missing vector empty. Mercator sizes every country's
     slots at the start, and add_disaster_progress changes nothing without a slot. Still differs: the monthly update

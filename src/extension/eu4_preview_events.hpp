@@ -4789,10 +4789,14 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		ctx.province = outer_province;
 		return;
 	}
-	if(node.block && (key == "ROOT"sv || key == "root"sv || key == "Root"sv || key == "FROM"sv || key == "from"sv || key == "From"sv || key == "overlord"sv || key == "owner"sv || key == "controller"sv ||
+	// PREV = { } from a province scope entered from a country (capital_scope = { PREV = { cavalry = PREV } }, Anbennar's
+	// centaur.3): that country, with the province as its PREV.
+	const bool prev_block = node.block && ctx.province && ctx.prev_here() && (key == "PREV"sv || key == "prev"sv || key == "Prev"sv);
+	if(prev_block || node.block && (key == "ROOT"sv || key == "root"sv || key == "Root"sv || key == "FROM"sv || key == "from"sv || key == "From"sv || key == "overlord"sv || key == "owner"sv || key == "controller"sv ||
 			(key.size() == 3 && std::isupper(static_cast<unsigned char>(key[0])) && catalog.tag_index.contains(key)))) {
 		unsigned who = 0;
-		if(key == "ROOT"sv || key == "root"sv || key == "Root"sv) who = ctx.root ? ctx.root : ctx.country;
+		if(prev_block) who = ctx.prev_here();
+		else if(key == "ROOT"sv || key == "root"sv || key == "Root"sv) who = ctx.root ? ctx.root : ctx.country;
 		else if(key == "FROM"sv || key == "from"sv || key == "From"sv) who = ctx.from;
 		else if(key == "overlord"sv) who = c.overlord;
 		else if(key == "owner"sv) who = ctx.province < catalog.owners.size() ? catalog.owners[ctx.province] : 0u;
@@ -5074,6 +5078,21 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		ctx.province = outer_province;
 		return;
 	}
+	// infantry / cavalry / artillery = PREV in a country scope entered from a province (capital_scope = { PREV = { cavalry =
+	// PREV } }, Anbennar's centaur.3): the scope country's regiment, raised in that province. Observed: centaur.3 and
+	// centaur.200 give I72 and I74 four cavalry in original EU4 (Harbor #452/#456).
+	if(!ctx.province && ctx.prev_scope_province && !node.block && (key == "infantry"sv || key == "cavalry"sv || key == "artillery"sv) &&
+			(value == "PREV"sv || value == "prev"sv || value == "Prev"sv)) {
+		const auto saved = ctx;
+		ctx.province = ctx.prev_scope_province;
+		ctx.prev = ctx.prev_country = ctx.country;
+		ctx.prev_province = ctx.province;
+		preview_run_effect(doc, index, ctx, previous_branch_taken);
+		const auto unhandled = ctx.unhandled;
+		ctx = saved;
+		ctx.unhandled = unhandled;
+		return;
+	}
 	if(ctx.province) {
 		auto& profile = catalog.province_profiles[ctx.province];
 		if(key == "set_province_flag"sv) { profile.flags.try_emplace(value, ctx.today); return; }
@@ -5199,24 +5218,25 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		// infantry / cavalry / artillery = <country>: a full regiment of that country's unit of the kind (unit_keys 0, 1, 2)
 		// appears in the province, joining that country's idle army there or forming a new one.
 		if((key == "infantry"sv || key == "cavalry"sv || key == "artillery"sv) && !node.block) {
-			const auto who = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from}, value);
-			if(!who || !*who || *who >= catalog.countries.size()) { ++ctx.unhandled; return; }
+			const uint16_t at = ctx.province;
+			const auto who = preview_scope_country({&catalog, ctx.country, ctx.year, ctx.province, ctx.root, ctx.from, ctx.prev_here()}, value);
+			if(!at || !who || !*who || *who >= catalog.countries.size()) { ++ctx.unhandled; return; }
 			auto const& owner = catalog.countries[*who];
 			const size_t kind = key == "infantry"sv ? 0 : key == "cavalry"sv ? 1 : 2;
 			const auto type = std::ranges::find(catalog.unit_types, owner.unit_keys[kind], &preview_unit_type::key);
 			if(type == catalog.unit_types.end()) { ++ctx.unhandled; return; }
 			unsigned ordinal = 1;
 			for(auto const& army : catalog.armies)
-				for(auto const& unit : army.units) ordinal += !army.navy && unit.home == ctx.province;
-			preview_regiment regiment{uint16_t(type - catalog.unit_types.begin()), 1.f, float(preview_max_morale(owner, false)), ctx.province,
+				for(auto const& unit : army.units) ordinal += !army.navy && unit.home == at;
+			preview_regiment regiment{uint16_t(type - catalog.unit_types.begin()), 1.f, float(preview_max_morale(owner, false)), at,
 				uint8_t(std::min(255u, ordinal))};
 			auto joined = std::ranges::find_if(catalog.armies, [&](auto const& a) {
-				return a.owner == *who && !a.navy && a.location == ctx.province && !a.units.empty() && a.state == preview_army::activity::idle;
+				return a.owner == *who && !a.navy && a.location == at && !a.units.empty() && a.state == preview_army::activity::idle;
 			});
 			if(joined != catalog.armies.end()) { joined->units.push_back(regiment); return; }
 			preview_army army;
 			army.owner = *who;
-			army.location = ctx.province;
+			army.location = at;
 			const auto existing = size_t(std::ranges::count_if(catalog.armies, [&](auto const& a) { return a.owner == *who && !a.navy; }));
 			army.name = existing < owner.army_names.size() ? owner.army_names[existing] : L"Army " + std::to_wstring(existing + 1);
 			army.units.push_back(regiment);

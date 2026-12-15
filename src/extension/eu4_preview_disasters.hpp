@@ -75,10 +75,9 @@ inline int preview_disaster_index(preview_catalog const& catalog, std::string_vi
 	return -1;
 }
 inline void preview_disaster_slots(preview_catalog const& catalog, preview_country& c) {
-	if(c.disaster_progress.size() < catalog.disasters.size()) {
-		c.disaster_progress.resize(catalog.disasters.size(), 0);
-		c.disaster_moving.resize(catalog.disasters.size(), 0);
-	}
+	// Each list on its own: a restored record may carry progress without the moving flags (Harbor #447).
+	if(c.disaster_progress.size() < catalog.disasters.size()) c.disaster_progress.resize(catalog.disasters.size(), 0);
+	if(c.disaster_moving.size() < catalog.disasters.size()) c.disaster_moving.resize(catalog.disasters.size(), 0);
 }
 inline bool preview_disaster_running(preview_country const& c, int k) {
 	return k >= 0 && std::ranges::find(c.active_disasters, uint16_t(k)) != c.active_disasters.end();

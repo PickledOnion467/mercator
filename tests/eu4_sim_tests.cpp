@@ -420,6 +420,28 @@ int main(int argc, char** argv) {
 			preview_effect_context other{&catalog, 2};
 			preview_run_effects(*doc, block("x1"), other);
 			expect(catalog.countries[2].disaster_progress.empty(), "add_disaster_progress created a country's disaster slots");
+			// A restored record with progress but no moving flags (Harbor #447): the month sizes each list on its own.
+			catalog.countries[2].disaster_progress.assign(catalog.disasters.size(), 0);
+			preview_disasters_month(catalog, nullptr);
+			expect(catalog.countries[2].disaster_moving.size() == catalog.disasters.size(), "A progress-only disaster record was not given its moving flags");
+		}
+		{
+			// capital_scope = { PREV = { cavalry = PREV } } (Anbennar's centaur.3): the country's cavalry in its capital.
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			auto& c = catalog.countries[1];
+			c.owned = 1;
+			c.capital = 1;
+			c.unit_keys = {"inf", "cav", "art"};
+			catalog.unit_types.push_back({"cav", "cavalry"});
+			catalog.owners = {0, 1};
+			catalog.controllers = {0, 1};
+			catalog.province_profiles.resize(2);
+			auto doc = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse("x = { capital_scope = { PREV = { cavalry = PREV cavalry = PREV } } }"));
+			preview_effect_context ctx{&catalog, 1};
+			preview_run_effects(*doc, doc->nodes[0].first_child, ctx);
+			expect(catalog.armies.size() == 1 && catalog.armies[0].owner == 1 && catalog.armies[0].location == 1 && catalog.armies[0].units.size() == 2 && ctx.unhandled == 0,
+				"capital_scope = { PREV = { cavalry = PREV } } did not raise the country's cavalry in its capital");
 		}
 		{
 			// EU4 reads logical operators in any case (flavor_geo.1's `not = { ... }`, which original EU4 fires on_startup).
