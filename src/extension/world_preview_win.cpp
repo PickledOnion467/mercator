@@ -1890,6 +1890,18 @@ struct preview {
 	// MERCATOR_STATE_DUMP: each country's state after a run (treasury, stability, prestige, flags, modifiers, privileges,
 	// crown land, decisions taken), to check that a speed-up or the simulation thread leaves the results unchanged.
 	void write_state_dump(char const* state_path) {
+		// <path>.wars: each active war's parties with their 21 loss values (preview_catalog::war::participants), rounded.
+		{
+			std::ofstream wars(std::string(state_path) + ".wars");
+			for(auto const& w : data.catalog.wars) {
+				wars << simple_fs::native_to_utf8(w.name) << '\n';
+				for(auto const& p : w.participants) {
+					wars << "  " << (p.country < data.catalog.countries.size() ? data.catalog.countries[p.country].tag : std::string("?"));
+					for(const double v : p.losses) wars << ' ' << std::llround(v);
+					wars << '\n';
+				}
+			}
+		}
 		std::ofstream dump(state_path);
 		dump.precision(17);
 		for(auto const& k : data.catalog.countries) {

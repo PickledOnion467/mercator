@@ -37,6 +37,24 @@ State that used to live outside the catalog and now travels with it:
   AI strategy). They were a static: a resumed game rebuilt them on another day;
 - the first-day estate pass flag (`catalog.estate_start_day_done`; was a static `first_day`).
 
+## Wars: parties and losses (Harbor #197-#206)
+
+`preview_catalog::war`:
+- `attackers`, `defenders`: in join order. Every party joins on `start` (the declaration day; 0 for the history's
+  wars): the leader, its subjects with joins_overlords_wars, coalition members and their subjects, then the defender's
+  allies who accept the call, then the attacker's (`preview_war_sides`). The engine has no separate peace: nobody
+  leaves before the war ends, so a native history is add_attacker / add_defender on `start` in vector order.
+- `participants`: one per party, attackers then defenders in side order (`preview_war_sync_participants`, called at
+  the declaration, the history import and every recorded loss), each `{country, losses[21]}`. `losses` is
+  `losses.members` in 7 triples: infantry 0, cavalry 3, artillery 6, heavy 9, light 12, galley 15, transport 18; each
+  base + 0 battle, + 1 attrition, + 2 captured. Men for regiments, ships for fleets; doubles, unrounded (round when
+  writing). Credited to the unit's owner (`preview_war_record_loss`): battle and assault losses to the war in which the
+  owner fights the other side's unit owner (assaults: the province's controller), attrition to the owner's oldest war
+  (which war eu4.exe credits is not traced). Land captured slots stay 0. Not recorded yet: losses from disbanding,
+  shattered retreats and naval attrition (Mercator has none of the latter).
+- `MERCATOR_STATE_DUMP=<path>` also writes `<path>.wars`: each war's name, then a line per party with its tag and the
+  21 rounded values.
+
 ## Verification
 
 `MERCATOR_CAMPAIGN_ROUNDTRIP=<day>` with `MERCATOR_CLOCK_PROFILE=<days>` (tools/eu4_parity/run_game.ps1 passes the

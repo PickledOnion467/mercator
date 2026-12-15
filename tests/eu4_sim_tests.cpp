@@ -1067,6 +1067,24 @@ int main(int argc, char** argv) {
 			catalog.armies[1].state = preview_army::activity::fighting;
 			expect(preview_reorg_transfer(catalog, 1, SIZE_MAX, {0}) == SIZE_MAX, "reorg: a unit in combat reorganized");
 		}
+		// War losses (Harbor #206): per participant, attackers then defenders, 7 kinds x (battle, attrition, captured).
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(5);
+			catalog.unit_types.resize(2);
+			catalog.unit_types[0].kind = "cavalry";
+			catalog.unit_types[1].kind = "light_ship";
+			preview_catalog::war w1, w2;
+			w1.attackers = {1, 3}; w1.defenders = {2};
+			w2.attackers = {4}; w2.defenders = {1};
+			catalog.wars = {w1, w2};
+			preview_war_record_loss(catalog, 1, 4, preview_loss_slot(catalog, 0), 250.0);   // battle vs 4: the second war
+			preview_war_record_loss(catalog, 1, 0, preview_loss_slot(catalog, 0) + 1, 10.0); // attrition: the oldest war
+			preview_war_record_loss(catalog, 2, 1, preview_loss_slot(catalog, 1) + 2, 1.0);  // a captured light ship
+			auto const& p1 = catalog.wars[0].participants;
+			expect(p1.size() == 3 && p1[0].country == 1 && p1[1].country == 3 && p1[2].country == 2 && p1[0].losses[4] == 10.0 && p1[2].losses[14] == 1.0 &&
+				catalog.wars[1].participants.size() == 2 && catalog.wars[1].participants[1].losses[3] == 250.0, "war losses: slots, order or war choice");
+		}
 		// Detach damaged (FUN_140345420 / FUN_140d63300): regiments below full strength form a new unit.
 		{
 			preview_catalog catalog;

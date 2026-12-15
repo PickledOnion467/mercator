@@ -3862,6 +3862,7 @@ inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, uns
 	const auto cb_def = catalog.cb_types.find(cb);
 	std::tie(war.attackers, war.defenders) = preview_war_sides(catalog, attacker, defender, nullptr, cb_def != catalog.cb_types.end() && cb_def->second.coalition);
 	war.start = catalog.today;
+	preview_war_sync_participants(war);
 	// The attacker's allies who answered its call pay CALL_TO_ARMS_COST of their favours with it and start the
 	// OFFENSIVE_WAR_COOLDOWN (preview_call_to_arms_score).
 	if(cb_def == catalog.cb_types.end() || !cb_def->second.coalition) {

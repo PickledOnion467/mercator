@@ -180,6 +180,41 @@ inline bool preview_at_war(preview_catalog const& catalog, unsigned a, unsigned 
 	}
 	return false;
 }
+// War losses (preview_catalog::war::participants, Harbor #206 layout): a unit kind's first slot, + 0 battle, + 1
+// attrition, + 2 captured.
+inline void preview_war_sync_participants(preview_catalog::war& war) {
+	const size_t n = war.attackers.size() + war.defenders.size();
+	bool same = war.participants.size() == n;
+	for(size_t i = 0; same && i < n; ++i)
+		same = war.participants[i].country == (i < war.attackers.size() ? war.attackers[i] : war.defenders[i - war.attackers.size()]);
+	if(same) return;
+	std::vector<preview_catalog::war::participant> list;
+	for(size_t i = 0; i < n; ++i) {
+		const unsigned c = i < war.attackers.size() ? war.attackers[i] : war.defenders[i - war.attackers.size()];
+		const auto old = std::ranges::find(war.participants, c, &preview_catalog::war::participant::country);
+		list.push_back(old != war.participants.end() ? *old : preview_catalog::war::participant{c, {}});
+	}
+	war.participants = std::move(list);
+}
+inline size_t preview_loss_slot(preview_catalog const& catalog, unsigned type) {
+	if(type >= catalog.unit_types.size()) return 0;
+	static constexpr std::array<std::string_view, 7> kinds{"infantry", "cavalry", "artillery", "heavy_ship", "light_ship", "galley", "transport"};
+	const auto k = size_t(std::ranges::find(kinds, std::string_view(catalog.unit_types[type].kind)) - kinds.begin());
+	return k < 7 ? k * 3 : 0;
+}
+// Losses go to the war in which the unit's owner fights `enemy` (battles, assaults); with no enemy (attrition) to the
+// owner's oldest war. Which war eu4.exe credits when a country fights several is not traced: an approximation.
+inline void preview_war_record_loss(preview_catalog& catalog, unsigned owner, unsigned enemy, size_t slot, double amount) {
+	if(amount <= 0 || slot >= 21) return;
+	for(auto& war : catalog.wars) {
+		const bool a_att = std::ranges::find(war.attackers, owner) != war.attackers.end(), a_def = std::ranges::find(war.defenders, owner) != war.defenders.end();
+		if(!a_att && !a_def) continue;
+		if(enemy && !(a_att ? std::ranges::find(war.defenders, enemy) != war.defenders.end() : std::ranges::find(war.attackers, enemy) != war.attackers.end())) continue;
+		preview_war_sync_participants(war);
+		std::ranges::find(war.participants, owner, &preview_catalog::war::participant::country)->losses[slot] += amount;
+		return;
+	}
+}
 // Split in half (the army panel's split_half button, eu4.exe FUN_14147fa70 / FUN_14147f8c0, command FUN_140d63680).
 // Allowed (FUN_140d63fc0 / FUN_140d45de0) for an army of two or more regiments that is not in combat
 // (NO_REORGANISE_UNIT_IN_COMBAT), not retreating (NO_REORGANISE_UNIT_RETREATING) and, for a land army, not at sea
@@ -896,6 +931,13 @@ inline void preview_naval_battle_day(preview_catalog& catalog, preview_catalog::
 	b.result = std::wstring(attacker_lost ? L"Defender" : L"Attacker") + L" won";
 	// Damaged losing ships are captured by the winner's first fleet; sunk ships are gone.
 	auto& captor = catalog.armies[winner.armies.front()];
+	const unsigned beaten_owner = catalog.armies[loser.armies.front()].owner, captor_owner = captor.owner;
+	for(const auto a : winner.armies)
+		for(auto const& unit : catalog.armies[a].units)
+			if(unit.strength <= 0.f) preview_war_record_loss(catalog, catalog.armies[a].owner, beaten_owner, preview_loss_slot(catalog, unit.type), 1.0);
+	for(const auto a : loser.armies)
+		for(auto const& unit : catalog.armies[a].units)
+			if(unit.strength < .3f) preview_war_record_loss(catalog, catalog.armies[a].owner, captor_owner, preview_loss_slot(catalog, unit.type) + (unit.strength > 0.f ? 2 : 0), 1.0);
 	for(const auto a : winner.armies) {
 		auto& fleet = catalog.armies[a];
 		winner.losses += double(std::erase_if(fleet.units, [](auto const& u) { return u.strength <= 0.f; }));
@@ -990,6 +1032,7 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 					const float lost = float(std::min<double>(target.strength, hit.men * lengthening / 1000.0));
 					target.strength -= lost;
 					losses += lost * 1000.0;
+					preview_war_record_loss(catalog, target_army.owner, from_army.owner, preview_loss_slot(catalog, target.type), lost * 1000.0);
 					target.morale = float(std::max(0.0, target.morale - hit.morale * lengthening));
 				}
 			};
@@ -1402,7 +1445,11 @@ inline void preview_advance_military_month(preview_catalog& catalog, preview_mil
 			if(std::ranges::any_of(catalog.sieges, [&](auto const& s) { return s.province == p; })) hostile += 1.0;
 		}
 		army.attrition = float(std::min(5.0, std::max(supply + hostile, hostile)));
-		for(auto& unit : army.units) unit.strength = float(unit.strength * (1.0 - army.attrition / 100.0));
+		for(auto& unit : army.units) {
+			const float before = unit.strength;
+			unit.strength = float(unit.strength * (1.0 - army.attrition / 100.0));
+			preview_war_record_loss(catalog, army.owner, 0, preview_loss_slot(catalog, unit.type) + 1, (before - unit.strength) * 1000.0);
+		}
 	}
 	for(auto& army : catalog.armies) {
 		if(army.units.empty() || army.navy || army.state == preview_army::activity::fighting) continue;
@@ -1705,6 +1752,7 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 				for(auto& unit : army.units) {
 					const double take = std::min<double>(attacker_loss, unit.strength * 1000.0);
 					unit.strength -= float(take / 1000.0);
+					preview_war_record_loss(catalog, army.owner, province < catalog.controllers.size() ? catalog.controllers[province] : 0u, preview_loss_slot(catalog, unit.type), take);
 					attacker_loss -= take;
 				}
 				std::erase_if(army.units, [](auto const& u) { return u.strength <= .001f; });

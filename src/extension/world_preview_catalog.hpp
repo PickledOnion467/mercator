@@ -1220,7 +1220,13 @@ struct preview_catalog {
 		// last quarter and year, the score and day at the last updates, and the years the war has been stalled.
 		// next_quarter INT_MIN: not set yet.
 		int direction_quarter = 0, direction_year = 0, score_quarter = 0, score_year = 0, stalled_years = 0;
-		int next_quarter = INT_MIN, next_year = INT_MIN; };
+		int next_quarter = INT_MIN, next_year = INT_MIN;
+		// Each party's losses in this war (the save's participants = { losses = { members = { 21 values } } }), attackers
+		// then defenders in side order (preview_war_sync_participants): 7 unit kinds (infantry, cavalry, artillery,
+		// heavy, light, galley, transport) x (battle, attrition, captured); men for regiments, ships for fleets. Kept
+		// unrounded; a writer rounds.
+		struct participant { unsigned country = 0; std::array<double, 21> losses{}; };
+		std::vector<participant> participants; };
 	std::vector<war> wars;
 	preview_military_sim_rules sim_rules; // resolved from the defines at the import
 	// Provinces ceded by event effects (cede_province), applied after the day's events (the window redraws the owners).
