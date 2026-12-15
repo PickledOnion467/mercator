@@ -2556,8 +2556,12 @@ controls, each a province list. FUN_14019c850 returns true when a province of th
 location in the province's +0x350 list, belonging to another country other than REB. So the rule is: every
 controlled block that borders a foreign country, or has more than 5 provinces, gets count / 8 armies (at least one;
 one fewer for the capital's block, which +0x14b0 -> +0x338 is taken to be). Still unidentified: the +0x1548 list
-(foreign tags in it count even when special), province +0x3e4 and +0x2e0 (capacity), and how lines 350 onward
-divide the regiments. Mercator still places start armies at the capital and
+(foreign tags in it count even when special), and province +0x3e4 and +0x2e0 (capacity).
+The split (lines 350-560 of the decompile): each army, in placement order, gets its capacity share
+(capacity x regiments / total capacity), at most the location's supply limit and at least 1. It takes artillery while
+under the artillery share, then cavalry while under the cavalry share, then infantry. When all three lists are empty,
+it creates a new regiment of the first type the country has. Regiments left after every army go to the country's
+first army (country +0xd18). Mercator still places start armies at the capital and
 the next most developed provinces, and gives regiments homes in descending base manpower. So Anbennar's setup
 kill_units at I78's 5146 and 5134 finds no units there (Harbor #486).
 
