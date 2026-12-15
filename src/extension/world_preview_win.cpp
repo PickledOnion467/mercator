@@ -9137,6 +9137,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			const std::array layouts{ui_test_layout{{1920, 1080}, 96}, ui_test_layout{{2560, 1440}, 120},
 				ui_test_layout{{3440, 1440}, wide_dpi}, ui_test_layout{{1100, 590}, 96}};
 			std::vector<preview_army> parked_armies;
+			decltype(data.catalog.pending_events) parked_events;
 			const auto verify_layout = [&](ui_test_layout const& layout) {
 				parity_framebuffer target;
 				target.resize(view, layout.dimensions);
@@ -9439,6 +9440,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				// Without armies the same click inspects the province; the remaining checks pick provinces, so the armies stay
 				// parked until every layout is verified.
 				if(!data.catalog.armies.empty()) parked_armies = std::exchange(data.catalog.armies, {});
+				// France's on_startup event (flavor_fra.206, as in EU4) waits as a popup, which takes map clicks until it is
+				// answered; it is set aside while the map is checked.
+				if(!data.catalog.pending_events.empty()) {
+					require(parked_events.empty() || std::ranges::any_of(data.catalog.pending_events, [](auto const& e) { return e.id == "flavor_fra.206"; }) ||
+						std::ranges::any_of(parked_events, [](auto const& e) { return e.id == "flavor_fra.206"; }), "France's on_startup event is missing");
+					for(auto& e : std::exchange(data.catalog.pending_events, {})) parked_events.push_back(std::move(e));
+					view.update_label();
+					view.draw();
+				}
 				click(london);
 				require(view.selected_army < 0, "A province click kept the army selected");
 				require(view.frontend.playing_country() == france && view.country == france && view.selected == other.capital,
@@ -9896,6 +9906,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			if(size) verify_layout({*size, 96});
 			else for(auto const& layout : layouts) verify_layout(layout);
 			if(!parked_armies.empty()) data.catalog.armies = std::move(parked_armies);
+			for(auto& e : parked_events) data.catalog.pending_events.push_back(std::move(e));
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			out << "layouts=" << catalog.interface_layouts.size() << " sprite_definitions=" << catalog.interface_sprites.size()

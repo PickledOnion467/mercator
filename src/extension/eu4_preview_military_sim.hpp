@@ -1175,9 +1175,9 @@ inline bool preview_lucky_trigger(preview_catalog const& catalog, uint32_t paren
 	for(auto n = nodes[parent].first_child; n; n = nodes[n].next_sibling) {
 		auto const& node = nodes[n];
 		bool holds = false;
-		if(node.block && node.key == "NOT"sv) holds = !preview_lucky_trigger(catalog, n, true);
-		else if(node.block && node.key == "AND"sv) holds = preview_lucky_trigger(catalog, n, false);
-		else if(node.block && node.key == "OR"sv) holds = preview_lucky_trigger(catalog, n, true);
+		if(node.block && preview_logic_key(node.key, "NOT")) holds = !preview_lucky_trigger(catalog, n, true);
+		else if(node.block && preview_logic_key(node.key, "AND")) holds = preview_lucky_trigger(catalog, n, false);
+		else if(node.block && preview_logic_key(node.key, "OR")) holds = preview_lucky_trigger(catalog, n, true);
 		else if(!node.block && node.key == "always"sv) holds = node.value == "yes"sv;
 		else if(!node.block && node.key == "exists"sv) holds = node.value == "yes"sv || node.value == "no"sv ? false : exists(node.value);
 		else if(!node.block && node.key == "is_year"sv) holds = catalog.start_year >= std::atoi(node.value.c_str());

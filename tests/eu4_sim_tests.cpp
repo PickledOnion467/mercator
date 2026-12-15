@@ -416,6 +416,18 @@ int main(int argc, char** argv) {
 			expect(c.active_disasters.empty(), "end_disaster");
 		}
 		{
+			// EU4 reads logical operators in any case (flavor_geo.1's `not = { ... }`, which original EU4 fires on_startup).
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = 1;
+			catalog.countries[1].tag = "GEO";
+			const auto doc = mercator::eu4::script::parse("a = { not = { tag = AAA } } b = { or = { tag = AAA tag = GEO } } c = { and = { tag = GEO not = { tag = GEO } } }");
+			const auto block = [&](char const* key) { for(auto n = doc.nodes[0].first_child; n; n = doc.nodes[n].next_sibling) if(doc.nodes[n].key == key) return n; return 0u; };
+			const preview_trigger_scope scope{&catalog, 1, 1444, 0, 1};
+			expect(preview_eval_trigger(doc, block("a"), scope) == true && preview_eval_trigger(doc, block("b"), scope) == true &&
+				preview_eval_trigger(doc, block("c"), scope) == false, "Lower-case not / or / and");
+		}
+		{
 			// Rebels (eu4_preview_rebels.hpp): spawn_rebels' size (FUN_140a86f50), its faction and army, `win`, hostility
 			// without a war, the rebel triggers, and a non-resilient army disbanding on retreat.
 			preview_catalog catalog;

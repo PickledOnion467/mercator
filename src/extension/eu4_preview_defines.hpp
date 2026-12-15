@@ -14,6 +14,14 @@
 #include <vector>
 
 namespace extension {
+// EU4 reads its logical operators in any case: vanilla writes `not = { ... }` 212 times and `or` 92 times besides NOT and
+// OR (FlavorGEO.txt's flavor_geo.1 trigger, which original EU4 fires on_startup). `op` is the upper-case name.
+inline bool preview_logic_key(std::string_view key, std::string_view op) {
+	if(key.size() != op.size()) return false;
+	for(size_t i = 0; i < key.size(); ++i)
+		if((key[i] >= 'a' && key[i] <= 'z' ? char(key[i] - 32) : key[i]) != op[i]) return false;
+	return true;
+}
 // String-keyed tables looked up with string_view keys, without building a string. preview_string_hash gives the same
 // values as std::hash<std::string> (the standard requires it), so a table keeps its buckets and iteration order;
 // preview_fast_hash reads only the length and up to 24 bytes, for tables that are never iterated where order matters.

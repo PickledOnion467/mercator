@@ -79,6 +79,11 @@ Questions the owner hasn't answered yet:
 ## 3. State now
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
+- **Lower-case logical operators** (Codex #409). Triggers read `not`, `or` and `and` in any case
+  (`preview_logic_key`, eu4_preview_defines.hpp); vanilla writes `not = {` 212 times and `or = {` 92 times. Before
+  this they were undecided. flavor_geo.1 (on_startup) now fires as in original EU4: GEO legitimacy 100 -> 80,
+  geo_powerful_nobles, geo_received_starting_event. France's flavor_fra.206 also fires, and its popup is set aside
+  by the interface test while it clicks the map.
 - **Rebels and peacetime army movement** (the disasters' remaining prerequisite; owner: "the ai should be able to
   move armies around when at peace", and rebels are not to be treated as a war). eu4_preview_rebels.hpp.
   Traced:

@@ -473,7 +473,7 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 					for(auto test = doc.nodes[part].first_child; test; test = doc.nodes[test].next_sibling) {
 						auto const& t = doc.nodes[test];
 						if(!t.block && t.key == "has_dlc") required.push_back(t.value); // as installed_dlcs holds it
-						else if(t.block && t.key == "NOT" && t.first_child && !doc.nodes[t.first_child].next_sibling &&
+						else if(t.block && preview_logic_key(t.key, "NOT") && t.first_child && !doc.nodes[t.first_child].next_sibling &&
 								!doc.nodes[t.first_child].block && doc.nodes[t.first_child].key == "has_dlc")
 							forbidden.push_back(doc.nodes[t.first_child].value);
 						else readable = false;
@@ -607,7 +607,7 @@ inline bool preview_province_facts_only(mercator::eu4::script::Document const& d
 	for(auto part = doc.nodes[block].first_child; part; part = doc.nodes[part].next_sibling) {
 		auto const& node = doc.nodes[part];
 		if(node.block) {
-			if((node.key != "AND" && node.key != "OR" && node.key != "NOT") || !preview_province_facts_only(doc, part)) return false;
+			if((!preview_logic_key(node.key, "AND") && !preview_logic_key(node.key, "OR") && !preview_logic_key(node.key, "NOT")) || !preview_province_facts_only(doc, part)) return false;
 		} else if(node.key != "religion" && node.key != "religion_group" && node.key != "culture" && node.key != "culture_group") return false;
 	}
 	return doc.nodes[block].first_child != 0;
@@ -619,9 +619,9 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 	for(auto child = doc.nodes[block].first_child; child; child = doc.nodes[child].next_sibling) {
 		auto const& node = doc.nodes[child];
 		if(node.block) {
-			if(node.key == "AND") condition.children.push_back(read_preview_start_condition(doc, child, kind::all, in_capital));
-			else if(node.key == "OR") condition.children.push_back(read_preview_start_condition(doc, child, kind::any, in_capital));
-			else if(node.key == "NOT") condition.children.push_back(read_preview_start_condition(doc, child, kind::none, in_capital));
+			if(preview_logic_key(node.key, "AND")) condition.children.push_back(read_preview_start_condition(doc, child, kind::all, in_capital));
+			else if(preview_logic_key(node.key, "OR")) condition.children.push_back(read_preview_start_condition(doc, child, kind::any, in_capital));
+			else if(preview_logic_key(node.key, "NOT")) condition.children.push_back(read_preview_start_condition(doc, child, kind::none, in_capital));
 			else if(node.key == "capital_scope" && !in_capital) {
 				auto scope = read_preview_start_condition(doc, child, kind::all, true);
 				scope.type = kind::capital;

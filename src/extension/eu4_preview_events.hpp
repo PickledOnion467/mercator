@@ -734,9 +734,9 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 				return std::ranges::find(w.attackers, scope.country) != w.attackers.end() || std::ranges::find(w.defenders, scope.country) != w.defenders.end(); }) == yes;
 	}
 	if(node.block) {
-		if(node.key == "AND"sv) return preview_eval_trigger(doc, index, scope);
-		if(node.key == "OR"sv) return preview_eval_trigger(doc, index, scope, true);
-		if(node.key == "NOT"sv) {
+		if(preview_logic_key(node.key, "AND")) return preview_eval_trigger(doc, index, scope);
+		if(preview_logic_key(node.key, "OR")) return preview_eval_trigger(doc, index, scope, true);
+		if(preview_logic_key(node.key, "NOT")) {
 			const auto inner = preview_eval_trigger(doc, index, scope, true);
 			return inner ? std::optional<bool>(!*inner) : std::nullopt;
 		}
@@ -782,9 +782,9 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		return node.key == "check_variable"sv ? v >= *other : v == *other;
 	}
 	if(node.block) {
-		if(node.key == "AND"sv) return preview_eval_trigger(doc, index, scope);
-		if(node.key == "OR"sv) return preview_eval_trigger(doc, index, scope, true);
-		if(node.key == "NOT"sv) {
+		if(preview_logic_key(node.key, "AND")) return preview_eval_trigger(doc, index, scope);
+		if(preview_logic_key(node.key, "OR")) return preview_eval_trigger(doc, index, scope, true);
+		if(preview_logic_key(node.key, "NOT")) {
 			const auto inner = preview_eval_trigger(doc, index, scope, true);
 			return inner ? std::optional<bool>(!*inner) : std::nullopt;
 		}
@@ -2872,7 +2872,7 @@ inline std::optional<bool> preview_eval_trigger(mercator::eu4::script::Document 
 			if(preview_undecided_keys) {
 				bool leaf = !doc.nodes[child].block;
 				if(!leaf) { leaf = true; for(auto g = doc.nodes[child].first_child; g; g = doc.nodes[g].next_sibling) if(doc.nodes[g].block) leaf = false; }
-				if(leaf || (doc.nodes[child].key != "AND"sv && doc.nodes[child].key != "OR"sv && doc.nodes[child].key != "NOT"sv))
+				if(leaf || (!preview_logic_key(doc.nodes[child].key, "AND") && !preview_logic_key(doc.nodes[child].key, "OR") && !preview_logic_key(doc.nodes[child].key, "NOT")))
 					++(*preview_undecided_keys)[doc.nodes[child].key + (scope.province ? "@p" : "")];
 				// Debugging: MERCATOR_UNDECIDED_TRACE=<key> records where the first few undecided ones are (sorted first).
 				static const std::string trace_key = [] { char buf[128] = {}; return GetEnvironmentVariableA("MERCATOR_UNDECIDED_TRACE", buf, sizeof(buf)) ? std::string(buf) : std::string(); }();
