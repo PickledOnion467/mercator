@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 // Event state used by events and decisions: country flags and timed country modifiers (EU4 set_country_flag /
 // clr_country_flag / has_country_flag, add_country_modifier / remove_country_modifier / has_country_modifier). The
 // modifiers' effects come from common/event_modifiers (catalog.named_modifiers) and are added to the country's
@@ -250,6 +251,10 @@ inline std::recursive_mutex preview_eval_cache_mutex;
 // address and day are rebuilt even on the same day.
 inline uint64_t preview_campaign_epoch = 0;
 inline std::vector<unsigned> const& preview_border_countries(preview_catalog const& catalog, unsigned country) {
+	// Built once a day: the day is published after the lists, so a reader that sees today's day reads them without the lock.
+	if(std::atomic_ref<int>(catalog.border_countries_day).load(std::memory_order_acquire) == int(catalog.today) &&
+			catalog.border_countries.size() == catalog.countries.size())
+		return catalog.border_countries[country];
 	const std::lock_guard lock(preview_eval_cache_mutex);
 	if(catalog.border_countries_day != int(catalog.today) || catalog.border_countries.size() != catalog.countries.size()) {
 		catalog.border_countries.assign(catalog.countries.size(), {});
@@ -262,7 +267,7 @@ inline std::vector<unsigned> const& preview_border_countries(preview_catalog con
 			}
 		}
 		for(auto& list : catalog.border_countries) { std::ranges::sort(list); list.erase(std::unique(list.begin(), list.end()), list.end()); }
-		catalog.border_countries_day = int(catalog.today);
+		std::atomic_ref<int>(catalog.border_countries_day).store(int(catalog.today), std::memory_order_release);
 	}
 	return catalog.border_countries[country];
 }
@@ -1314,24 +1319,26 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		// <area> / <region> / <superregion> = { ... }: holds when any province of it does (read from the game's scripts:
 		// the Japan discovery event needs NOT = { 1020 = { has_discovered = ROOT } } with japan_region = { has_discovered =
 		// ROOT }, and 1020 is in japan_region, so the scope cannot mean all its provinces). Not traced in eu4.exe.
-		static const preview_catalog* places_catalog = nullptr;
-		// Each place's provinces in ascending order (built once per catalog, not a scan of every province per check).
-		static std::unordered_map<std::string, std::vector<uint16_t>> places;
-		std::unique_lock places_lock(preview_eval_cache_mutex);
-		if(places_catalog != &catalog) {
-			places.clear();
-			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
-				auto const& pr = catalog.province_profiles[p];
-				for(auto const* k : {&pr.area_key, &pr.region_key, &pr.superregion_key, &pr.continent_key}) {
-					if(k->empty()) continue;
-					auto& list = places[*k];
-					if(list.empty() || list.back() != uint16_t(p)) list.push_back(uint16_t(p));
+		// Each place's provinces in ascending order (built once per catalog, not a scan of every province per check). The
+		// lock is taken only to build it: the AI's parallel picks read it many times a day.
+		static std::atomic<const preview_catalog*> places_catalog{nullptr};
+		static std::unordered_map<std::string, std::vector<uint16_t>, preview_fast_hash, std::equal_to<>> places;
+		if(places_catalog.load(std::memory_order_acquire) != &catalog) {
+			std::unique_lock places_lock(preview_eval_cache_mutex);
+			if(places_catalog.load(std::memory_order_relaxed) != &catalog) {
+				places.clear();
+				for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+					auto const& pr = catalog.province_profiles[p];
+					for(auto const* k : {&pr.area_key, &pr.region_key, &pr.superregion_key, &pr.continent_key}) {
+						if(k->empty()) continue;
+						auto& list = places[*k];
+						if(list.empty() || list.back() != uint16_t(p)) list.push_back(uint16_t(p));
+					}
 				}
+				places_catalog.store(&catalog, std::memory_order_release);
 			}
-			places_catalog = &catalog;
 		}
 		const auto place = places.find(node.key);
-		places_lock.unlock();
 		if(place != places.end()) {
 			// type = all: every province of it must hold (eu4's scope blocks take type = all / any; any is the default).
 			bool all = false;
