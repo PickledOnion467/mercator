@@ -957,6 +957,12 @@ inline void preview_naval_battle_day(preview_catalog& catalog, preview_catalog::
 	auto& loser = attacker_lost ? b.attacker : b.defender;
 	auto& winner = attacker_lost ? b.defender : b.attacker;
 	b.result = std::wstring(attacker_lost ? L"Defender" : L"Attacker") + L" won";
+	if(!catalog.message_memory.empty() || catalog.player) {
+		const std::wstring name = L"Naval Battle of " + (b.province < catalog.names.size() ? catalog.names[b.province] : std::wstring{});
+		const auto owners = [&](auto const& side) { std::vector<unsigned> v; for(const auto a : side.armies) v.push_back(catalog.armies[a].owner); return v; };
+		preview_log_result(catalog, "NAVALBATTLEOVER", owners(winner), true, name, b.province);
+		preview_log_result(catalog, "NAVALBATTLEOVER", owners(loser), false, name, b.province);
+	}
 	// Damaged losing ships are captured by the winner's first fleet; sunk ships are gone.
 	auto& captor = catalog.armies[winner.armies.front()];
 	const unsigned beaten_owner = catalog.armies[loser.armies.front()].owner, captor_owner = captor.owner;
@@ -1103,6 +1109,12 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 		auto& loser = attacker_lost ? b.attacker : b.defender;
 		auto& winner = attacker_lost ? b.defender : b.attacker;
 		b.result = std::wstring(attacker_lost ? L"Defender" : L"Attacker") + L" won";
+		if(!catalog.message_memory.empty() || catalog.player) {
+			const std::wstring name = L"Battle of " + (b.province < catalog.names.size() ? catalog.names[b.province] : std::wstring{});
+			const auto owners = [&](auto const& side) { std::vector<unsigned> v; for(const auto a : side.armies) v.push_back(catalog.armies[a].owner); return v; };
+			preview_log_result(catalog, "LANDBATTLEOVER", owners(winner), true, name, b.province);
+			preview_log_result(catalog, "LANDBATTLEOVER", owners(loser), false, name, b.province);
+		}
 		// Battle war score (eu4.exe FUN_1401dd600, land): WARSCORE_MAX_FROM_BATTLES / 2 (20) x the loser's losses /
 		// (2 x the larger of the loser's land force limit in men and those losses), at least 0.1, for every war the
 		// two owners fight on opposite sides; a war's battle score stays within +-40. The function's last term (two

@@ -776,6 +776,14 @@ int main(int argc, char** argv) {
 			catalog.countries[1].stability = 0;
 			preview_log_state_messages(catalog);
 			expect(last() == L"Our stability has dropped." && catalog.message_log.back().type == "STABDROP", "No STABDROP");
+			// Battle and siege results: only humans are told, once each.
+			catalog.event_texts["LANDBATTLEOVER_LOG"] = L"We $RESULT$ the $NAME$.";
+			catalog.event_texts["RESULT_WON"] = L"won";
+			catalog.event_texts["RESULT_LOSS"] = L"lost";
+			preview_log_result(catalog, "LANDBATTLEOVER", {1, 1, 2}, false, L"Battle of Here", 0);
+			expect(last() == L"We lost the Battle of Here." && catalog.message_log.size() == 6, "LANDBATTLEOVER not logged once for the human");
+			preview_log_result(catalog, "LANDBATTLEOVER", {2, 3}, true, L"Battle of There", 0);
+			expect(catalog.message_log.size() == 6, "A battle result logged for AI countries");
 		}
 		{
 			// CalcNationalismTag (FUN_140a91470): among a culture's countries and the core holders in its group, a core on the

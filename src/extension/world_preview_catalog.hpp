@@ -1672,6 +1672,33 @@ inline constexpr float preview_army_slot_texels = 3.f; // spacing between stacks
 inline bool preview_human(preview_catalog const& catalog, size_t id, size_t player) {
 	return id && (id == player || (id < catalog.humans.size() && catalog.humans[id]));
 }
+// Message log helpers. Localised text by key ("" when missing); every occurrence of a $TOKEN$ replaced.
+inline std::wstring preview_localised(preview_catalog const& catalog, std::string const& key) {
+	const auto found = catalog.event_texts.find(key);
+	return found == catalog.event_texts.end() ? std::wstring{} : found->second;
+}
+inline void preview_replace_token(std::wstring& text, std::wstring_view token, std::wstring const& value) {
+	for(size_t at = text.find(token); at != std::wstring::npos; at = text.find(token, at + value.size())) text.replace(at, token.size(), value);
+}
+inline constexpr size_t preview_message_log_cap = 200;
+inline void preview_log_message(preview_catalog& catalog, unsigned country, std::string type, std::wstring text, uint16_t province) {
+	if(text.empty()) return;
+	catalog.message_log.push_back({int(catalog.today), country, std::move(type), std::move(text), province});
+	if(catalog.message_log.size() > preview_message_log_cap) catalog.message_log.erase(catalog.message_log.begin());
+}
+// "We $RESULT$ the $NAME$." (LANDBATTLEOVER_LOG, NAVALBATTLEOVER_LOG, SIEGEOVER_LOG) for each human among `owners`:
+// RESULT_WON or RESULT_LOSS as `won` says. The names are Mercator's ("Battle of <province>", as its battle view).
+inline void preview_log_result(preview_catalog& catalog, std::string const& type, std::vector<unsigned> const& owners, bool won, std::wstring const& name, uint16_t province) {
+	std::vector<unsigned> told;
+	for(const auto id : owners) {
+		if(!preview_human(catalog, id, catalog.player) || std::ranges::find(told, id) != told.end()) continue;
+		told.push_back(id);
+		std::wstring text = preview_localised(catalog, type + "_LOG");
+		preview_replace_token(text, L"$RESULT$", preview_localised(catalog, won ? "RESULT_WON" : "RESULT_LOSS"));
+		preview_replace_token(text, L"$NAME$", name);
+		preview_log_message(catalog, id, type, std::move(text), province);
+	}
+}
 // A country's states in areas where it no longer owns a province are dropped (inferred: EU4 saves' map_area_data lists a
 // state only with an owned province of its country; Harbor #266). Called for the countries that lose provinces.
 inline void preview_drop_stale_states(preview_catalog& catalog, unsigned country) {

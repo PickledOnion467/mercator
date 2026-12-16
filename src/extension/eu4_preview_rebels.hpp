@@ -558,20 +558,6 @@ inline int preview_uprising_size(preview_catalog const& catalog, size_t faction,
 
 // An uprising (FUN_140a85650): the recent_uprising modifier on its provinces, then armies in the most developed of them
 // (with a random part) until the regiments are spent; progress goes back to 0.
-// Message log helpers. Localised text by key ("" when missing); every occurrence of a $TOKEN$ replaced.
-inline std::wstring preview_localised(preview_catalog const& catalog, std::string const& key) {
-	const auto found = catalog.event_texts.find(key);
-	return found == catalog.event_texts.end() ? std::wstring{} : found->second;
-}
-inline void preview_replace_token(std::wstring& text, std::wstring_view token, std::wstring const& value) {
-	for(size_t at = text.find(token); at != std::wstring::npos; at = text.find(token, at + value.size())) text.replace(at, token.size(), value);
-}
-inline constexpr size_t preview_message_log_cap = 200;
-inline void preview_log_message(preview_catalog& catalog, unsigned country, std::string type, std::wstring text, uint16_t province) {
-	if(text.empty()) return;
-	catalog.message_log.push_back({int(catalog.today), country, std::move(type), std::move(text), province});
-	if(catalog.message_log.size() > preview_message_log_cap) catalog.message_log.erase(catalog.message_log.begin());
-}
 // The humans' messages from changes in their state (interface/messagetypes.txt, localisation <TYPE>_LOG):
 // - DECLWAR "$AGRESSOR$ started the $WAR$ against us!" for a new war the human defends as its leader;
 // - WEDECLWAR "We started the $WAR$ against $DEFENDER$." for one it leads as attacker;
