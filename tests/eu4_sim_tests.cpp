@@ -2413,6 +2413,7 @@ int main(int argc, char** argv) {
 			c.national_traditions = {{"infantry_power", 0.1}};
 			c.national_idea_modifiers = {{{"global_tax_modifier", 0.1}}, {{"discipline", 0.05}}};
 			c.national_ideas_unlocked = 1;
+			c.national_ideas_key = "CAS_ideas";
 			c.start_modifiers = {{"infantry_power", 0.1}, {"global_tax_modifier", 0.1}};
 			c.missions.push_back({}); c.missions.back().key = "cas_mission";
 			c.capital = 1; c.culture_key = "castillian";
@@ -2421,6 +2422,7 @@ int main(int argc, char** argv) {
 			d.tag = "SPA"; d.name = d.label = L"Spain"; d.adjective = L"Spanish"; d.flag = "gfx/flags/SPA.tga";
 			d.national_traditions = {{"morale", 0.15}};
 			d.national_idea_modifiers = {{{"colonists", 1.0}}, {{"global_trade_power", 0.1}}};
+			d.national_ideas_key = "SPA_ideas";
 			d.missions.push_back({}); d.missions.back().key = "spa_mission";
 			d.start_tag = d.mission_start_tag = "SPA";
 			catalog.tag_index = {{"CAS", 1u}, {"SPA", 2u}};
@@ -2446,8 +2448,9 @@ int main(int argc, char** argv) {
 				"change_tag did not give the country the new tag's identity and park the old one in the dormant slot");
 			expect(preview_country_modifier(c, "infantry_power") == 0.0 && preview_country_modifier(c, "global_tax_modifier") == 0.0 &&
 				preview_country_modifier(c, "morale") == 0.15 && preview_country_modifier(c, "colonists") == 1.0 &&
-				preview_country_modifier(c, "global_trade_power") == 0.0 && c.national_ideas_unlocked == 1,
-				"change_tag did not swap the national traditions and unlocked ideas");
+				preview_country_modifier(c, "global_trade_power") == 0.0 && c.national_ideas_unlocked == 1 &&
+				c.national_ideas_key == "SPA_ideas" && d.national_ideas_key == "CAS_ideas",
+				"change_tag did not swap the national traditions, unlocked ideas and idea group key");
 			expect(c.missions.size() == 1 && c.missions[0].key == "spa_mission" && c.rank == 3 && c.capital == 2 &&
 				c.culture_key == "andalucian" && c.culture_group_key == "iberian",
 				"the formation's missions, rank, capital or culture were not applied");

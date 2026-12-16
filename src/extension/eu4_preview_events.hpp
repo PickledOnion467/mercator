@@ -4161,6 +4161,7 @@ inline bool preview_change_tag(preview_catalog& catalog, unsigned country, std::
 	std::swap(c.flag, d.flag);
 	std::swap(c.color, d.color);
 	std::swap(c.national_ideas, d.national_ideas);
+	std::swap(c.national_ideas_key, d.national_ideas_key); // the script key goes with the group (Harbor #566)
 	std::swap(c.traditions, d.traditions);
 	std::swap(c.ambition, d.ambition);
 	std::swap(c.idea_summary_pictures, d.idea_summary_pictures);
