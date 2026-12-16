@@ -1984,6 +1984,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!has_mtth) event.mtth_months = 1.0;
 				}
 				if(event.once) catalog.once_only_events.insert(event.id);
+				catalog.country_event_index.try_emplace(event.id, uint32_t(catalog.country_events.size()));
 				catalog.country_events.push_back(std::move(event));
 				// custom_tooltip keys anywhere in the event, for the option tooltips.
 				for(uint32_t at = top, end = node.next_sibling ? node.next_sibling : uint32_t(document->nodes.size()); at < end; ++at)

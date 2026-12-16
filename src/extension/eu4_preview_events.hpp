@@ -6780,6 +6780,9 @@ inline void preview_run_effects(mercator::eu4::script::Document const& doc, uint
 }
 // The event entry for an id, or nullptr.
 inline preview_catalog::event_entry const* preview_find_event(preview_catalog const& catalog, std::string_view id) {
+	if(const auto at = catalog.country_event_index.find(id); at != catalog.country_event_index.end() && at->second < catalog.country_events.size() &&
+			catalog.country_events[at->second].id == id)
+		return &catalog.country_events[at->second];
 	for(auto const& e : catalog.country_events) if(e.id == id) return &e;
 	return nullptr;
 }
