@@ -4062,6 +4062,29 @@ struct preview {
 		const float t = float(preview_effective_autonomy(catalog, id) / 100.0);
 		return t < 0.5f ? eu4_float_color(t + t, 1.f, 0.f) : eu4_float_color(1.f, 1.f - (t - 0.5f) * 2.f, 0.f);
 	}
+	// EU4's fort level map mode (button GFX_mapmode_fortlevel): case 0x19 of FUN_1412f0b40, body at 0x1412f9bc4. A land
+	// province starts grey 141fd54c8 (0.5); with a fort (FUN_140a1edc0 > 0) its level / 9 = f lights one channel by its
+	// controller (+0x470) against the player (FUN_140763810): (f, 0.2, 0.2) when the controller is not the player and is
+	// at war with it (the controller's +0x14f8 list) or either is no country; else (0.2, f, 0.2) when the player has access
+	// there (FUN_140368560, "HAS_ACCESS"; true for its own provinces); else (0.2, 0.2, f). Impassable provinces
+	// (FUN_1400d00c0) end grey 141fd5df8 (0.37). Mercator's access: the player itself, its allies and its subject /
+	// overlord links (access treaties and the rest of FUN_140368560 are not modelled). Not drawn: the red 141fd5538 that
+	// replaces the colour when FUN_140144480 (province +0x8f4 == 2) holds under a game-state flag (+0x1e66 == 7 or
+	// FUN_140099de0()+0xc), neither identified.
+	uint32_t fort_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
+		const double level = id < catalog.province_profiles.size() ? catalog.province_profiles[id].fort_level : 0.0;
+		if(level <= 0.0) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		const float f = float(level / 9.0);
+		const unsigned player = frontend.playing_country();
+		const unsigned controller = id < catalog.controllers.size() && catalog.controllers[id] ? catalog.controllers[id] : (id < catalog.owners.size() ? catalog.owners[id] : 0u);
+		if(controller != player && (!controller || !player || preview_at_war(catalog, controller, player) || controller >= catalog.countries.size()))
+			return eu4_float_color(f, 0.2f, 0.2f);
+		const bool access = controller == player || preview_allied(catalog, player, controller) || catalog.countries[controller].overlord == player ||
+			catalog.countries[player].overlord == controller;
+		return access ? eu4_float_color(0.2f, f, 0.2f) : eu4_float_color(0.2f, 0.2f, f);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
@@ -4069,7 +4092,7 @@ struct preview {
 	void refresh_relations_map(bool force = false) {
 		if(data.synthetic || (map_mode != preview_map_mode::relations && map_mode != preview_map_mode::coalition &&
 			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty && map_mode != preview_map_mode::devastation &&
-			map_mode != preview_map_mode::local_autonomy)) return;
+			map_mode != preview_map_mode::local_autonomy && map_mode != preview_map_mode::fort_level)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4089,6 +4112,7 @@ struct preview {
 			if(map_mode == preview_map_mode::dynasty) { colors[id] = dynasty_color(id); continue; }
 			if(map_mode == preview_map_mode::devastation) { colors[id] = devastation_color(id); continue; }
 			if(map_mode == preview_map_mode::local_autonomy) { colors[id] = autonomy_color(id); continue; }
+			if(map_mode == preview_map_mode::fort_level) { colors[id] = fort_color(id); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
 			if(focus && coalition && id < stripes.size()) stripes[id] = coalition_stripe(id, focus);
@@ -9955,6 +9979,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									require(autonomy_palette[paris] == expected && english < cat.owners.size() &&
 										autonomy_palette[english] == view.eu4_float_color(127.f / 255.f, 127.f / 255.f, 127.f / 255.f), "The local autonomy map mode's colours are wrong");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-autonomy.bmp"));
+								}
+								// Fort level: France's forts green by level / 9, England's (no access, at peace) blue.
+								view.select_map_mode(preview_map_mode::fort_level);
+								view.draw();
+								{
+									auto const& fort_palette = cat.palettes[unsigned(preview_map_mode::fort_level) - 2];
+									size_t french_fort = 1, english_fort = 1;
+									while(french_fort < cat.owners.size() && !(cat.owners[french_fort] == unsigned(france) && cat.province_profiles[french_fort].fort_level > 0)) ++french_fort;
+									while(english_fort < cat.owners.size() && !(cat.owners[english_fort] == unsigned(england) && cat.province_profiles[english_fort].fort_level > 0)) ++english_fort;
+									require(french_fort < cat.owners.size() && english_fort < cat.owners.size() &&
+										fort_palette[french_fort] == view.eu4_float_color(0.2f, float(cat.province_profiles[french_fort].fort_level / 9.0), 0.2f) &&
+										(preview_allied(cat, unsigned(france), unsigned(england)) ||
+											fort_palette[english_fort] == view.eu4_float_color(0.2f, 0.2f, float(cat.province_profiles[english_fort].fort_level / 9.0))),
+										"The fort level map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-fortlevel.bmp"));
 								}
 								view.select_map_mode(preview_map_mode::political);
 								cat.province_devastation[*rouen] = saved_devastation;

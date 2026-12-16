@@ -406,7 +406,7 @@ public:
 		{22, "GFX_mapmode_colonial_regions", "MAPMODE_COLONIALANDTRADECOMPANYREGIONS", preview_map_mode::count},
 		{23, "GFX_mapmode_trade_goods", "MAPMODE_TRADE_GOODS", preview_map_mode::goods},
 		{24, "GFX_mapmode_local_autonomy", "MAPMODE_LOCAL_AUTONOMY", preview_map_mode::local_autonomy},
-		{25, "GFX_mapmode_fortlevel", "MAPMODE_FORTLEVEL", preview_map_mode::count},
+		{25, "GFX_mapmode_fortlevel", "MAPMODE_FORTLEVEL", preview_map_mode::fort_level},
 		{26, "GFX_mapmode_simple_terrain", "MAPMODE_SIMPLE_TERRAIN", preview_map_mode::terrain_types},
 		{27, "GFX_mapmode_areas", "MAPMODE_AREAS", preview_map_mode::areas},
 		{28, "GFX_mapmode_victorycards", "MAPMODE_VICTORYCARDS", preview_map_mode::count},

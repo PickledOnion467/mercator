@@ -82,6 +82,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Local autonomy map mode (2026-12-16)** (button 24, case 0x18 of FUN_1412f0b40, body 0x1412fcf46, read whole): the
   player's own provinces by autonomy / 100, (2t, 1, 0) below 0.5 and (1, 1 - 2(t - 0.5), 0) above; all others 0x7f grey.
   ghidra_scripts/JumpTableScan.java dumps any case of that switch (table 0x1412fd6bc, case = button id).
+- **Fort level map mode (2026-12-16)** (button 25, case 0x19, body 0x1412f9bc4): level (province +0x2de0, an integer) / 9
+  in one channel by the controller: red at war, green with access (own, allies, subject links; access treaties not
+  modelled), blue otherwise; no fort grey 0.5, impassable 0.37. Not drawn: a red override under an unidentified flag.
 - **Prosperity (2026-12-16).** preview_prosperity_month, after devastation, from eu4.exe's state update FUN_140abbf00
   (states.cpp). Per state (catalog.states keys, the owner's provinces in the area), 0..100: with stability >= 1 and no
   devastation, a d20 under ADM + DIP + MIL adds PROSPERITY_INCREASE_SIZE + local_prosperity_growth (summed over the
