@@ -391,7 +391,7 @@ public:
 		{6, "GFX_mapmode_military_access", "MAPMODE_MILITARY_ACCESS", preview_map_mode::count},
 		{7, "GFX_mapmode_opinion", "MAPMODE_OPINION", preview_map_mode::count},
 		{8, "GFX_mapmode_coalition", "MAPMODE_COALITION", preview_map_mode::coalition},
-		{9, "GFX_mapmode_truce", "MAPMODE_TRUCE", preview_map_mode::count},
+		{9, "GFX_mapmode_truce", "MAPMODE_TRUCE", preview_map_mode::truce},
 		{10, "GFX_mapmode_region", "MAPMODE_REGION", preview_map_mode::regions},
 		{11, "GFX_mapmode_culture", "MAPMODE_CULTURE", preview_map_mode::cultures},
 		{12, "GFX_mapmode_rebel", "MAPMODE_UNREST", preview_map_mode::unrest},

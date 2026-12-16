@@ -4157,6 +4157,26 @@ struct preview {
 		if(mine) return theirs ? eu4_float_color(1.f, 0.5f, 0.f) : eu4_float_color(1.f, 0.f, 0.f);
 		return theirs ? eu4_float_color(1.f, 1.f, 0.f) : eu4_float_color(0.5f, 0.5f, 0.5f);
 	}
+	// EU4's truce map mode (button GFX_mapmode_truce): case 9 of FUN_1412f0b40, body 0x1412f77ce. The player (0, 0, 1); a
+	// country whose relation with the player holds a truce (FUN_140099d20): the days left d, t = min(d, N) / N with N
+	// NDiplomacy MAX_NUM_YEAR_OF_TRUCE_FOR_MAPMODE (14233e934) in days, colour TRUCE_LENGTH_MIN (14233e930 / 92c / 928)
+	// + (TRUCE_LENGTH_MAX (924 / 940 / 93c) - MIN) x t; others grey 0.5.
+	uint32_t truce_color(unsigned owner) const {
+		auto const& catalog = data.catalog;
+		const unsigned player = frontend.playing_country();
+		if(!player || !owner) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		if(owner == player) return eu4_float_color(0.f, 0.f, 1.f);
+		int left = -1;
+		for(auto const& t : catalog.truces)
+			if(((t.first == player && t.second == owner) || (t.first == owner && t.second == player)) && t.until > catalog.today) left = std::max(left, int(t.until) - int(catalog.today));
+		if(left < 0) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		auto const& d = catalog.defines;
+		const float span = float(d.get("NGraphics.MAX_NUM_YEAR_OF_TRUCE_FOR_MAPMODE", 15.0) * 365.0);
+		const float t = span > 0.f ? std::min(float(left), span) / span : 0.f;
+		const auto lerp = [&](char const* min, char const* max, double a, double b) { return float(d.get(min, a) + (d.get(max, b) - d.get(min, a)) * t); };
+		return eu4_float_color(lerp("NGraphics.TRUCE_LENGTH_MIN_R", "NGraphics.TRUCE_LENGTH_MAX_R", 1.0, 1.0),
+			lerp("NGraphics.TRUCE_LENGTH_MIN_G", "NGraphics.TRUCE_LENGTH_MAX_G", 0.75, 0.0), lerp("NGraphics.TRUCE_LENGTH_MIN_B", "NGraphics.TRUCE_LENGTH_MAX_B", 0.0, 0.0));
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
@@ -4166,7 +4186,8 @@ struct preview {
 			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty && map_mode != preview_map_mode::devastation &&
 			map_mode != preview_map_mode::local_autonomy && map_mode != preview_map_mode::fort_level && map_mode != preview_map_mode::unrest &&
 			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states &&
-			map_mode != preview_map_mode::manpower && map_mode != preview_map_mode::trade_value && map_mode != preview_map_mode::rivals)) return;
+			map_mode != preview_map_mode::manpower && map_mode != preview_map_mode::trade_value && map_mode != preview_map_mode::rivals &&
+			map_mode != preview_map_mode::truce)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4223,6 +4244,7 @@ struct preview {
 			if(map_mode == preview_map_mode::unrest) { colors[id] = unrest_color(id); continue; }
 			if(map_mode == preview_map_mode::states) { colors[id] = state_color(id); continue; }
 			if(map_mode == preview_map_mode::rivals) { colors[id] = rival_color(catalog.owners[id]); continue; }
+			if(map_mode == preview_map_mode::truce) { colors[id] = truce_color(catalog.owners[id]); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
 			if(focus && coalition && id < stripes.size()) stripes[id] = coalition_stripe(id, focus);
@@ -10166,6 +10188,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									require(rival_palette[paris] == view.eu4_float_color(0.1f, 0.46f, 0.1f) && rival_palette[english] == view.rival_color(unsigned(england)),
 										"The rivals map mode's colours are wrong");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-rivals.bmp"));
+								}
+								// Truce: France blue; a truce with England of 7.5 years gives halfway between the define colours.
+								{
+									const auto saved_truces = cat.truces;
+									cat.truces.push_back({unsigned(france), unsigned(england), preview_day(int(cat.today) + 365 * 15 / 2)});
+									view.select_map_mode(preview_map_mode::truce);
+									view.draw();
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									auto const& truce_palette = cat.palettes[unsigned(preview_map_mode::truce) - 2];
+									const auto mid = truce_palette[english];
+									require(truce_palette[paris] == view.eu4_float_color(0.f, 0.f, 1.f) && mid == view.truce_color(unsigned(england)) && mid != view.eu4_float_color(0.5f, 0.5f, 0.5f),
+										"The truce map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-truce.bmp"));
+									cat.truces = saved_truces;
 								}
 								view.select_map_mode(preview_map_mode::political);
 								cat.province_devastation[*rouen] = saved_devastation;
