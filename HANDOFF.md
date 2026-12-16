@@ -1027,6 +1027,16 @@ Earlier decompiles are in `C:\Users\user\Tools\ghidra_work`, and modifier index 
   `node.key == "x"sv` test in that function must use `kid == preview_tkey("x")`; the key list is generated from the
   function, so add the key to preview_trigger_keys (compilation fails otherwise). The next costs there are the per-node
   copy of node.value (`std::string value`, heap traffic) and the tests on other nodes' keys.
+- Determinism (2026-12-16): before 5e98513, MERCATOR_CLOCK_PROFILE=<days> runs could overshoot by a day, because one
+  update_calendar runs several days. Then 2 of 6 runs simulated 1101 days and the state dumps differed (Awan's treasury
+  13 against 93), which looked like nondeterminism. The run now sets sim_stop_day; six runs gave identical state and
+  units. Older A/B "differences" may be this artefact: an impl-side key-index change was reverted on one and could be
+  retried. The same commit fills goods_keys_seen and the place index (preview_catalog::places) once under the lock,
+  and reads the static province index and any_country results under the lock, since several catalogs share them.
+- MERCATOR_SAMPLE_FOCUS=<text> (6cd3a38) adds a "callers of <text>" table to the sampling profile: for each sample
+  with a matching frame, the nearest extension:: function outside it. Allocations are spread thin (no caller above
+  0.6%); memcmp mostly comes from preview_eval_trigger_node_impl (0.9%) and preview_defines::get (0.5%); FNV hashing
+  from preview_string_hash (1.7%).
 
 ## 10. Mod compatibility requirements
 
