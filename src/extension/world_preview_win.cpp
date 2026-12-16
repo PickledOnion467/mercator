@@ -4132,6 +4132,16 @@ struct preview {
 		const bool capital_area = capital && capital < catalog.province_profiles.size() && catalog.province_profiles[capital].area_key == area;
 		return capital_area ? eu4_float_color(0.2f, 0.85f, 0.2f) : eu4_float_color(0.1f, 0.425f, 0.1f);
 	}
+	// EU4's trade value map mode (button GFX_mapmode_trade_value): case 0x38 of FUN_1412f0b40, body 0x1412f9241. A land
+	// province's trade value v (FUN_140a13fd0, province_trade_value): under 2.5 (141dc1764) (0.9, 0, 0); under 5 (0.5, 0, 0);
+	// under 10 (0.9, 0.9, 0); else (0, 0.24 + 0.75 x min(1, v / 100), 0). Impassable 0.37. Not drawn: (0, 0, 0.85) for a
+	// province whose trade good (+0x458) has the flag at +0x80 (FUN_140099d40), not identified.
+	uint32_t trade_value_color(double v) const {
+		if(v < 2.5) return eu4_float_color(0.9f, 0.f, 0.f);
+		if(v < 5.0) return eu4_float_color(0.5f, 0.f, 0.f);
+		if(v < 10.0) return eu4_float_color(0.9f, 0.9f, 0.f);
+		return eu4_float_color(0.f, 0.24f + 0.75f * float(std::min(1.0, v / 100.0)), 0.f);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
@@ -4141,7 +4151,7 @@ struct preview {
 			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty && map_mode != preview_map_mode::devastation &&
 			map_mode != preview_map_mode::local_autonomy && map_mode != preview_map_mode::fort_level && map_mode != preview_map_mode::unrest &&
 			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states &&
-			map_mode != preview_map_mode::manpower)) return;
+			map_mode != preview_map_mode::manpower && map_mode != preview_map_mode::trade_value)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4171,6 +4181,12 @@ struct preview {
 				if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) colors[id] = eu4_float_color(0.37f, 0.37f, 0.37f);
 				else if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::land)
 					colors[id] = supply_color(float((id < catalog.province_manpower.size() && catalog.owners[id] ? catalog.province_manpower[id] : 0.0) / 1000.0 / 5.0));
+				continue;
+			}
+			if(map_mode == preview_map_mode::trade_value) {
+				if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) colors[id] = eu4_float_color(0.37f, 0.37f, 0.37f);
+				else if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::land)
+					colors[id] = trade_value_color(id < catalog.province_trade_value.size() ? catalog.province_trade_value[id] : 0.0);
 				continue;
 			}
 			if(map_mode == preview_map_mode::supply_limit) {
@@ -10118,6 +10134,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								require(cat.palettes[unsigned(preview_map_mode::manpower) - 2][paris] == view.supply_color(float(cat.province_manpower[paris] / 1000.0 / 5.0)),
 									"The manpower map mode's colours are wrong");
 								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-manpower.bmp"));
+								// Trade value: Paris by its trade value's band.
+								view.select_map_mode(preview_map_mode::trade_value);
+								view.draw();
+								require(cat.palettes[unsigned(preview_map_mode::trade_value) - 2][paris] == view.trade_value_color(cat.province_trade_value[paris]),
+									"The trade value map mode's colours are wrong");
+								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-tradevalue.bmp"));
 								view.select_map_mode(preview_map_mode::political);
 								cat.province_devastation[*rouen] = saved_devastation;
 								cat.state_prosperity.erase(key);

@@ -422,7 +422,7 @@ public:
 		{53, "GFX_mapmode_rival", "MAPMODE_RIVALS", preview_map_mode::count},
 		{54, "GFX_mapmode_economical", "MAPMODE_ECONOMY", preview_map_mode::development},
 		{55, "GFX_mapmode_manpower", "MAPMODE_MANPOWER", preview_map_mode::manpower},
-		{56, "GFX_mapmode_tradevalue", "MAPMODE_TRADE_VALUE", preview_map_mode::count},
+		{56, "GFX_mapmode_tradevalue", "MAPMODE_TRADE_VALUE", preview_map_mode::trade_value},
 		{61, "GFX_mapmode_trade_leagues", "MAPMODE_TRADE_LEAGUES", preview_map_mode::count},
 		{62, "GFX_mapmode_great_powers", "MAPMODE_GREAT_POWERS", preview_map_mode::count},
 		{63, "GFX_mapmode_devastation", "MAPMODE_DEVASTATION", preview_map_mode::devastation},
