@@ -255,7 +255,10 @@ inline void read_preview_sounds(mercator::eu4::DataFiles const& files, std::unor
 			for(uint32_t i = 1; i < asset.nodes.size(); ++i) {
 				if(preview_ui_fold(asset.nodes[i].key) != "sound" || !asset.nodes[i].block) continue;
 				const auto name = asset.scalar(i, "name");
-				const auto file = asset.scalar(i, "file");
+				// A repeated key overrides the earlier one (army_move lists old/army_move.wav, then give_army_move_order.wav).
+				std::string_view file;
+				for(const auto child : asset.children(i, "file"))
+					if(!asset.nodes[child].block) file = asset.nodes[child].value;
 				if(name.empty() || file.empty()) continue;
 				const auto relative = std::filesystem::path(std::u8string(file.begin(), file.end())).lexically_normal();
 				if(relative.has_root_path() || std::find(relative.begin(), relative.end(), std::filesystem::path(L"..")) != relative.end()) continue;

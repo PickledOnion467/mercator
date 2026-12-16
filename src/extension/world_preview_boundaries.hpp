@@ -10,6 +10,7 @@
 #include <queue>
 #include <unordered_map>
 #include "world_preview_rivers.hpp"
+#include "world_preview_map_glsl.hpp"
 
 namespace extension {
 namespace {
@@ -718,6 +719,8 @@ uniform int river_pass;
 uniform bool use_river_material;
 uniform vec2 map_vertical_clip;
 uniform float river_taper; // texels from a source over which a river widens to full width (0: off)
+uniform sampler2D river_sea_height; // the relief's sea-height codes (R8), as the map shader's water reads them
+uniform bool river_sea_clip;
 out vec4 frag_color;
 void main() {
 	if(gl_FragCoord.y < map_vertical_clip.x || gl_FragCoord.y >= map_vertical_clip.y) discard;
@@ -744,6 +747,14 @@ void main() {
 		}
 	}
 	float coverage = 1.0 - smoothstep(max(0.0, width - 0.55), width + 0.55, distance_to_line);
+	// EU4's river meshes follow the terrain below the water plane (river.shader has no fade at the mouth), and
+	// rivers.bmp runs them a few texels out to sea, so the water hides their ends. Mercator strokes rivers over the
+	// finished map, so it fades them by the map's own water opacity at each fragment.
+	if(river_segment && river_sea_clip) {
+		vec2 at = mix(river_endpoints.xy, river_endpoints.zw, clamp(line_pos.x / max(line_length, .001), 0.0, 1.0));
+		coverage *= 1.0 - sea_surface_opacity(textureLod(river_sea_height, at / map_size, 0.0).r * 255.0);
+		if(coverage <= .001) discard;
+	}
 	// River pass 1 draws only fully covered pixels and marks them in the stencil; pass 2 adds the antialiased
 	// fringe outside them. Each covered pixel is blended once, so segment joints do not darken into beads.
 	if(river_pass == 1 && coverage < .999) discard;
@@ -762,7 +773,7 @@ void main() {
 }
 )GLSL";
 		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_contour_raster_glsl + vertex,
-			std::string(preview_lighting_glsl) + preview_river_glsl + fragment);
+			std::string(preview_lighting_glsl) + preview_sea_opacity_glsl + preview_river_glsl + fragment);
 		{
 			constexpr char ribbon_vertex_glsl[] = R"GLSL(
 layout(location=0) in vec4 point_uv;
@@ -1174,6 +1185,8 @@ public:
 	bool ribbon_available = false; // EU4's border textures loaded (the map pass binds them)
 	// EU4's main menu: province lines, shores, rivers and straits only; no country ribbon, state, occupation or sea lines.
 	bool province_lines_only = false;
+	static constexpr GLint sea_height_unit = 40;
+	GLuint sea_height_texture = 0; // the relief's sea heights: river ends fade under the water (0: no fade)
 	// EU4's untinted border kinds, each a strip set with its own texture pair. FUN_1412dd0c0 gives every border a kind
 	// once (FUN_1412dbfc0) and FUN_1412ddf00 draws pass i with border{i}; passes 4, 5 and 7 are tinted, these are not:
 	//   sea_strips   kind 0, border0: both sides sea;
@@ -1431,6 +1444,12 @@ public:
 			glUniform1i(shade_river_loc, river && river_lighting);
 			glUniform1i(river_segment_loc, river);
 			glUniform1i(use_river_material_loc, river && textured_river);
+			glUniform1i(glGetUniformLocation(program, "river_sea_clip"), river && sea_height_texture != 0);
+			if(river && sea_height_texture) {
+				glActiveTexture(GL_TEXTURE0 + sea_height_unit);
+				glBindTexture(GL_TEXTURE_2D, sea_height_texture);
+				glUniform1i(glGetUniformLocation(program, "river_sea_height"), sea_height_unit);
+			}
 			// Measured on the Manzanares's upper end by Segovia (about 22 px per texel): a line about 2-3 px wide for
 			// a little over a texel, widening to full width by about 3 texels.
 			static const float taper_texels = [] {

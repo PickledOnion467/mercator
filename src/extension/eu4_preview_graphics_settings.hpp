@@ -12,7 +12,7 @@ namespace extension {
 // values (`shadows=yes`). EU4 installs with shadows on; its settings.gui has the Shadows checkbox commented out, so the
 // option only lives in settings.txt there. Mercator shows it in its settings window.
 struct preview_graphics_settings {
-	bool shadows = true;
+	bool shadows = false; // the owner's choice (2026-12-16): flag shadows off unless turned on in Settings
 	bool overridden = false; // set by MERCATOR_MODEL_SHADOWS for one run (reference comparisons); never saved
 	// The player's message settings (messagesettings.gui), by message type: log, popup, on map, pause, icon. Saved as
 	// `message.<TYPE>=yes,no,no,no,no`; they replace messagetypes.txt's values for that type.

@@ -12,6 +12,7 @@ struct preview_mesh_scene {
 	float time = 0.f;                         // seconds, for animated map items
 	bool shadows = true;                      // model shadows: EU4's camera below NGraphics.DRAW_SHADOWS_CUTOFF
 	std::vector<int> selected_armies;         // the armies whose selection rings are drawn
+	std::span<const glm::vec2> army_at;       // per army: where its model stands now (map uv), walking between provinces
 	std::function<bool(uint16_t)> army_hidden; // provinces whose armies are not drawn (EU4's fog of war)
 	// The trade boats to draw (preview_trade_boats): map position (0..1), facing, model and the country whose flag they fly;
 	// the trade node markers ride along (no flag, country 0).
@@ -29,6 +30,7 @@ class preview_meshes {
 		glm::vec4 pose;
 		float height;
 		glm::vec4 foliage_site{};
+		float blend = 0.f; // animated: how far toward the clip's next baked pose (EU4's player blends keyframes)
 	};
 	struct draw_part {
 		GLuint vao = 0, vbo = 0, ebo = 0, texture = 0, normal = 0, specular = 0;
@@ -155,10 +157,19 @@ class preview_meshes {
 			glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(model_instance), nullptr);
 			glVertexAttribPointer(6, 1, GL_FLOAT, GL_FALSE, sizeof(model_instance), reinterpret_cast<void*>(offsetof(model_instance, height)));
 			glVertexAttribPointer(7, 4, GL_FLOAT, GL_FALSE, sizeof(model_instance), reinterpret_cast<void*>(offsetof(model_instance, foliage_site)));
+			glVertexAttribPointer(10, 1, GL_FLOAT, GL_FALSE, sizeof(model_instance), reinterpret_cast<void*>(offsetof(model_instance, blend)));
 			for(GLuint attrib = 0; attrib < 8; ++attrib) glEnableVertexAttribArray(attrib);
+			glEnableVertexAttribArray(10);
 			glVertexAttribDivisor(3, 1);
 			glVertexAttribDivisor(6, 1);
 			glVertexAttribDivisor(7, 1);
+			glVertexAttribDivisor(10, 1);
+			// The next pose's position and normal (attributes 8, 9): the part's own until a clip links its frames below.
+			glBindBuffer(GL_ARRAY_BUFFER, part.vbo);
+			glVertexAttribPointer(8, 3, GL_FLOAT, GL_FALSE, sizeof(pdx_vertex), nullptr);
+			glVertexAttribPointer(9, 3, GL_FLOAT, GL_FALSE, sizeof(pdx_vertex), reinterpret_cast<void*>(offsetof(pdx_vertex, normal)));
+			glEnableVertexAttribArray(8);
+			glEnableVertexAttribArray(9);
 			glGenBuffers(1, &part.ebo);
 			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, part.ebo);
 			glBufferData(GL_ELEMENT_ARRAY_BUFFER, source.triangles.size() * sizeof(uint32_t), source.triangles.data(), GL_STATIC_DRAW);
@@ -168,6 +179,20 @@ class preview_meshes {
 		create_parts(parts, nullptr);
 		model.frames.resize(poses.size());
 		for(size_t k = 0; k < poses.size(); ++k) create_parts(poses[k], &model.frames[k]);
+		// Each baked pose reads the clip's next one (wrapping at the clip's end) as attributes 8 and 9 to blend toward.
+		for(auto const& range : model.clip_ranges)
+			for(size_t k = 0; k < range.count; ++k) {
+				auto& here = model.frames[range.first + k];
+				auto const& next = model.frames[range.first + (k + 1) % range.count];
+				if(here.size() != next.size()) continue;
+				for(size_t j = 0; j < here.size(); ++j) {
+					glBindVertexArray(here[j].vao);
+					glBindBuffer(GL_ARRAY_BUFFER, next[j].vbo);
+					glVertexAttribPointer(8, 3, GL_FLOAT, GL_FALSE, sizeof(pdx_vertex), nullptr);
+					glVertexAttribPointer(9, 3, GL_FLOAT, GL_FALSE, sizeof(pdx_vertex), reinterpret_cast<void*>(offsetof(pdx_vertex, normal)));
+				}
+			}
+		glBindVertexArray(0);
 		model.frame_placements.resize(model.frames.size());
 		if(std::ranges::all_of(model.parts, [](auto const& level) { return level.empty(); }))
 			throw std::runtime_error("No preview-compatible mesh levels");
@@ -215,14 +240,17 @@ public:
 		if(!count) return;
 		meshes.resize(count);
 		constexpr char vertex[] = R"GLSL(
-layout(location=0) in vec3 position;
-layout(location=1) in vec3 normal;
+layout(location=0) in vec3 pose_position;
+layout(location=1) in vec3 pose_normal;
 layout(location=2) in vec2 uv;
 layout(location=3) in vec4 placement;
 layout(location=4) in vec2 tint_uv;
 layout(location=5) in vec4 tangent;
 layout(location=6) in float elevation;
 layout(location=7) in vec4 foliage_site;
+layout(location=8) in vec3 next_position;
+layout(location=9) in vec3 next_normal;
+layout(location=10) in float pose_blend;
 uniform vec2 viewport;
 uniform vec2 map_size;
 uniform int alpha_cutout;
@@ -237,7 +265,10 @@ out vec4 tangent_out;
 out vec3 light_view;
 out vec2 geography_uv;
 out vec2 flag_uv;
+vec3 position, normal;
 void main() {
+	position = mix(pose_position, next_position, pose_blend);
+	normal = mix(pose_normal, next_normal, pose_blend);
 	flag_uv = foliage_site.xy + tint_uv * foliage_site.z;
 	float c = cos(placement.w), s = sin(placement.w);
 	mat2 facing = mat2(c, s, -s, c);
@@ -402,8 +433,11 @@ void main() {
 		const auto place_animated = [&](draw_model& model, std::string_view clip_name, float phase, model_instance const& instance) {
 			const auto* c = model.clip(clip_name);
 			if(!c || !c->count) return;
-			const auto frame = c->first + unsigned(std::floor(scene.time * c->fps + phase * float(c->count))) % c->count;
-			model.frame_placements[frame].push_back(instance);
+			const float at = scene.time * c->fps + phase * float(c->count);
+			const auto frame = c->first + unsigned(std::floor(at)) % c->count;
+			auto blended = instance;
+			blended.blend = at - std::floor(at);
+			model.frame_placements[frame].push_back(blended);
 		};
 		if(scene.sites) for(auto const& site : catalog.sites) {
 			if(site.model >= meshes.size()) continue;
@@ -439,15 +473,16 @@ void main() {
 			const auto index = army.navy ? (army.units.front().type < catalog.unit_type_model.size() ?
 				catalog.unit_type_model[army.units.front().type] : UINT_MAX) : catalog.country_army_model[army.owner];
 			if(index >= meshes.size() || army.location >= catalog.army_positions.size()) continue;
-			glm::vec2 at = preview_army_anchor(catalog, army, army.location);
+			const auto home = preview_army_anchor(catalog, army, army.location);
+			const size_t ai = size_t(&army - catalog.armies.data());
+			glm::vec2 at = ai < scene.army_at.size() && scene.army_at[ai].x >= 0.f ? scene.army_at[ai] : home;
 			float yaw = 0.f;
-			if(!army.path.empty() && army.path.front() < catalog.army_positions.size()) {
-				const auto next = preview_army_anchor(catalog, army, army.path.front());
-				const float t = army.travel_days > 0.f ? std::clamp(army.progress / army.travel_days, 0.f, 1.f) : 0.f;
-				if(army.state == preview_army::activity::moving) at = glm::mix(at, next, t);
-				const auto d = (next - at) * view.size;
-				if(glm::dot(d, d) > 1e-6f) yaw = std::atan2(d.x, -d.y);
-			}
+			// Facing: toward its province while the model still walks there, else toward the next one on its path.
+			glm::vec2 toward = home - at;
+			toward.x = glm::mod(toward.x + .5f, 1.f) - .5f;
+			if(glm::dot(toward * view.size, toward * view.size) < 1e-4f && !army.path.empty() && army.path.front() < catalog.army_positions.size())
+				toward = preview_army_anchor(catalog, army, army.path.front()) - home;
+			if(const auto d = toward * view.size; glm::dot(d, d) > 1e-6f) yaw = std::atan2(d.x, -d.y);
 			// In battle the two sides stand apart and face each other: the attacker west of the army position, the
 			// defender east (EU4 places them on a battle line; Mercator uses the east-west axis).
 			if(army.state == preview_army::activity::fighting && army.battle < catalog.battles.size() && at.x >= 0.f) {
@@ -456,6 +491,9 @@ void main() {
 				at.x += (attacker ? -1.4f : 1.4f) / view.size.x;
 				yaw = attacker ? 1.5707963f : -1.5707963f;
 			} else if(a < army_slots.size() && army_slots[a] && at.x >= 0.f) at.x += army_slots[a] * preview_army_slot_texels / view.size.x;
+			// The land unit meshes face down their -z axis, where the yaw above turns +z along the march: without the half
+			// turn they walked backwards (reported in the live game, 2026-12-16).
+			if(!army.navy) yaw += 3.14159265f;
 			if(at.x < 0.f) continue;
 			const auto point = place(at, 80);
 			if(!point) continue;
@@ -470,7 +508,8 @@ void main() {
 			if(std::ranges::find(scene.selected_armies, int(a)) != scene.selected_armies.end())
 				if(const auto ring = catalog.selection_models[army.navy ? 1 : 0]; ring < meshes.size())
 					if(auto& ring_model = ensure(ring); ring_model.valid)
-						ring_model.placements[0].push_back({{point->x, point->y, catalog.models[ring].scale * scale_factor, 0.f}, point->z});
+						// It turns through its idle clip (selection_idle.anim), as EU4's selection entity plays it.
+						place_animated(ring_model, "idle", 0.f, {{point->x, point->y, catalog.models[ring].scale * scale_factor, 0.f}, point->z});
 			static constexpr std::array<std::string_view, 4> clips{"idle", "walk", "attack", "retreat"};
 			place_animated(model, clips[size_t(army.state)], float((a * 2654435761u) >> 8 & 0xffffu) / 65536.f, instance);
 		}

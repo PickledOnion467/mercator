@@ -1,0 +1,35 @@
+# Owner requests
+
+The owner's direct requests, in the order given, so none is lost. `[x]` done and verified in a test or capture,
+`[~]` done but only partly verified or partly traced, `[ ]` open. Newest at the bottom.
+
+## 2026-12-16
+
+- [x] Diplomacy popups used the wrong shields (f0e6ccd)
+- [x] Desktop shortcut to start Mercator (574cf12, tools/play-mercator.ps1)
+- [ ] Military access mechanics (map mode done in 574cf12; passage rules, diplomatic actions, AI acceptance still open)
+- [x] Remove the white capital dots from every map mode (574cf12)
+- [x] Rivers enter the ocean as EU4's do (fade under the water)
+- [ ] Lobby world view: unit counters everywhere when zoomed out, and political colours missing after changing the start date
+- [ ] Army/navy counters must not show at far zoom (the "icons distance": EU4 hides them when zoomed out)
+- [x] Flag shadows off by default
+- [x] Gold selection ring spins
+- [x] Units walk facing the way they go
+- [x] Order arrows for the selected army only, with the grow animation (rate traced: half a second)
+- [~] Arrow fill shows the day-by-day progress ahead of the army; arrow starts at the army and updates per province
+- [~] Smooth unit movement between provinces (the model walks to the new province at LAND_UNIT_MOVEMENT_SPEED)
+- [x] Escape only works menus in a campaign, never leaves the country
+- [x] Escape closes the army window before opening the menu
+- [x] Province names sit under the models
+- [x] Right-clicking water does not open the map mode list
+- [~] Lines across the map while panning (trade route and label wrap at the map seam fixed; not reproduced in a capture)
+- [x] Province click sound (player_province / click_enemyprovince)
+- [x] Move order sound was Vic2's old one (sound/*.asset: a repeated `file` keeps the last)
+- [x] Alerts open their screens when clicked (all alerts, per FUN_140e01070)
+- [x] Trees only in the terrain map mode
+- [~] Idle animations choppy (baked poses now blend into the next one)
+- [x] Clicking off an army clears its ring
+- [x] Dynasty map mode names dynasties, spanning bordering countries of one dynasty
+- [x] Diplomacy map mode follows the clicked nation (its cores, claims and relations)
+- [ ] Great projects: investigate, then make them work (vanilla and mods, all from common/great_projects and defines)
+- [ ] Tiny trade ships face backwards and sit off the route line

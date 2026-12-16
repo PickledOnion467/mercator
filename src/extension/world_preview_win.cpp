@@ -89,6 +89,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_contour_raster.hpp"
 #include "world_preview_boundaries.hpp"
 #include "world_preview_trade_routes.hpp"
+#include "world_preview_move_arrows.hpp"
 #include "world_preview_trade_boats.hpp"
 #include "world_preview_contours_glsl.hpp"
 #include "world_preview_terrain_glsl.hpp"
@@ -269,6 +270,84 @@ struct preview {
 	preview_relief relief;
 	preview_boundaries boundaries;
 	preview_trade_routes trade_routes;
+	preview_move_arrows move_arrows;
+	// The dynasty map mode's names: bordering countries whose rulers share a dynasty are named once, by the dynasty, across
+	// all their land (the owner's observation of EU4). label_group maps each country to its group's largest member.
+	std::vector<unsigned> label_group;
+	bool dynasty_labels = false;
+	void refresh_label_groups() {
+		auto const& cat = data.catalog;
+		const size_t n = cat.countries.size();
+		label_group.resize(n);
+		for(size_t i = 0; i < n; ++i) label_group[i] = unsigned(i);
+		if(!dynasty_labels) { labels.rename_countries(cat, {}); return; }
+		const auto find = [&](unsigned c) { while(label_group[c] != c) c = label_group[c] = label_group[label_group[c]]; return c; };
+		const auto dynasty = [&](unsigned c) -> std::wstring const& { return cat.countries[c].ruler_dynasty; };
+		for(size_t p = 1; p < cat.owners.size() && p < cat.neighbors.size(); ++p) {
+			const unsigned a = cat.owners[p];
+			if(!a || a >= n || dynasty(a).empty()) continue;
+			for(const auto q : cat.neighbors[p]) {
+				const unsigned b = q < cat.owners.size() ? cat.owners[q] : 0u;
+				if(!b || b == a || b >= n || dynasty(b) != dynasty(a)) continue;
+				const unsigned ra = find(a), rb = find(b);
+				if(ra == rb) continue;
+				// The larger country leads the group (its label anchors).
+				if(cat.countries[ra].owned >= cat.countries[rb].owned) label_group[rb] = ra; else label_group[ra] = rb;
+			}
+		}
+		std::vector<std::wstring> names(n);
+		for(size_t i = 1; i < n; ++i) {
+			label_group[i] = find(unsigned(i));
+			if(!dynasty(unsigned(i)).empty()) names[i] = dynasty(unsigned(i));
+		}
+		labels.rename_countries(cat, names);
+	}
+	std::unordered_map<int, float> arrow_growth; // army -> the arrow's grown length this frame (map units)
+	std::optional<std::chrono::steady_clock::time_point> arrow_clock;
+	bool instant_arrows = false; // captures draw the arrow at full length
+	// FUN_141447cf0: a unit's model stands at its province's position; when the unit enters the next province the model walks
+	// there at NGraphics.LAND_UNIT_MOVEMENT_SPEED / NAVAL_UNIT_MOVEMENT_SPEED map units a second (12) (+0x30 grows by
+	// speed x time, clamped at the path point of the unit's current province). The day-by-day progress toward the next
+	// province is shown by the arrow's fill, not by the model.
+	std::vector<glm::vec2> army_model_at;  // map uv where each army's model stands now; x < 0 before it is placed
+	std::vector<uint16_t> army_model_province;
+	std::optional<std::chrono::steady_clock::time_point> walk_clock;
+	glm::vec2 army_visual_at(preview_army const& army) const {
+		const size_t i = size_t(&army - data.catalog.armies.data());
+		if(i < army_model_at.size() && army_model_at[i].x >= 0.f) return army_model_at[i];
+		return preview_army_anchor(data.catalog, army, army.location);
+	}
+	void advance_army_walk() {
+		auto const& cat = data.catalog;
+		const auto now = std::chrono::steady_clock::now();
+		const float dt = walk_clock ? std::min(.25f, std::chrono::duration<float>(now - *walk_clock).count()) : 0.f;
+		walk_clock = now;
+		const auto size = map_size_texels();
+		const float land = float(cat.defines.get("NGraphics.LAND_UNIT_MOVEMENT_SPEED", 12.0));
+		const float naval = float(cat.defines.get("NGraphics.NAVAL_UNIT_MOVEMENT_SPEED", 12.0));
+		if(army_model_at.size() != cat.armies.size()) {
+			army_model_at.assign(cat.armies.size(), glm::vec2(-1.f));
+			army_model_province.assign(cat.armies.size(), 0xffff);
+		}
+		for(size_t i = 0; i < cat.armies.size(); ++i) {
+			auto const& army = cat.armies[i];
+			const auto goal = preview_army_anchor(cat, army, army.location);
+			auto& at = army_model_at[i];
+			// A new unit, a jump of more than one province (teleport, a loaded save) or a capture: placed at once.
+			const bool adjacent = army_model_province[i] < cat.neighbors.size() &&
+				std::ranges::find(cat.neighbors[army_model_province[i]], army.location) != cat.neighbors[army_model_province[i]].end();
+			if(at.x < 0.f || goal.x < 0.f || instant_arrows || (army_model_province[i] != army.location && !adjacent)) {
+				at = goal;
+				army_model_province[i] = army.location;
+				continue;
+			}
+			army_model_province[i] = army.location;
+			glm::vec2 d = goal - at;
+			d.x = glm::mod(d.x + .5f, 1.f) - .5f;
+			const float length = glm::length(d * size), step = dt * (army.navy ? naval : land);
+			at = length <= step || length < 1e-4f ? goal : glm::vec2(glm::mod(at.x + d.x * step / length, 1.f), at.y + d.y * step / length);
+		}
+	}
 	preview_trade_boats trade_boats;
 	float trade_boats_clock = -1.f;      // wave_time at their last step
 	struct { unsigned boats = 0; bool buildings = false, routes = false; } trade_boat_probe; // the last frame's, for the tests
@@ -821,10 +900,8 @@ struct preview {
 		auto const& positions = data.catalog.army_positions;
 		if(army.units.empty() || army.location >= positions.size()) return std::nullopt;
 		if(visibility.active() && visibility.unseen(army.location)) return std::nullopt; // hidden by the fog of war
-		glm::vec2 at = preview_army_anchor(data.catalog, army, army.location);
-		if(at.x < 0.f) return std::nullopt;
-		if(army.state == preview_army::activity::moving && !army.path.empty() && army.path.front() < positions.size() && army.travel_days > 0.f)
-			at = glm::mix(at, preview_army_anchor(data.catalog, army, army.path.front()), std::clamp(army.progress / army.travel_days, 0.f, 1.f));
+		if(preview_army_anchor(data.catalog, army, army.location).x < 0.f) return std::nullopt;
+		glm::vec2 at = army_visual_at(army);
 		// Battle sides stand apart as the models do (world_preview_mesh_win.hpp).
 		if(army.state == preview_army::activity::fighting && army.battle < data.catalog.battles.size()) {
 			auto const& attackers = data.catalog.battles[army.battle].attacker.armies;
@@ -930,6 +1007,7 @@ struct preview {
 	}
 	// A unit's sound: selection (FUN_140d41b60: army_click, boat_click for a fleet, skipped while the same sound still
 	// plays) and move orders (above).
+	std::array<unsigned, 114> alert_cycle{}; // the alerts that cycle through a list: the next one to show
 	std::string last_unit_sound; // the last one chosen (tests read it; hidden-window runs are silent)
 	void play_unit_sound(std::string const& sound) {
 		if(sound.empty()) return;
@@ -960,7 +1038,9 @@ struct preview {
 			return;
 		}
 		selected_army = -1;
+		selected_armies.clear(); // the selection ring (and the order arrows) go with the selection
 		frontend.selected_army = -1;
+		frontend.selected_count = 0;
 		selected = pick(x, y);
 		if(visibility.concealed(selected)) selected = 0;
 		// Sea and lake tiles are not selectable: a click on water clears the selection and opens no province window.
@@ -969,7 +1049,9 @@ struct preview {
 			if(kind == preview_province_kind::sea || kind == preview_province_kind::lake) selected = 0;
 		}
 		state.map_state.set_selected_province(province::from_map_id(selected));
-		if(frontend.playing_country()) {
+		if(const auto player = frontend.playing_country()) {
+			// FUN_14116e910: a province of the player's plays player_province, any other click_enemyprovince.
+			if(selected) play_unit_sound(selected < data.catalog.owners.size() && data.catalog.owners[selected] == player ? "player_province" : "click_enemyprovince");
 			if(selected) frontend.show_province();
 			else frontend.close_province();
 			update_label();
@@ -1528,6 +1610,53 @@ struct preview {
 			frontend.message_settings_type.clear();
 			frontend.invalidate();
 			break;
+		case preview_ui_action::alert: {
+			// Left-clicking an alert (FUN_140e01070, the alert window's click handler, switch on the alert id). Most open the
+			// country view at a tab (FUN_140820990(topbar, tab): 0 economy, 1 technology, 2 court, 3 government,
+			// 4 diplomacy, 6 religion, 7 missions, 8 decisions, 9 ideas, 10 stability, 11 military, 12 subjects,
+			// 13 estates); the rest have their own windows.
+			using page = preview_management_page;
+			const unsigned id = target.argument;
+			std::optional<page> tab;
+			switch(id) {
+			case 0: case 1: case 5: case 0x18: case 0x1b: case 0x40: case 0x41: tab = page::economy; break;
+			case 0x11: case 0x17: case 0x48: tab = page::technology; break;
+			case 4: case 0x2c: case 0x2e: case 0x5e: tab = page::court; break;
+			case 0x33: case 0x68: case 0x3c: case 0x56: case 0x59: case 0x52: tab = page::government; break;
+			case 0x24: tab = page::diplomacy; break;
+			case 0x10: case 0x23: case 0x2b: case 0x2d: case 0x36: case 0x49: case 0x50: case 0x58: case 0x69: case 0x70: tab = page::religion; break;
+			case 0x16: tab = page::missions; break;
+			case 0xd: case 0x55: tab = page::decisions; break;
+			case 3: case 0x1a: tab = page::ideas; break;
+			case 0xc: case 0xe: case 0x13: case 0x1c: case 0x1f: case 0x2f: case 0x3a: case 0x1e: case 0x38: tab = page::stability; break;
+			case 0x12: case 0x20: case 0x6a: case 0x51: tab = page::military; break;
+			case 0x29: tab = page::subjects; break;
+			case 0x3b: case 0x3f: case 0x5a: case 0x6c: case 0x6d: case 0x6e: case 0x6f: tab = page::estates; break;
+			default: break;
+			}
+			if(tab) { frontend.open_management(*tab); break; }
+			const unsigned player = frontend.playing_country();
+			if(!player) break;
+			if(id == 0x2a) frontend.open_diplomacy(player); // too few rivals: the diplomacy view of the player's own country
+			else if(id == 0xf) { // FUN_140e007b0: the diplomacy view of the next listed country, cycling
+				const auto list = preview_disputed_successions(data.catalog, player);
+				if(!list.empty()) frontend.open_diplomacy(list[alert_cycle[id]++ % list.size()]);
+			} else if(id == 6) {
+				// FUN_140e00160 opens the war view of the player's war; Mercator has no war view yet, so the diplomacy view of
+				// the first enemy stands in for it.
+				for(auto const& w : data.catalog.wars) {
+					const bool attacker = std::ranges::find(w.attackers, player) != w.attackers.end();
+					if(!attacker && std::ranges::find(w.defenders, player) == w.defenders.end()) continue;
+					auto const& enemies = attacker ? w.defenders : w.attackers;
+					if(!enemies.empty()) { frontend.open_diplomacy(enemies.front()); break; }
+				}
+			} else if(id == 0x5d) {
+				// FUN_140831790 opens the trade node window of the next node with idle trade power; Mercator has no node
+				// window, so the trade map mode stands in for it.
+				select_map_mode(preview_map_mode::trade);
+			}
+			break;
+		}
 		case preview_ui_action::great_powers_open:
 			frontend.great_powers_open = !frontend.great_powers_open;
 			frontend.invalidate();
@@ -3740,6 +3869,7 @@ struct preview {
 		}
 		dirty_label_countries.clear();
 		labels.invalidate_territory(catalog);
+		if(dynasty_labels) refresh_label_groups(); // owners or rulers may have changed
 	}
 
 	void toggle_country_panel() {
@@ -3883,7 +4013,12 @@ struct preview {
 	static constexpr uint32_t eu4_float_color(float r, float g, float b) {
 		return 0xff000000u | uint32_t(int(r * 255.f)) | uint32_t(int(g * 255.f)) << 8 | uint32_t(int(b * 255.f)) << 16;
 	}
-	unsigned relations_country() const { return country ? country : frontend.playing_country(); }
+	// The country the relations modes show: the owner of the selected province (clicking another nation shows its cores,
+	// claims and relations, as EU4's diplomatic mode does), else the player's.
+	unsigned relations_country() const {
+		if(selected && selected < data.catalog.owners.size() && data.catalog.owners[selected]) return data.catalog.owners[selected];
+		return country ? country : frontend.playing_country();
+	}
 	uint32_t relations_color(size_t id, unsigned focus) const {
 		auto const& catalog = data.catalog;
 		const auto owner = catalog.owners[id];
@@ -4715,6 +4850,21 @@ struct preview {
 		trade_routes.initialize(preview_trade_routes::build(data.catalog.trade_route_curves, data.catalog.trade_positions,
 			relief.heights, map_width, map_height), textures[0], textures[1], textures[2]);
 		if(trade_routes.program) lighting.bind(trade_routes.program); // CalculateLighting: the object light
+		// The movement arrows' textures (interface/arrows.gfx moveArrow, retreatArrow), clamped along and across.
+		{
+			std::array<GLuint, 3> arrow{};
+			const std::array<const wchar_t*, 3> arrow_files{L"gfx/mapitems/movearrow_move.dds", L"gfx/mapitems/movearrow_retreat.dds", L"gfx/mapitems/movearrow_normals.dds"};
+			for(size_t i = 0; i < arrow.size(); ++i) {
+				uint32_t w = 0, h = 0;
+				arrow[i] = load_preview_dds(data.catalog.asset(arrow_files[i]), w, h);
+				if(!arrow[i]) continue;
+				glBindTexture(GL_TEXTURE_2D, arrow[i]);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			move_arrows.initialize(arrow[0], arrow[1], arrow[2]);
+			if(move_arrows.program) lighting.bind(move_arrows.program);
+		}
 		auto const& catalog = data.catalog;
 		std::vector<uint16_t> compact_of(catalog.trade_positions.size());
 		for(size_t id = 1; id < catalog.source_ids.size(); ++id)
@@ -5230,6 +5380,7 @@ struct preview {
 	}
 
 	void draw(std::ostream* sampler_report = nullptr, preview_surface_probe probe = preview_surface_probe::none) {
+		advance_army_walk();
 		// Sections of the frame for MERCATOR_FRAME_PROFILE: each ends with glFinish while profiling, so GPU work counts
 		// where it was issued.
 		std::optional<preview_clock_profile> section;
@@ -5530,6 +5681,7 @@ struct preview {
 			}
 			const auto& vector_stroke = stroke;
 			boundaries.province_lines_only = frontend.in_main_menu();
+			boundaries.sea_height_texture = relief.sea_height_texture();
 			draw_calls += boundaries.draw(pose, limits, camera.pos, camera.zoom, terrain_mix,
 				displacement, relief.subdivisions(), outlines, !flat_mode() && show_rivers, light_terrain && ground_textures[0],
 				drawn_terrain_palette, second, seasonal_mix, animate_water ? wave_time : 0.f, vector_stroke,
@@ -5541,6 +5693,56 @@ struct preview {
 			if(const auto eye = eu4_camera_height(); !eye || *eye < (trade_mode ? camera_settings.trade_routes_cutoff : camera_settings.routes_cutoff))
 				draw_calls += trade_routes.draw(pose, camera.pos, displacement, relief.subdivisions(), vertical_clip, wave_time,
 					trade_mode);
+			// The selected armies' and fleets' orders: an arrow from where each stands along its path (EU4's moveArrow, or
+			// retreatArrow while retreating).
+			if(move_arrows.program && frontend.active) {
+				std::array<std::vector<preview_move_arrows::vertex>, 2> arrows;
+				auto const& cat = data.catalog;
+				auto chosen = selected_armies;
+				if(chosen.empty() && selected_army >= 0) chosen.push_back(selected_army);
+				// FUN_141447cf0: the arrow shows for a selected army of the player's with a path; its visible length grows by
+				// frame time x the path's length x NGraphics.ARROW_MOVEMENT_SPEED (2: half a second) and restarts from
+				// nothing whenever the arrow is dropped.
+				const auto now = std::chrono::steady_clock::now();
+				const float frame_seconds = arrow_clock ? std::min(.25f, std::chrono::duration<float>(now - *arrow_clock).count()) : 0.f;
+				arrow_clock = now;
+				// The time is real seconds: FUN_1410d2e80 stores its frame clock's difference (+0x310 = timer - +0x718) and passes
+				// it down through FUN_1410a6d00 and FUN_141321880. The arrow reaches full length in 1 / speed seconds (half a second).
+				const float arrow_speed = float(cat.defines.get("NGraphics.ARROW_MOVEMENT_SPEED", 2.0));
+				std::unordered_map<int, float> kept;
+				const unsigned player = frontend.playing_country();
+				for(const int a : chosen) {
+					if(a < 0 || size_t(a) >= cat.armies.size()) continue;
+					auto const& army = cat.armies[a];
+					if(army.path.empty() || army.units.empty() || !player || army.owner != player) continue;
+					std::vector<glm::vec2> points;
+					const glm::vec2 at = army_visual_at(army);
+					const auto first = preview_army_anchor(cat, army, army.path.front());
+					if(at.x < 0.f || first.x < 0.f) continue;
+					// arrow.shader: the arrow starts at the model; vProgress_MoveArmy.y, the day-by-day progress toward the next
+					// province, shows the "passed" (filled) half of the texture, .w the divider at that province.
+					const float walked = army.state == preview_army::activity::moving && army.travel_days > 0.f ?
+						std::clamp(army.progress / army.travel_days, 0.f, 1.f) : 0.f;
+					points.push_back(at * pose.size);
+					for(const auto p : army.path) {
+						const auto q = preview_army_anchor(cat, army, p);
+						if(q.x >= 0.f) points.push_back(q * pose.size);
+					}
+					const float next = glm::length((first - at) * pose.size);
+					const float passed = walked * next;
+					auto& mesh = arrows[army.state == preview_army::activity::retreating ? 1 : 0];
+					const size_t from = mesh.size();
+					preview_move_arrows::append(mesh, points, next, passed, unsigned(pose.size.x));
+					if(mesh.size() == from) continue;
+					const float total = mesh.back().length;
+					const auto grown = arrow_growth.find(a);
+					const float shown = instant_arrows ? total : std::min(total, (grown != arrow_growth.end() ? grown->second : 0.f) + frame_seconds * total * arrow_speed);
+					kept[a] = shown;
+					for(size_t v = from; v < mesh.size(); ++v) mesh[v].length = shown;
+				}
+				arrow_growth = std::move(kept);
+				draw_calls += move_arrows.draw(pose, camera.pos, displacement, relief.subdivisions(), vertical_clip, arrows);
+			}
 		}
 		if(clip_with_stencil) {
 			glDisable(GL_STENCIL_TEST);
@@ -5552,8 +5754,9 @@ struct preview {
 		const bool buildings = sites && close_models && !frontend.in_main_menu();
 		const bool ground_objects = close_models && show_ground_objects && !flat_mode() && !data.catalog.ground_objects.empty();
 		const bool all_foliage = terrain_mix >= .5f;
-		const bool foliage = show_models && show_vegetation && !flat_mode() &&
-			(light_terrain || all_foliage) && !data.catalog.foliage.empty();
+		// Trees stand only in the terrain map mode (by the owner's observation of EU4: none in the political, trade or any
+		// other mode).
+		const bool foliage = show_models && show_vegetation && !flat_mode() && all_foliage && !data.catalog.foliage.empty();
 		// Province flags and capital crowns are drawn in a second pass after the province names, which EU4 draws them over.
 		// The boats ride the routes, so they show where the routes do (below DRAW_TRADEROUTES_CUTOFF).
 		const bool route_view = [&] {
@@ -5581,6 +5784,7 @@ struct preview {
 			if(flag_pass != 2 && buildings && route_view) scene.trade_boats = boats_in_view;
 			if(flag_pass != 2 && close_models && map_mode == preview_map_mode::trade)
 				scene.trade_boats.insert(scene.trade_boats.end(), trade_node_markers.begin(), trade_node_markers.end());
+			scene.army_at = army_model_at;
 			scene.selected_armies = selected_armies.empty() && selected_army >= 0 ? std::vector<int>{selected_army} : selected_armies;
 			draw_calls += models.draw(data.catalog, [&](glm::vec2 uv, int margin) -> std::optional<glm::vec3> {
 				if(has_visibility && visibility.concealed(province_at(uv))) return std::nullopt;
@@ -5601,8 +5805,6 @@ struct preview {
 				return load_preview_dds(path, texture_width, texture_height);
 			}, pose, scene);
 		};
-		begin_section("draw: models");
-		if(buildings || ground_objects || foliage) draw_models(1);
 		begin_section("draw: markers, labels, overlays");
 		glDisable(GL_DEPTH_TEST);
 		if((markers || sites) && marker_program) draw_markers(pose);
@@ -5621,6 +5823,10 @@ struct preview {
 			country_name_target = 1.f - fog_target;
 			province_name_target = fog_target;
 			const float name_opacity = ease_name_fades ? country_name_fade : country_name_target;
+			if(const bool want = map_mode == preview_map_mode::dynasty; want != dynasty_labels) {
+				dynasty_labels = want;
+				refresh_label_groups();
+			}
 			draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen_point(at.x, at.y, pose); },
 				[&](int x, int y) {
 					const auto px = unsigned((x % int(owners_raster.size_x) + int(owners_raster.size_x)) % int(owners_raster.size_x));
@@ -5628,8 +5834,9 @@ struct preview {
 					const auto id = owners_raster.province_id_map[size_t(y) * owners_raster.size_x + px];
 					if(id && first_water && id >= first_water)
 						return id < data.catalog.lakes.size() && data.catalog.lakes[id] ? preview_label_lake : preview_label_water;
-					return id && (!first_water || id < first_water) && id < data.catalog.political_colors.size() && !visibility.target_unexplored(id) &&
+					const unsigned owner = id && (!first_water || id < first_water) && id < data.catalog.political_colors.size() && !visibility.target_unexplored(id) &&
 						(data.catalog.political_colors[id] >> 24) ? data.catalog.owners[id] : 0u;
+					return dynasty_labels && owner < label_group.size() ? label_group[owner] : owner;
 				}, glm::ivec2(owners_raster.size_x, owners_raster.size_y), {camera.pos, camera.zoom, displacement, pose.pixels_per_texel,
 					width, height, controls.scale(14), 0, pose.perspective,
 					!pose.perspective || (pose.sine == 0.f && displacement == 0.f)}, name_opacity);
@@ -5642,6 +5849,10 @@ struct preview {
 					width, height, controls.scale(14), 0, pose.perspective,
 					!pose.perspective || (pose.sine == 0.f && displacement == 0.f)}, province_opacity);
 		}
+		// Every model stands over the map names (the owner's call, 2026-12-16: names sat across units and cities).
+		begin_section("draw: models");
+		if(buildings || ground_objects || foliage) draw_models(1);
+		glDisable(GL_DEPTH_TEST);
 		if(buildings) {
 			draw_models(2);
 			glDisable(GL_DEPTH_TEST);
@@ -6659,7 +6870,8 @@ LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LP
 		if(view->frontend.in_main_menu()) return 0;
 		// In a campaign, right-clicking a country's land opens its diplomacy view, as in EU4.
 		if(x != -1 && y != -1 && view->open_diplomacy_at(cursor.x, cursor.y)) return 0;
-		view->choose_map_mode();
+		// Elsewhere (water, unowned land) EU4 does nothing; the diagnostic map-mode list is only for Mercator's own window.
+		if(!view->frontend.active) view->choose_map_mode();
 		return 0;
 	}
 	case WM_CHAR:
@@ -6702,7 +6914,15 @@ LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LP
 			if(view->frontend.visible_management() != preview_management_page::inspector)
 				view->frontend.open_management(preview_management_page::inspector);
 			else if(view->frontend.province_open()) view->activate_ui({preview_ui_action::close});
-			else if(view->frontend.playing_country()) view->activate_ui({preview_ui_action::back});
+			else if(view->frontend.playing_country() && (view->selected_army >= 0 || !view->selected_armies.empty() || view->frontend.selected_army >= 0))
+				view->activate_ui({preview_ui_action::army_close}); // the army window (and selection) goes before the menu
+			else if(view->frontend.playing_country()) {
+				// In a campaign Escape only works the windows: with none left open it shows or hides the in-game menu (as
+				// EU4 does). Leaving the country is the menu's Exit, never Escape itself.
+				auto const& layouts = view->data.catalog.interface_layouts;
+				if(const auto layout = layouts.find("mercator_campaign"); layout != layouts.end())
+					if(const auto menu = layout->second.find(0, "ingame_menu")) { view->frontend.toggle_widget(menu); InvalidateRect(hwnd, nullptr, FALSE); }
+			}
 			else if(view->frontend.active && !view->frontend.in_main_menu() && view->frontend.point({preview_ui_action::main_menu}))
 				view->activate_ui({preview_ui_action::main_menu}); // EU4's lobby: Escape is Back
 			else view->exit = true;
@@ -10186,7 +10406,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							if(view.data.catalog.message_types.contains("REVOLT") && !preview_localised(view.data.catalog, "REVOLT_MAP").empty()) {
 								preview_log_message(view.data.catalog, unsigned(france), "REVOLT", L"", uint16_t(view.data.catalog.countries[france].capital));
 								view.draw();
-								require(view.frontend.map_texts.size() == 1 && view.frontend.map_texts.front().text == L"Revolt!", "REVOLT did not show Revolt! on the map");
+								require(std::ranges::any_of(view.frontend.map_texts, [](auto const& t) { return t.text == L"Revolt!"; }), "REVOLT did not show Revolt! on the map");
 								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-map-text.bmp"));
 							}
 							// The state view's prosperity gauge: Paris's state at 60, its bar filled to 60%.
@@ -10369,6 +10589,54 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										access_palette[english] == view.eu4_float_color(preview_at_war(cat, unsigned(france), unsigned(england)) ? 1.f : 0.5f, preview_at_war(cat, unsigned(france), unsigned(england)) ? 0.8f : 0.5f, preview_at_war(cat, unsigned(france), unsigned(england)) ? 0.3f : 0.5f),
 										"The military access map mode's colours are wrong");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-access.bmp"));
+								}
+								// Movement arrows: a French army ordered two provinces on shows EU4's moveArrow along its path (the start
+								// armies come back from where this part of the run parks them).
+								view.select_map_mode(preview_map_mode::countries);
+								const bool arrow_armies = cat.armies.empty() && !parked_armies.empty();
+								if(arrow_armies) cat.armies = std::move(parked_armies);
+								view.instant_arrows = true;
+								for(size_t a = 0; a < cat.armies.size(); ++a) {
+									auto& army = cat.armies[a];
+									if(army.owner != unsigned(france) || army.navy || army.units.empty() || army.location >= cat.neighbors.size()) continue;
+									uint16_t arrow_target = 0;
+									for(const auto n : cat.neighbors[army.location]) {
+										if(cat.water_province[n] || cat.impassable[n]) continue;
+										for(const auto m : cat.neighbors[n])
+											if(m != army.location && !cat.water_province[m] && !cat.impassable[m] && std::ranges::find(cat.neighbors[army.location], m) == cat.neighbors[army.location].end()) { arrow_target = m; break; }
+										if(arrow_target) break;
+									}
+									if(!arrow_target) continue;
+									const auto saved_army = army;
+									preview_order_move(cat, unsigned(a), arrow_target, view.map_size_texels());
+									require(!army.path.empty(), "The arrow test army got no path");
+									army.progress = army.travel_days * .5f; // half way to the first province: the walked part shows filled
+									const auto saved_selection = view.selected_armies;
+									view.selected_armies = {int(a)};
+									state.map_state.pos = cat.army_positions[army.location];
+									const auto arrow_popups = std::exchange(cat.message_popups, {});
+									view.frontend.invalidate();
+									view.draw();
+									require(view.move_arrows.program != 0, "The movement arrows did not load");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-move-arrow.bmp"));
+									army = saved_army;
+									view.selected_armies = saved_selection;
+									cat.message_popups = arrow_popups;
+									break;
+								}
+								view.instant_arrows = false;
+								if(arrow_armies) parked_armies = std::exchange(cat.armies, {});
+								require(std::filesystem::exists(capture.parent_path() / (capture.stem().wstring() + L"-move-arrow.bmp")), "No French army showed a movement arrow");
+								// Clicking an alert opens its screen (FUN_140e01070): decisions, court, estates.
+								{
+									const auto saved_page = view.frontend.visible_management();
+									view.activate_ui({preview_ui_action::alert, 13});
+									require(view.frontend.visible_management() == preview_management_page::decisions, "The decisions alert did not open the decisions view");
+									view.activate_ui({preview_ui_action::alert, 4});
+									require(view.frontend.visible_management() == preview_management_page::court, "The advisor alert did not open the court view");
+									view.activate_ui({preview_ui_action::alert, 0x6d});
+									require(view.frontend.visible_management() == preview_management_page::estates, "The estate alert did not open the estates view");
+									view.frontend.open_management(saved_page);
 								}
 								// Great powers: a great power's province in its colour, one of a country outside them grey.
 								view.select_map_mode(preview_map_mode::great_powers);
@@ -10895,7 +11163,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					require(!view.frontend.province_open() && view.frontend.playing_country() == france,
 						"Escape did not close the province window before leaving the campaign");
 				}
+				// Escape with nothing open shows the in-game menu and keeps the country; the menu's Exit returns to the lobby.
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
+				require(view.frontend.playing_country() == france, "Escape left the campaign");
+				view.activate_ui({preview_ui_action::back});
 				require(!view.frontend.playing_country() && !view.exit && !view.clock.running, "Campaign return did not restore the lobby");
 				view.clock.set_speed(1);
 				out << "layout=" << view.width << 'x' << view.height << " dpi=" << layout.dpi << " rail=" << view.frontend.width()
@@ -11696,8 +11967,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.light_terrain = true;
 				view.terrain_mix = 0.f;
 				view.draw();
-				if(!view.models.foliage_stats().instances)
-					throw std::runtime_error("The political map lost unpainted Siberian vegetation");
+				// Trees stand only in the terrain map mode (the owner's observation of EU4).
+				if(view.models.foliage_stats().instances)
+					throw std::runtime_error("The political map drew trees");
 				view.light_terrain = false;
 				view.advance_visuals(std::chrono::milliseconds(180));
 

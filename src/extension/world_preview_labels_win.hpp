@@ -411,6 +411,21 @@ public:
 		map_layout_valid = false;
 		cached.reset();
 	}
+	// Relabels the countries (the dynasty map mode names each by its ruler's dynasty); an empty list restores the names.
+	// Only with the installed font, whose runs are built per text; the fallback atlas keeps the country names.
+	void rename_countries(preview_catalog const& catalog, std::vector<std::wstring> const& names) {
+		if(!uses_installed_font()) return;
+		glyphs.clear();
+		order.clear();
+		runs.assign(catalog.countries.size(), {});
+		for(unsigned i = 1; i < catalog.countries.size(); ++i) {
+			auto const& entry = catalog.countries[i];
+			const auto& text = i < names.size() && !names[i].empty() ? names[i] : entry.name;
+			if((!entry.capital && !entry.has_label_anchor && entry.first_path == entry.last_path) || text.empty()) continue;
+			if(build_glyph_run(text, true, runs[i], glyphs)) order.push_back(i);
+		}
+		invalidate_territory(catalog);
+	}
 	void invalidate_territory(preview_catalog const& catalog) {
 		std::stable_sort(order.begin(), order.end(), [&](auto a, auto b) {
 			return catalog.countries[a].owned > catalog.countries[b].owned;
@@ -938,7 +953,9 @@ void main() {
 				if(centre.x < -64.f || centre.y < -64.f || centre.x > scene.width + 64.f || centre.y > scene.height + 64.f) continue;
 				const auto along = at(middle + .5f * quad.along) - at(middle - .5f * quad.along);
 				const auto down = at(middle + .5f * quad.down) - at(middle - .5f * quad.down);
-				if(glm::length(along) > float(scene.width)) continue;
+				// A glyph whose ends project to opposite sides of the world's wrap (half a world from the camera) would
+				// stretch across the whole screen: either edge longer than the screen marks it.
+				if(glm::length(along) > float(scene.width) || glm::length(down) > float(scene.width)) continue;
 				const auto corner = centre - .5f * (along + down);
 				province_sprites.push_back({{2.f * corner.x / scene.width - 1.f, 1.f - 2.f * corner.y / scene.height,
 					2.f * along.x / scene.width, -2.f * along.y / scene.height},
@@ -1350,6 +1367,7 @@ void main() {
 			auto record = source;
 			record.first = uint32_t(ink.size());
 			glm::vec2 lo(std::numeric_limits<float>::max()), hi(std::numeric_limits<float>::lowest());
+			bool torn = false; // a glyph split by the world's wrap (see draw_province_names)
 			for(auto n = source.first; n < source.last; ++n) {
 				// Edges are taken symmetrically about the glyph centre, which keeps the parallelogram closest to the true
 				// projection where terrain relief bends the map.
@@ -1357,6 +1375,7 @@ void main() {
 				const auto middle = quad.at(.5f, .5f);
 				const auto along = at(middle + .5f * quad.along) - at(middle - .5f * quad.along);
 				const auto down = at(middle + .5f * quad.down) - at(middle - .5f * quad.down);
+				if(glm::length(along) > float(scene.width) || glm::length(down) > float(scene.width)) torn = true;
 				const preview_label_ink shape{at(middle) - .5f * (along + down), along, down};
 				for(float u : {0.f, 1.f}) for(float v : {0.f, 1.f}) {
 					lo = glm::min(lo, shape.at(u, v));
@@ -1367,7 +1386,7 @@ void main() {
 			// A name wrapped to the far side of the world, or entirely outside the viewport, is not drawn.
 			const float span = glm::length(hi - lo), expected = glm::length(at(map_ink[source.first].corner + map_ink[source.first].along)
 				- at(map_ink[source.first].corner)) * float(source.last - source.first) * 3.f + 64.f;
-			if(source.last == source.first || hi.x < 0.f || hi.y < 0.f || lo.x > scene.width || lo.y > scene.height || span > expected) {
+			if(torn || source.last == source.first || hi.x < 0.f || hi.y < 0.f || lo.x > scene.width || lo.y > scene.height || span > expected) {
 				ink.resize(record.first);
 				continue;
 			}

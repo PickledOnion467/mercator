@@ -73,8 +73,15 @@ public:
 			}
 			points.push_back(p);
 		};
-		const auto first = lift(route.control.front()), last = lift(route.control.back());
+		// The guard points extend each end along its first control point; across the map's seam that point is a world-width
+		// away, so it is taken on the node's side first (otherwise the guard flings the curve across the whole map).
+		const auto beside = [&](glm::vec3 p, glm::vec3 anchor) {
+			const float half = float(width / 2);
+			while(std::abs(p.x - anchor.x) > half) p.x += anchor.x > p.x ? float(width) : -float(width);
+			return p;
+		};
 		const auto from = lift(start), to = lift(end);
+		const auto first = beside(lift(route.control.front()), from), last = beside(lift(route.control.back()), to);
 		push(from + guard_scale * (from - first));
 		push(from);
 		for(auto const& c : route.control) push(lift(c));
