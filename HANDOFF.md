@@ -104,6 +104,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   history/wars: leaving a war on or before the start gives a TRUCE_YEARS truce with each country then on the other side.
   This gives 33 of England1444_11_13's 54 with no false ones. The other 21 are all dated 1444.11.11 (KNI-MAM, HUN-POL,
   BRA-LUX, ARA-SIC, ...) and have no history war: their source is not found.
+- **Fleet counters (2026-12-16):** draw_army_counters uses mapicons.gui navy_mapicon for fleets (GFX_Navy_panel_bg at
+  (1, 21), relation (6, 27), strength (7, 29), morale bar (12, 33), GFX_Navy_shield_small (35 x 35) at (47, 18)); the
+  canvas is 54 tall for the flag. army_at shifts a fleet's plate 22 units left. The bar's -7 pivot shift is the
+  army's measured one, assumed for fleets. Check: MERCATOR_START_TAG=ENG MERCATOR_ARMY_STUDY=236 MERCATOR_ARMY_ZOOM=20.
 - **Declare War dialog (2026-12-16):** EU4's DeclareWarDialog copied from countrydiplomacyview.gui with its
   if_resolution variants ("declare_war_dialog"; FUN_140ee6ac0 / 7290 / 78d0). Declare War in the diplomacy view opens it
   (frontend.open_declare_war); the list is preview_declarable_casus_belli, the sides preview_war_sides; Declare War

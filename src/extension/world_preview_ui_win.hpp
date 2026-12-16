@@ -7977,8 +7977,9 @@ void main() {
 		if(!active || !program || placed.empty()) return;
 		const float z = float(layout_dpi) / 96.f;
 		const auto u = [z](float v) { return long(std::lround(v * z)); };
-		const int w = int(u(86)), h = int(u(50));
-		const auto* plate = named_artwork("GFX_unit_panel_bg");
+		const int w = int(u(86)), h = int(u(54)); // the navy counter's flag reaches y 53
+		const auto* army_plate = named_artwork("GFX_unit_panel_bg");
+		const auto* navy_plate = named_artwork("GFX_Navy_panel_bg");
 		const auto* relation_art = named_artwork("GFX_unit_panel_relation");
 		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
 		glDisable(GL_FRAMEBUFFER_SRGB);
@@ -8034,11 +8035,18 @@ void main() {
 				canvas out(w, h, true);
 				if(!out.pixels) continue;
 				const RECT whole{0, 0, w, h};
-				const RECT plate_rect{u(23), u(21), u(79), u(49)};
+				// mapicons.gui: unit_mapicon for an army (unit_panel_bg (23, 21), unit_panel_relation (19, 27), unit_strength
+				// (24, 29), the morale bar at (75, 33), holder_shield GFX_shield_small at (0, 22)); navy_mapicon for a fleet,
+				// mirrored (GFX_Navy_panel_bg (1, 21), relation (6, 27), strength (7, 29), the bar at (12, 33), holder_shield
+				// GFX_Navy_shield_small at (47, 18)). Both windows are 80 x 40, CENTER, so they share the anchor.
+				const bool fleet = army.navy;
+				const auto* plate = fleet && navy_plate ? navy_plate : army_plate;
+				const float plate_x = fleet ? 1.f : 23.f, relation_x = fleet ? 6.f : 19.f, text_x = fleet ? 7.f : 24.f, bar_x = fleet ? 12.f : 75.f;
+				const RECT plate_rect{u(plate_x), u(21), u(plate_x + 56), u(49)};
 				if(plate) out.blit(*plate, plate_rect); // blit walks its clip: the plate itself
 				else out.fill(plate_rect, RGB(52, 52, 60));
 				// The relation frame covers Unit_Panel_bg's magenta field; without the sprite the field is tinted the same way.
-				const RECT relation_rect{u(19), u(27), u(83), u(43)};
+				const RECT relation_rect{u(relation_x), u(27), u(relation_x + 64), u(43)};
 				if(relation_art && relation < relation_art->frames) out.blit(*relation_art, relation_rect, 255, &relation_rect, relation);
 				else {
 					const std::array<std::array<int, 3>, 4> fields{{{31, 73, 36}, {18, 58, 100}, {51, 51, 51}, {80, 13, 13}}};
@@ -8057,7 +8065,7 @@ void main() {
 					out.tint({plate_rect.left, plate_rect.top, plate_rect.right, plate_rect.top + u(2)}, RGB(237, 207, 146), 255);
 					out.tint({plate_rect.left, plate_rect.bottom - u(2), plate_rect.right, plate_rect.bottom}, RGB(237, 207, 146), 255);
 				}
-				const RECT text_rect{u(24), u(25), u(74), u(47)};
+				const RECT text_rect{u(text_x), u(25), u(text_x + 50), u(47)};
 				// EU4 writes the strength in Arial12 (mapicons.gui unit_strength). GDI clears alpha where it draws, so each
 				// pixel's own alpha is restored: the plate's transparent rows above and below its field stay transparent.
 				{
@@ -8068,7 +8076,7 @@ void main() {
 					// Arial12 where installed, centred in the text box; GDI Arial otherwise.
 					// unit_strength: (24, 29), 50 wide, centred.
 					const auto* counter_font = installed_font("Arial12");
-					RECT r = counter_font ? RECT{u(24), u(29), u(74), u(29) + scale(counter_font->line_height)} : RECT{u(26), u(25), u(74), u(45)};
+					RECT r = counter_font ? RECT{u(text_x), u(29), u(text_x + 50), u(29) + scale(counter_font->line_height)} : RECT{u(text_x + 2), u(25), u(text_x + 50), u(45)};
 					if(!counter_font || !counter_font->draw(out, strength, r, scale(counter_font->line_height), ui::alignment::centered, RGB(255, 255, 255))) {
 						const auto font = CreateFontW(-int(u(13)), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
 							CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Arial");
@@ -8084,8 +8092,10 @@ void main() {
 					for(long y = text_rect.top; y < std::min(long(h), text_rect.bottom); ++y)
 						for(long x = text_rect.left; x < std::min(long(w), text_rect.right); ++x) out.pixels[4 * (size_t(y) * w + x) + 3] = alpha_before[restored++];
 				}
-				if(const auto* flag_art = country_flag(catalog, army.owner))
-					paint_masked_shield(out, *flag_art, {0, u(22), u(32), u(54)}, logical_rect(whole), "GFX_shield_small"); // holder_shield (0, 22)
+				if(const auto* flag_art = country_flag(catalog, army.owner)) {
+					if(fleet) paint_masked_shield(out, *flag_art, {u(47), u(18), u(82), u(53)}, logical_rect(whole), "GFX_Navy_shield_small"); // 35 x 35
+					else paint_masked_shield(out, *flag_art, {0, u(22), u(32), u(54)}, logical_rect(whole), "GFX_shield_small"); // holder_shield (0, 22)
+				}
 				// The morale bar (unit_panel_moral_bar: GFX_unitpanel_moralebar_on_map, a 14 x 8 progressbartype, rotated):
 				// textureFile1 (unitpanel_moralebar_5.dds, green) up to the share, textureFile2 (_4, red) above it. Measured
 				// on four mm_2_political counters, the texel (u, v) lands at (68 + v, 41 - u): the bar stands in the plate's
@@ -8095,9 +8105,11 @@ void main() {
 				if(full_bar && empty_bar && full_bar->width == empty_bar->width && full_bar->height == empty_bar->height) {
 					GdiFlush();
 					const int length = full_bar->width, thickness = full_bar->height;
+					// The army's bar at gui x 75 lands at 68 (the rotation's pivot); the fleet's at 12 is taken to land 7 left likewise.
+					const float bar_left = bar_x - 7.f;
 					for(long y = u(41 + 1 - float(length)); y < std::min(long(h), u(42)); ++y)
-						for(long x = u(68); x < std::min(long(w), u(68 + float(thickness))); ++x) {
-							const int v = int(float(x) / z) - 68, along = 41 - int(float(y) / z);
+						for(long x = u(bar_left); x < std::min(long(w), u(bar_left + float(thickness))); ++x) {
+							const int v = int(float(x) / z - bar_left), along = 41 - int(float(y) / z);
 							if(v < 0 || v >= thickness || along < 0 || along >= length || y < 0 || x < 0) continue;
 							const auto* bar = (along + .5) / length <= share ? full_bar : empty_bar;
 							const unsigned char* t = bar->rgba.data() + 4 * (size_t(v) * bar->width + along);

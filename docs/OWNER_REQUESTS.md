@@ -69,4 +69,5 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
 - [ ] Parliament window (England): Start Debate, seats list (Kent, London, Oxford, Lancashire, Bedfordshire), Reset / Close
 - [ ] Government reform view as in EU4 (owner screenshot, England): Kingdom header, Reforms available, Next Reform Tier date,
       0/100 bar, tiers with reform pictures and Locked rows, Back; the top-right button opens the parliament window
-- [ ] Fleet counters on the map as in EU4 (owner screenshot: green bar with the ship count, the flag at its end, the ship model behind)
+- [x] Fleet counters on the map as in EU4 (owner screenshot: green bar with the ship count, the flag at its end, the ship model behind):
+      mapicons.gui navy_mapicon, the morale bar on the left and the pennant flag on the right

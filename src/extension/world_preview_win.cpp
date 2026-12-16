@@ -941,9 +941,10 @@ struct preview {
 			if(!point) continue;
 			const float dx = float(x - point->x), dy = float(point->y - y);
 			// The counter (world_preview_ui_win.hpp draw_army_counters): its plate spans 56 x 28 layout units centred under
-			// the army, stepped down by its slot.
+			// the army (a fleet's, navy_mapicon, 22 units left of that), stepped down by its slot.
 			const long plate_top = point->y + controls.scale(3) + long(slots[i]) * controls.scale(22);
-			const bool on_counter = std::abs(dx) <= controls.scale(30) && y >= plate_top && y <= plate_top + controls.scale(28);
+			const float plate_dx = dx + (data.catalog.armies[i].navy ? float(controls.scale(22)) : 0.f);
+			const bool on_counter = std::abs(plate_dx) <= controls.scale(30) && y >= plate_top && y <= plate_top + controls.scale(28);
 			const bool on_model = std::abs(dx) <= wide && dy >= 0.f && dy <= tall;
 			if(!on_counter && !on_model) continue;
 			const float d = on_counter ? 0.f : std::abs(dx) + std::abs(dy - tall * .5f);
