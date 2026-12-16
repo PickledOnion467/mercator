@@ -1001,6 +1001,10 @@ struct preview_catalog {
 	// most preview_message_log_cap entries. `country` is the human the message is for.
 	struct log_message { int day = 0; unsigned country = 0; std::string type; std::wstring text; uint16_t province = 0; };
 	std::vector<log_message> message_log;
+	// interface/messagetypes.txt: per type, whether any of its blocks (to_me, from_me, ...) has log = yes, its category
+	// and icon type. Empty when the file is missing: every message is logged.
+	struct message_type { bool log = false; std::string category, icon; };
+	std::unordered_map<std::string, message_type> message_types;
 	// What preview_log_state_messages saw for each human the day before: stability and the wars (name, the other side's
 	// leader). `known` is false until the first look.
 	struct log_war { std::wstring name; unsigned other = 0; std::vector<unsigned> side; }; // other: the other side's leader
@@ -1684,6 +1688,10 @@ inline void preview_replace_token(std::wstring& text, std::wstring_view token, s
 inline constexpr size_t preview_message_log_cap = 200;
 inline void preview_log_message(preview_catalog& catalog, unsigned country, std::string type, std::wstring text, uint16_t province) {
 	if(text.empty()) return;
+	if(!catalog.message_types.empty()) { // EU4's default settings: types with log = no do not reach the log (popups only)
+		const auto found = catalog.message_types.find(type);
+		if(found != catalog.message_types.end() && !found->second.log) return;
+	}
 	catalog.message_log.push_back({int(catalog.today), country, std::move(type), std::move(text), province});
 	if(catalog.message_log.size() > preview_message_log_cap) catalog.message_log.erase(catalog.message_log.begin());
 }

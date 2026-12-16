@@ -9681,6 +9681,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.capture(campaign_capture);
 				// The message log (menubar.gui messagelog_window): a REVOLT line for the player is painted at the screen's bottom.
 				{
+					require(view.data.catalog.message_types.size() > 100 && view.data.catalog.message_types.at("REVOLT").log &&
+						!view.data.catalog.message_types.at("ENDOFWARPOPUP").log, "interface/messagetypes.txt was not read");
 					auto& log = view.data.catalog.message_log;
 					const auto saved = log;
 					log.push_back({0, unsigned(france), "REVOLT", L"French Noble Rebels are revolting in Paris!", uint16_t(other.capital)});

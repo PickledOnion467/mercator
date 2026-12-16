@@ -793,6 +793,12 @@ int main(int argc, char** argv) {
 			expect(last() == L"We lost the Battle of Here." && catalog.message_log.size() == 9, "LANDBATTLEOVER not logged once for the human");
 			preview_log_result(catalog, "LANDBATTLEOVER", {2, 3}, true, L"Battle of There", 0);
 			expect(catalog.message_log.size() == 9, "A battle result logged for AI countries");
+			// messagetypes.txt: a type whose blocks all have log = no (ENDOFWARPOPUP) stays out of the log.
+			catalog.message_types["ENDOFWARPOPUP"] = {false, "cat_military", "combat"};
+			catalog.message_types["STABDROP"] = {true, "cat_government", "gov"};
+			preview_log_message(catalog, 1, "ENDOFWARPOPUP", L"peace", 0);
+			preview_log_message(catalog, 1, "STABDROP", L"drop", 0);
+			expect(catalog.message_log.size() == 10 && last() == L"drop", "messagetypes.txt's log = no was not honoured");
 		}
 		{
 			// CalcNationalismTag (FUN_140a91470): among a culture's countries and the core holders in its group, a core on the

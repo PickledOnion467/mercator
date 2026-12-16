@@ -1948,6 +1948,30 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			catalog.event_documents.push_back(std::move(document));
 		}
+		// Message types (interface/messagetypes.txt): which go to the log, and their category and icon type.
+		try {
+			const auto path = files.resolve(std::filesystem::path("interface") / "messagetypes.txt");
+			if(!path.empty() && std::filesystem::exists(path)) {
+				const auto doc = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+				if(!doc.nodes.empty())
+					for(auto t = doc.nodes[0].first_child; t; t = doc.nodes[t].next_sibling) {
+						if(!doc.nodes[t].block) continue;
+						preview_catalog::message_type type;
+						for(auto f = doc.nodes[t].first_child; f; f = doc.nodes[f].next_sibling) {
+							auto const& n = doc.nodes[f];
+							std::string v = n.value;
+							std::erase(v, '"');
+							if(!n.block && n.key == "category") type.category = v;
+							else if(!n.block && n.key == "msg_icontype") type.icon = v;
+							else if(n.block)
+								for(auto g = n.first_child; g; g = doc.nodes[g].next_sibling)
+									if(!doc.nodes[g].block && doc.nodes[g].key == "log" && doc.nodes[g].value == "yes") type.log = true;
+						}
+						catalog.message_types.insert_or_assign(doc.nodes[t].key, std::move(type));
+					}
+			}
+		} catch(std::exception const&) {
+		}
 		// Revolt triggers (common/revolt_triggers; FUN_140285220 reports "Duplicate revolt trigger" and keeps the first).
 		for(auto const& entry : files.list("common/revolt_triggers", ".txt")) {
 			const auto path = files.resolve(entry);
