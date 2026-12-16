@@ -1517,6 +1517,9 @@ struct preview {
 				auto& t = found->second;
 				const auto& e = frontend.message_settings_edit;
 				t.log = e[0]; t.popup = e[1]; t.onmap = e[2]; t.pause = e[3]; t.map_icon = e[4];
+				// Kept in mercator_settings.txt for later sessions.
+				graphics.messages[frontend.message_settings_type] = e;
+				preview_write_graphics_settings(graphics_settings_path, graphics);
 			}
 			frontend.message_settings_type.clear();
 			frontend.invalidate();
@@ -6837,6 +6840,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		if(view.graphics_settings_path.empty())
 			view.graphics_settings_path = std::filesystem::path(simple_fs::get_full_name(simple_fs::get_or_create_settings_directory())) / L"mercator_settings.txt";
 		view.graphics = preview_read_graphics_settings(view.graphics_settings_path);
+		// The player's saved message settings replace messagetypes.txt's for their types.
+		for(auto const& [type, flags] : view.graphics.messages)
+			if(const auto found = data.catalog.message_types.find(type); found != data.catalog.message_types.end()) {
+				auto& t = found->second;
+				t.log = flags[0]; t.popup = flags[1]; t.onmap = flags[2]; t.pause = flags[3]; t.map_icon = flags[4];
+			}
 		preview_apply_graphics_override(view.graphics, std::getenv("MERCATOR_MODEL_SHADOWS"));
 		view.frontend.shadows_on = view.graphics.shadows;
 		state.win_ptr = std::make_unique<window::window_data_impl>();
@@ -9817,7 +9826,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							view.draw();
 							require(view.frontend.message_settings_type.empty() && !view.data.catalog.message_types.at("MILALLACCEPT").popup && view.frontend.message_popup_shown,
 								"Settings' OK did not turn MILALLACCEPT's popup off");
+							const auto saved_settings = preview_read_graphics_settings(view.graphics_settings_path);
+							require(saved_settings.messages.contains("MILALLACCEPT") && !saved_settings.messages.at("MILALLACCEPT")[1],
+								"The message setting was not saved to mercator_settings.txt");
 							view.data.catalog.message_types.at("MILALLACCEPT").popup = true;
+							view.graphics.messages.erase("MILALLACCEPT"); // the next run starts from messagetypes.txt again
+							preview_write_graphics_settings(view.graphics_settings_path, view.graphics);
 							// "Popup and Pause": a pausing type's popup stops the running clock.
 							view.data.catalog.message_types.at("MILALLACCEPT").pause = true;
 							view.clock.pause(false);

@@ -1,5 +1,7 @@
 #pragma once
+#include <array>
 #include <filesystem>
+#include <map>
 #include <fstream>
 #include <string>
 #include <string_view>
@@ -12,6 +14,9 @@ namespace extension {
 struct preview_graphics_settings {
 	bool shadows = true;
 	bool overridden = false; // set by MERCATOR_MODEL_SHADOWS for one run (reference comparisons); never saved
+	// The player's message settings (messagesettings.gui), by message type: log, popup, on map, pause, icon. Saved as
+	// `message.<TYPE>=yes,no,no,no,no`; they replace messagetypes.txt's values for that type.
+	std::map<std::string, std::array<bool, 5>> messages;
 };
 
 // Reads `key=value` lines (spaces around `=` allowed, `#` comments); unknown keys are ignored, a missing file keeps the
@@ -33,6 +38,18 @@ inline preview_graphics_settings preview_read_graphics_settings(std::istream& in
 		if(key == "shadows") {
 			if(value == "yes") settings.shadows = true;
 			else if(value == "no") settings.shadows = false;
+		} else if(key.starts_with("message.") && key.size() > 8) {
+			std::array<bool, 5> flags{};
+			size_t i = 0;
+			bool valid = true;
+			for(std::string_view rest = value; valid && i < 5; ++i) {
+				const auto comma = rest.find(',');
+				const auto item = trim(rest.substr(0, comma));
+				if(item == "yes") flags[i] = true;
+				else if(item != "no") valid = false;
+				rest = comma == std::string_view::npos ? std::string_view{} : rest.substr(comma + 1);
+			}
+			if(valid) settings.messages[std::string(key.substr(8))] = flags;
 		}
 	}
 	return settings;
@@ -54,6 +71,11 @@ inline bool preview_write_graphics_settings(std::filesystem::path const& path, p
 	if(path.empty()) return false;
 	std::ofstream out(path, std::ios::trunc);
 	out << "shadows=" << (settings.shadows ? "yes" : "no") << "\n";
+	for(auto const& [type, flags] : settings.messages) {
+		out << "message." << type << '=';
+		for(size_t i = 0; i < flags.size(); ++i) out << (i ? "," : "") << (flags[i] ? "yes" : "no");
+		out << "\n";
+	}
 	return bool(out);
 }
 

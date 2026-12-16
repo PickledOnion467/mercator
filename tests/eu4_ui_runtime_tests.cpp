@@ -73,7 +73,12 @@ int main(int argc, char** argv) {
 			expect(!kept.shadows && !kept.overridden, "An absent or unknown override changed the setting");
 			const auto file = std::filesystem::temp_directory_path() / "mercator_settings_test.txt";
 			preview_graphics_settings saved; saved.shadows = false;
+			saved.messages["MILALLACCEPT"] = {true, false, false, true, false};
 			expect(preview_write_graphics_settings(file, saved) && !preview_read_graphics_settings(file).shadows, "Settings did not round-trip");
+			const auto messages = preview_read_graphics_settings(file).messages;
+			expect(messages.size() == 1 && messages.at("MILALLACCEPT") == std::array<bool, 5>{true, false, false, true, false}, "Message settings did not round-trip");
+			std::istringstream broken("message.X=yes,maybe,no,no,no\nmessage.=yes,no,no,no,no\n");
+			expect(preview_read_graphics_settings(broken).messages.empty(), "A malformed message setting was read");
 			std::filesystem::remove(file);
 			expect(preview_read_graphics_settings(file).shadows, "A missing settings file did not keep the default");
 		}
