@@ -132,6 +132,15 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   now preview_province_far_overseas: overseas = off the capital's continent and at least OVERSEAS_DISTANCE (150) from the
   capital (squared flat-map distance, wrapping east-west) -> NMacroBuildColors CANNOT_BUILD, else CAN_BUILD. Approximations:
   the landmass exemption (+0x340) is not modelled, and distances use province centroids, not EU4's stored positions.
+- **Military access map mode (2026-12-16)** (button 6, case 6): the player's and its subjects' provinces (0.1, 0.66, 0.1);
+  owner or controller in the player's access list (+0xb0) (0.05, 0.344, 0.05); passage by FUN_14028b220 (war, overlord,
+  empire, colony, condottieri) (1, 0.8, 0.3); else grey 0.5. Mercator has no access agreements yet, so only war and the
+  overlord give passage.
+- **Capital dots removed (2026-12-16)**: the live window no longer starts with Mercator's diagnostic capital markers on
+  (draw_markers; one white dot per capital in every map mode, which EU4 does not draw). The debug toggle still shows them.
+- **Desktop shortcut (2026-12-16)**: Desktop\Mercator.lnk runs tools/play-mercator.ps1, which copies
+  build-engine/Release/Mercator.exe to Mercator-play.exe and starts the copy (newest build, and builds still link while
+  a game is open).
 - **Prosperity (2026-12-16).** preview_prosperity_month, after devastation, from eu4.exe's state update FUN_140abbf00
   (states.cpp). Per state (catalog.states keys, the owner's provinces in the area), 0..100: with stability >= 1 and no
   devastation, a d20 under ADM + DIP + MIL adds PROSPERITY_INCREASE_SIZE + local_prosperity_growth (summed over the

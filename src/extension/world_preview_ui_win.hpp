@@ -388,7 +388,7 @@ public:
 		{3, "GFX_mapmode_empire", "MAPMODE_EMPIRE", preview_map_mode::empire},
 		{4, "GFX_mapmode_trade", "MAPMODE_TRADE", preview_map_mode::trade},
 		{5, "GFX_mapmode_diplomatic", "MAPMODE_DIPLOMACY", preview_map_mode::relations},
-		{6, "GFX_mapmode_military_access", "MAPMODE_MILITARY_ACCESS", preview_map_mode::count},
+		{6, "GFX_mapmode_military_access", "MAPMODE_MILITARY_ACCESS", preview_map_mode::military_access},
 		{7, "GFX_mapmode_opinion", "MAPMODE_OPINION", preview_map_mode::opinion},
 		{8, "GFX_mapmode_coalition", "MAPMODE_COALITION", preview_map_mode::coalition},
 		{9, "GFX_mapmode_truce", "MAPMODE_TRUCE", preview_map_mode::truce},

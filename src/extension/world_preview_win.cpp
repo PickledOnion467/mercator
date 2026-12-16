@@ -4254,6 +4254,25 @@ struct preview {
 		const auto channel = [&](char const* c, double fallback) { return float(d.get(std::string(group) + c, fallback) / 255.0); };
 		return distant ? eu4_float_color(channel("R", 200), channel("G", 25), channel("B", 15)) : eu4_float_color(channel("R", 65), channel("G", 165), channel("B", 65));
 	}
+	// EU4's military access map mode (button 6, case 6): land provinces against the player. Owned by the player or by a
+	// country whose overlord (FUN_14040eac0, +0x18f0) is the player: 141fd6a88 (0.1, 0.66, 0.1). Otherwise, through the
+	// player's relation entries (+0x1510) with the owner and the controller: one in the entry's access list (+0xb0,
+	// FUN_140a68ff0) 141fd7228 (0.05, 0.344, 0.05); passage by FUN_14028b220(entry, 1, 0, 0) - at war (+0x50, ATWAR_ACCESS),
+	// the overlord, empire and colony rules - 141fd7538 (1, 0.8, 0.3); else 141fd67f8 grey 0.5; impassable 0.37.
+	// Mercator models no military access agreements, so the dark green never shows; of the passage rules it applies war
+	// with the owner or controller and the player's own overlord.
+	uint32_t military_access_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
+		const unsigned player = frontend.playing_country();
+		const unsigned owner = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+		if(!player || !owner) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		if(owner == player || catalog.countries[owner].overlord == player) return eu4_float_color(0.1f, 0.66f, 0.1f);
+		const unsigned controller = id < catalog.controllers.size() && catalog.controllers[id] ? catalog.controllers[id] : owner;
+		const auto passage = [&](unsigned c) { return preview_at_war(catalog, player, c) || catalog.countries[player].overlord == c; };
+		if(passage(owner) || passage(controller)) return eu4_float_color(1.f, 0.8f, 0.3f);
+		return eu4_float_color(0.5f, 0.5f, 0.5f);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
@@ -4265,7 +4284,7 @@ struct preview {
 			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states &&
 			map_mode != preview_map_mode::manpower && map_mode != preview_map_mode::trade_value && map_mode != preview_map_mode::rivals &&
 			map_mode != preview_map_mode::truce && map_mode != preview_map_mode::opinion &&
-			map_mode != preview_map_mode::great_powers && map_mode != preview_map_mode::government && map_mode != preview_map_mode::accepted_cultures && map_mode != preview_map_mode::overseas)) return;
+			map_mode != preview_map_mode::great_powers && map_mode != preview_map_mode::government && map_mode != preview_map_mode::accepted_cultures && map_mode != preview_map_mode::overseas && map_mode != preview_map_mode::military_access)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4339,6 +4358,7 @@ struct preview {
 			if(map_mode == preview_map_mode::government) { colors[id] = government_color(id); continue; }
 			if(map_mode == preview_map_mode::accepted_cultures) { colors[id] = accepted_culture_color(id); continue; }
 			if(map_mode == preview_map_mode::overseas) { colors[id] = overseas_color(id); continue; }
+			if(map_mode == preview_map_mode::military_access) { colors[id] = military_access_color(id); continue; }
 			if(map_mode == preview_map_mode::truce) { colors[id] = truce_color(catalog.owners[id]); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
@@ -7206,7 +7226,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			view.controls.set_font(view.panel);
 		}
 		view.resize_client();
-		view.markers = eu4 && !verify;
+		// Mercator's own capital dots (draw_markers) are a diagnostic: EU4 draws nothing like them, so they start off.
+		view.markers = false;
 		if(view.controls.markers) SendMessageW(view.controls.markers, BM_SETCHECK, view.markers ? BST_CHECKED : BST_UNCHECKED, 0);
 		// EU4 always shows cities, forts, armies and their flags; the live window starts with them on (tests set their own).
 		view.sites = eu4 && !verify;
@@ -10336,6 +10357,18 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									require(distant < cat.province_profiles.size() && overseas_palette[paris] == view.eu4_float_color(65 / 255.f, 165 / 255.f, 65 / 255.f) &&
 										overseas_palette[distant] == view.eu4_float_color(200 / 255.f, 25 / 255.f, 15 / 255.f), "The overseas map mode's colours are wrong");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-overseas.bmp"));
+								}
+								// Military access: Paris green, an English province grey (France and England are not at war here).
+								view.select_map_mode(preview_map_mode::military_access);
+								view.draw();
+								{
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									auto const& access_palette = cat.palettes[unsigned(preview_map_mode::military_access) - 2];
+									require(access_palette[paris] == view.eu4_float_color(0.1f, 0.66f, 0.1f) &&
+										access_palette[english] == view.eu4_float_color(preview_at_war(cat, unsigned(france), unsigned(england)) ? 1.f : 0.5f, preview_at_war(cat, unsigned(france), unsigned(england)) ? 0.8f : 0.5f, preview_at_war(cat, unsigned(france), unsigned(england)) ? 0.3f : 0.5f),
+										"The military access map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-access.bmp"));
 								}
 								// Great powers: a great power's province in its colour, one of a country outside them grey.
 								view.select_map_mode(preview_map_mode::great_powers);
