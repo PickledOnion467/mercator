@@ -2157,6 +2157,32 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::declare_war_cb:
+			// A casus belli row (argument: its place, one-based) or No Casus Belli (0).
+			if(target.argument <= frontend.declare_war_cbs.size()) {
+				frontend.declare_war_cb = target.argument ? frontend.declare_war_cbs[target.argument - 1] : std::string{};
+				frontend.declare_war_cb_set = true;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::declare_war_confirm:
+			// The dialog's Declare War: the war with the picked casus belli, else fallback_wargoal and -2 stability.
+			if(const auto player = frontend.playing_country(), target_country = frontend.declare_war_target;
+					player && target_country && target_country < data.catalog.countries.size()) {
+				auto& c = data.catalog;
+				const auto cb_key = frontend.declare_war_cb;
+				frontend.declare_war_target = 0;
+				preview_declare_war(c, unsigned(player), unsigned(target_country), cb_key, cb_key.empty());
+				auto const& cb = c.wars.back().casus_belli;
+				frontend.recruit_message = L"War declared on " + c.countries[target_country].name +
+					(cb.empty() ? std::wstring(L" without a casus belli (-2 stability).") : L" (" + simple_fs::utf8_to_native(cb) + L").");
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::declare_war_cancel:
+			frontend.declare_war_target = 0;
+			frontend.invalidate();
+			break;
 		case preview_ui_action::war_overview_close:
 			frontend.war_overview_enemy = 0;
 			frontend.invalidate();
@@ -2261,13 +2287,7 @@ struct preview {
 							state.current_date.value < t.until; }))
 					frontend.recruit_message = L"There is a truce with " + c.countries[target_country].name + L".";
 				else if(preview_allied(c, player, target_country) || subject) frontend.recruit_message = L"You cannot declare war on an ally or a subject.";
-				else {
-					// The first casus belli the player holds (preview_declare_war), else fallback_wargoal and -2 stability.
-					preview_declare_war(c, unsigned(player), unsigned(target_country));
-					auto const& cb = c.wars.back().casus_belli;
-					frontend.recruit_message = L"War declared on " + c.countries[target_country].name +
-						(cb.empty() ? std::wstring(L" without a casus belli (-2 stability).") : L" (" + simple_fs::utf8_to_native(cb) + L").");
-				}
+				else frontend.open_declare_war(unsigned(target_country)); // EU4's DeclareWarDialog: pick the casus belli, then confirm
 				frontend.invalidate();
 			}
 			break;
@@ -6993,6 +7013,11 @@ LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LP
 			else if(key == VK_RETURN || key == VK_ESCAPE) view->activate_ui({preview_ui_action::colonial_ok});
 			return 0;
 		}
+		// The declare war dialog's DeclineButton answers ESCAPE (extra_shortcut).
+		if(view->frontend.declare_war_target && key == VK_ESCAPE) {
+			view->activate_ui({preview_ui_action::declare_war_cancel});
+			return 0;
+		}
 		// The war overview's close button answers ESCAPE.
 		if(view->frontend.war_overview_enemy && key == VK_ESCAPE) {
 			view->activate_ui({preview_ui_action::war_overview_close});
@@ -8539,7 +8564,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.activate_ui({preview_ui_action::declare_war, 0});
 					study_report << "declare_day0=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
 					view.state.current_date = sys::date(preview_day(view.state.current_date.value + 30));
-					view.activate_ui({preview_ui_action::declare_war, 0});
+					view.activate_ui({preview_ui_action::declare_war, 0}); // opens the declare war dialog
+					study_report << "declare_dialog=" << (view.frontend.declare_war_target == castile) << " cbs=" << view.frontend.declare_war_cbs.size()
+						<< " allies=" << view.frontend.declare_war_allies.size() << " enemies=" << view.frontend.declare_war_enemies.size() << "\n";
+					view.activate_ui({preview_ui_action::declare_war_confirm, 0});
 					view.refresh_state_sounds();
 					study_report << "declare_day31=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " wars=" << (catalog.wars.size() - wars_before)
 						<< " sound=" << view.last_state_sound << "\n";
@@ -11335,6 +11363,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					data.catalog.wars.pop_back();
 					view.frontend.invalidate();
 					view.draw();
+					// The declare war dialog on England: its casus belli list (No Casus Belli picked when none is held), England's
+					// side, and Escape closing it without a war.
+					const auto wars_before = data.catalog.wars.size();
+					view.frontend.open_diplomacy(unsigned(england));
+					view.frontend.open_declare_war(unsigned(england));
+					view.draw();
+					require(view.frontend.declare_war_target == unsigned(england) &&
+						(view.frontend.declare_war_cbs.empty() ? view.frontend.declare_war_cb.empty() : view.frontend.declare_war_cb == view.frontend.declare_war_cbs.front()),
+						"The declare war dialog did not open on England");
+					if(view.width == 2560) view.capture(capture.parent_path() / (capture.stem().wstring() + L"-declare-war.bmp"));
+					view.activate_ui({preview_ui_action::declare_war_cb, 0});
+					require(view.frontend.declare_war_cb.empty(), "No Casus Belli was not picked");
+					SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
+					require(view.frontend.declare_war_target == 0 && data.catalog.wars.size() == wars_before, "Escape did not close the declare war dialog");
 				}
 				// Right-clicking a foreign country's land opens its diplomacy view, as in EU4; the capture shows it.
 				{

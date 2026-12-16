@@ -231,7 +231,7 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		// view_edicts_button "View Edicts" have no format and are drawn centred).
 		if(alignment.empty() && widget.kind == preview_widget_kind::button) widget.alignment = ui::alignment::centered;
 		const auto clipping = preview_ui_fold(read("clipping"));
-		widget.clip_children = widget.kind == preview_widget_kind::list || clipping == "yes" || clipping == "1";
+		widget.clip_children = (widget.kind == preview_widget_kind::list && clipping != "no") || clipping == "yes" || clipping == "1";
 		mapped[i] = uint32_t(layout.widgets.size());
 		layout.widgets.push_back(std::move(widget));
 	}

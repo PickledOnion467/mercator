@@ -4475,6 +4475,20 @@ inline std::pair<std::vector<unsigned>, std::vector<unsigned>> preview_war_sides
 	if(!coalition) call_allies(war.attackers, war.defenders, attacker, false);
 	return {std::move(war.attackers), std::move(war.defenders)};
 }
+// The casus bellis attacker may declare with on defender, as preview_declare_war looks for them: the coalition's, then
+// each common/cb_types type (file order) it holds and whose war goal is known.
+inline std::vector<std::string> preview_declarable_casus_belli(preview_catalog const& catalog, unsigned attacker, unsigned defender) {
+	std::vector<std::string> found;
+	if(!attacker || !defender || attacker >= catalog.countries.size() || defender >= catalog.countries.size()) return found;
+	const int year = int((catalog.start_days + catalog.today) / 365);
+	if(auto coalition = preview_coalition_casus_belli(catalog, attacker, defender, year); !coalition.empty()) found.push_back(std::move(coalition));
+	for(auto const& key : catalog.cb_order) {
+		auto const& def = catalog.cb_types.at(key);
+		if(def.war_goal.empty() || !catalog.wargoal_types.contains(def.war_goal)) continue;
+		if(std::ranges::find(found, key) == found.end() && preview_has_casus_belli(catalog, attacker, defender, key, year) == true) found.push_back(key);
+	}
+	return found;
+}
 // A war begins between two countries (the declare-war button, declare_war_with_cb). Each side's subjects whose subject
 // type has joins_overlords_wars (common/subject_types) join on its side: eu4.exe's call-to-arms score gives such a
 // subject 1000 (FUN_140542b00, subject type flag +0x123), which the call accepts (score above 0). The price check against
@@ -4491,14 +4505,15 @@ inline std::pair<std::vector<unsigned>, std::vector<unsigned>> preview_war_sides
 //  - a superiority goal ticks from the battle score; take_capital targets the defender's capital; the other province
 //    goals the allowed province of most development (EU4's player chooses it; an approximation).
 // Without a casus belli: fallback_wargoal (superiority) and the attacker loses STABHIT_FROM_NO_CB (2) stability
-// (FUN_140507200; 1 under a condition not identified, not modelled).
-inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, unsigned defender, std::string cb = {}) {
+// (FUN_140507200; 1 under a condition not identified, not modelled). `without_cb`: the player picked No Casus Belli in
+// the declare war dialog, so none is looked for.
+inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, unsigned defender, std::string cb = {}, bool without_cb = false) {
 	if(!attacker || !defender || attacker == defender || attacker >= catalog.countries.size() || defender >= catalog.countries.size()) return;
 	const int year = int((catalog.start_days + catalog.today) / 365);
 	// A coalition member declares with its coalition's casus belli when it holds one (inferred: the AI's casus belli
 	// choice is not traced; the coalition's brings the whole coalition in).
-	if(cb.empty()) cb = preview_coalition_casus_belli(catalog, attacker, defender, year);
-	if(cb.empty())
+	if(cb.empty() && !without_cb) cb = preview_coalition_casus_belli(catalog, attacker, defender, year);
+	if(cb.empty() && !without_cb)
 		for(auto const& key : catalog.cb_order) {
 			auto const& def = catalog.cb_types.at(key);
 			if(def.war_goal.empty() || !catalog.wargoal_types.contains(def.war_goal)) continue;

@@ -60,8 +60,9 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
 - [x] When at war with the country, the Declare War button becomes Sue for Peace
 - [x] The player's war icons (enemy shield, war score %, war enthusiasm) at the bottom right (menubar.gui, FUN_1408137c0);
       the click opens the war overview
-- [ ] Declare War screen before declaring: casus belli list, aggressive expansion, stability effects, war exhaustion,
-      enemy allies and call allies lists with strength totals, Cancel / Confirm
+- [x] Declare War screen before declaring: casus belli list (and No Casus Belli), its description, enemy allies and
+      call allies lists with land force totals, Cancel / Declare War. Still to do: the aggressive expansion line, per-ally
+      call checkboxes and favour costs, the colonial war toggle
 - [x] War overview window (from the war icon): name and start year, war goal, both sides' participants with their columns,
       land and naval forces, war-score bar, losses, Close, the peace button. Still to do: the battles list (no battle
       history is kept yet), participation, sorting, ticking war score, war goal progress bar

@@ -2095,15 +2095,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				"CANNOT_BOOST_PROGRESS_NO_CONSTRUCTION", "CANNOT_BOOST_PROGRESS_FINISHED", "MOVE_GREAT_PROJECT", "GREAT_PROJECT_UPGRADE_CONSTRUCTION_DESC",
 				"CANCEL_GREAT_PROJECT_UPGRADE", "CANCEL_GREAT_PROJECT_UPGRADE_PROGRESS", "WARTITLE", "PEACETITLE", "WAR_PROGRESS_ICON_D",
 				"STARTED", "WAR_GOAL", "nowargoal", "CLOSE", "NAME", "NO_BATTLES_YET", "WAR_ENTHUSIASM_HIGH", "WAR_ENTHUSIASM_MEDIUM",
-				"WAR_ENTHUSIASM_LOW"})
+				"WAR_ENTHUSIASM_LOW", "CASUS_BELLIS", "nocasusbelli", "nocasusbelli_desc", "CALL_ALLIES", "ENEMY_ALLIES", "CANCEL_OFFER"})
 			catalog.event_texts.try_emplace(key);
-		// The war overview's war goal: its type's name (common/wargoal_types).
-		for(auto const& entry : files.list("common/wargoal_types", ".txt")) {
-			const auto path = files.resolve(entry);
-			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
-			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
-				if(document.nodes[top].block) catalog.event_texts.try_emplace(document.nodes[top].key);
-		}
+		// The war overview's war goal (its type's name, common/wargoal_types) and the declare war dialog's casus bellis (each
+		// common/cb_types type's name and its _desc).
+		for(const auto folder : {"common/wargoal_types", "common/cb_types"})
+			for(auto const& entry : files.list(folder, ".txt")) {
+				const auto path = files.resolve(entry);
+				const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+				for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
+					if(document.nodes[top].block) {
+						catalog.event_texts.try_emplace(document.nodes[top].key);
+						catalog.event_texts.try_emplace(document.nodes[top].key + "_desc");
+					}
+			}
 		catalog.event_texts.try_emplace("ARMY_LEADER_LABEL"); // the military view's "Army: $CURR$/$FREE$$MISSION$"
 		catalog.event_texts.try_emplace("NAVY_LEADER_LABEL");
 		catalog.event_texts.try_emplace("UNIT_TECH"); // the military view's "<group> Unit Tech"

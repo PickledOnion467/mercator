@@ -104,6 +104,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   history/wars: leaving a war on or before the start gives a TRUCE_YEARS truce with each country then on the other side.
   This gives 33 of England1444_11_13's 54 with no false ones. The other 21 are all dated 1444.11.11 (KNI-MAM, HUN-POL,
   BRA-LUX, ARA-SIC, ...) and have no history war: their source is not found.
+- **Declare War dialog (2026-12-16):** EU4's DeclareWarDialog copied from countrydiplomacyview.gui with its
+  if_resolution variants ("declare_war_dialog"; FUN_140ee6ac0 / 7290 / 78d0). Declare War in the diplomacy view opens it
+  (frontend.open_declare_war); the list is preview_declarable_casus_belli, the sides preview_war_sides; Declare War
+  calls preview_declare_war(cb, without_cb). Known renderer gap: a list row's sprites are cut at the list's left edge
+  even with clipping = "no" (text is not), so the allies list starts 33 px left of EU4's. `clipping = "no"` now turns
+  a list's clipping off.
 - **War overview (2026-12-16):** waroverview.gui in campaign.gui ("war_overview"), filled per FUN_141490320 and rows per
   FUN_14148b710; a war icon opens it, Escape / Close shut it, goto_peace_view opens the peace offer. History wars take
   their start year, casus belli and war goal from history/wars (catalog.history_wars, display only). Gaps: battle list,
