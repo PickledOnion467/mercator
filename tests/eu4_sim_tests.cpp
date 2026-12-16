@@ -747,6 +747,37 @@ int main(int argc, char** argv) {
 				catalog.province_profiles[2].event_modifiers.end(), "The uprising's province did not get recent_uprising");
 		}
 		{
+			// The humans' state messages (preview_log_state_messages): nothing on the first look, then a war declared on and
+			// by the player, a war's end and stability changes; other countries' wars are not logged.
+			preview_catalog catalog;
+			catalog.countries.resize(4);
+			const wchar_t* names[] = {L"", L"Aland", L"Bland", L"Cland"};
+			for(unsigned i = 1; i < 4; ++i) { catalog.countries[i].name = names[i]; catalog.countries[i].owned = 1; }
+			catalog.player = 1;
+			catalog.event_texts = {{"DECLWAR_LOG", L"$AGRESSOR$ started the $WAR$ against us!"}, {"WEDECLWAR_LOG", L"We started the $WAR$ against $DEFENDER$."},
+				{"ENDOFWARPOPUP_LOG", L"$RECIPIENT$ is now at peace with $ACTOR$."}, {"STABINCREASE_LOG", L"Our stability has increased."},
+				{"STABDROP_LOG", L"Our stability has dropped."}};
+			const auto last = [&] { return catalog.message_log.empty() ? std::wstring{} : catalog.message_log.back().text; };
+			preview_log_state_messages(catalog);
+			expect(catalog.message_log.empty(), "State messages on the first look");
+			catalog.wars.push_back({{2}, {1}, L"War A"});
+			catalog.wars.push_back({{2}, {3}, L"War B"});
+			preview_log_state_messages(catalog);
+			expect(catalog.message_log.size() == 1 && last() == L"Bland started the War A against us!", "No DECLWAR for a war on the player");
+			catalog.wars.push_back({{1}, {3}, L"War C"});
+			preview_log_state_messages(catalog);
+			expect(last() == L"We started the War C against Cland.", "No WEDECLWAR for the player's war");
+			catalog.wars.erase(catalog.wars.begin());
+			preview_log_state_messages(catalog);
+			expect(last() == L"Aland is now at peace with Bland.", "No ENDOFWARPOPUP for the player's ended war");
+			catalog.countries[1].stability = 1;
+			preview_log_state_messages(catalog);
+			expect(last() == L"Our stability has increased." && catalog.message_log.size() == 4, "No STABINCREASE");
+			catalog.countries[1].stability = 0;
+			preview_log_state_messages(catalog);
+			expect(last() == L"Our stability has dropped." && catalog.message_log.back().type == "STABDROP", "No STABDROP");
+		}
+		{
 			// CalcNationalismTag (FUN_140a91470): among a culture's countries and the core holders in its group, a core on the
 			// province (+200,000) outweighs being the culture's `primary` tag (+50,000); never the owner or another group.
 			preview_catalog catalog;

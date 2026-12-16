@@ -572,6 +572,56 @@ inline void preview_log_message(preview_catalog& catalog, unsigned country, std:
 	catalog.message_log.push_back({int(catalog.today), country, std::move(type), std::move(text), province});
 	if(catalog.message_log.size() > preview_message_log_cap) catalog.message_log.erase(catalog.message_log.begin());
 }
+// The humans' messages from changes in their state (interface/messagetypes.txt, localisation <TYPE>_LOG):
+// - DECLWAR "$AGRESSOR$ started the $WAR$ against us!" for a new war the human defends as its leader;
+// - WEDECLWAR "We started the $WAR$ against $DEFENDER$." for one it leads as attacker;
+// - ENDOFWARPOPUP "$RECIPIENT$ is now at peace with $ACTOR$." when a war it was in has ended (RECIPIENT the human,
+//   ACTOR the other side's leader);
+// - STABINCREASE / STABDROP when its stability rises or falls.
+// EU4 writes these where each change happens; Mercator compares each day with the day before, so a change undone the
+// same day is not logged. Wars a human is called into are not logged here.
+inline void preview_log_state_messages(preview_catalog& catalog) {
+	const auto name = [&](unsigned id) { return id && id < catalog.countries.size() ? catalog.countries[id].name : std::wstring{}; };
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		if(!preview_human(catalog, id, catalog.player)) {
+			if(!catalog.message_memory.empty()) catalog.message_memory.erase(id);
+			continue;
+		}
+		auto& memory = catalog.message_memory[id];
+		std::vector<std::pair<std::wstring, unsigned>> wars;
+		for(auto const& war : catalog.wars) {
+			const bool attacker = std::ranges::find(war.attackers, id) != war.attackers.end();
+			if(!attacker && std::ranges::find(war.defenders, id) == war.defenders.end()) continue;
+			auto const& other = attacker ? war.defenders : war.attackers;
+			wars.emplace_back(war.name, other.empty() ? 0u : other.front());
+			if(!memory.known || std::ranges::find(memory.wars, war.name, &std::pair<std::wstring, unsigned>::first) != memory.wars.end()) continue;
+			if(!war.attackers.empty() && war.attackers.front() == id) {
+				std::wstring text = preview_localised(catalog, "WEDECLWAR_LOG");
+				preview_replace_token(text, L"$WAR$", war.name);
+				preview_replace_token(text, L"$DEFENDER$", name(war.defenders.empty() ? 0u : war.defenders.front()));
+				preview_log_message(catalog, id, "WEDECLWAR", std::move(text), 0);
+			} else if(!war.defenders.empty() && war.defenders.front() == id) {
+				std::wstring text = preview_localised(catalog, "DECLWAR_LOG");
+				preview_replace_token(text, L"$WAR$", war.name);
+				preview_replace_token(text, L"$AGRESSOR$", name(war.attackers.empty() ? 0u : war.attackers.front()));
+				preview_log_message(catalog, id, "DECLWAR", std::move(text), 0);
+			}
+		}
+		const double stability = catalog.countries[id].stability;
+		if(memory.known) {
+			for(auto const& [war, other] : memory.wars)
+				if(std::ranges::find(wars, war, &std::pair<std::wstring, unsigned>::first) == wars.end()) {
+					std::wstring text = preview_localised(catalog, "ENDOFWARPOPUP_LOG");
+					preview_replace_token(text, L"$RECIPIENT$", name(id));
+					preview_replace_token(text, L"$ACTOR$", name(other));
+					preview_log_message(catalog, id, "ENDOFWARPOPUP", std::move(text), 0);
+				}
+			if(stability > memory.stability) preview_log_message(catalog, id, "STABINCREASE", preview_localised(catalog, "STABINCREASE_LOG"), 0);
+			else if(stability < memory.stability) preview_log_message(catalog, id, "STABDROP", preview_localised(catalog, "STABDROP_LOG"), 0);
+		}
+		memory = {true, stability, std::move(wars)};
+	}
+}
 // A faction's name (<type>_name, "$COUNTRY$ Noble Rebels"): $COUNTRY$ the country's adjective, $INDEP$ the target
 // tag's (nationalists), $RELIGION$ and $HERETIC$ the faction's religion (its key, else the country's), $CULTURE$ the
 // country's culture. Falls back to <type>_title, then the key.

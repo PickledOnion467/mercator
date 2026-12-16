@@ -2328,6 +2328,7 @@ struct preview {
 			if(controller && controller == sim.rebel_country) preview_rebels_siege_won(sim, province, &event_dice); // siege_won_effect
 		}
 		{ const preview_clock_profile _p("revolts_day"); preview_revolts_day(sim, event_dice); } // factions at 100% rise (FUN_140a86000)
+		preview_log_state_messages(sim); // the humans' war, peace and stability messages
 		{ const preview_clock_profile _p("rebels_day"); preview_rebels_day(sim, map_size_texels()); } // rebel factions and armies
 		{ const preview_clock_profile _p("expire_country_modifiers"); preview_expire_country_modifiers(sim, sim_date.value); } // timed country modifiers run out
 		{ const preview_clock_profile _p("great_project_modifiers"); preview_great_project_modifiers(sim, int(sim_date.to_ymd(state.start_date).year)); } // monuments' tier modifiers for their owners

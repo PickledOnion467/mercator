@@ -219,8 +219,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Message log** (2026-12-16): catalog.message_log holds the humans' messages (type, text, day, province; at most
   200). menubar.gui messagelog_window is drawn from its gui values (GFX_log_bg, listbox at (120, 10), logtext rows 18 px
   with spacing 5, vic_18): it slides up from the screen's bottom (1000 ms, decelerated) while the cursor is over it or the
-  12 px strip below it, newest first. The hover rule and the order are Mercator's choices (not traced). Only REVOLT
-  (REVOLT_LOG) writes to it so far; the other messagetypes.txt types with log = yes, the category filter checkboxes,
+  12 px strip below it, newest first. The hover rule and the order are Mercator's choices (not traced). Written: REVOLT
+  (REVOLT_LOG), and from day-to-day state changes (preview_log_state_messages) DECLWAR, WEDECLWAR, ENDOFWARPOPUP,
+  STABINCREASE and STABDROP; the other messagetypes.txt types with log = yes, the category filter checkboxes,
   scrolling and popups are not done. The interface GPU test captures <out>-messagelog.bmp.
 - **Alert icons** (owner: "add the popups including sliding animations and dismissal", EU4's alert banners under the
   top bar). eu4_preview_alerts.hpp: the 114 alert ids of FUN_140df20f0 (id = GFX_alerticons frame), categories, banners

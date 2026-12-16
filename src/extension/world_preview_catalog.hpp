@@ -1001,6 +1001,10 @@ struct preview_catalog {
 	// most preview_message_log_cap entries. `country` is the human the message is for.
 	struct log_message { int day = 0; unsigned country = 0; std::string type; std::wstring text; uint16_t province = 0; };
 	std::vector<log_message> message_log;
+	// What preview_log_state_messages saw for each human the day before: stability and the wars (name, the other side's
+	// leader). `known` is false until the first look.
+	struct log_memory { bool known = false; double stability = 0; std::vector<std::pair<std::wstring, unsigned>> wars; };
+	std::unordered_map<unsigned, log_memory> message_memory;
 	unsigned rebel_country = 0; // the REB country (controller of rebel-held provinces, owner of rebel armies); 0 when missing
 	// Per country, 1 while rebels rise in it (a rebel army of its faction, or a province of its held by REB): its armies
 	// and the rebels' are hostile (preview_armies_hostile) without a war between them.
