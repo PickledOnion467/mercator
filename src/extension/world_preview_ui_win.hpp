@@ -412,7 +412,7 @@ public:
 		{28, "GFX_mapmode_victorycards", "MAPMODE_VICTORYCARDS", preview_map_mode::count},
 		{29, "GFX_mapmode_institutions", "MAPMODE_INSTITUTIONS", preview_map_mode::institutions},
 		{30, "GFX_mapmode_overseas", "MAPMODE_OVERSEAS", preview_map_mode::count},
-		{31, "GFX_mapmode_government", "MAPMODE_GOVERNMENT", preview_map_mode::count},
+		{31, "GFX_mapmode_government", "MAPMODE_GOVERNMENT", preview_map_mode::government},
 		{32, "GFX_mapmode_rebeltypes", "MAPMODE_REBELTYPES", preview_map_mode::count},
 		{33, "GFX_mapmode_dynasty", "MAPMODE_DYNASTY", preview_map_mode::dynasty},
 		{34, "GFX_mapmode_loot", "MAPMODE_LOOT", preview_map_mode::count},

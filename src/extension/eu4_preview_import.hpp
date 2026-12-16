@@ -667,6 +667,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					const size_t end = text.find_first_of(" \t\r\n#}", q);
 					if(!current.empty() && q != std::string::npos) basic_reforms[current] = text.substr(q, end - q);
 					i = end == std::string::npos ? text.size() : end - 1;
+				} else if(depth == 1 && text.compare(i, 5, "color") == 0 && (i == 0 || std::isspace(static_cast<unsigned char>(text[i - 1]))) &&
+						i + 5 < text.size() && (std::isspace(static_cast<unsigned char>(text[i + 5])) || text[i + 5] == '=')) {
+					// The government's map colour (`color = { r g b }`), read by the government map mode.
+					const size_t open = text.find('{', i), close = open == std::string::npos ? open : text.find('}', open);
+					if(open == std::string::npos || close == std::string::npos) break;
+					std::array<int, 3> rgb{};
+					std::istringstream in(text.substr(open + 1, close - open - 1));
+					if(!current.empty() && in >> rgb[0] >> rgb[1] >> rgb[2]) catalog.government_colors[current] = rgb;
+					i = close; // past the colour's braces, which the depth count never saw
 				}
 			}
 		}

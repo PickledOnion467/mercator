@@ -4203,6 +4203,18 @@ struct preview {
 		if(!c || c >= catalog.countries.size() || std::ranges::find(catalog.great_powers, c) == catalog.great_powers.end()) return eu4_float_color(0.5f, 0.5f, 0.5f);
 		return catalog.countries[c].color | 0xff000000u;
 	}
+	// EU4's government map mode (button GFX_mapmode_government): case 0x1f of FUN_1412f0b40. An owned province takes its
+	// owner's government (FUN_140405800) colour (FUN_140099df0: common/governments `color`); unowned grey 0.5, impassable
+	// 0.37.
+	uint32_t government_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
+		const unsigned owner = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+		if(!owner || owner >= catalog.countries.size()) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		const auto found = catalog.government_colors.find(catalog.countries[owner].government_key);
+		if(found == catalog.government_colors.end()) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		return eu4_float_color(found->second[0] / 255.f, found->second[1] / 255.f, found->second[2] / 255.f);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
@@ -4214,7 +4226,7 @@ struct preview {
 			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states &&
 			map_mode != preview_map_mode::manpower && map_mode != preview_map_mode::trade_value && map_mode != preview_map_mode::rivals &&
 			map_mode != preview_map_mode::truce && map_mode != preview_map_mode::opinion &&
-			map_mode != preview_map_mode::great_powers)) return;
+			map_mode != preview_map_mode::great_powers && map_mode != preview_map_mode::government)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4285,6 +4297,7 @@ struct preview {
 			if(map_mode == preview_map_mode::states) { colors[id] = state_color(id); continue; }
 			if(map_mode == preview_map_mode::rivals) { colors[id] = rival_color(catalog.owners[id]); continue; }
 			if(map_mode == preview_map_mode::great_powers) { colors[id] = great_power_color(id); continue; }
+			if(map_mode == preview_map_mode::government) { colors[id] = government_color(id); continue; }
 			if(map_mode == preview_map_mode::truce) { colors[id] = truce_color(catalog.owners[id]); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
@@ -10271,6 +10284,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									}
 									require(seen_gp && seen_other, "The great powers map mode found no great power");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-greatpowers.bmp"));
+								}
+								// Government: France (a monarchy) in common/governments' monarchy colour (179 25 25 in vanilla).
+								view.select_map_mode(preview_map_mode::government);
+								view.draw();
+								{
+									const auto monarchy = cat.government_colors.find(cat.countries[france].government_key);
+									require(cat.government_colors.size() >= 5 && monarchy != cat.government_colors.end() && cat.palettes[unsigned(preview_map_mode::government) - 2][paris] ==
+										view.eu4_float_color(monarchy->second[0] / 255.f, monarchy->second[1] / 255.f, monarchy->second[2] / 255.f), "The government map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-government.bmp"));
 								}
 								view.select_map_mode(preview_map_mode::political);
 								cat.province_devastation[*rouen] = saved_devastation;

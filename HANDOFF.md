@@ -113,6 +113,8 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Great powers map mode (2026-12-16)** (button 62, case 0x3e): a province whose owner (or its overlord) is a great
   power in that country's map colour; others grey, impassable 0.37. Not done: the unidentified exclusion list at
   gamestate +0x1e58 +0x28 (FUN_1403f7490).
+- **Government map mode (2026-12-16)** (button 31, case 0x1f): an owned province in its owner's government's colour
+  (common/governments `color`, now imported as catalog.government_colors); unowned grey, impassable 0.37.
 - **Prosperity (2026-12-16).** preview_prosperity_month, after devastation, from eu4.exe's state update FUN_140abbf00
   (states.cpp). Per state (catalog.states keys, the owner's provinces in the area), 0..100: with stability >= 1 and no
   devastation, a d20 under ADM + DIP + MIL adds PROSPERITY_INCREASE_SIZE + local_prosperity_growth (summed over the
