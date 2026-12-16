@@ -230,7 +230,8 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   EU4's DefaultPopup (eu3dialog.gui; header, Line1-6, CenterOK = _BTN1, Enter closes it), $MONARCHTITLE$ = MY + ruler
   title (FUN_140317b30/FUN_140315ad0), unfilled tokens dropped. A message with a province shows OK (_BTN2) and "Go to" (_BTN3,
   centres the map) in place of CenterOK (FUN_1408c7790; its condition, the message's +0x60, is inferred to be the
-  province). Shields: the player left, the message's other country right (Mercator's choice). No decorations yet. Not done: the
+  province). Shields: the player left, the message's other country right (Mercator's choice). Land battle popups fill USNUM/USLOSS/THEIRNUM/THEIRLOST/OTHER/OTHERRESULT (men left plus
+  losses). No decorations yet. Not done: the
   other messagetypes.txt types with log = yes. The filter checkboxes work: the five category buttons hide by
   messagetypes.txt msg_icontype (combat, diplo, gov, trade, event; inferred from the sprite names, EU4's mapping is
   not traced), logfilter_me hides the player's own lines; logfilter_interesting/other are drawn, with nothing behind

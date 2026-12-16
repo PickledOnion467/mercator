@@ -1112,8 +1112,22 @@ inline void preview_advance_battles(preview_catalog& catalog, std::mt19937& dice
 		if(!catalog.message_memory.empty() || catalog.player) {
 			const std::wstring name = L"Battle of " + (b.province < catalog.names.size() ? catalog.names[b.province] : std::wstring{});
 			const auto owners = [&](auto const& side) { std::vector<unsigned> v; for(const auto a : side.armies) v.push_back(catalog.armies[a].owner); return v; };
-			preview_log_result(catalog, "LANDBATTLEOVER", owners(winner), true, name, b.province);
-			preview_log_result(catalog, "LANDBATTLEOVER", owners(loser), false, name, b.province);
+			// LANDBATTLEOVER_4 .. _6: each side's men (those left plus its losses) and losses, and the other side's leader.
+			const auto men = [&](auto const& side) {
+				double total = side.losses;
+				for(const auto a : side.armies) for(auto const& unit : catalog.armies[a].units) total += std::max(0.f, unit.strength) * 1000.0;
+				return std::to_wstring(std::llround(total));
+			};
+			const auto lost = [](auto const& side) { return std::to_wstring(std::llround(side.losses)); };
+			const auto leader = [&](auto const& side) { return side.armies.empty() ? 0u : catalog.armies[side.armies.front()].owner; };
+			const auto country_name = [&](unsigned id) { return id && id < catalog.countries.size() ? catalog.countries[id].name : std::wstring{}; };
+			const auto view_of = [&](auto const& us, auto const& them, bool us_won) {
+				return std::vector<std::pair<std::wstring, std::wstring>>{{L"$USNUM$", men(us)}, {L"$USLOSS$", lost(us)},
+					{L"$THEIRNUM$", men(them)}, {L"$THEIRLOST$", lost(them)}, {L"$OTHER$", country_name(leader(them))},
+					{L"$OTHERRESULT$", preview_localised(catalog, us_won ? "RESULT_LOSS" : "RESULT_WON")}};
+			};
+			preview_log_result(catalog, "LANDBATTLEOVER", owners(winner), true, name, b.province, view_of(winner, loser, true), leader(loser));
+			preview_log_result(catalog, "LANDBATTLEOVER", owners(loser), false, name, b.province, view_of(loser, winner, false), leader(winner));
 		}
 		// Battle war score (eu4.exe FUN_1401dd600, land): WARSCORE_MAX_FROM_BATTLES / 2 (20) x the loser's losses /
 		// (2 x the larger of the loser's land force limit in men and those losses), at least 0.1, for every war the

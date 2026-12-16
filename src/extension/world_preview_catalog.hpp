@@ -1712,13 +1712,16 @@ inline void preview_log_message(preview_catalog& catalog, unsigned country, std:
 }
 // "We $RESULT$ the $NAME$." (LANDBATTLEOVER_LOG, NAVALBATTLEOVER_LOG, SIEGEOVER_LOG) for each human among `owners`:
 // RESULT_WON or RESULT_LOSS as `won` says. The names are Mercator's ("Battle of <province>", as its battle view).
-inline void preview_log_result(preview_catalog& catalog, std::string const& type, std::vector<unsigned> const& owners, bool won, std::wstring const& name, uint16_t province) {
+inline void preview_log_result(preview_catalog& catalog, std::string const& type, std::vector<unsigned> const& owners, bool won, std::wstring const& name, uint16_t province,
+		std::vector<std::pair<std::wstring, std::wstring>> const& extra = {}, unsigned other = 0) {
 	std::vector<unsigned> told;
 	for(const auto id : owners) {
 		if(!preview_human(catalog, id, catalog.player) || std::ranges::find(told, id) != told.end()) continue;
 		told.push_back(id);
 		std::wstring text = preview_localised(catalog, type + "_LOG");
-		preview_log_message(catalog, id, type, std::move(text), province, {{L"$RESULT$", preview_localised(catalog, won ? "RESULT_WON" : "RESULT_LOSS")}, {L"$NAME$", name}});
+		std::vector<std::pair<std::wstring, std::wstring>> tokens{{L"$RESULT$", preview_localised(catalog, won ? "RESULT_WON" : "RESULT_LOSS")}, {L"$NAME$", name}};
+		tokens.insert(tokens.end(), extra.begin(), extra.end());
+		preview_log_message(catalog, id, type, std::move(text), province, std::move(tokens), other);
 	}
 }
 // A message about a province ($PROV$) for `country` when it is human: <type>_LOG.
