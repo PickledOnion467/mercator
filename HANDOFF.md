@@ -1009,10 +1009,14 @@ Earlier decompiles are in `C:\Users\user\Tools\ghidra_work`, and modifier index 
   - parallel fabricate scoring;
   - a discovered_by bitset index (`has_discovered`).
   MERCATOR_TRIGGER_PROFILE inflates cheap triggers several-fold, so confirm with a plain 1100-day A/B before optimising.
-- The real trigger cost is structural. preview_eval_trigger (eu4_preview_events.hpp) tests `node.key` against a chain of
-  hundreds of string comparisons, so a key near the end (`is_revolutionary` at about line 2454) pays for every earlier
-  one. A key-to-handler dispatch, resolved once per node, would speed up events, decisions and AI checks alike. It is a
-  large refactor that needs planning, not yet done.
+- Trigger dispatch (2026-12-15): a sampling profile (MERCATOR_SAMPLE_PROFILE) put about 44% of simulation time in
+  preview_eval_trigger_node_slow's chain of 502 `node.key == "..."` string tests. Each node's key is now looked up once
+  (preview_trigger_key_id, a hash map over the 401 keys in preview_trigger_keys), and the tests compare that index with
+  preview_tkey("key"), resolved at compile time. The order and answers are unchanged: state and units are identical over
+  1100 days in two A/B runs. Times are 66.3 s against the base's 94.8-100.8 s on the same machine that session. A new
+  `node.key == "x"sv` test in that function must use `kid == preview_tkey("x")`; the key list is generated from the
+  function, so add the key to preview_trigger_keys (compilation fails otherwise). The next costs there are the per-node
+  copy of node.value (`std::string value`, heap traffic) and the tests on other nodes' keys.
 
 ## 10. Mod compatibility requirements
 

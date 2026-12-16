@@ -757,8 +757,430 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 	}
 	return preview_eval_trigger_node_slow(doc, index, scope);
 }
+// The trigger keys preview_eval_trigger_node_slow tests, in the order they first appear. A node's key is looked up once
+// (preview_trigger_key_id) and each test compares that index with preview_tkey("key"), resolved when compiling, instead
+// of comparing strings down the chain. Unlisted keys get preview_no_tkey and match none of the tests.
+inline constexpr std::array<std::string_view, 401> preview_trigger_keys{
+	"has_great_project"sv,
+	"check_variable"sv,
+	"is_variable_equal"sv,
+	"num_of_owned_provinces_with"sv,
+	"num_of_provinces_owned_or_owned_by_non_sovereign_subjects_with"sv,
+	"any_province"sv,
+	"any_owned_province"sv,
+	"owner"sv,
+	"controller"sv,
+	"ROOT"sv,
+	"FROM"sv,
+	"root"sv,
+	"Root"sv,
+	"from"sv,
+	"From"sv,
+	"overlord"sv,
+	"emperor"sv,
+	"any_ally"sv,
+	"any_subject_country"sv,
+	"any_neighbor_country"sv,
+	"all_ally"sv,
+	"all_subject_country"sv,
+	"all_neighbor_country"sv,
+	"any_enemy_country"sv,
+	"all_enemy_country"sv,
+	"any_neighbor_province"sv,
+	"any_friendly_coast_border_province"sv,
+	"had_country_flag"sv,
+	"had_province_flag"sv,
+	"had_global_flag"sv,
+	"had_ruler_flag"sv,
+	"had_heir_flag"sv,
+	"employed_advisor"sv,
+	"has_opinion_modifier"sv,
+	"reverse_has_opinion_modifier"sv,
+	"has_opinion"sv,
+	"reverse_has_opinion"sv,
+	"num_of_estate_privileges"sv,
+	"any_rival_country"sv,
+	"any_hired_mercenary_company"sv,
+	"privateer_power"sv,
+	"num_investments_in_trade_company_region"sv,
+	"has_trade_company_investment_in_area"sv,
+	"colonial_parent"sv,
+	"any_country"sv,
+	"any_known_country"sv,
+	"has_casus_belli"sv,
+	"is_or_was_tag"sv,
+	"trade_share"sv,
+	"trading_part"sv,
+	"trading_bonus"sv,
+	"has_government_power"sv,
+	"government_power_frozen"sv,
+	"has_trade_modifier"sv,
+	"is_in_war"sv,
+	"has_spy_network_from"sv,
+	"has_spy_network_in"sv,
+	"calc_true_if"sv,
+	"custom_trigger_tooltip"sv,
+	"hidden_trigger"sv,
+	"capital_scope"sv,
+	"estate_loyalty"sv,
+	"estate_influence"sv,
+	"has_estate_influence_modifier"sv,
+	"estate_territory"sv,
+	"has_estate_led_regency"sv,
+	"ruler_has_personality_ancestor"sv,
+	"heir_has_personality_ancestor"sv,
+	"consort_has_personality_ancestor"sv,
+	"has_global_modifier_value"sv,
+	"core_claim"sv,
+	"is_neighbor_of"sv,
+	"factor"sv,
+	"tooltip"sv,
+	"always"sv,
+	"papacy_active"sv,
+	"is_religion_enabled"sv,
+	"has_personal_deity"sv,
+	"native_policy"sv,
+	"has_adopted_cult"sv,
+	"is_incident_active"sv,
+	"has_cardinal"sv,
+	"is_reformation_center"sv,
+	"has_mission"sv,
+	"is_rival"sv,
+	"mission_completed"sv,
+	"has_estate_privilege"sv,
+	"num_of_subjects"sv,
+	"is_in_deficit"sv,
+	"is_in_coalition"sv,
+	"leads_coalition"sv,
+	"is_in_coalition_war"sv,
+	"coalition_target"sv,
+	"num_of_coalition_members"sv,
+	"has_harmonized_with"sv,
+	"vassal"sv,
+	"legitimacy_equivalent"sv,
+	"is_in_large_debt"sv,
+	"num_of_cardinals"sv,
+	"ruler_culture"sv,
+	"offensive_war_with"sv,
+	"defensive_war_with"sv,
+	"is_in_trade_league"sv,
+	"is_trade_league_leader"sv,
+	"is_in_trade_league_with"sv,
+	"holy_order"sv,
+	"same_continent"sv,
+	"trade_embargo_by"sv,
+	"trade_embargoing"sv,
+	"num_of_rebel_armies"sv,
+	"is_papal_controller"sv,
+	"naval_forcelimit"sv,
+	"trade_efficiency"sv,
+	"sailors_percentage"sv,
+	"luck"sv,
+	"has_advisor"sv,
+	"current_icon"sv,
+	"has_truce"sv,
+	"is_bankrupt"sv,
+	"num_of_merchants"sv,
+	"land_forcelimit"sv,
+	"yearly_corruption_increase"sv,
+	"neighbors_tech_discount"sv,
+	"num_of_streltsy"sv,
+	"truce_with"sv,
+	"ruler_religion"sv,
+	"reform_desire"sv,
+	"trade_income_percentage"sv,
+	"average_unrest"sv,
+	"num_of_allies"sv,
+	"reform_level"sv,
+	"num_of_royal_marriages"sv,
+	"has_parliament"sv,
+	"army_size_percentage"sv,
+	"navy_size_percentage"sv,
+	"army_size"sv,
+	"land_maintenance"sv,
+	"naval_maintenance"sv,
+	"is_defender_of_faith"sv,
+	"num_of_trade_companies"sv,
+	"num_of_strong_trade_companies"sv,
+	"has_secondary_religion"sv,
+	"secondary_religion"sv,
+	"is_force_converted"sv,
+	"is_incident_happened"sv,
+	"has_wartaxes"sv,
+	"knows_country"sv,
+	"active_imperial_incident"sv,
+	"council_position"sv,
+	"is_heir_leader"sv,
+	"has_discovered"sv,
+	"accepted_culture"sv,
+	"uses_devotion"sv,
+	"is_former_colonial_nation"sv,
+	"revolution_target_exists"sv,
+	"has_active_policy"sv,
+	"hre_size"sv,
+	"was_player"sv,
+	"colony"sv,
+	"num_of_janissaries"sv,
+	"has_church_aspect"sv,
+	"war_exhaustion"sv,
+	"primitives"sv,
+	"manpower_percentage"sv,
+	"has_privateers"sv,
+	"normal_or_historical_nations"sv,
+	"is_institution_enabled"sv,
+	"development"sv,
+	"base_tax"sv,
+	"base_production"sv,
+	"base_manpower"sv,
+	"province_id"sv,
+	"is_capital"sv,
+	"has_active_triggered_province_modifier"sv,
+	"has_province_triggered_modifier"sv,
+	"has_owner_accepted_culture"sv,
+	"province_trade_power"sv,
+	"has_state_patriach"sv,
+	"is_territory"sv,
+	"is_state_core"sv,
+	"unrest"sv,
+	"is_overseas"sv,
+	"units_in_province"sv,
+	"has_port"sv,
+	"owned_by"sv,
+	"controlled_by"sv,
+	"is_core"sv,
+	"is_claim"sv,
+	"is_permanent_claim"sv,
+	"culture"sv,
+	"religion"sv,
+	"has_owner_culture"sv,
+	"has_owner_religion"sv,
+	"trade_goods"sv,
+	"has_building"sv,
+	"is_city"sv,
+	"has_province_flag"sv,
+	"fort_level"sv,
+	"num_free_building_slots"sv,
+	"has_siege"sv,
+	"sieged_by"sv,
+	"province_has_center_of_trade_of_level"sv,
+	"has_seat_in_parliament"sv,
+	"is_part_of_hre"sv,
+	"is_looted"sv,
+	"has_monsoon"sv,
+	"is_state"sv,
+	"is_island"sv,
+	"has_province_modifier"sv,
+	"has_merchant"sv,
+	"colonial_region"sv,
+	"exists"sv,
+	"is_strongest_trade_power"sv,
+	"is_capital_of"sv,
+	"type"sv,
+	"country_or_non_sovereign_subject_holds"sv,
+	"country_or_vassal_holds"sv,
+	"area"sv,
+	"region"sv,
+	"superregion"sv,
+	"continent"sv,
+	"is_in_capital_area"sv,
+	"expelling_minorities"sv,
+	"has_climate"sv,
+	"development_discounting_tribal"sv,
+	"is_random_new_world"sv,
+	"has_winter"sv,
+	"has_terrain"sv,
+	"culture_group"sv,
+	"religion_group"sv,
+	"local_autonomy"sv,
+	"has_construction"sv,
+	"is_colony"sv,
+	"native_size"sv,
+	"colonysize"sv,
+	"is_owned_by_trade_company"sv,
+	"trade_company_region"sv,
+	"has_missionary"sv,
+	"has_dlc"sv,
+	"is_year"sv,
+	"has_global_flag"sv,
+	"has_saved_global_event_target"sv,
+	"current_age"sv,
+	"tag"sv,
+	"TAG"sv,
+	"has_country_flag"sv,
+	"has_ruler_flag"sv,
+	"personality"sv,
+	"has_heir_flag"sv,
+	"num_of_colonies"sv,
+	"num_of_trade_embargos"sv,
+	"has_any_disaster"sv,
+	"has_disaster"sv,
+	"has_any_estate_disaster_active"sv,
+	"imperial_authority"sv,
+	"has_leader"sv,
+	"total_own_and_non_tributary_subject_development"sv,
+	"patriarch_authority"sv,
+	"num_of_colonists"sv,
+	"in_league"sv,
+	"num_of_provinces_in_states"sv,
+	"is_monarch_leader"sv,
+	"war_score"sv,
+	"is_renting_condottieri_to"sv,
+	"gold_income_percentage"sv,
+	"tech_difference"sv,
+	"num_of_cities"sv,
+	"owns_or_non_sovereign_subject_of"sv,
+	"num_of_hired_mercenary_companies"sv,
+	"max_sailors"sv,
+	"navy_size"sv,
+	"num_of_heavy_ship"sv,
+	"num_of_light_ship"sv,
+	"num_of_galley"sv,
+	"num_of_transport"sv,
+	"monthly_income"sv,
+	"heir_religion"sv,
+	"heir_culture"sv,
+	"alliance_with"sv,
+	"marriage_with"sv,
+	"war_with"sv,
+	"is_subject_of"sv,
+	"overlord_of"sv,
+	"guaranteed_by"sv,
+	"vassal_of"sv,
+	"junior_union_with"sv,
+	"is_nomad"sv,
+	"is_native_tribe"sv,
+	"is_migratory_tribe"sv,
+	"is_lesser_in_union"sv,
+	"is_vassal"sv,
+	"ai"sv,
+	"has_regency"sv,
+	"has_consort_regency"sv,
+	"has_institution"sv,
+	"has_ruler_modifier"sv,
+	"has_idea"sv,
+	"num_of_ports"sv,
+	"senior_union_with"sv,
+	"has_spawned_rebels"sv,
+	"has_rebel_faction"sv,
+	"num_of_rebel_controlled_provinces"sv,
+	"is_revolution_target"sv,
+	"is_revolutionary"sv,
+	"is_federation_nation"sv,
+	"is_federation_leader"sv,
+	"num_federation_advancements"sv,
+	"num_of_explorers"sv,
+	"num_of_conquistadors"sv,
+	"has_idea_group"sv,
+	"full_idea_group"sv,
+	"primary_culture"sv,
+	"is_month"sv,
+	"historical_friend_with"sv,
+	"historical_rival_with"sv,
+	"government"sv,
+	"technology_group"sv,
+	"has_country_modifier"sv,
+	"stability"sv,
+	"revanchism"sv,
+	"prestige"sv,
+	"treasury"sv,
+	"corruption"sv,
+	"legitimacy"sv,
+	"legitimacy_or_horde_unity"sv,
+	"crown_land_share"sv,
+	"army_tradition"sv,
+	"navy_tradition"sv,
+	"absolutism"sv,
+	"inflation"sv,
+	"manpower"sv,
+	"adm_power"sv,
+	"dip_power"sv,
+	"mil_power"sv,
+	"num_of_loans"sv,
+	"years_of_income"sv,
+	"total_development"sv,
+	"government_rank"sv,
+	"mercantilism"sv,
+	"republican_tradition"sv,
+	"piety"sv,
+	"devotion"sv,
+	"papal_influence"sv,
+	"horde_unity"sv,
+	"religious_unity"sv,
+	"army_professionalism"sv,
+	"meritocracy"sv,
+	"church_power"sv,
+	"ruler_has_personality"sv,
+	"heir_has_personality"sv,
+	"consort_has_personality"sv,
+	"ruler_age"sv,
+	"heir_age"sv,
+	"consort_age"sv,
+	"is_female"sv,
+	"has_consort"sv,
+	"has_female_heir"sv,
+	"has_female_consort"sv,
+	"heir_claim"sv,
+	"heir_adm"sv,
+	"heir_dip"sv,
+	"heir_mil"sv,
+	"dynasty"sv,
+	"advisor"sv,
+	"has_adm_advisor"sv,
+	"has_dip_advisor"sv,
+	"has_mil_advisor"sv,
+	"has_ruler"sv,
+	"has_heir"sv,
+	"is_emperor"sv,
+	"is_elector"sv,
+	"was_tag"sv,
+	"has_faction"sv,
+	"faction_in_power"sv,
+	"has_government_mechanic"sv,
+	"has_government_attribute"sv,
+	"dominant_religion"sv,
+	"revolt_percentage"sv,
+	"is_emperor_of_china"sv,
+	"is_subject_of_type"sv,
+	"is_march"sv,
+	"has_estate"sv,
+	"num_of_powerful_estates"sv,
+	"has_any_estates"sv,
+	"has_any_active_estate_agenda"sv,
+	"can_use_crown_land_interaction"sv,
+	"is_great_power"sv,
+	"is_subject"sv,
+	"has_reform"sv,
+	"had_recent_war"sv,
+	"is_at_war"sv,
+	"adm_tech"sv,
+	"dip_tech"sv,
+	"mil_tech"sv,
+	"overextension_percentage"sv,
+	"is_colonial_nation_of"sv,
+	"is_colonial_nation"sv,
+	"claim"sv,
+	"owns_core_province"sv,
+	"owns"sv,
+	"capital"sv,
+};
+inline constexpr uint16_t preview_no_tkey = 0xffff;
+consteval uint16_t preview_tkey(std::string_view key) {
+	for(size_t i = 0; i < preview_trigger_keys.size(); ++i)
+		if(preview_trigger_keys[i] == key) return uint16_t(i);
+	throw "a trigger key missing from preview_trigger_keys";
+}
+inline uint16_t preview_trigger_key_id(std::string_view key) {
+	static const auto ids = [] {
+		std::unordered_map<std::string_view, uint16_t, preview_fast_hash, std::equal_to<>> m;
+		for(size_t i = 0; i < preview_trigger_keys.size(); ++i) m.emplace(preview_trigger_keys[i], uint16_t(i));
+		return m;
+	}();
+	const auto found = ids.find(key);
+	return found == ids.end() ? preview_no_tkey : found->second;
+}
 __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope) {
 	auto const& node = doc.nodes[index];
+	const auto kid = preview_trigger_key_id(node.key); // the key's index in preview_trigger_keys (preview_tkey)
 	auto const& catalog = *scope.catalog;
 	auto const& c = catalog.countries[scope.country];
 	std::string value = node.value;
@@ -767,7 +1189,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	const auto number = [&] { return std::atof(value.c_str()); };
 	// has_great_project = { type = X tier = N } (province scope): a great project of that key (`any`: any) stands here at
 	// tier N or above (no tier: any tier). In a country scope it is undecided.
-	if(node.block && node.key == "has_great_project"sv) {
+	if(node.block && kid == preview_tkey("has_great_project")) {
 		if(!scope.province || scope.province >= catalog.province_profiles.size()) return std::nullopt;
 		std::string type;
 		int tier = 0;
@@ -786,14 +1208,14 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		return false;
 	}
 	// check_variable: the variable is at least the operand; is_variable_equal: equal to it (see preview_script_fixed).
-	if(node.block && (node.key == "check_variable"sv || node.key == "is_variable_equal"sv)) {
+	if(node.block && (kid == preview_tkey("check_variable") || kid == preview_tkey("is_variable_equal"))) {
 		const auto ops = preview_variable_operands_of(doc, index);
 		const auto* here = preview_variables_in(catalog, scope.country, scope.province);
 		if(!ops.valid() || !here) return std::nullopt;
 		const auto other = preview_variable_operand(scope, ops);
 		if(!other) return std::nullopt;
 		const auto v = preview_variable_value(*here, ops.name);
-		return node.key == "check_variable"sv ? v >= *other : v == *other;
+		return kid == preview_tkey("check_variable") ? v >= *other : v == *other;
 	}
 	if(node.block) {
 		if(preview_logic_key(node.key, "AND")) return preview_eval_trigger(doc, index, scope);
@@ -805,7 +1227,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		// num_of_owned_provinces_with = { value = N <province triggers> }: at least N owned provinces where the rest holds.
 		// num_of_provinces_owned_or_owned_by_non_sovereign_subjects_with: the same, counting also the provinces of subjects
 		// other than tributaries (non-sovereign as country_or_non_sovereign_subject_holds reads it: inferred, not traced).
-		if((node.key == "num_of_owned_provinces_with"sv || node.key == "num_of_provinces_owned_or_owned_by_non_sovereign_subjects_with"sv) && !scope.province) {
+		if((kid == preview_tkey("num_of_owned_provinces_with") || kid == preview_tkey("num_of_provinces_owned_or_owned_by_non_sovereign_subjects_with")) && !scope.province) {
 			const bool subjects = node.key != "num_of_owned_provinces_with"sv;
 			const auto counted = [&](unsigned owner) {
 				if(owner == scope.country) return true;
@@ -851,7 +1273,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		// first condition is a province attribute with a fixed value (culture, culture_group, religion_group, area, region,
 		// superregion, continent, trade_goods) looks only at the provinces with it, from an index rebuilt daily; other
 		// blocks stay undecided.
-		if(node.key == "any_province"sv && node.block) {
+		if(kid == preview_tkey("any_province") && node.block) {
 			const auto first = node.first_child;
 			if(!first || doc.nodes[first].block) return std::nullopt;
 			auto const& fk = doc.nodes[first].key;
@@ -918,7 +1340,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			}
 			return open ? std::nullopt : std::optional<bool>(false);
 		}
-		if(node.key == "any_owned_province"sv && !scope.province) {
+		if(kid == preview_tkey("any_owned_province") && !scope.province) {
 			bool undecided = false;
 			for(size_t p = 1; p < catalog.owners.size(); ++p) {
 				if(catalog.owners[p] != scope.country) continue;
@@ -931,8 +1353,8 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return undecided ? std::nullopt : std::optional<bool>(false);
 		}
 		// A province's owner or controller: country tests with ROOT kept.
-		if((node.key == "owner"sv || node.key == "controller"sv) && scope.province && scope.province < catalog.owners.size()) {
-			const unsigned who = node.key == "owner"sv ? catalog.owners[scope.province] :
+		if((kid == preview_tkey("owner") || kid == preview_tkey("controller")) && scope.province && scope.province < catalog.owners.size()) {
+			const unsigned who = kid == preview_tkey("owner") ? catalog.owners[scope.province] :
 				(scope.province < catalog.controllers.size() && catalog.controllers[scope.province] ? catalog.controllers[scope.province] : catalog.owners[scope.province]);
 			if(!who) return false;
 			auto inner = scope;
@@ -955,11 +1377,11 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return preview_eval_trigger(doc, index, inner);
 		}
 		// Scope changes to ROOT, FROM or a tag, and to the overlord or the emperor.
-		if(node.key == "ROOT"sv || node.key == "FROM"sv || node.key == "root"sv || node.key == "Root"sv || node.key == "from"sv || node.key == "From"sv || (node.key.size() == 3 && std::isupper(static_cast<unsigned char>(node.key[0])) && catalog.tag_index.contains(node.key)) ||
-				node.key == "overlord"sv || node.key == "emperor"sv) {
+		if(kid == preview_tkey("ROOT") || kid == preview_tkey("FROM") || kid == preview_tkey("root") || kid == preview_tkey("Root") || kid == preview_tkey("from") || kid == preview_tkey("From") || (node.key.size() == 3 && std::isupper(static_cast<unsigned char>(node.key[0])) && catalog.tag_index.contains(node.key)) ||
+				kid == preview_tkey("overlord") || kid == preview_tkey("emperor")) {
 			std::optional<unsigned> who;
-			if(node.key == "overlord"sv) who = c.overlord;
-			else if(node.key == "emperor"sv) {
+			if(kid == preview_tkey("overlord")) who = c.overlord;
+			else if(kid == preview_tkey("emperor")) {
 				who = 0u;
 				for(unsigned k = 1; k < catalog.countries.size(); ++k) if(catalog.countries[k].is_emperor) who = k;
 			} else who = preview_scope_country(scope, node.key);
@@ -974,8 +1396,8 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		}
 		// Countries related to this one: allies, subjects, neighbours (owners of land next to its provinces).
 		// Enemies: the countries on the other side of a war the country is in.
-		if(node.key == "any_ally"sv || node.key == "any_subject_country"sv || node.key == "any_neighbor_country"sv || node.key == "all_ally"sv || node.key == "all_subject_country"sv ||
-				node.key == "all_neighbor_country"sv || node.key == "any_enemy_country"sv || node.key == "all_enemy_country"sv) {
+		if(kid == preview_tkey("any_ally") || kid == preview_tkey("any_subject_country") || kid == preview_tkey("any_neighbor_country") || kid == preview_tkey("all_ally") || kid == preview_tkey("all_subject_country") ||
+				kid == preview_tkey("all_neighbor_country") || kid == preview_tkey("any_enemy_country") || kid == preview_tkey("all_enemy_country")) {
 			const auto who = preview_related_countries(catalog, scope.country, node.key);
 			const bool all = node.key.starts_with("all_");
 			bool undecided = false;
@@ -994,7 +1416,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return all;
 		}
 		// Provinces next to this province.
-		if(node.key == "any_neighbor_province"sv && scope.province && scope.province < catalog.neighbors.size()) {
+		if(kid == preview_tkey("any_neighbor_province") && scope.province && scope.province < catalog.neighbors.size()) {
 			bool undecided = false;
 			for(const auto q : catalog.neighbors[scope.province]) {
 				if(q >= catalog.province_profiles.size() || catalog.province_profiles[q].kind != preview_province_kind::land) continue;
@@ -1009,7 +1431,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		// any_friendly_coast_border_province (institution spread): a land province next to this one or one sea zone away,
 		// owned by this province's owner or by a country at positive relations with it. Relations are not modelled, so a
 		// match owned by another country leaves the test undecided.
-		if(node.key == "any_friendly_coast_border_province"sv && scope.province && scope.province < catalog.neighbors.size()) {
+		if(kid == preview_tkey("any_friendly_coast_border_province") && scope.province && scope.province < catalog.neighbors.size()) {
 			const unsigned owner = scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u;
 			std::vector<uint16_t> candidates;
 			for(const auto q : catalog.neighbors[scope.province]) {
@@ -1032,8 +1454,8 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return undecided ? std::nullopt : std::optional<bool>(false);
 		}
 		// had_country_flag = { flag = X days = N }: set at least N days ago.
-		if(node.key == "had_country_flag"sv || node.key == "had_province_flag"sv || node.key == "had_global_flag"sv ||
-				((node.key == "had_ruler_flag"sv || node.key == "had_heir_flag"sv) && !scope.province)) {
+		if(kid == preview_tkey("had_country_flag") || kid == preview_tkey("had_province_flag") || kid == preview_tkey("had_global_flag") ||
+				((kid == preview_tkey("had_ruler_flag") || kid == preview_tkey("had_heir_flag")) && !scope.province)) {
 			std::string flag;
 			double days = 0;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
@@ -1043,8 +1465,8 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 				else if(doc.nodes[part].key == "months"sv) days = 30.0 * std::atof(doc.nodes[part].value.c_str());
 			}
 			// A ruler's or heir's flag: its day beside it (preview_set_person_flag); a day not known leaves it undecided.
-			if(node.key == "had_ruler_flag"sv || node.key == "had_heir_flag"sv) {
-				const bool heir = node.key == "had_heir_flag"sv;
+			if(kid == preview_tkey("had_ruler_flag") || kid == preview_tkey("had_heir_flag")) {
+				const bool heir = kid == preview_tkey("had_heir_flag");
 				if(heir && (c.heir.empty() || c.heir != c.heir_flags_of || c.heir_birth != c.heir_flags_birth)) return false;
 				auto const& names = heir ? c.heir_flags : c.ruler_flags;
 				auto const& set_days = heir ? c.heir_flag_days : c.ruler_flag_days;
@@ -1054,13 +1476,13 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 				if(i >= set_days.size() || set_days[i] == INT_MIN) return std::nullopt;
 				return double(catalog.today) - double(set_days[i]) >= days;
 			}
-			std::unordered_map<std::string, preview_day> const* flags = node.key == "had_country_flag"sv ? &c.flag_dates :
-				node.key == "had_global_flag"sv ? &catalog.global_flags : scope.province ? &catalog.province_profiles[scope.province].flags : nullptr;
+			std::unordered_map<std::string, preview_day> const* flags = kid == preview_tkey("had_country_flag") ? &c.flag_dates :
+				kid == preview_tkey("had_global_flag") ? &catalog.global_flags : scope.province ? &catalog.province_profiles[scope.province].flags : nullptr;
 			if(!flags) return std::nullopt;
 			const auto found = flags->find(flag);
 			return found != flags->end() && double(catalog.today) - double(found->second) >= days;
 		}
-		if(node.key == "employed_advisor"sv && !scope.province) {
+		if(kid == preview_tkey("employed_advisor") && !scope.province) {
 			for(auto const& a : c.advisors) {
 				if(!a) continue;
 				bool all = true, undecided = false;
@@ -1082,7 +1504,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return false;
 		}
 		// has_opinion_modifier = { who modifier }: the scope holds the modifier towards `who`; reverse_: `who` towards the scope.
-		if(node.block && (node.key == "has_opinion_modifier"sv || node.key == "reverse_has_opinion_modifier"sv)) {
+		if(node.block && (kid == preview_tkey("has_opinion_modifier") || kid == preview_tkey("reverse_has_opinion_modifier"))) {
 			std::string who, modifier;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
 				if(doc.nodes[part].key == "who"sv) who = doc.nodes[part].value;
@@ -1100,7 +1522,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		}
 		// has_opinion = { who value }: the scope's opinion of `who` is at least `value` (reverse_has_opinion: `who`'s of the
 		// scope); decided when the whole range of preview_opinion_range is on one side.
-		if(node.block && (node.key == "has_opinion"sv || node.key == "reverse_has_opinion"sv)) {
+		if(node.block && (kid == preview_tkey("has_opinion") || kid == preview_tkey("reverse_has_opinion"))) {
 			std::string who;
 			double threshold = 0;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
@@ -1119,7 +1541,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		}
 		// num_of_estate_privileges = { estate value }: privileges held of that estate (a privilege's estate is its key's
 		// prefix, estate_nobles_strong_duchies, as common/estate_privileges carries no estate field).
-		if(node.block && node.key == "num_of_estate_privileges"sv) {
+		if(node.block && kid == preview_tkey("num_of_estate_privileges")) {
 			std::string estate;
 			double at_least = 0;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
@@ -1130,14 +1552,14 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			const auto held = std::ranges::count_if(c.privilege_keys, [&](std::string const& k) { return k.starts_with(estate + "_"); });
 			return double(held) >= at_least;
 		}
-		if(node.key == "any_rival_country"sv) return false; // rivals are the player's or the AI's choice, none here
-		if(node.key == "any_hired_mercenary_company"sv) return false; // the preview hires no mercenary companies
-		if(node.block && node.key == "privateer_power"sv) return false; // privateer_power = { country share }: no privateers in the preview
+		if(kid == preview_tkey("any_rival_country")) return false; // rivals are the player's or the AI's choice, none here
+		if(kid == preview_tkey("any_hired_mercenary_company")) return false; // the preview hires no mercenary companies
+		if(node.block && kid == preview_tkey("privateer_power")) return false; // privateer_power = { country share }: no privateers in the preview
 		// Trade company investments (FUN_140d12520): num_investments_in_trade_company_region = { investment value } counts
 		// the scope country's (a province scope: its owner's) investments of that kind in the scope province's trade
 		// company region; has_trade_company_investment_in_area = { investment investor } asks whether the investor holds
 		// it in the scope province's area.
-		if(node.block && (node.key == "num_investments_in_trade_company_region"sv || node.key == "has_trade_company_investment_in_area"sv)) {
+		if(node.block && (kid == preview_tkey("num_investments_in_trade_company_region") || kid == preview_tkey("has_trade_company_investment_in_area"))) {
 			if(!scope.province || scope.province >= catalog.province_profiles.size()) return std::nullopt;
 			std::string investment, investor;
 			double at_least = 1;
@@ -1147,7 +1569,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 				else if(p.key == "investor"sv) investor = p.value;
 				else if(p.key == "value"sv) at_least = preview_script_number(p.value);
 			}
-			if(node.key == "has_trade_company_investment_in_area"sv) {
+			if(kid == preview_tkey("has_trade_company_investment_in_area")) {
 				const auto who = preview_scope_country(scope, investor.empty() ? std::string_view("THIS") : std::string_view(investor));
 				if(!who) return std::nullopt;
 				auto const& area = catalog.province_profiles[scope.province].area_key;
@@ -1170,7 +1592,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return count >= at_least;
 		}
 		// colonial_parent = { ... }: a colonial nation's overlord; a country that is not one has none.
-		if(node.key == "colonial_parent"sv && !scope.province) {
+		if(kid == preview_tkey("colonial_parent") && !scope.province) {
 			const bool colonial = c.subject_type == "colony"sv || c.subject_type == "crown_colony"sv || c.subject_type == "private_enterprise"sv ||
 				c.subject_type == "self_governing_colony"sv;
 			if(!colonial || !c.overlord) return false;
@@ -1185,7 +1607,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		// country inside every country's monthly roll was ten times too slow, so only blocks that never refer to another
 		// scope (ROOT, FROM, PREV, THIS, event targets) are decided: which countries satisfy them is the same whoever asks,
 		// computed once a day and cached; each asker then only looks through those. Other blocks stay undecided.
-		if(node.block && (node.key == "any_country"sv || node.key == "any_known_country"sv)) {
+		if(node.block && (kid == preview_tkey("any_country") || kid == preview_tkey("any_known_country"))) {
 			struct cached { const preview_catalog* catalog = nullptr; int day = -1; uint64_t epoch = 0; std::vector<unsigned> yes, open; };
 			static std::unordered_map<const void*, int> independent; // 1: no scope words in the block, 2: some
 			static std::unordered_map<const void*, cached> results;
@@ -1211,7 +1633,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			}
 			known_lock.unlock();
 			const auto counts = [&](unsigned other) {
-				if(node.key == "any_country"sv) return true;
+				if(kid == preview_tkey("any_country")) return true;
 				if(other == scope.country) return false;
 				const auto cap = catalog.countries[other].capital;
 				if(!cap || cap >= catalog.province_profiles.size()) return false;
@@ -1257,7 +1679,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		}
 		// has_casus_belli = { type target }: decided for the types only scripts grant (is_triggered_only), the ones the
 		// preview tracks; for the others (the engine's own, from cores, claims ...) it stays undecided.
-		if(node.key == "has_casus_belli"sv) {
+		if(kid == preview_tkey("has_casus_belli")) {
 			std::string target, type;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
 				if(doc.nodes[part].key == "target"sv) { target = doc.nodes[part].value; std::erase(target, '"'); }
@@ -1268,14 +1690,14 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return preview_has_casus_belli(catalog, scope.country, *other, type, scope.year);
 		}
 		// is_or_was_tag = { tag = X ... }: any of the tags (tag changes are not simulated, so the current tag).
-		if(node.key == "is_or_was_tag"sv) {
+		if(kid == preview_tkey("is_or_was_tag")) {
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
 				if(doc.nodes[part].value == c.tag) return true;
 			return false;
 		}
 		// trade_share = { country = X share = N } in a province scope: X's share of the trade power in the province's
 		// trade node, in percent (preview_trading_bonus_month's table, Mercator's trade power).
-		if(node.key == "trade_share"sv && scope.province) {
+		if(kid == preview_tkey("trade_share") && scope.province) {
 			if(!catalog.trading_bonus_ready) return std::nullopt;
 			std::string who; double share = 0;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
@@ -1291,7 +1713,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		}
 		// trading_part = { trade_goods = X value = F }: the country's share of the good's traded amount (the trading bonus
 		// approximation's shares) is at least F.
-		if(node.key == "trading_part"sv) {
+		if(kid == preview_tkey("trading_part")) {
 			if(!catalog.trading_bonus_ready) return std::nullopt;
 			std::string goods; double share = 0;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
@@ -1305,7 +1727,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		}
 		// trading_bonus = { trade_goods = X value = yes/no } (eu4_preview_trade.hpp preview_trading_bonus_month, an
 		// approximation); undecided until first computed.
-		if(node.key == "trading_bonus"sv) {
+		if(kid == preview_tkey("trading_bonus")) {
 			if(!catalog.trading_bonus_ready) return std::nullopt;
 			std::string goods; bool want = true;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
@@ -1372,7 +1794,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		}
 		// has_government_power = { mechanic_type power_type value } / government_power_frozen = { mechanic_type power_type }:
 		// the country has the mechanic (a reform grants it) and the power is at least value / frozen.
-		if((node.key == "has_government_power"sv || node.key == "government_power_frozen"sv) && !scope.province) {
+		if((kid == preview_tkey("has_government_power") || kid == preview_tkey("government_power_frozen")) && !scope.province) {
 			std::string mechanic, power; double at_least = 0;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
 				auto const& f = doc.nodes[part];
@@ -1383,11 +1805,11 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			const auto d = preview_gov_power_def(catalog, mechanic, power);
 			if(!d || !c.government_attributes_known) return std::nullopt;
 			if(!preview_has_mechanic(c, mechanic)) return false;
-			if(node.key == "government_power_frozen"sv) return c.gov_powers_frozen.contains(mechanic + "|" + power);
+			if(kid == preview_tkey("government_power_frozen")) return c.gov_powers_frozen.contains(mechanic + "|" + power);
 			return preview_gov_power(c, *d) >= at_least;
 		}
 		// has_trade_modifier = { who key }: a trade modifier of that key for that country runs in the province's trade node.
-		if(node.key == "has_trade_modifier"sv && scope.province && scope.province < catalog.province_profiles.size()) {
+		if(kid == preview_tkey("has_trade_modifier") && scope.province && scope.province < catalog.province_profiles.size()) {
 			std::string want_key;
 			std::optional<unsigned> who;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
@@ -1401,7 +1823,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		}
 		// is_in_war = { attackers defenders participants attacker_leader defender_leader casus_belli war_goal }: the scope
 		// country is in a war that meets every one given (a leader is the side's first country).
-		if(node.key == "is_in_war"sv && !scope.province) {
+		if(kid == preview_tkey("is_in_war") && !scope.province) {
 			struct need { std::string key, value; };
 			std::vector<need> needs;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
@@ -1431,10 +1853,10 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return open ? std::nullopt : std::optional<bool>(false);
 		}
 		// has_spy_network_from = { who value }: spy networks are not modelled; no country builds one.
-		if(node.key == "has_spy_network_from"sv || node.key == "has_spy_network_in"sv) return false;
+		if(kid == preview_tkey("has_spy_network_from") || kid == preview_tkey("has_spy_network_in")) return false;
 		// calc_true_if = { amount = N <conditions> }: at least N of the conditions hold (undecided when the undecided ones
 		// could tip it).
-		if(node.key == "calc_true_if"sv) {
+		if(kid == preview_tkey("calc_true_if")) {
 			int amount = 1, holds = 0, open = 0;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
 				if(!doc.nodes[part].block && doc.nodes[part].key == "amount"sv) { amount = std::atoi(doc.nodes[part].value.c_str()); continue; }
@@ -1461,26 +1883,26 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return std::nullopt;
 		}
 		// custom_trigger_tooltip = { tooltip = X <conditions> } and hidden_trigger = { <conditions> }: the conditions.
-		if(node.key == "custom_trigger_tooltip"sv || node.key == "hidden_trigger"sv) return preview_eval_trigger(doc, index, scope);
+		if(kid == preview_tkey("custom_trigger_tooltip") || kid == preview_tkey("hidden_trigger")) return preview_eval_trigger(doc, index, scope);
 		// capital_scope: the scope country's capital (from a province scope too); a country without one fails.
-		if(node.key == "capital_scope"sv && !c.capital) return false;
-		if(node.key == "capital_scope"sv && c.capital) {
+		if(kid == preview_tkey("capital_scope") && !c.capital) return false;
+		if(kid == preview_tkey("capital_scope") && c.capital) {
 			auto inner = scope;
 			inner.province = c.capital;
 			return preview_eval_trigger(doc, index, inner);
 		}
 		// Block forms handled further down: the estate checks, has_estate_led_regency = { estate } and parameterised
 		// scripted triggers. Any other block is undecided.
-		if(!(node.key == "estate_loyalty"sv || node.key == "estate_influence"sv || node.key == "has_estate_influence_modifier"sv || node.key == "estate_territory"sv ||
-				node.key == "has_estate_led_regency"sv || node.key == "ruler_has_personality_ancestor"sv || node.key == "heir_has_personality_ancestor"sv ||
-				node.key == "consort_has_personality_ancestor"sv || node.key == "has_trade_modifier"sv || node.key == "has_global_modifier_value"sv || node.key == "has_government_power"sv || node.key == "government_power_frozen"sv || catalog.scripted_triggers.contains(node.key)))
+		if(!(kid == preview_tkey("estate_loyalty") || kid == preview_tkey("estate_influence") || kid == preview_tkey("has_estate_influence_modifier") || kid == preview_tkey("estate_territory") ||
+				kid == preview_tkey("has_estate_led_regency") || kid == preview_tkey("ruler_has_personality_ancestor") || kid == preview_tkey("heir_has_personality_ancestor") ||
+				kid == preview_tkey("consort_has_personality_ancestor") || kid == preview_tkey("has_trade_modifier") || kid == preview_tkey("has_global_modifier_value") || kid == preview_tkey("has_government_power") || kid == preview_tkey("government_power_frozen") || catalog.scripted_triggers.contains(node.key)))
 			return std::nullopt;
 	}
 	// core_claim = <country>: a core on a province that country owns. Claims are the separate `claim` trigger: eu4.exe's
 	// two evaluators (FUN_140c686f0 / FUN_140c68d50, sharing the HAVE_CORE_CLAIM_AGAINST tooltip FUN_140c68a80) test
 	// different bits of the relation byte +0x45 (8 and 4), and the base game's cb_core ("provinces that are rightfully
 	// ours", core_claim) and cb_conquest ("provinces that we have claims on", claim) would otherwise be the same.
-	if(node.key == "core_claim"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("core_claim") && !node.block && !scope.province) {
 		const auto other = preview_scope_country(scope, node.value);
 		if(!other) return std::nullopt;
 		if(catalog.owner_index && *other < catalog.owner_index->size()) {
@@ -1496,24 +1918,24 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		return false;
 	}
 	// is_neighbor_of = <country>: they share a land border (preview_border_countries).
-	if(node.key == "is_neighbor_of"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("is_neighbor_of") && !node.block && !scope.province) {
 		const auto other = preview_scope_country(scope, node.value);
 		if(!other) return std::nullopt;
 		return std::ranges::binary_search(preview_border_countries(catalog, scope.country), *other);
 	}
-	if(node.key == "factor"sv) return true; // a mean_time_to_happen modifier's factor, not a condition
-	if(node.key == "tooltip"sv && !node.block) return true; // custom_trigger_tooltip's text, not a condition
-	if(node.key == "always"sv && (yes || no)) return yes;
+	if(kid == preview_tkey("factor")) return true; // a mean_time_to_happen modifier's factor, not a condition
+	if(kid == preview_tkey("tooltip") && !node.block) return true; // custom_trigger_tooltip's text, not a condition
+	if(kid == preview_tkey("always") && (yes || no)) return yes;
 	// papacy_active: the scope's religion (a province's own religion in province scope) has an active papacy (religion data
 	// papacy_active; which religion the trigger reads is inferred).
-	if(node.key == "papacy_active"sv && (yes || no)) {
+	if(kid == preview_tkey("papacy_active") && (yes || no)) {
 		auto const& religion = scope.province && scope.province < catalog.province_profiles.size() ? catalog.province_profiles[scope.province].religion_key : c.religion_key;
 		const auto found = catalog.papacy_active.find(religion);
 		return (found != catalog.papacy_active.end() && found->second) == yes;
 	}
 	// is_religion_enabled: a religion without a `date` is enabled from the start; a dated one (protestant ...) once some
 	// country or province holds it.
-	if(node.key == "is_religion_enabled"sv) {
+	if(kid == preview_tkey("is_religion_enabled")) {
 		const auto found = catalog.religion_enabled.find(value);
 		if(found == catalog.religion_enabled.end()) return std::nullopt;
 		if(found->second) return true;
@@ -1523,14 +1945,14 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	// Mechanics the preview has no state for yet are as at the start, where none is set: native policies, cults,
 	// incidents, personal deities, disasters, privateers, Curia cardinals, reformation centers, the old missions.
-	if(node.key == "has_personal_deity"sv) return c.personal_deity == value;
-	if(node.key == "native_policy"sv || node.key == "has_adopted_cult"sv || node.key == "is_incident_active"sv ||
-			node.key == "has_cardinal"sv || node.key == "is_reformation_center"sv || node.key == "has_mission"sv ||
-			node.key == "is_rival"sv || node.key == "mission_completed"sv)
+	if(kid == preview_tkey("has_personal_deity")) return c.personal_deity == value;
+	if(kid == preview_tkey("native_policy") || kid == preview_tkey("has_adopted_cult") || kid == preview_tkey("is_incident_active") ||
+			kid == preview_tkey("has_cardinal") || kid == preview_tkey("is_reformation_center") || kid == preview_tkey("has_mission") ||
+			kid == preview_tkey("is_rival") || kid == preview_tkey("mission_completed"))
 		return no; // also rivals and completed missions, which only the player's or the AI's choices make
 	// Estate privileges: the history's (granting and revoking during play are the player's or the AI's choice).
-	if(node.key == "has_estate_privilege"sv) return std::ranges::find(c.privilege_keys, value) != c.privilege_keys.end();
-	if(node.key == "num_of_subjects"sv) return double(c.subjects.size()) >= number();
+	if(kid == preview_tkey("has_estate_privilege")) return std::ranges::find(c.privilege_keys, value) != c.privilege_keys.end();
+	if(kid == preview_tkey("num_of_subjects")) return double(c.subjects.size()) >= number();
 	// is_in_large_debt (the country flag +0x28a0, set monthly from FUN_14033d390): unless the country went bankrupt in
 	// the last BANKRUPTCY_DURATION years, it has loans and a negative monthly balance, or its
 	// loans add up to more than 60 times its income terms (country +0x770, some categories left out; the tooltip is
@@ -1538,7 +1960,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	// balance is that income less the land and naval upkeep and interest.
 	// is_in_deficit: a negative monthly balance (approximate: income less loan interest and army and navy upkeep; advisors,
 	// states and forts are left out).
-	if(node.key == "is_in_deficit"sv && (yes || no) && !scope.province) {
+	if(kid == preview_tkey("is_in_deficit") && (yes || no) && !scope.province) {
 		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
 		double interest = 0;
 		for(auto const& l : c.military.loans) interest += l.amount * l.interest / 100.0 / 12.0;
@@ -1550,11 +1972,11 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	// members), leads_coalition (FUN_140cbf020: the first member), coalition_target = X (FUN_140c86140), is_in_coalition_war
 	// (FUN_140d94740: a war of a coalition casus belli the country fights in), num_of_coalition_members = N (the members of
 	// the coalition it is in, or else of the one against it; inferred, the trigger's code not located).
-	if((node.key == "is_in_coalition"sv || node.key == "leads_coalition"sv || node.key == "is_in_coalition_war"sv) && (yes || no) && !scope.province) {
+	if((kid == preview_tkey("is_in_coalition") || kid == preview_tkey("leads_coalition") || kid == preview_tkey("is_in_coalition_war")) && (yes || no) && !scope.province) {
 		const unsigned t = c.coalition_target;
 		const bool in = t && t < catalog.countries.size() && !catalog.countries[t].coalition_members.empty();
-		if(node.key == "is_in_coalition"sv) return in == yes;
-		if(node.key == "leads_coalition"sv) return (in && catalog.countries[t].coalition_members.front() == scope.country) == yes;
+		if(kid == preview_tkey("is_in_coalition")) return in == yes;
+		if(kid == preview_tkey("leads_coalition")) return (in && catalog.countries[t].coalition_members.front() == scope.country) == yes;
 		const bool fighting = std::ranges::any_of(catalog.wars, [&](auto const& w) {
 			const auto def = catalog.cb_types.find(w.casus_belli);
 			return def != catalog.cb_types.end() && def->second.coalition &&
@@ -1562,19 +1984,19 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		});
 		return fighting == yes;
 	}
-	if(node.key == "coalition_target"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("coalition_target") && !node.block && !scope.province) {
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
 		return *who && c.coalition_target == *who;
 	}
-	if(node.key == "num_of_coalition_members"sv && !node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+	if(kid == preview_tkey("num_of_coalition_members") && !node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
 		const unsigned t = c.coalition_target;
 		const size_t members = t && t < catalog.countries.size() ? catalog.countries[t].coalition_members.size() : c.coalition_members.size();
 		return double(members) >= std::atof(value.c_str());
 	}
-	if(node.key == "has_harmonized_with"sv && !node.block) return false;
+	if(kid == preview_tkey("has_harmonized_with") && !node.block) return false;
 	// vassal = N: subjects of a vassal type (vassal, march, daimyo_vassal, client_vassal, client_march; inferred).
-	if(node.key == "vassal"sv && !node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+	if(kid == preview_tkey("vassal") && !node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
 		double count = 0;
 		for(unsigned k = 1; k < catalog.countries.size(); ++k) {
 			auto const& o = catalog.countries[k];
@@ -1585,14 +2007,14 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	// legitimacy_equivalent = N: legitimacy, or for a republic republican tradition, for a theocracy devotion, for a steppe
 	// horde horde unity (meritocracy needs the Mandate of Heaven; inferred from the game's description).
-	if(node.key == "legitimacy_equivalent"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("legitimacy_equivalent") && !node.block && !scope.province) {
 		double v = c.legitimacy;
 		if(preview_uses_horde_unity(catalog, c)) v = c.horde_unity;
 		else if(c.gov_republic) v = c.republican_tradition;
 		else if(c.gov_religion) v = c.devotion;
 		return v >= number();
 	}
-	if(node.key == "is_in_large_debt"sv && (yes || no) && !scope.province) {
+	if(kid == preview_tkey("is_in_large_debt") && (yes || no) && !scope.province) {
 		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
 		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade;
 		double loans = 0, interest = 0;
@@ -1603,7 +2025,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	// num_of_cardinals = N: the active cardinals in the country's provinces (preview_start_cardinals); undecided before
 	// they are placed.
-	if(node.key == "num_of_cardinals"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("num_of_cardinals") && !node.block && !scope.province) {
 		if(!catalog.cardinals_placed) return std::nullopt;
 		size_t count = 0;
 		for(const auto p : catalog.cardinals) if(p < catalog.owners.size() && catalog.owners[p] == scope.country) ++count;
@@ -1611,7 +2033,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	// ruler_culture = X: the ruler's culture (the history monarch's culture, else the primary culture) is X's ruler's
 	// culture (a country) or X (a culture key).
-	if(node.key == "ruler_culture"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("ruler_culture") && !node.block && !scope.province) {
 		const auto culture_of = [&](preview_country const& k) { return k.ruler_culture_key.empty() ? k.culture_key : k.ruler_culture_key; };
 		if(catalog.culture_groups.contains(value)) return culture_of(c) == value;
 		const auto who = preview_scope_country(scope, value);
@@ -1619,10 +2041,10 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		return *who && *who < catalog.countries.size() && culture_of(c) == culture_of(catalog.countries[*who]);
 	}
 	// offensive_war_with / defensive_war_with = X: the country attacks / defends in a war against X.
-	if((node.key == "offensive_war_with"sv || node.key == "defensive_war_with"sv) && !node.block && !scope.province) {
+	if((kid == preview_tkey("offensive_war_with") || kid == preview_tkey("defensive_war_with")) && !node.block && !scope.province) {
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
-		const bool attacking = node.key == "offensive_war_with"sv;
+		const bool attacking = kid == preview_tkey("offensive_war_with");
 		return std::ranges::any_of(catalog.wars, [&](auto const& w) {
 			auto const& ours = attacking ? w.attackers : w.defenders;
 			auto const& theirs = attacking ? w.defenders : w.attackers;
@@ -1631,15 +2053,15 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	// Trade leagues and holy orders are not modelled: no country is in a league, no province has a holy order.
 	// Trade leagues: members know their leader (history's Hanseatic League); joining and leaving are not modelled.
-	if((node.key == "is_in_trade_league"sv || node.key == "is_trade_league_leader"sv) && (yes || no) && !scope.province) {
+	if((kid == preview_tkey("is_in_trade_league") || kid == preview_tkey("is_trade_league_leader")) && (yes || no) && !scope.province) {
 		const bool leader = std::ranges::any_of(catalog.countries, [&](auto const& k) { return k.owned && k.trade_league_leader == scope.country; });
 		const bool in = leader || c.trade_league_leader;
-		return (node.key == "is_trade_league_leader"sv ? leader : in) == yes;
+		return (kid == preview_tkey("is_trade_league_leader") ? leader : in) == yes;
 	}
-	if(node.key == "is_in_trade_league_with"sv) return false;
-	if(node.key == "holy_order"sv && !node.block) return false;
+	if(kid == preview_tkey("is_in_trade_league_with")) return false;
+	if(kid == preview_tkey("holy_order") && !node.block) return false;
 	// same_continent = X (country scope): the two capitals are on one continent.
-	if(node.key == "same_continent"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("same_continent") && !node.block && !scope.province) {
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
 		if(!*who || *who >= catalog.countries.size()) return false;
@@ -1648,9 +2070,9 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		return catalog.province_profiles[a].continent == catalog.province_profiles[b].continent;
 	}
 	// Embargoes and rebels are not modelled: no embargo, no rebel army.
-	if(node.key == "trade_embargo_by"sv || node.key == "trade_embargoing"sv) return false;
+	if(kid == preview_tkey("trade_embargo_by") || kid == preview_tkey("trade_embargoing")) return false;
 	// num_of_rebel_armies = N: the armies of the rebel factions rising in the country.
-	if(node.key == "num_of_rebel_armies"sv && !node.block) {
+	if(kid == preview_tkey("num_of_rebel_armies") && !node.block) {
 		int armies = 0;
 		for(auto const& army : catalog.armies)
 			if(army.rebel_faction && !army.units.empty())
@@ -1659,46 +2081,46 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	// is_papal_controller: the Curia controller. The 1444 save has the religion's papal_tag (common/religions, vanilla PAP)
 	// as controller; control changes through invested papal influence, which is not modelled, so it stays there.
-	if(node.key == "is_papal_controller"sv && (yes || no))
+	if(kid == preview_tkey("is_papal_controller") && (yes || no))
 		return (c.owned && std::ranges::find(catalog.papal_tags, c.tag) != catalog.papal_tags.end()) == yes;
-	if(node.key == "naval_forcelimit"sv && !node.block && !scope.province && c.economy.known) return c.economy.naval_force_limit >= number();
-	if(node.key == "trade_efficiency"sv && !node.block && !scope.province) return preview_trade_efficiency(c) >= number();
+	if(kid == preview_tkey("naval_forcelimit") && !node.block && !scope.province && c.economy.known) return c.economy.naval_force_limit >= number();
+	if(kid == preview_tkey("trade_efficiency") && !node.block && !scope.province) return preview_trade_efficiency(c) >= number();
 	// sailors_percentage = F: the sailor pool over its maximum.
-	if(node.key == "sailors_percentage"sv && !node.block && !scope.province && c.economy.known)
+	if(kid == preview_tkey("sailors_percentage") && !node.block && !scope.province && c.economy.known)
 		return c.economy.max_sailors > 0 ? c.military.sailors / c.economy.max_sailors >= number() : 0.0 >= number();
 	// luck: a lucky nation (preview_choose_lucky_nations). The random-lucky rule (RANDOM_LUCKY_* defines) is not modelled.
-	if(node.key == "luck"sv && (yes || no) && !scope.province) return c.lucky == yes;
+	if(kid == preview_tkey("luck") && (yes || no) && !scope.province) return c.lucky == yes;
 	// has_advisor = yes: an advisor is employed. current_icon: Orthodox icons are not modelled (none chosen).
-	if(node.key == "has_advisor"sv && (yes || no) && !scope.province) return std::ranges::any_of(c.advisors, [](auto const& a) { return a.has_value(); }) == yes;
-	if(node.key == "current_icon"sv && !node.block) return false;
+	if(kid == preview_tkey("has_advisor") && (yes || no) && !scope.province) return std::ranges::any_of(c.advisors, [](auto const& a) { return a.has_value(); }) == yes;
+	if(kid == preview_tkey("current_icon") && !node.block) return false;
 	// has_truce: a truce of the country runs. is_bankrupt: it went bankrupt within BANKRUPTCY_DURATION (5) years
 	// (country +0xe00, as GoBankrupt and the AI's test FUN_1400bebd0 read it).
-	if(node.key == "has_truce"sv && (yes || no) && !scope.province)
+	if(kid == preview_tkey("has_truce") && (yes || no) && !scope.province)
 		return std::ranges::any_of(catalog.truces, [&](auto const& t) { return (t.first == scope.country || t.second == scope.country) && t.until > catalog.today; }) == yes;
-	if(node.key == "is_bankrupt"sv && (yes || no) && !scope.province)
+	if(kid == preview_tkey("is_bankrupt") && (yes || no) && !scope.province)
 		return (c.last_bankruptcy != INT_MIN && int(catalog.today) - c.last_bankruptcy < int(catalog.defines.get("NEconomy.BANKRUPTCY_DURATION", 5.0) * 365.0)) == yes;
 	// Country values Mercator keeps: merchants, the land force limit, the yearly corruption change.
-	if(node.key == "num_of_merchants"sv && !node.block && !scope.province) return c.merchants >= number();
-	if(node.key == "land_forcelimit"sv && !node.block && !scope.province && c.economy.known) return c.economy.land_force_limit >= number();
-	if(node.key == "yearly_corruption_increase"sv && !node.block && !scope.province) return preview_country_modifier(c, "yearly_corruption") >= number();
+	if(kid == preview_tkey("num_of_merchants") && !node.block && !scope.province) return c.merchants >= number();
+	if(kid == preview_tkey("land_forcelimit") && !node.block && !scope.province && c.economy.known) return c.economy.land_force_limit >= number();
+	if(kid == preview_tkey("yearly_corruption_increase") && !node.block && !scope.province) return preview_country_modifier(c, "yearly_corruption") >= number();
 	// neighbors_tech_discount = x (eu4.exe FUN_140cef890): for each technology category, the neighbour-bonus source's cost
 	// modifier (preview_neighbor_tech_month), negated; true when any is at least x (fixed point, 1000 = 1).
-	if(node.key == "neighbors_tech_discount"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("neighbors_tech_discount") && !node.block && !scope.province) {
 		const auto x = std::lround(number() * 1000.0);
 		for(const double applied : c.neighbor_tech_applied) if(std::lround(-applied * 1000.0) >= x) return true;
 		return false;
 	}
 	// num_of_streltsy: streltsy regiments are not modelled (none).
-	if(node.key == "num_of_streltsy"sv && !node.block) return 0.0 >= number();
+	if(kid == preview_tkey("num_of_streltsy") && !node.block) return 0.0 >= number();
 	// truce_with = X: a truce between the two runs.
-	if(node.key == "truce_with"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("truce_with") && !node.block && !scope.province) {
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
 		return std::ranges::any_of(catalog.truces, [&](auto const& t) {
 			return ((t.first == scope.country && t.second == *who) || (t.first == *who && t.second == scope.country)) && t.until > catalog.today; });
 	}
 	// ruler_religion = X: the ruler's religion is X, or (a scope) that country's state religion.
-	if(node.key == "ruler_religion"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("ruler_religion") && !node.block && !scope.province) {
 		if(catalog.religion_country_modifiers.contains(value) || catalog.religion_groups.contains(value) ||
 				std::ranges::any_of(catalog.countries, [&](auto const& k) { return k.religion_key == value; }))
 			return preview_ruler_religion(c) == value;
@@ -1707,33 +2129,33 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		return *who && *who < catalog.countries.size() && preview_ruler_religion(c) == catalog.countries[*who].religion_key;
 	}
 	// reform_desire = N: the Papacy's reform desire (preview_reform_desire_year).
-	if(node.key == "reform_desire"sv && !node.block) return catalog.reform_desire >= number();
+	if(kid == preview_tkey("reform_desire") && !node.block) return catalog.reform_desire >= number();
 	// trade_income_percentage = F: trade income's share of the monthly income (taxation, production and trade), as a
 	// fraction.
-	if(node.key == "trade_income_percentage"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("trade_income_percentage") && !node.block && !scope.province) {
 		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
 		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade;
 		return income > 0 && trade / income >= number();
 	}
 	// average_unrest = N: the mean unrest (preview_province_unrest) of the country's provinces.
-	if(node.key == "average_unrest"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("average_unrest") && !node.block && !scope.province) {
 		double sum = 0; size_t count = 0;
 		for(size_t p = 1; p < catalog.owners.size(); ++p)
 			if(catalog.owners[p] == scope.country) { sum += preview_province_unrest(catalog, uint16_t(p)).total; ++count; }
 		return count && sum / double(count) >= number();
 	}
-	if(node.key == "num_of_allies"sv) return double(c.allies.size()) >= number();
-	if(node.key == "reform_level"sv) return double(preview_reform_levels_filled(catalog, c)) >= number();
-	if(node.key == "num_of_royal_marriages"sv) return double(c.royal_marriages.size()) >= number();
+	if(kid == preview_tkey("num_of_allies")) return double(c.allies.size()) >= number();
+	if(kid == preview_tkey("reform_level")) return double(preview_reform_levels_filled(catalog, c)) >= number();
+	if(kid == preview_tkey("num_of_royal_marriages")) return double(c.royal_marriages.size()) >= number();
 	// has_parliament = yes: one of the country's reforms has the custom attribute has_parliament.
-	if(node.key == "has_parliament"sv && (yes || no))
+	if(kid == preview_tkey("has_parliament") && (yes || no))
 		return std::ranges::any_of(c.reform_keys, [&](std::string const& r) {
 			const auto found = catalog.reform_data_by_key.find(r);
 			return found != catalog.reform_data_by_key.end() && std::ranges::find(found->second.attributes, std::string("has_parliament")) != found->second.attributes.end();
 		}) == yes;
 	// army_size_percentage / navy_size_percentage = X: regiments (ships) over the land (naval) force limit.
-	if(node.key == "army_size_percentage"sv || node.key == "navy_size_percentage"sv) {
-		const bool navy = node.key == "navy_size_percentage"sv;
+	if(kid == preview_tkey("army_size_percentage") || kid == preview_tkey("navy_size_percentage")) {
+		const bool navy = kid == preview_tkey("navy_size_percentage");
 		const double limit = navy ? c.economy.naval_force_limit : c.economy.land_force_limit;
 		if(limit <= 0) return std::nullopt;
 		size_t units = 0;
@@ -1744,46 +2166,46 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	// 30, when seize_land's x 0.2 (NOT all estates at 50 and NOT army_size = 6) would have hit every small country; with
 	// the start at 50 it only bites after a loss of loyalty: the 1445 save's heirless theocracies after theocracy.1 seize
 	// with 6 regiments (Muenster, Trier, Utrecht, Liege) and not with 5 (Augsburg, Alsace, Mainz, Salzburg, Verden, Magdeburg).
-	if(node.key == "army_size"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("army_size") && !node.block && !scope.province) {
 		size_t units = 0;
 		for(auto const& army : catalog.armies) if(army.owner == scope.country && !army.navy) units += army.units.size();
 		return double(units) >= number();
 	}
 	// land_maintenance / naval_maintenance = X: the slider at X or more.
-	if(node.key == "land_maintenance"sv && !node.block && !scope.province) return c.land_maintenance >= number();
-	if(node.key == "naval_maintenance"sv && !node.block && !scope.province) return c.naval_maintenance >= number();
+	if(kid == preview_tkey("land_maintenance") && !node.block && !scope.province) return c.land_maintenance >= number();
+	if(kid == preview_tkey("naval_maintenance") && !node.block && !scope.province) return c.naval_maintenance >= number();
 	// None in the preview yet: defenders of the faith, forced conversions, incidents, estate-led regencies.
-	if(node.key == "is_defender_of_faith"sv && (yes || no)) return no;
+	if(kid == preview_tkey("is_defender_of_faith") && (yes || no)) return no;
 	// num_of_trade_companies: the trade company regions where the country has provinces in its company;
 	// num_of_strong_trade_companies: those with TRADE_COMPANY_STRONG_LIMIT of the region's trade power, as counted by the
 	// last preview_trade_companies_month.
-	if(node.key == "num_of_trade_companies"sv || node.key == "num_of_strong_trade_companies"sv) {
+	if(kid == preview_tkey("num_of_trade_companies") || kid == preview_tkey("num_of_strong_trade_companies")) {
 		std::vector<std::string> regions;
 		for(size_t p = 1; p < catalog.in_trade_company.size() && p < catalog.owners.size(); ++p)
 			if(catalog.in_trade_company[p] && catalog.owners[p] == scope.country && std::ranges::find(regions, catalog.trade_company_region[p]) == regions.end())
 				regions.push_back(catalog.trade_company_region[p]);
-		if(node.key == "num_of_strong_trade_companies"sv)
+		if(kid == preview_tkey("num_of_strong_trade_companies"))
 			return double(scope.country < catalog.strong_trade_companies.size() ? catalog.strong_trade_companies[scope.country] : 0) >= number();
 		return double(regions.size()) >= number();
 	}
 	// has_secondary_religion = yes / <religion>, secondary_religion = <religion or scope word>: the country's secondary
 	// religion (the history's, then the secondary_religion effect).
-	if(node.key == "has_secondary_religion"sv) return (yes || no) ? (!c.secondary_religion_key.empty()) == yes : c.secondary_religion_key == value;
-	if(node.key == "secondary_religion"sv && !node.block) {
+	if(kid == preview_tkey("has_secondary_religion")) return (yes || no) ? (!c.secondary_religion_key.empty()) == yes : c.secondary_religion_key == value;
+	if(kid == preview_tkey("secondary_religion") && !node.block) {
 		if(yes || no) return (!c.secondary_religion_key.empty()) == yes;
 		if(catalog.religion_groups.contains(value)) return c.secondary_religion_key == value;
 		const auto other = preview_scope_country(scope, value);
 		if(!other) return std::nullopt;
 		return *other && *other < catalog.countries.size() && c.secondary_religion_key == catalog.countries[*other].religion_key;
 	}
-	if(node.key == "is_force_converted"sv && (yes || no)) return no;
-	if(node.key == "is_incident_happened"sv) return false;
-	if(node.key == "has_estate_led_regency"sv && (yes || no)) return no;
-	if(node.key == "has_estate_led_regency"sv && node.block) return false; // estate-led regencies are not modelled
+	if(kid == preview_tkey("is_force_converted") && (yes || no)) return no;
+	if(kid == preview_tkey("is_incident_happened")) return false;
+	if(kid == preview_tkey("has_estate_led_regency") && (yes || no)) return no;
+	if(kid == preview_tkey("has_estate_led_regency") && node.block) return false; // estate-led regencies are not modelled
 	// has_wartaxes: war taxes are raised (preview_country::war_taxes, country +0xd08).
-	if(node.key == "has_wartaxes"sv && (yes || no)) return c.war_taxes == yes;
+	if(kid == preview_tkey("has_wartaxes") && (yes || no)) return c.war_taxes == yes;
 	// knows_country = X: the country owns X's capital or the capital's history discovered_by names its group or tag.
-	if(node.key == "knows_country"sv) {
+	if(kid == preview_tkey("knows_country")) {
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
 		if(!*who || *who >= catalog.countries.size()) return false;
@@ -1794,16 +2216,16 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		return std::ranges::any_of(catalog.province_profiles[cap].discovered_by, [&](std::string const& d) { return d == c.tag || d == c.technology_group_key; });
 	}
 	// None in the preview yet: imperial incidents, the Council of Trent (no reformation), heirs leading armies.
-	if(node.key == "active_imperial_incident"sv) return false;
-	if(node.key == "council_position"sv) return false;
-	if(node.key == "is_heir_leader"sv && (yes || no)) {
+	if(kid == preview_tkey("active_imperial_incident")) return false;
+	if(kid == preview_tkey("council_position")) return false;
+	if(kid == preview_tkey("is_heir_leader") && (yes || no)) {
 		const int now = catalog.start_days + int(catalog.today);
 		const bool leads = scope.country < catalog.management.size() && std::ranges::any_of(catalog.management[scope.country].roster, [&](auto const& r) { return r.person == 2 && r.death > now; });
 		return leads == yes;
 	}
 	// has_discovered = <province id> (country scope): the province's history discovered_by names the country's technology
 	// group or tag, or the country owns it (exploration during play is not simulated).
-	if(node.key == "has_discovered"sv && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+	if(kid == preview_tkey("has_discovered") && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
 		const unsigned id = unsigned(std::atoi(value.c_str()));
 		for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
 			auto const& profile = catalog.province_profiles[p];
@@ -1814,17 +2236,17 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		return false;
 	}
 	// accepted_culture = X: X is one of the country's accepted cultures (the history's; promotions in play are choices).
-	if(node.key == "accepted_culture"sv) return std::ranges::find(c.accepted_culture_keys, value) != c.accepted_culture_keys.end();
+	if(kid == preview_tkey("accepted_culture")) return std::ranges::find(c.accepted_culture_keys, value) != c.accepted_culture_keys.end();
 	// uses_devotion: the government's reforms have has_devotion (theocracies), not the religion. seize_land's ai_will_do is 0
 	// for a country that uses devotion and has no heir, so the HRE theocracies keep their land (1445 save: Alsace church 35).
-	if(node.key == "uses_devotion"sv && (yes || no) && c.gov_known) return c.gov_devotion == yes;
+	if(kid == preview_tkey("uses_devotion") && (yes || no) && c.gov_known) return c.gov_devotion == yes;
 	// uses_piety / uses_karma / ... = yes: the country's religion has that flag.
 	if(node.key.starts_with("uses_") && (yes || no)) return catalog.religion_uses.contains(c.religion_key + ":" + node.key) == yes;
 	// None in the preview yet: former colonial nations, revolutions.
-	if(node.key == "is_former_colonial_nation"sv && (yes || no)) return no;
-	if(node.key == "revolution_target_exists"sv && (yes || no)) return no;
+	if(kid == preview_tkey("is_former_colonial_nation") && (yes || no)) return no;
+	if(kid == preview_tkey("revolution_target_exists") && (yes || no)) return no;
 	// has_active_policy = <policy>: the policy is among the country's active ones (preview_enact_policy).
-	if(node.key == "has_active_policy"sv)
+	if(kid == preview_tkey("has_active_policy"))
 		return std::ranges::any_of(c.active_policies, [&](auto const& a) { return a.policy < catalog.policies.size() && catalog.policies[a.policy].key == value; });
 	// <religion> = N / <trade good> = N (country scope): at least N owned provinces of that religion / producing it.
 	if(!scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
@@ -1842,36 +2264,36 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	if(!scope.province && std::ranges::any_of(catalog.advisor_types, [&](auto const& t) { return t.key == node.key; }))
 		return std::ranges::any_of(c.advisors, [&](auto const& a) { return a && a->type == node.key && double(a->skill) >= number(); });
 	// hre_size = N: countries whose capital is in the Empire (the start's membership; no changes yet).
-	if(node.key == "hre_size"sv) {
+	if(kid == preview_tkey("hre_size")) {
 		size_t members = 0;
 		for(auto const& k : catalog.countries)
 			if(k.owned && k.capital && k.capital < catalog.province_profiles.size() && catalog.province_profiles[k.capital].hre) ++members;
 		return double(members) >= number();
 	}
 	// was_player: the country is played by a human (every seat; a seat taken over by the AI is not remembered).
-	if(node.key == "was_player"sv && (yes || no)) return preview_human(catalog, scope.country, catalog.player) == yes;
+	if(kid == preview_tkey("was_player") && (yes || no)) return preview_human(catalog, scope.country, catalog.player) == yes;
 	// colony = N: colonies being settled; the preview has no colonisation yet.
-	if(node.key == "colony"sv) return 0.0 >= number();
+	if(kid == preview_tkey("colony")) return 0.0 >= number();
 	// Mechanics none have in the preview: Janissaries, Protestant church aspects (chosen by the player or the AI).
-	if(node.key == "num_of_janissaries"sv) return 0.0 >= number();
-	if(node.key == "has_church_aspect"sv) return false;
+	if(kid == preview_tkey("num_of_janissaries")) return 0.0 >= number();
+	if(kid == preview_tkey("has_church_aspect")) return false;
 	// war_exhaustion = X: the modelled value (preview_war_exhaustion_month, land battles); after enemies have held the
 	// country's provinces it is only a lower bound (occupation is not traced).
-	if(node.key == "war_exhaustion"sv) {
+	if(kid == preview_tkey("war_exhaustion")) {
 		if(c.war_exhaustion >= number()) return true;
 		return c.war_exhaustion_lower_bound ? std::nullopt : std::optional<bool>(false);
 	}
 	// primitives = yes: the technology group has is_primitive = yes.
-	if(node.key == "primitives"sv && (yes || no)) return catalog.primitive_tech_groups.contains(c.technology_group_key) == yes;
+	if(kid == preview_tkey("primitives") && (yes || no)) return catalog.primitive_tech_groups.contains(c.technology_group_key) == yes;
 	// manpower_percentage = X: the manpower pool over the maximum (the pool starts full, an approximation: see military_values).
-	if(node.key == "manpower_percentage"sv) {
+	if(kid == preview_tkey("manpower_percentage")) {
 		if(c.economy.max_manpower <= 0) return std::nullopt;
 		return c.military.manpower / c.economy.max_manpower >= number();
 	}
-	if(node.key == "has_privateers"sv && (yes || no)) return no;
+	if(kid == preview_tkey("has_privateers") && (yes || no)) return no;
 	// The game rule for nations is its default, normal or historical.
-	if(node.key == "normal_or_historical_nations"sv && (yes || no)) return yes;
-	if(node.key == "is_institution_enabled"sv) {
+	if(kid == preview_tkey("normal_or_historical_nations") && (yes || no)) return yes;
+	if(kid == preview_tkey("is_institution_enabled")) {
 		const auto at = std::ranges::find(catalog.institution_keys, value);
 		if(at == catalog.institution_keys.end()) return std::nullopt;
 		const auto k = size_t(at - catalog.institution_keys.begin());
@@ -1941,17 +2363,17 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		const double development = profile.development[0] + profile.development[1] + profile.development[2];
 		// A variable in place of the number (estate_church_develop_x: base_tax = "province_adm_var"): province variables are
 		// not kept, so undecided.
-		if((node.key == "development"sv || node.key == "base_tax"sv || node.key == "base_production"sv || node.key == "base_manpower"sv) &&
+		if((kid == preview_tkey("development") || kid == preview_tkey("base_tax") || kid == preview_tkey("base_production") || kid == preview_tkey("base_manpower")) &&
 				!value.empty() && !std::isdigit(static_cast<unsigned char>(value[0])) && value[0] != '-' && value[0] != '.')
 			return std::nullopt;
-		if(node.key == "development"sv) return development >= number();
-		if(node.key == "base_tax"sv) return profile.development[0] >= number();
-		if(node.key == "base_production"sv) return profile.development[1] >= number();
-		if(node.key == "base_manpower"sv) return profile.development[2] >= number();
-		if(node.key == "province_id"sv) return profile.original_id == unsigned(number());
-		if(node.key == "is_capital"sv && (yes || no)) return (c.capital == scope.province) == yes;
+		if(kid == preview_tkey("development")) return development >= number();
+		if(kid == preview_tkey("base_tax")) return profile.development[0] >= number();
+		if(kid == preview_tkey("base_production")) return profile.development[1] >= number();
+		if(kid == preview_tkey("base_manpower")) return profile.development[2] >= number();
+		if(kid == preview_tkey("province_id")) return profile.original_id == unsigned(number());
+		if(kid == preview_tkey("is_capital") && (yes || no)) return (c.capital == scope.province) == yes;
 		// has_active_triggered_province_modifier = X: added to the province, and its potential and trigger hold there.
-		if(node.key == "has_active_triggered_province_modifier"sv && !node.block) {
+		if(kid == preview_tkey("has_active_triggered_province_modifier") && !node.block) {
 			if(std::ranges::find(profile.triggered_modifiers, value) == profile.triggered_modifiers.end()) return false;
 			const auto def = catalog.province_triggered_modifiers.find(value);
 			if(def == catalog.province_triggered_modifiers.end() || def->second.document >= catalog.event_documents.size()) return std::nullopt;
@@ -1965,25 +2387,25 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			}
 			return result;
 		}
-		if(node.key == "has_province_triggered_modifier"sv && !node.block)
+		if(kid == preview_tkey("has_province_triggered_modifier") && !node.block)
 			return std::ranges::find(profile.triggered_modifiers, value) != profile.triggered_modifiers.end();
 		// has_owner_accepted_culture: the province's culture is accepted by its owner. province_trade_power = N.
-		if(node.key == "has_owner_accepted_culture"sv && (yes || no)) {
+		if(kid == preview_tkey("has_owner_accepted_culture") && (yes || no)) {
 			const auto o = scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u;
 			if(!o || o >= catalog.countries.size() || profile.culture_key.empty()) return no;
 			return preview_culture_accepted(catalog, catalog.countries[o], profile.culture_key) == yes;
 		}
-		if(node.key == "province_trade_power"sv && !node.block) return preview_province_trade_power(catalog, scope.province) >= number();
+		if(kid == preview_tkey("province_trade_power") && !node.block) return preview_province_trade_power(catalog, scope.province) >= number();
 		// has_state_patriach: patriarchs are consecrated by a state action (CONSECRATE_PATRIACH_...), not modelled: none.
-		if(node.key == "has_state_patriach"sv && (yes || no)) return no;
+		if(kid == preview_tkey("has_state_patriach") && (yes || no)) return no;
 		// is_territory: an owned province outside its owner's states.
-		if(node.key == "is_territory"sv && (yes || no)) {
+		if(kid == preview_tkey("is_territory") && (yes || no)) {
 			const auto o = scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u;
 			if(!o) return no;
 			return (!catalog.states.contains(profile.area_key + "|" + std::to_string(o))) == yes;
 		}
 		// is_state_core = X: a core of X that X owns in one of its states.
-		if(node.key == "is_state_core"sv && !node.block) {
+		if(kid == preview_tkey("is_state_core") && !node.block) {
 			const auto who = value == "owner"sv ? std::optional<unsigned>(scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u) : preview_scope_country(scope, value);
 			if(!who) return std::nullopt;
 			if(!*who || scope.province >= catalog.owners.size() || catalog.owners[scope.province] != *who) return false;
@@ -1991,79 +2413,79 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return catalog.states.contains(profile.area_key + "|" + std::to_string(*who));
 		}
 		// unrest = N: the province's unrest (preview_province_unrest).
-		if(node.key == "unrest"sv && !node.block && !value.empty() && (std::isdigit(static_cast<unsigned char>(value[0])) || value[0] == '-'))
+		if(kid == preview_tkey("unrest") && !node.block && !value.empty() && (std::isdigit(static_cast<unsigned char>(value[0])) || value[0] == '-'))
 			return preview_province_unrest(catalog, scope.province).total >= number();
 		// is_overseas: on another continent than its owner's capital.
-		if(node.key == "is_overseas"sv && (yes || no)) {
+		if(kid == preview_tkey("is_overseas") && (yes || no)) {
 			const auto o = scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u;
 			const auto cap = o && o < catalog.countries.size() ? catalog.countries[o].capital : uint16_t(0);
 			if(!cap || cap >= catalog.province_profiles.size()) return std::nullopt;
 			return (catalog.province_profiles[cap].continent != profile.continent) == yes;
 		}
 		// units_in_province = <country>: that country has regiments in the province.
-		if(node.key == "units_in_province"sv && !node.block && !value.empty() && !std::isdigit(static_cast<unsigned char>(value[0]))) {
+		if(kid == preview_tkey("units_in_province") && !node.block && !value.empty() && !std::isdigit(static_cast<unsigned char>(value[0]))) {
 			const auto who = preview_scope_country(scope, value);
 			if(!who) return std::nullopt;
 			return std::ranges::any_of(catalog.armies, [&](auto const& army) { return !army.navy && army.owner == *who && army.location == scope.province && !army.units.empty(); });
 		}
 		// units_in_province = N: the regiments (of any owner) in the province.
-		if(node.key == "units_in_province"sv && !node.block && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+		if(kid == preview_tkey("units_in_province") && !node.block && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
 			size_t units = 0;
 			for(auto const& army : catalog.armies) if(!army.navy && army.location == scope.province) units += army.units.size();
 			return double(units) >= number();
 		}
-		if(node.key == "has_port"sv && (yes || no)) return profile.coastal == yes;
+		if(kid == preview_tkey("has_port") && (yes || no)) return profile.coastal == yes;
 		// Owner, controller, cores and claims (scope words or tags), culture, religion, goods, buildings, flags, modifiers.
 		const unsigned owner = scope.province < catalog.owners.size() ? catalog.owners[scope.province] : 0u;
 		const unsigned controller = scope.province < catalog.controllers.size() && catalog.controllers[scope.province] ? catalog.controllers[scope.province] : owner;
-		if(node.key == "owned_by"sv || node.key == "controlled_by"sv || node.key == "is_core"sv || node.key == "is_claim"sv || node.key == "is_permanent_claim"sv) {
+		if(kid == preview_tkey("owned_by") || kid == preview_tkey("controlled_by") || kid == preview_tkey("is_core") || kid == preview_tkey("is_claim") || kid == preview_tkey("is_permanent_claim")) {
 			const auto who = preview_scope_country(scope, value);
 			if(!who) return std::nullopt;
-			if(node.key == "owned_by"sv) return owner && owner == *who;
-			if(node.key == "controlled_by"sv) return controller && controller == *who;
-			if(node.key == "is_claim"sv) return std::ranges::find(profile.claim_countries, *who) != profile.claim_countries.end();
+			if(kid == preview_tkey("owned_by")) return owner && owner == *who;
+			if(kid == preview_tkey("controlled_by")) return controller && controller == *who;
+			if(kid == preview_tkey("is_claim")) return std::ranges::find(profile.claim_countries, *who) != profile.claim_countries.end();
 			// Permanent claims come only from add_permanent_claim (province history has none).
-			if(node.key == "is_permanent_claim"sv) return std::ranges::find(profile.permanent_claim_countries, *who) != profile.permanent_claim_countries.end();
+			if(kid == preview_tkey("is_permanent_claim")) return std::ranges::find(profile.permanent_claim_countries, *who) != profile.permanent_claim_countries.end();
 			return std::ranges::find(profile.core_countries, *who) != profile.core_countries.end();
 		}
-		if(node.key == "culture"sv || node.key == "religion"sv) {
+		if(kid == preview_tkey("culture") || kid == preview_tkey("religion")) {
 			// The province's start culture and religion (conversions in play are not modelled); ROOT compares with the root country's.
-			std::string own = node.key == "culture"sv ? profile.culture_key : profile.religion_key;
+			std::string own = kid == preview_tkey("culture") ? profile.culture_key : profile.religion_key;
 			if(own.empty()) return std::nullopt;
 			if(value == "ROOT"sv || value == "FROM"sv || value == "THIS"sv || value == "PREV"sv) {
 				const auto who = preview_scope_country(scope, value);
 				if(!who || !*who) return std::nullopt;
 				auto const& other = catalog.countries[*who];
-				return own == (node.key == "culture"sv ? other.culture_key : other.religion_key);
+				return own == (kid == preview_tkey("culture") ? other.culture_key : other.religion_key);
 			}
 			return own == value;
 		}
-		if(node.key == "has_owner_culture"sv && (yes || no)) return owner && (profile.culture_key == catalog.countries[owner].culture_key) == yes;
-		if(node.key == "has_owner_religion"sv && (yes || no)) return owner && (profile.religion_key == catalog.countries[owner].religion_key) == yes;
-		if(node.key == "trade_goods"sv) return profile.goods_key == value;
-		if(node.key == "has_building"sv) return std::ranges::find(profile.buildings, value) != profile.buildings.end();
-		if(node.key == "is_city"sv && (yes || no)) return yes; // every owned province in 1444 is a city (colonies are not modelled)
-		if(node.key == "has_province_flag"sv) return profile.flags.contains(value);
-		if(node.key == "fort_level"sv) return profile.fort_level >= number();
-		if(node.key == "privateer_power"sv) return 0.0 >= number(); // no privateers in the preview
+		if(kid == preview_tkey("has_owner_culture") && (yes || no)) return owner && (profile.culture_key == catalog.countries[owner].culture_key) == yes;
+		if(kid == preview_tkey("has_owner_religion") && (yes || no)) return owner && (profile.religion_key == catalog.countries[owner].religion_key) == yes;
+		if(kid == preview_tkey("trade_goods")) return profile.goods_key == value;
+		if(kid == preview_tkey("has_building")) return std::ranges::find(profile.buildings, value) != profile.buildings.end();
+		if(kid == preview_tkey("is_city") && (yes || no)) return yes; // every owned province in 1444 is a city (colonies are not modelled)
+		if(kid == preview_tkey("has_province_flag")) return profile.flags.contains(value);
+		if(kid == preview_tkey("fort_level")) return profile.fort_level >= number();
+		if(kid == preview_tkey("privateer_power")) return 0.0 >= number(); // no privateers in the preview
 		// num_free_building_slots = N: the province's building slots not yet filled.
-		if(node.key == "num_free_building_slots"sv) return profile.building_slots - double(profile.buildings.size()) >= number();
+		if(kid == preview_tkey("num_free_building_slots")) return profile.building_slots - double(profile.buildings.size()) >= number();
 		// has_siege: a siege of the province is going on; sieged_by = <country>: by that country.
-		if(node.key == "has_siege"sv && (yes || no))
+		if(kid == preview_tkey("has_siege") && (yes || no))
 			return std::ranges::any_of(catalog.sieges, [&](auto const& sg) { return sg.province == scope.province; }) == yes;
-		if(node.key == "sieged_by"sv) {
+		if(kid == preview_tkey("sieged_by")) {
 			const auto who = preview_scope_country(scope, value);
 			if(!who) return std::nullopt;
 			return std::ranges::any_of(catalog.sieges, [&](auto const& sg) { return sg.province == scope.province && sg.besieger == *who; });
 		}
-		if(node.key == "province_has_center_of_trade_of_level"sv) return double(profile.center_of_trade) >= number();
-		if(node.key == "has_seat_in_parliament"sv && (yes || no)) return profile.parliament == yes;
-		if(node.key == "is_part_of_hre"sv && (yes || no)) return profile.hre == yes; // the start's membership (no changes yet)
+		if(kid == preview_tkey("province_has_center_of_trade_of_level")) return double(profile.center_of_trade) >= number();
+		if(kid == preview_tkey("has_seat_in_parliament") && (yes || no)) return profile.parliament == yes;
+		if(kid == preview_tkey("is_part_of_hre") && (yes || no)) return profile.hre == yes; // the start's membership (no changes yet)
 		// is_looted: loot has been taken and not fully recovered (preview_loot_month; inferred meaning).
-		if(node.key == "is_looted"sv && (yes || no)) return (scope.province < catalog.province_loot_left.size() && catalog.province_loot_left[scope.province] < 1.0) == yes;
+		if(kid == preview_tkey("is_looted") && (yes || no)) return (scope.province < catalog.province_loot_left.size() && catalog.province_loot_left[scope.province] < 1.0) == yes;
 		// has_discovered = <country>: the province's history `discovered_by` names the country's technology group or tag, or
 		// the country owns it (exploration during play is not simulated).
-		if(node.key == "has_discovered"sv) {
+		if(kid == preview_tkey("has_discovered")) {
 			const auto who = preview_scope_country(scope, value);
 			if(!who) return std::nullopt;
 			if(!*who || *who >= catalog.countries.size()) return false;
@@ -2074,7 +2496,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		// has_monsoon = X: the province's current monsoon (FUN_14095d970 sets it): its climate.txt monsoon zone, while its
 		// region's map/region.txt monsoon season covers today. The game gates this on a DLC flag (0x14233ff98): Dharma's
 		// (FUN_140cc6140 sets it from the DLC mask bit 0x2000 that FUN_140cc5ba0 gives "Dharma").
-		if(node.key == "has_monsoon"sv) {
+		if(kid == preview_tkey("has_monsoon")) {
 			const size_t level = value == "mild_monsoon"sv ? 1 : value == "normal_monsoon"sv ? 2 : value == "severe_monsoon"sv ? 3 : 0;
 			if(!level) return std::nullopt;
 			if(std::ranges::find(catalog.active_dlcs, std::string("Dharma")) == catalog.active_dlcs.end()) return false;
@@ -2095,21 +2517,21 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			}
 		// is_state: the province's area is a state of its owner (at the start every owned area, as the 1444 save shows;
 		// areas taken later are territories, since making states is not simulated).
-		if(node.key == "is_state"sv && (yes || no))
+		if(kid == preview_tkey("is_state") && (yes || no))
 			return (owner && catalog.states.contains(profile.area_key + "|" + std::to_string(owner))) == yes;
 		// is_island: a land province without land neighbours.
-		if(node.key == "is_island"sv && (yes || no)) {
+		if(kid == preview_tkey("is_island") && (yes || no)) {
 			bool land = false;
 			if(scope.province < catalog.neighbors.size())
 				for(const auto q : catalog.neighbors[scope.province])
 					if(q < catalog.province_profiles.size() && catalog.province_profiles[q].kind == preview_province_kind::land) land = true;
 			return (!land) == yes;
 		}
-		if(node.key == "has_province_modifier"sv)
+		if(kid == preview_tkey("has_province_modifier"))
 			return std::ranges::any_of(profile.event_modifiers, [&](auto const& m) { return m.name == value; }) ||
 				std::ranges::any_of(profile.modifiers, [&](auto const& m) { return m == value; });
 		// has_merchant = X: X has a merchant at work in the province's trade node (decided for human seats only).
-		if(node.key == "has_merchant"sv && !node.block) {
+		if(kid == preview_tkey("has_merchant") && !node.block) {
 			const auto who = preview_scope_country(scope, value);
 			if(!who) return std::nullopt;
 			if(!*who || *who >= catalog.countries.size()) return false;
@@ -2118,16 +2540,16 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return std::ranges::any_of(catalog.countries[*who].merchants_placed, [&](auto const& m) { return m.node == n && !m.days_left; });
 		}
 		// colonial_region = X: the province is in that colonial region (common/colonial_regions).
-		if(node.key == "colonial_region"sv && !node.block)
+		if(kid == preview_tkey("colonial_region") && !node.block)
 			return scope.province < catalog.colonial_region_key.size() && catalog.colonial_region_key[scope.province] == value;
 		// exists = TAG from a province scope: the country exists (as from a country scope).
-		if(node.key == "exists"sv && !(yes || no)) {
+		if(kid == preview_tkey("exists") && !(yes || no)) {
 			for(auto const& other : catalog.countries) if(other.tag == value) return other.owned > 0;
 			return false;
 		}
 		// is_strongest_trade_power = X (province): X has the largest trade power share in the province's trade node (the
 		// shares as preview_trading_bonus_month keeps them).
-		if(node.key == "is_strongest_trade_power"sv && !node.block && scope.province && scope.province < catalog.province_profiles.size()) {
+		if(kid == preview_tkey("is_strongest_trade_power") && !node.block && scope.province && scope.province < catalog.province_profiles.size()) {
 			const auto who = preview_scope_country(scope, value);
 			if(!who) return std::nullopt;
 			const auto n = catalog.province_profiles[scope.province].trade_node_index;
@@ -2137,17 +2559,17 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return best == *who;
 		}
 		// is_capital_of = X: the province is X's capital.
-		if(node.key == "is_capital_of"sv) {
+		if(kid == preview_tkey("is_capital_of")) {
 			const auto who = preview_scope_country(scope, value);
 			if(!who) return std::nullopt;
 			return *who && *who < catalog.countries.size() && catalog.countries[*who].capital == scope.province;
 		}
 		// type = all / any inside a scope block (read there).
-		if(node.key == "type"sv && (value == "all"sv || value == "any"sv)) return true;
+		if(kid == preview_tkey("type") && (value == "all"sv || value == "any"sv)) return true;
 		// country_or_non_sovereign_subject_holds = X: the owner is X or a subject of X other than a tributary (tributaries
 		// keep their sovereignty; inferred from the name and the wiki, not traced in eu4.exe).
 		// country_or_vassal_holds: taken as the same test (any subject but a tributary; inferred from the name).
-		if(node.key == "country_or_non_sovereign_subject_holds"sv || node.key == "country_or_vassal_holds"sv) {
+		if(kid == preview_tkey("country_or_non_sovereign_subject_holds") || kid == preview_tkey("country_or_vassal_holds")) {
 			const auto who = preview_scope_country(scope, value);
 			if(!who) return std::nullopt;
 			if(!owner || !*who) return false;
@@ -2156,62 +2578,62 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return o.overlord == *who && o.subject_type != "tributary_state"sv;
 		}
 		// Location: area, region, superregion, continent, climate (temperate when none), terrain.
-		if(node.key == "area"sv) return profile.area_key == value;
-		if(node.key == "region"sv) return profile.region_key == value;
-		if(node.key == "superregion"sv) return profile.superregion_key == value;
-		if(node.key == "continent"sv) return profile.continent_key == value;
+		if(kid == preview_tkey("area")) return profile.area_key == value;
+		if(kid == preview_tkey("region")) return profile.region_key == value;
+		if(kid == preview_tkey("superregion")) return profile.superregion_key == value;
+		if(kid == preview_tkey("continent")) return profile.continent_key == value;
 		// is_in_capital_area: the province is in the area of its owner's capital.
-		if(node.key == "is_in_capital_area"sv && (yes || no)) {
+		if(kid == preview_tkey("is_in_capital_area") && (yes || no)) {
 			const auto cap = owner && owner < catalog.countries.size() ? catalog.countries[owner].capital : uint16_t(0);
 			return (cap && cap < catalog.province_profiles.size() && !profile.area_key.empty() && catalog.province_profiles[cap].area_key == profile.area_key) == yes;
 		}
-		if(node.key == "expelling_minorities"sv && (yes || no)) return no; // expelling minorities is not modelled
+		if(kid == preview_tkey("expelling_minorities") && (yes || no)) return no; // expelling minorities is not modelled
 		// same_continent = <country or province>: the country's capital (or the province) is on this province's continent.
-		if(node.key == "same_continent"sv) {
+		if(kid == preview_tkey("same_continent")) {
 			uint16_t other = 0;
 			if(const auto who = preview_scope_country(scope, value); who && *who && *who < catalog.countries.size()) other = catalog.countries[*who].capital;
 			if(!other || other >= catalog.province_profiles.size() || profile.continent_key.empty()) return std::nullopt;
 			return catalog.province_profiles[other].continent_key == profile.continent_key;
 		}
-		if(node.key == "has_climate"sv) return profile.climate_key == value;
+		if(kid == preview_tkey("has_climate")) return profile.climate_key == value;
 		// has_winter = mild_winter / normal_winter / severe_winter: the province's map/climate.txt winter (zones 1, 2, 3).
 		// development_discounting_tribal = N: the province's development at least N (the tribal-land discount is not
 		// modelled; it matters only for tribal land, which no 1444 province has). Tradegoods' chance uses it (cloth, glass,
 		// paper need 18).
-		if(node.key == "development_discounting_tribal"sv && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0])))
+		if(kid == preview_tkey("development_discounting_tribal") && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0])))
 			return double(profile.development[0] + profile.development[1] + profile.development[2]) >= number();
-		if(node.key == "is_random_new_world"sv) return value == "no"sv; // Random New World is not supported: always off
-		if(node.key == "has_winter"sv) {
+		if(kid == preview_tkey("is_random_new_world")) return value == "no"sv; // Random New World is not supported: always off
+		if(kid == preview_tkey("has_winter")) {
 			const int zone = scope.province < catalog.winter_zones.size() ? int(catalog.winter_zones[scope.province]) : 0;
 			return (value == "mild_winter"sv && zone == 1) || (value == "normal_winter"sv && zone == 2) || (value == "severe_winter"sv && zone == 3);
 		}
-		if(node.key == "has_terrain"sv) return profile.terrain_name == value;
-		if(node.key == "culture_group"sv) return profile.culture_key.empty() ? std::nullopt : std::optional<bool>(catalog.culture_group_of(profile.culture_key) == value);
-		if(node.key == "religion_group"sv) return profile.religion_key.empty() ? std::nullopt : std::optional<bool>(catalog.religion_group_of(profile.religion_key) == value);
-		if(node.key == "local_autonomy"sv && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) return profile.local_autonomy >= number();
-		if(node.key == "has_construction"sv) return std::ranges::any_of(catalog.constructions, [&](auto const& k) {
+		if(kid == preview_tkey("has_terrain")) return profile.terrain_name == value;
+		if(kid == preview_tkey("culture_group")) return profile.culture_key.empty() ? std::nullopt : std::optional<bool>(catalog.culture_group_of(profile.culture_key) == value);
+		if(kid == preview_tkey("religion_group")) return profile.religion_key.empty() ? std::nullopt : std::optional<bool>(catalog.religion_group_of(profile.religion_key) == value);
+		if(kid == preview_tkey("local_autonomy") && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) return profile.local_autonomy >= number();
+		if(kid == preview_tkey("has_construction")) return std::ranges::any_of(catalog.constructions, [&](auto const& k) {
 			return k.province == scope.province && (value == "yes"sv || catalog.building_defs[k.building].key == value); });
 		// Owned provinces in 1444 are cities: no colony, no natives, no trade company, no missionary at work.
 		if(owner) {
-			if(node.key == "is_colony"sv && (yes || no)) return no;
-			if(node.key == "native_size"sv || node.key == "colonysize"sv) return false;
-			if(node.key == "is_owned_by_trade_company"sv && (yes || no))
+			if(kid == preview_tkey("is_colony") && (yes || no)) return no;
+			if(kid == preview_tkey("native_size") || kid == preview_tkey("colonysize")) return false;
+			if(kid == preview_tkey("is_owned_by_trade_company") && (yes || no))
 				return (scope.province < catalog.in_trade_company.size() && catalog.in_trade_company[scope.province]) == yes;
 			// trade_company_region = X: the province is in that trade company region (common/trade_companies).
-			if(node.key == "trade_company_region"sv) return scope.province < catalog.trade_company_region.size() && catalog.trade_company_region[scope.province] == value;
-			if(node.key == "has_missionary"sv && (yes || no)) return no;
+			if(kid == preview_tkey("trade_company_region")) return scope.province < catalog.trade_company_region.size() && catalog.trade_company_region[scope.province] == value;
+			if(kid == preview_tkey("has_missionary") && (yes || no)) return no;
 		}
 		// Scope-independent conditions.
-		if(node.key == "has_dlc"sv) return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
-		if(node.key == "is_year"sv) return scope.year >= int(number());
-		if(node.key == "has_global_flag"sv) return catalog.global_flags.contains(value);
+		if(kid == preview_tkey("has_dlc")) return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
+		if(kid == preview_tkey("is_year")) return scope.year >= int(number());
+		if(kid == preview_tkey("has_global_flag")) return catalog.global_flags.contains(value);
 		// has_saved_global_event_target = name: a global target under that name exists (Anbennar's Raj vizier cohesion). Mercator
 		// keeps chain-local targets in the same map, so has_saved_event_target is left undecided.
-		if(node.key == "has_saved_global_event_target"sv) return catalog.event_targets.contains(value);
-		if(node.key == "current_age"sv) return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
+		if(kid == preview_tkey("has_saved_global_event_target")) return catalog.event_targets.contains(value);
+		if(kid == preview_tkey("current_age")) return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
 		return std::nullopt;
 	}
-	if(node.key == "tag"sv || node.key == "TAG"sv) {
+	if(kid == preview_tkey("tag") || kid == preview_tkey("TAG")) {
 		if(value == "ROOT"sv || value == "FROM"sv || value == "THIS"sv || value == "PREV"sv) {
 			const auto who = preview_scope_country(scope, value);
 			if(!who) return std::nullopt;
@@ -2219,29 +2641,29 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		}
 		return c.tag == value;
 	}
-	if(node.key == "has_country_flag"sv) return preview_has_country_flag(c, value);
-	if(node.key == "has_ruler_flag"sv) return std::ranges::find(c.ruler_flags, value) != c.ruler_flags.end();
-	if(node.key == "personality"sv) return c.ai_personality == value; // the AI personality (ai_diplomat, ai_militarist, ...)
+	if(kid == preview_tkey("has_country_flag")) return preview_has_country_flag(c, value);
+	if(kid == preview_tkey("has_ruler_flag")) return std::ranges::find(c.ruler_flags, value) != c.ruler_flags.end();
+	if(kid == preview_tkey("personality")) return c.ai_personality == value; // the AI personality (ai_diplomat, ai_militarist, ...)
 	// has_heir_flag: set for the present heir (a flag of an earlier heir does not count).
-	if(node.key == "has_heir_flag"sv) return !c.heir.empty() && c.heir == c.heir_flags_of && c.heir_birth == c.heir_flags_birth &&
+	if(kid == preview_tkey("has_heir_flag")) return !c.heir.empty() && c.heir == c.heir_flags_of && c.heir_birth == c.heir_flags_birth &&
 		std::ranges::find(c.heir_flags, value) != c.heir_flags.end();
 	// Not modelled, so none as at the start: colonies (colonisation), trade embargoes, disasters.
-	if((node.key == "num_of_colonies"sv || node.key == "num_of_trade_embargos"sv) && !node.block) return 0.0 >= number();
+	if((kid == preview_tkey("num_of_colonies") || kid == preview_tkey("num_of_trade_embargos")) && !node.block) return 0.0 >= number();
 	// Disasters (eu4_preview_disasters.hpp): running ones, and progress in thousandths.
-	if(node.key == "has_any_disaster"sv && (yes || no)) return c.active_disasters.empty() == no;
-	if(node.key == "has_disaster"sv && !node.block) {
+	if(kid == preview_tkey("has_any_disaster") && (yes || no)) return c.active_disasters.empty() == no;
+	if(kid == preview_tkey("has_disaster") && !node.block) {
 		for(const auto k : c.active_disasters) if(k < catalog.disasters.size() && catalog.disasters[k].key == value) return true;
 		return false;
 	}
-	if(node.key == "has_any_estate_disaster_active"sv && (yes || no)) {
+	if(kid == preview_tkey("has_any_estate_disaster_active") && (yes || no)) {
 		const bool any = std::ranges::any_of(c.active_disasters, [&](uint16_t k) {
 			return k < catalog.disasters.size() && catalog.disasters[k].key.starts_with("estate_") && catalog.disasters[k].key.ends_with("_disaster"); });
 		return any == yes;
 	}
-	if(node.key == "imperial_authority"sv && !node.block) return catalog.imperial_authority >= number();
+	if(kid == preview_tkey("imperial_authority") && !node.block) return catalog.imperial_authority >= number();
 	// has_leader = "Name": a living leader of the country has that name (the history's leaders as the management panel
 	// lists them, "Type · Name"; leaders recruited or killed in play are not tracked).
-	if(node.key == "has_leader"sv && !node.block && !scope.province && scope.country < catalog.management.size()) {
+	if(kid == preview_tkey("has_leader") && !node.block && !scope.province && scope.country < catalog.management.size()) {
 		std::string name = value;
 		std::erase(name, '"');
 		const auto wanted = preview_script_text(name);
@@ -2249,15 +2671,15 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return row == wanted || (row.size() > wanted.size() + 3 && row.ends_with(L" · " + wanted)); });
 	}
 	// total_own_and_non_tributary_subject_development = N: the country's development and its non-tributary subjects'.
-	if(node.key == "total_own_and_non_tributary_subject_development"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("total_own_and_non_tributary_subject_development") && !node.block && !scope.province) {
 		double total = double(c.total_development);
 		for(unsigned k = 1; k < catalog.countries.size(); ++k)
 			if(catalog.countries[k].overlord == scope.country && catalog.countries[k].subject_type != "tributary_state"sv) total += double(catalog.countries[k].total_development);
 		return total >= number();
 	}
-	if(node.key == "patriarch_authority"sv && !node.block && !scope.province) return c.patriarch_authority >= number();
+	if(kid == preview_tkey("patriarch_authority") && !node.block && !scope.province) return c.patriarch_authority >= number();
 	// has_global_modifier_value = { which value }: the country's modifier total is at least value.
-	if(node.key == "has_global_modifier_value"sv && node.block && !scope.province) {
+	if(kid == preview_tkey("has_global_modifier_value") && node.block && !scope.province) {
 		std::string which; double at_least = 0;
 		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
 			if(doc.nodes[part].key == "which"sv) which = doc.nodes[part].value;
@@ -2268,19 +2690,19 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	// num_of_colonists = N: the country's colonists (the colonists modifier); in_league: the Holy Roman Empire's religious
 	// leagues are not modelled (none is joined).
-	if(node.key == "num_of_colonists"sv && !node.block && !scope.province) return std::floor(preview_country_modifier(c, "colonists")) >= number();
-	if(node.key == "in_league"sv && !node.block) return false;
+	if(kid == preview_tkey("num_of_colonists") && !node.block && !scope.province) return std::floor(preview_country_modifier(c, "colonists")) >= number();
+	if(kid == preview_tkey("in_league") && !node.block) return false;
 	// num_of_provinces_in_states = N: the country's provinces in its states.
-	if(node.key == "num_of_provinces_in_states"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("num_of_provinces_in_states") && !node.block && !scope.province) {
 		double count = 0;
 		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
 			if(catalog.owners[p] == scope.country && catalog.states.contains(catalog.province_profiles[p].area_key + "|" + std::to_string(scope.country))) ++count;
 		return count >= number();
 	}
-	if(node.key == "is_monarch_leader"sv && (yes || no) && !scope.province) return (!c.ruler.empty() && c.ruler_leader) == yes;
+	if(kid == preview_tkey("is_monarch_leader") && (yes || no) && !scope.province) return (!c.ruler.empty() && c.ruler_leader) == yes;
 	// war_score = N: the country's side's score in its war (preview_war_score). 0 at peace; with several wars undecided
 	// (which one eu4.exe reads is not traced). Condottieri are not rented in the preview.
-	if(node.key == "war_score"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("war_score") && !node.block && !scope.province) {
 		std::optional<double> score;
 		int wars = 0;
 		for(auto const& w : catalog.wars) {
@@ -2293,10 +2715,10 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		if(wars > 1) return std::nullopt;
 		return *score >= number();
 	}
-	if(node.key == "is_renting_condottieri_to"sv && !node.block) return false;
+	if(kid == preview_tkey("is_renting_condottieri_to") && !node.block) return false;
 	// gold_income_percentage = F: the share of income from gold mines (income is tax, production, gold and trade as for
 	// monthly_income).
-	if(node.key == "gold_income_percentage"sv && !node.block && !scope.province && c.economy.known) {
+	if(kid == preview_tkey("gold_income_percentage") && !node.block && !scope.province && c.economy.known) {
 		const double gold = c.economy.monthly_gold;
 		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
 		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade;
@@ -2304,7 +2726,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	// tech_difference = N (eu4.exe FUN_140bfc090): the sum over the three technologies of this country's level minus the
 	// previous scope's (its owner for a province) is at least N.
-	if(node.key == "tech_difference"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("tech_difference") && !node.block && !scope.province) {
 		if(!scope.prev || scope.prev >= catalog.countries.size()) return std::nullopt;
 		auto const& other = catalog.countries[scope.prev];
 		double sum = 0;
@@ -2312,13 +2734,13 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		return sum >= number();
 	}
 	// num_of_cities = <country>: at least as many owned provinces as that country.
-	if(node.key == "num_of_cities"sv && !node.block && !scope.province && !value.empty() && !std::isdigit(static_cast<unsigned char>(value[0]))) {
+	if(kid == preview_tkey("num_of_cities") && !node.block && !scope.province && !value.empty() && !std::isdigit(static_cast<unsigned char>(value[0]))) {
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
 		return !*who || *who >= catalog.countries.size() || c.owned >= catalog.countries[*who].owned;
 	}
 	// owns_or_non_sovereign_subject_of = <province id>: the country or a non-tributary subject of it owns the province.
-	if(node.key == "owns_or_non_sovereign_subject_of"sv && !node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+	if(kid == preview_tkey("owns_or_non_sovereign_subject_of") && !node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
 		const unsigned id = unsigned(std::atoi(value.c_str()));
 		for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
 			if(catalog.province_profiles[p].original_id != id) continue;
@@ -2330,12 +2752,12 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		return false;
 	}
 
-	if(node.key == "num_of_hired_mercenary_companies"sv && !node.block) return 0.0 >= number(); // the preview hires none
-	if(node.key == "max_sailors"sv && !node.block && !scope.province && c.economy.known) return c.economy.max_sailors >= number();
+	if(kid == preview_tkey("num_of_hired_mercenary_companies") && !node.block) return 0.0 >= number(); // the preview hires none
+	if(kid == preview_tkey("max_sailors") && !node.block && !scope.province && c.economy.known) return c.economy.max_sailors >= number();
 	// navy_size / num_of_heavy_ship etc. = N: the ships of the country's fleets (of that kind).
-	if((node.key == "navy_size"sv || node.key == "num_of_heavy_ship"sv || node.key == "num_of_light_ship"sv || node.key == "num_of_galley"sv ||
-			node.key == "num_of_transport"sv) && !node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
-		const std::string kind = node.key == "navy_size"sv ? std::string() : node.key.substr(7);
+	if((kid == preview_tkey("navy_size") || kid == preview_tkey("num_of_heavy_ship") || kid == preview_tkey("num_of_light_ship") || kid == preview_tkey("num_of_galley") ||
+			kid == preview_tkey("num_of_transport")) && !node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+		const std::string kind = kid == preview_tkey("navy_size") ? std::string() : node.key.substr(7);
 		double ships = 0;
 		for(auto const& army : catalog.armies) if(army.navy && army.owner == scope.country)
 			for(auto const& u : army.units) if(kind.empty() || (u.type < catalog.unit_types.size() && catalog.unit_types[u.type].kind == kind)) ++ships;
@@ -2343,13 +2765,13 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	// monthly_income = N: tax, production and trade income (approximate: tariffs, subjects' payments and gold mines' own
 	// line are not modelled; gold is counted in production).
-	if(node.key == "monthly_income"sv && !node.block && !scope.province && c.economy.known) {
+	if(kid == preview_tkey("monthly_income") && !node.block && !scope.province && c.economy.known) {
 		const double trade = scope.country < catalog.country_trade_income.size() ? catalog.country_trade_income[scope.country] : 0.0;
 		return c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade >= number();
 	}
 	// heir_religion / heir_culture = X: the heir's religion or culture is X, or (a scope) that country's state religion or
 	// primary culture. False without an heir.
-	if(node.key == "heir_religion"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("heir_religion") && !node.block && !scope.province) {
 		if(c.heir.empty()) return false;
 		if(catalog.religion_country_modifiers.contains(value) || catalog.religion_groups.contains(value) ||
 				std::ranges::any_of(catalog.countries, [&](auto const& k) { return k.religion_key == value; }))
@@ -2358,7 +2780,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		if(!who) return std::nullopt;
 		return *who && *who < catalog.countries.size() && preview_heir_religion(c) == catalog.countries[*who].religion_key;
 	}
-	if(node.key == "heir_culture"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("heir_culture") && !node.block && !scope.province) {
 		if(c.heir.empty()) return false;
 		if(catalog.culture_groups.contains(value)) return preview_heir_culture(c) == value;
 		const auto who = preview_scope_country(scope, value);
@@ -2373,42 +2795,42 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			if(catalog.owners[p] == scope.country && std::ranges::find(catalog.province_profiles[p].buildings, node.key) != catalog.province_profiles[p].buildings.end()) ++count;
 		return count >= number();
 	}
-	if(node.key == "has_global_flag"sv) return catalog.global_flags.contains(value);
-	if(node.key == "has_saved_global_event_target"sv) return catalog.event_targets.contains(value); // see the province branch
+	if(kid == preview_tkey("has_global_flag")) return catalog.global_flags.contains(value);
+	if(kid == preview_tkey("has_saved_global_event_target")) return catalog.event_targets.contains(value); // see the province branch
 	// Relations: allies, marriages, wars, subjects (scope words or tags).
-	if(node.key == "alliance_with"sv || node.key == "marriage_with"sv || node.key == "war_with"sv || node.key == "is_subject_of"sv || node.key == "overlord_of"sv ||
-			node.key == "guaranteed_by"sv) {
+	if(kid == preview_tkey("alliance_with") || kid == preview_tkey("marriage_with") || kid == preview_tkey("war_with") || kid == preview_tkey("is_subject_of") || kid == preview_tkey("overlord_of") ||
+			kid == preview_tkey("guaranteed_by")) {
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
-		if(node.key == "alliance_with"sv) return std::ranges::find(c.allies, *who) != c.allies.end();
-		if(node.key == "marriage_with"sv) return std::ranges::find(c.royal_marriages, *who) != c.royal_marriages.end();
-		if(node.key == "war_with"sv) return preview_at_war_with(catalog, scope.country, *who);
-		if(node.key == "is_subject_of"sv) return *who && c.overlord == *who;
-		if(node.key == "guaranteed_by"sv) return std::ranges::find(c.guaranteed_by, *who) != c.guaranteed_by.end();
+		if(kid == preview_tkey("alliance_with")) return std::ranges::find(c.allies, *who) != c.allies.end();
+		if(kid == preview_tkey("marriage_with")) return std::ranges::find(c.royal_marriages, *who) != c.royal_marriages.end();
+		if(kid == preview_tkey("war_with")) return preview_at_war_with(catalog, scope.country, *who);
+		if(kid == preview_tkey("is_subject_of")) return *who && c.overlord == *who;
+		if(kid == preview_tkey("guaranteed_by")) return std::ranges::find(c.guaranteed_by, *who) != c.guaranteed_by.end();
 		return *who && *who < catalog.countries.size() && catalog.countries[*who].overlord == scope.country;
 	}
 	// vassal_of / junior_union_with = X: the scope is X's vassal / the junior of X's personal union.
-	if(node.key == "vassal_of"sv || node.key == "junior_union_with"sv) {
+	if(kid == preview_tkey("vassal_of") || kid == preview_tkey("junior_union_with")) {
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
 		if(!*who || c.overlord != *who) return false;
-		return node.key == "vassal_of"sv ? c.subject_type == "vassal"sv || c.subject_type == "daimyo_vassal"sv : c.subject_type == "personal_union"sv;
+		return kid == preview_tkey("vassal_of") ? c.subject_type == "vassal"sv || c.subject_type == "daimyo_vassal"sv : c.subject_type == "personal_union"sv;
 	}
 	// The government reforms' nomad, native_mechanic and allow_migration flags (inferred from the names: the triggers
 	// are not traced in eu4.exe).
-	if(node.key == "is_nomad"sv && (yes || no) && c.government_attributes_known) return c.gov_nomad == yes;
-	if(node.key == "is_native_tribe"sv && (yes || no) && c.government_attributes_known) return c.gov_native == yes;
-	if(node.key == "is_migratory_tribe"sv && (yes || no) && c.government_attributes_known) return c.gov_migratory == yes;
-	if(node.key == "is_lesser_in_union"sv && (yes || no)) return (c.subject_type == "personal_union"sv) == yes;
-	if(node.key == "is_vassal"sv && (yes || no)) return (c.subject_type == "vassal"sv || c.subject_type == "daimyo_vassal"sv) == yes;
-	if(node.key == "ai"sv && (yes || no)) return (!preview_human(catalog, scope.country, catalog.player)) == yes;
-	if(node.key == "current_age"sv) return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
-	if(node.key == "has_regency"sv && (yes || no)) return c.regency == yes;
-	if(node.key == "has_consort_regency"sv && (yes || no)) return (c.regency && c.consort_regent) == yes;
-	if(node.key == "has_institution"sv) return std::ranges::find(c.institutions, value) != c.institutions.end();
-	if(node.key == "has_ruler_modifier"sv) return std::ranges::find(c.ruler_modifiers, value) != c.ruler_modifiers.end();
+	if(kid == preview_tkey("is_nomad") && (yes || no) && c.government_attributes_known) return c.gov_nomad == yes;
+	if(kid == preview_tkey("is_native_tribe") && (yes || no) && c.government_attributes_known) return c.gov_native == yes;
+	if(kid == preview_tkey("is_migratory_tribe") && (yes || no) && c.government_attributes_known) return c.gov_migratory == yes;
+	if(kid == preview_tkey("is_lesser_in_union") && (yes || no)) return (c.subject_type == "personal_union"sv) == yes;
+	if(kid == preview_tkey("is_vassal") && (yes || no)) return (c.subject_type == "vassal"sv || c.subject_type == "daimyo_vassal"sv) == yes;
+	if(kid == preview_tkey("ai") && (yes || no)) return (!preview_human(catalog, scope.country, catalog.player)) == yes;
+	if(kid == preview_tkey("current_age")) return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
+	if(kid == preview_tkey("has_regency") && (yes || no)) return c.regency == yes;
+	if(kid == preview_tkey("has_consort_regency") && (yes || no)) return (c.regency && c.consort_regent) == yes;
+	if(kid == preview_tkey("has_institution")) return std::ranges::find(c.institutions, value) != c.institutions.end();
+	if(kid == preview_tkey("has_ruler_modifier")) return std::ranges::find(c.ruler_modifiers, value) != c.ruler_modifiers.end();
 	// has_idea = X: an idea of a chosen group that has been taken (ideas are taken in order).
-	if(node.key == "has_idea"sv) {
+	if(kid == preview_tkey("has_idea")) {
 		for(auto const& choice : c.idea_choices) {
 			auto const& def = catalog.idea_groups[choice.group];
 			for(size_t k = 0; k < def.idea_keys.size() && k < choice.taken; ++k) if(def.idea_keys[k] == value) return true;
@@ -2422,13 +2844,13 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			for(auto const& choice : c.idea_choices) if(choice.group == group_index) return double(choice.taken) >= number();
 			return number() <= 0;
 		}
-	if(node.key == "num_of_ports"sv) {
+	if(kid == preview_tkey("num_of_ports")) {
 		double ports = 0;
 		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
 			if(catalog.owners[p] == scope.country && catalog.province_profiles[p].coastal) ++ports;
 		return ports >= number();
 	}
-	if(node.key == "senior_union_with"sv) {
+	if(kid == preview_tkey("senior_union_with")) {
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
 		return *who && *who < catalog.countries.size() && catalog.countries[*who].overlord == scope.country && catalog.countries[*who].subject_type == "personal_union"sv;
@@ -2436,31 +2858,31 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	// Mechanics with no state in the preview, as at the start where none is set: rebels, revolutions, federations,
 	// explorers and conquistadors (leaders the player or the AI recruits).
 	// has_spawned_rebels = <type>: a faction of that type has risen in the country (a province scope reads its owner).
-	if(node.key == "has_spawned_rebels"sv && !node.block) {
+	if(kid == preview_tkey("has_spawned_rebels") && !node.block) {
 		const unsigned who = scope.province && scope.province < catalog.owners.size() ? catalog.owners[scope.province] : scope.country;
 		return std::ranges::any_of(catalog.rebel_factions, [&](auto const& f) { return f.alive && f.country == who && catalog.rebel_types[f.type].key == value; });
 	}
 	// has_rebel_faction = REB | <type> (province scope): a faction rose in the province.
-	if(node.key == "has_rebel_faction"sv && !node.block && scope.province)
+	if(kid == preview_tkey("has_rebel_faction") && !node.block && scope.province)
 		return std::ranges::any_of(catalog.rebel_factions, [&](auto const& f) { return f.alive && f.province == scope.province && (value == "REB"sv || catalog.rebel_types[f.type].key == value); });
 	// num_of_rebel_controlled_provinces = N: the country's provinces REB holds.
-	if(node.key == "num_of_rebel_controlled_provinces"sv && !node.block) {
+	if(kid == preview_tkey("num_of_rebel_controlled_provinces") && !node.block) {
 		int held = 0;
 		if(catalog.rebel_country)
 			for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
 				held += catalog.owners[p] == scope.country && catalog.controllers[p] == catalog.rebel_country;
 		return double(held) >= number();
 	}
-	if(node.key == "is_revolution_target"sv || node.key == "is_revolutionary"sv ||
-			node.key == "is_federation_nation"sv || node.key == "is_federation_leader"sv)
+	if(kid == preview_tkey("is_revolution_target") || kid == preview_tkey("is_revolutionary") ||
+			kid == preview_tkey("is_federation_nation") || kid == preview_tkey("is_federation_leader"))
 		return yes || no ? std::optional<bool>(no) : std::optional<bool>(false);
-	if(node.key == "num_federation_advancements"sv || node.key == "num_of_explorers"sv ||
-			node.key == "num_of_conquistadors"sv)
+	if(kid == preview_tkey("num_federation_advancements") || kid == preview_tkey("num_of_explorers") ||
+			kid == preview_tkey("num_of_conquistadors"))
 		return number() <= 0;
-	if(node.key == "has_idea_group"sv || node.key == "full_idea_group"sv) {
+	if(kid == preview_tkey("has_idea_group") || kid == preview_tkey("full_idea_group")) {
 		for(auto const& choice : c.idea_choices) {
 			auto const& def = catalog.idea_groups[choice.group];
-			if(def.key == value) return node.key == "has_idea_group"sv || choice.taken >= def.idea_modifiers.size();
+			if(def.key == value) return kid == preview_tkey("has_idea_group") || choice.taken >= def.idea_modifiers.size();
 		}
 		return false;
 	}
@@ -2477,20 +2899,20 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		if(skill == "heir_adm"sv || skill == "heir_dip"sv || skill == "heir_mil"sv)
 			return !c.heir.empty() && double(c.heir_skills[slot(skill)]) >= number();
 	}
-	if((node.key == "religion"sv || node.key == "primary_culture"sv || node.key == "religion_group"sv || node.key == "culture_group"sv) &&
+	if((kid == preview_tkey("religion") || kid == preview_tkey("primary_culture") || kid == preview_tkey("religion_group") || kid == preview_tkey("culture_group")) &&
 			(value == "ROOT"sv || value == "FROM"sv || value == "THIS"sv)) {
 		const auto who = preview_scope_country(scope, value);
 		if(!who || !*who) return std::nullopt;
 		auto const& other = catalog.countries[*who];
-		if(node.key == "religion"sv) return c.religion_key == other.religion_key;
-		if(node.key == "primary_culture"sv) return c.culture_key == other.culture_key;
-		if(node.key == "religion_group"sv) return c.religion_group_key == other.religion_group_key;
+		if(kid == preview_tkey("religion")) return c.religion_key == other.religion_key;
+		if(kid == preview_tkey("primary_culture")) return c.culture_key == other.culture_key;
+		if(kid == preview_tkey("religion_group")) return c.religion_group_key == other.religion_group_key;
 		return c.culture_group_key == other.culture_group_key;
 	}
-	if(node.key == "has_dlc"sv) return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
-	if(node.key == "is_year"sv) return scope.year >= int(number());
+	if(kid == preview_tkey("has_dlc")) return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
+	if(kid == preview_tkey("is_year")) return scope.year >= int(number());
 	// is_month = N: the month (January 0) is at least N, on the 365-day calendar.
-	if(node.key == "is_month"sv) {
+	if(kid == preview_tkey("is_month")) {
 		const int days = catalog.start_days + int(catalog.today);
 		const int day_of_year = ((days % 365) + 365) % 365;
 		static constexpr int month_starts[12] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
@@ -2501,11 +2923,11 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	// historical_friend_with / historical_rival_with = <country>: either country's history lists the other (inferred: the
 	// history lists are read into country+0x7f8 / +0x820 by FUN_140949740; the trigger code is not traced, and 56 of the
 	// 68 listed pairs are listed on both sides).
-	if(node.key == "historical_friend_with"sv || node.key == "historical_rival_with"sv) {
+	if(kid == preview_tkey("historical_friend_with") || kid == preview_tkey("historical_rival_with")) {
 		const auto other = preview_scope_country(scope, value);
 		if(!other) return std::nullopt;
 		if(!*other || *other >= catalog.countries.size()) return false;
-		const bool friends = node.key == "historical_friend_with"sv;
+		const bool friends = kid == preview_tkey("historical_friend_with");
 		auto const& o = catalog.countries[*other];
 		auto const& mine = friends ? c.historical_friends : c.historical_rivals;
 		auto const& theirs = friends ? o.historical_friends : o.historical_rivals;
@@ -2516,63 +2938,63 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	if((value == "ROOT"sv || value == "FROM"sv || value == "PREV"sv || value == "THIS"sv) && node.key != "dynasty"sv && node.key != "is_colonial_nation_of"sv &&
 			node.key != "claim"sv && node.key != "truce_with"sv && node.key != "dominant_religion"sv)
 		return std::nullopt;
-	if(node.key == "religion"sv) return c.religion_key == value;
-	if(node.key == "religion_group"sv) return c.religion_group_key == value;
-	if(node.key == "primary_culture"sv) return c.culture_key == value;
+	if(kid == preview_tkey("religion")) return c.religion_key == value;
+	if(kid == preview_tkey("religion_group")) return c.religion_group_key == value;
+	if(kid == preview_tkey("primary_culture")) return c.culture_key == value;
 	// culture = X in a country scope: the primary culture (the trigger's documented country reading; the eu4.exe handler is
 	// not traced). 01_government_names.txt's norse entry asks it of every monarchy, so leaving it undecided ended the title
 	// search for England and others ("King Henry VI Lancaster" in 09_diplo_england_opinions).
-	if(node.key == "culture"sv) return c.culture_key == value;
-	if(node.key == "culture_group"sv) return c.culture_group_key == value;
-	if(node.key == "government"sv) return c.government_key == value;
-	if(node.key == "technology_group"sv) return c.technology_group_key == value;
-	if(node.key == "has_country_modifier"sv) return preview_has_country_modifier(c, value);
+	if(kid == preview_tkey("culture")) return c.culture_key == value;
+	if(kid == preview_tkey("culture_group")) return c.culture_group_key == value;
+	if(kid == preview_tkey("government")) return c.government_key == value;
+	if(kid == preview_tkey("technology_group")) return c.technology_group_key == value;
+	if(kid == preview_tkey("has_country_modifier")) return preview_has_country_modifier(c, value);
 	// Numeric country conditions: EU4's `key = N` holds at N or more.
 	if(!value.empty() && (std::isdigit(static_cast<unsigned char>(value[0])) || value[0] == '-' || value[0] == '.')) {
 		const double n = number();
 		const double income = c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold;
-		if(node.key == "stability"sv) return c.stability >= n;
-		if(node.key == "revanchism"sv) return c.revanchism >= n;
-		if(node.key == "prestige"sv) return c.prestige >= n;
-		if(node.key == "treasury"sv) return c.military.treasury >= n;
-		if(node.key == "corruption"sv) return c.corruption >= n;
-		if(node.key == "legitimacy"sv) return c.legitimacy >= n;
+		if(kid == preview_tkey("stability")) return c.stability >= n;
+		if(kid == preview_tkey("revanchism")) return c.revanchism >= n;
+		if(kid == preview_tkey("prestige")) return c.prestige >= n;
+		if(kid == preview_tkey("treasury")) return c.military.treasury >= n;
+		if(kid == preview_tkey("corruption")) return c.corruption >= n;
+		if(kid == preview_tkey("legitimacy")) return c.legitimacy >= n;
 		// legitimacy_or_horde_unity: horde unity for a steppe horde, legitimacy otherwise.
-		if(node.key == "legitimacy_or_horde_unity"sv)
+		if(kid == preview_tkey("legitimacy_or_horde_unity"))
 			return (preview_uses_horde_unity(catalog, c) ? c.horde_unity : c.legitimacy) >= n;
 		// crown_land_share: the crown's share of land (percent), when every estate condition was decided.
-		if(node.key == "crown_land_share"sv) {
+		if(kid == preview_tkey("crown_land_share")) {
 			if(!c.estates_known) return std::nullopt;
 			return c.crown_land >= n;
 		}
-		if(node.key == "army_tradition"sv) return c.military.army_tradition >= n;
-		if(node.key == "navy_tradition"sv) return c.navy_tradition >= n;
-		if(node.key == "absolutism"sv) return c.absolutism >= n;
-		if(node.key == "inflation"sv) return c.military.inflation >= n;
-		if(node.key == "manpower"sv) return c.military.manpower >= n * 1000.0;
-		if(node.key == "adm_power"sv) return c.military.power[0] >= n;
-		if(node.key == "dip_power"sv) return c.military.power[1] >= n;
-		if(node.key == "mil_power"sv) return c.military.power[2] >= n;
-		if(node.key == "num_of_loans"sv) return double(c.military.loans.size()) >= n;
-		if(node.key == "years_of_income"sv) return income > 0 ? c.military.treasury / (12.0 * income) >= n : c.military.treasury >= 0 && n <= 0;
-		if(node.key == "num_of_cities"sv) return double(c.owned) >= n;
-		if(node.key == "total_development"sv) return double(c.total_development) >= n;
-		if(node.key == "government_rank"sv) return double(c.rank) >= n;
-		if(node.key == "mercantilism"sv) return c.mercantilism >= n;
-		if(node.key == "republican_tradition"sv) return c.republican_tradition >= n;
-		if(node.key == "piety"sv) return c.piety >= n;
-		if(node.key == "devotion"sv) return c.devotion >= n;
-		if(node.key == "papal_influence"sv) return c.papal_influence >= n;
-		if(node.key == "horde_unity"sv) return c.horde_unity >= n;
-		if(node.key == "religious_unity"sv) return preview_religious_unity(catalog, scope.country) >= n;
-		if(node.key == "army_professionalism"sv) return c.army_professionalism >= n;
-		if(node.key == "meritocracy"sv) return c.meritocracy >= n;
-		if(node.key == "church_power"sv) return c.church_power >= n;
+		if(kid == preview_tkey("army_tradition")) return c.military.army_tradition >= n;
+		if(kid == preview_tkey("navy_tradition")) return c.navy_tradition >= n;
+		if(kid == preview_tkey("absolutism")) return c.absolutism >= n;
+		if(kid == preview_tkey("inflation")) return c.military.inflation >= n;
+		if(kid == preview_tkey("manpower")) return c.military.manpower >= n * 1000.0;
+		if(kid == preview_tkey("adm_power")) return c.military.power[0] >= n;
+		if(kid == preview_tkey("dip_power")) return c.military.power[1] >= n;
+		if(kid == preview_tkey("mil_power")) return c.military.power[2] >= n;
+		if(kid == preview_tkey("num_of_loans")) return double(c.military.loans.size()) >= n;
+		if(kid == preview_tkey("years_of_income")) return income > 0 ? c.military.treasury / (12.0 * income) >= n : c.military.treasury >= 0 && n <= 0;
+		if(kid == preview_tkey("num_of_cities")) return double(c.owned) >= n;
+		if(kid == preview_tkey("total_development")) return double(c.total_development) >= n;
+		if(kid == preview_tkey("government_rank")) return double(c.rank) >= n;
+		if(kid == preview_tkey("mercantilism")) return c.mercantilism >= n;
+		if(kid == preview_tkey("republican_tradition")) return c.republican_tradition >= n;
+		if(kid == preview_tkey("piety")) return c.piety >= n;
+		if(kid == preview_tkey("devotion")) return c.devotion >= n;
+		if(kid == preview_tkey("papal_influence")) return c.papal_influence >= n;
+		if(kid == preview_tkey("horde_unity")) return c.horde_unity >= n;
+		if(kid == preview_tkey("religious_unity")) return preview_religious_unity(catalog, scope.country) >= n;
+		if(kid == preview_tkey("army_professionalism")) return c.army_professionalism >= n;
+		if(kid == preview_tkey("meritocracy")) return c.meritocracy >= n;
+		if(kid == preview_tkey("church_power")) return c.church_power >= n;
 	}
 	// ruler/heir/consort_has_personality_ancestor = { key = X }: eu4.exe (FUN_140ce9a00) resolves both X_personality and
 	// ancestor_X_personality; which one it tests is inferred from the matching scripted effects
 	// (add_ruler_personality_ancestor ...): the ancestor one for a totemist country with Leviathan, the plain one otherwise.
-	if((node.key == "ruler_has_personality_ancestor"sv || node.key == "heir_has_personality_ancestor"sv || node.key == "consort_has_personality_ancestor"sv) &&
+	if((kid == preview_tkey("ruler_has_personality_ancestor") || kid == preview_tkey("heir_has_personality_ancestor") || kid == preview_tkey("consort_has_personality_ancestor")) &&
 			node.block && !scope.province) {
 		std::string key;
 		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling)
@@ -2580,20 +3002,20 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		if(key.empty()) return std::nullopt;
 		const bool ancestor = c.religion_key == "totemism"sv && std::ranges::find(catalog.active_dlcs, "Leviathan") != catalog.active_dlcs.end();
 		const std::string personality = (ancestor ? "ancestor_" + key : key) + "_personality";
-		if(node.key == "heir_has_personality_ancestor"sv)
+		if(kid == preview_tkey("heir_has_personality_ancestor"))
 			return !c.heir.empty() && std::ranges::find(c.heir_personalities, personality) != c.heir_personalities.end();
-		if(node.key == "consort_has_personality_ancestor"sv)
+		if(kid == preview_tkey("consort_has_personality_ancestor"))
 			return c.has_consort && std::ranges::find(c.consort_personalities, personality) != c.consort_personalities.end();
 		if(std::ranges::find(c.ruler_personalities, personality) != c.ruler_personalities.end()) return true;
 		if(c.personalities_rolled || c.regency) return false;
 		return std::nullopt;
 	}
 	// Personalities from the country history; a ruler may have others EU4 gives at the start, so a missing one is undecided.
-	if(node.key == "ruler_has_personality"sv && std::ranges::find(c.ruler_personalities, value) != c.ruler_personalities.end()) return true;
-	if(node.key == "ruler_has_personality"sv && (c.personalities_rolled || c.regency)) return false; // a regency council has none
+	if(kid == preview_tkey("ruler_has_personality") && std::ranges::find(c.ruler_personalities, value) != c.ruler_personalities.end()) return true;
+	if(kid == preview_tkey("ruler_has_personality") && (c.personalities_rolled || c.regency)) return false; // a regency council has none
 	// heir_has_personality / consort_has_personality: the rolled ones (preview_ruler_personalities_month).
-	if(node.key == "heir_has_personality"sv && !node.block) return !c.heir.empty() && std::ranges::find(c.heir_personalities, value) != c.heir_personalities.end();
-	if(node.key == "consort_has_personality"sv && !node.block) return c.has_consort && std::ranges::find(c.consort_personalities, value) != c.consort_personalities.end();
+	if(kid == preview_tkey("heir_has_personality") && !node.block) return !c.heir.empty() && std::ranges::find(c.heir_personalities, value) != c.heir_personalities.end();
+	if(kid == preview_tkey("consort_has_personality") && !node.block) return c.has_consort && std::ranges::find(c.consort_personalities, value) != c.consort_personalities.end();
 	// Rulers, heirs and consorts: ages advance from their birth days; skills, gender, claim, dynasty.
 	{
 		const auto age_of = [&](int birth, int start_age) -> std::optional<int> {
@@ -2601,25 +3023,25 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			if(start_age >= 0) return start_age + int(catalog.today) / 365;
 			return std::nullopt;
 		};
-		if((node.key == "ruler_age"sv || node.key == "heir_age"sv || node.key == "consort_age"sv) && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
-			if(node.key == "ruler_age"sv && c.ruler.empty()) return false;
-			if(node.key == "heir_age"sv && c.heir.empty()) return false;
-			if(node.key == "consort_age"sv && !c.has_consort) return false;
+		if((kid == preview_tkey("ruler_age") || kid == preview_tkey("heir_age") || kid == preview_tkey("consort_age")) && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
+			if(kid == preview_tkey("ruler_age") && c.ruler.empty()) return false;
+			if(kid == preview_tkey("heir_age") && c.heir.empty()) return false;
+			if(kid == preview_tkey("consort_age") && !c.has_consort) return false;
 			// A regency council without a birth date of its own is born on 1.1.1 (the 1444 save's Ragusa: birth_date=1.1.1),
 			// so its age is the current year.
-			if(node.key == "ruler_age"sv && c.regency && c.ruler_birth == INT_MIN) return double(int((catalog.start_days + catalog.today) / 365)) >= number();
-			const auto age = node.key == "ruler_age"sv ? age_of(c.ruler_birth, c.ruler_age) : node.key == "heir_age"sv ? age_of(c.heir_birth, c.heir_age) : age_of(c.consort_birth, -1);
+			if(kid == preview_tkey("ruler_age") && c.regency && c.ruler_birth == INT_MIN) return double(int((catalog.start_days + catalog.today) / 365)) >= number();
+			const auto age = kid == preview_tkey("ruler_age") ? age_of(c.ruler_birth, c.ruler_age) : kid == preview_tkey("heir_age") ? age_of(c.heir_birth, c.heir_age) : age_of(c.consort_birth, -1);
 			if(!age) return std::nullopt;
 			return double(*age) >= number();
 		}
-		if(node.key == "is_female"sv && (yes || no)) return !c.ruler.empty() && c.ruler_female == yes;
-		if(node.key == "has_consort"sv && (yes || no)) return c.has_consort == yes;
-		if(node.key == "has_female_heir"sv && (yes || no)) return !c.heir.empty() && c.heir_female == yes;
-		if(node.key == "has_female_consort"sv && (yes || no)) return c.has_consort && c.consort_female == yes;
-		if(node.key == "heir_claim"sv && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) return !c.heir.empty() && c.heir_claim >= number();
-		if((node.key == "heir_adm"sv || node.key == "heir_dip"sv || node.key == "heir_mil"sv) && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0])))
-			return !c.heir.empty() && double(c.heir_skills[node.key == "heir_adm"sv ? 0 : node.key == "heir_dip"sv ? 1 : 2]) >= number();
-		if(node.key == "dynasty"sv) {
+		if(kid == preview_tkey("is_female") && (yes || no)) return !c.ruler.empty() && c.ruler_female == yes;
+		if(kid == preview_tkey("has_consort") && (yes || no)) return c.has_consort == yes;
+		if(kid == preview_tkey("has_female_heir") && (yes || no)) return !c.heir.empty() && c.heir_female == yes;
+		if(kid == preview_tkey("has_female_consort") && (yes || no)) return c.has_consort && c.consort_female == yes;
+		if(kid == preview_tkey("heir_claim") && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) return !c.heir.empty() && c.heir_claim >= number();
+		if((kid == preview_tkey("heir_adm") || kid == preview_tkey("heir_dip") || kid == preview_tkey("heir_mil")) && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0])))
+			return !c.heir.empty() && double(c.heir_skills[kid == preview_tkey("heir_adm") ? 0 : kid == preview_tkey("heir_dip") ? 1 : 2]) >= number();
+		if(kid == preview_tkey("dynasty")) {
 			if(c.ruler.empty()) return false;
 			if(value == "ROOT"sv || value == "FROM"sv || value == "THIS"sv) {
 				const auto who = preview_scope_country(scope, value);
@@ -2630,34 +3052,34 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		}
 	}
 	// Advisors: an employed one of a type; has_adm/dip/mil_advisor; employed_advisor = { category type culture religion is_female/is_male }.
-	if(node.key == "advisor"sv) return std::ranges::any_of(c.advisors, [&](auto const& a) { return a && a->type == value; });
-	if((node.key == "has_adm_advisor"sv || node.key == "has_dip_advisor"sv || node.key == "has_mil_advisor"sv) && (yes || no))
-		return c.advisors[node.key == "has_adm_advisor"sv ? 0 : node.key == "has_dip_advisor"sv ? 1 : 2].has_value() == yes;
-	if(node.key == "has_ruler"sv && (yes || no)) return !c.ruler.empty() == yes;
+	if(kid == preview_tkey("advisor")) return std::ranges::any_of(c.advisors, [&](auto const& a) { return a && a->type == value; });
+	if((kid == preview_tkey("has_adm_advisor") || kid == preview_tkey("has_dip_advisor") || kid == preview_tkey("has_mil_advisor")) && (yes || no))
+		return c.advisors[kid == preview_tkey("has_adm_advisor") ? 0 : kid == preview_tkey("has_dip_advisor") ? 1 : 2].has_value() == yes;
+	if(kid == preview_tkey("has_ruler") && (yes || no)) return !c.ruler.empty() == yes;
 	// has_ruler = "Name": the ruler's name (quotes stripped).
-	if(node.key == "has_ruler"sv && !node.block) {
+	if(kid == preview_tkey("has_ruler") && !node.block) {
 		std::string name = value;
 		std::erase(name, '"');
 		return !c.ruler.empty() && c.ruler == preview_script_text(name);
 	}
-	if(node.key == "has_heir"sv && (yes || no)) return !c.heir.empty() == yes;
+	if(kid == preview_tkey("has_heir") && (yes || no)) return !c.heir.empty() == yes;
 	// uses_devotion: a reform has has_devotion (theocracies). seize_land's ai_will_do x 0 with no heir: the theocracies
 	// (Alsace, Augsburg, Magdeburg, Riga ...) keep their estates' land in the 1445 save.
-	if(node.key == "uses_devotion"sv && (yes || no) && c.gov_known) return c.gov_devotion == yes;
-	if(node.key == "is_emperor"sv && (yes || no)) return c.is_emperor == yes;
-	if(node.key == "is_elector"sv && (yes || no)) return c.is_elector == yes;
-	if(node.key == "was_tag"sv) return false; // tag changes are not modelled: no country has had another tag
+	if(kid == preview_tkey("uses_devotion") && (yes || no) && c.gov_known) return c.gov_devotion == yes;
+	if(kid == preview_tkey("is_emperor") && (yes || no)) return c.is_emperor == yes;
+	if(kid == preview_tkey("is_elector") && (yes || no)) return c.is_elector == yes;
+	if(kid == preview_tkey("was_tag")) return false; // tag changes are not modelled: no country has had another tag
 	// Factions come from the reforms' factions lists (attributes "faction:<name>"). has_faction = X: the government has it.
 	// faction_in_power = X: false without factions; their influence is not modelled, so otherwise undecided.
-	if((node.key == "has_faction"sv || node.key == "faction_in_power"sv) && !node.block && c.government_attributes_known) {
+	if((kid == preview_tkey("has_faction") || kid == preview_tkey("faction_in_power")) && !node.block && c.government_attributes_known) {
 		const bool has = std::ranges::find(c.government_attributes, "faction:" + value) != c.government_attributes.end();
-		if(node.key == "has_faction"sv || !has) return has;
+		if(kid == preview_tkey("has_faction") || !has) return has;
 		return std::nullopt;
 	}
 	// has_government_mechanic = X: a reform of the country grants the mechanic (government_abilities).
-	if(node.key == "has_government_mechanic"sv && !node.block && c.government_attributes_known)
+	if(kid == preview_tkey("has_government_mechanic") && !node.block && c.government_attributes_known)
 		return std::ranges::find(c.government_attributes, "mechanic:" + value) != c.government_attributes.end();
-	if(node.key == "has_government_attribute"sv && c.government_attributes_known) {
+	if(kid == preview_tkey("has_government_attribute") && c.government_attributes_known) {
 		// The reforms' flags count as attributes too: estate_church_heir_shrine's is_valid needs heir (43 Fetishist
 		// countries hold it in the 1445 save).
 		if(value == "heir"sv) return c.gov_heir;
@@ -2675,7 +3097,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	// dominant_religion = X: the religion with the most development among the country's provinces (a tie is undecided;
 	// the rule is inferred from the game's description, not traced).
-	if(node.key == "dominant_religion"sv && !node.block && !scope.province && c.owned) {
+	if(kid == preview_tkey("dominant_religion") && !node.block && !scope.province && c.owned) {
 		std::unordered_map<std::string, double> weight;
 		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
 			if(catalog.owners[p] == scope.country) {
@@ -2696,17 +3118,17 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		return best == value;
 	}
 	// revolt_percentage = F: rebels are not modelled (no province is rebel-held).
-	if(node.key == "revolt_percentage"sv && !node.block) return 0.0 >= number();
+	if(kid == preview_tkey("revolt_percentage") && !node.block) return 0.0 >= number();
 	// is_emperor_of_china: the catalog's Emperor of China (set at the start from history, kept by saves).
-	if(node.key == "is_emperor_of_china"sv && (yes || no)) return (catalog.celestial_emperor && catalog.countries.data() + catalog.celestial_emperor == &c) == yes;
-	if(node.key == "is_part_of_hre"sv || node.key == "dominant_religion"sv || node.key == "is_emperor_of_china"sv)
+	if(kid == preview_tkey("is_emperor_of_china") && (yes || no)) return (catalog.celestial_emperor && catalog.countries.data() + catalog.celestial_emperor == &c) == yes;
+	if(kid == preview_tkey("is_part_of_hre") || kid == preview_tkey("dominant_religion") || kid == preview_tkey("is_emperor_of_china"))
 		if(const auto found = c.start_facts.find(node.key); found != c.start_facts.end() && !found->second.empty()) return found->second == value;
 	// The subject's type (common/subject_types key); a country that is nobody's subject is no subject of any type.
-	if(node.key == "is_subject_of_type"sv) return c.overlord != 0 && c.subject_type == value;
-	if(node.key == "is_march"sv && (yes || no)) return (c.overlord != 0 && c.subject_type == "march"sv) == yes;
+	if(kid == preview_tkey("is_subject_of_type")) return c.overlord != 0 && c.subject_type == value;
+	if(kid == preview_tkey("is_march") && (yes || no)) return (c.overlord != 0 && c.subject_type == "march"sv) == yes;
 	// Estates: loyalty and influence at N or more, and timed influence modifiers.
 	// estate_territory = { estate territory }: the estate's land share (percent) is at least territory.
-	if(node.key == "estate_territory"sv && node.block) {
+	if(kid == preview_tkey("estate_territory") && node.block) {
 		std::string estate; double share = 0;
 		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
 			if(doc.nodes[part].key == "estate"sv) estate = doc.nodes[part].value;
@@ -2717,7 +3139,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		const size_t e = size_t(at - c.estate_keys.begin());
 		return (e < c.estate_land.size() ? c.estate_land[e] : 0.0) >= share;
 	}
-	if((node.key == "estate_loyalty"sv || node.key == "estate_influence"sv || node.key == "has_estate_influence_modifier"sv) && node.block) {
+	if((kid == preview_tkey("estate_loyalty") || kid == preview_tkey("estate_influence") || kid == preview_tkey("has_estate_influence_modifier")) && node.block) {
 		std::string estate, desc;
 		double amount = 0;
 		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
@@ -2731,7 +3153,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			if(doc.nodes[part].key == "less_than"sv && doc.nodes[part].value == "yes"sv) less_than = true;
 		const auto holds = [&](size_t e) {
 			double v = 0;
-			if(node.key == "estate_loyalty"sv) v = e < c.estate_loyalty.size() ? c.estate_loyalty[e] : 0.0;
+			if(kid == preview_tkey("estate_loyalty")) v = e < c.estate_loyalty.size() ? c.estate_loyalty[e] : 0.0;
 			else {
 				v = e < c.estate_influence.size() ? c.estate_influence[e] : 0.0;
 				for(auto const& m : c.estate_influence_modifiers) if(m.estate == e) v += m.influence;
@@ -2748,16 +3170,16 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		const auto at = std::ranges::find(c.estate_keys, estate);
 		if(at == c.estate_keys.end()) return false;
 		const size_t e = size_t(at - c.estate_keys.begin());
-		if(node.key == "has_estate_influence_modifier"sv)
+		if(kid == preview_tkey("has_estate_influence_modifier"))
 			return std::ranges::any_of(c.estate_influence_modifiers, [&](auto const& m) { return m.estate == e && m.desc == desc; });
 		return holds(e);
 	}
-	if(node.key == "has_estate"sv) return std::ranges::find(c.estate_keys, value) != c.estate_keys.end();
+	if(kid == preview_tkey("has_estate")) return std::ranges::find(c.estate_keys, value) != c.estate_keys.end();
 	// num_of_powerful_estates = N (FUN_140cc4f60 / FUN_140cc54f0): at least N of the country's estates have influence of
 	// 70 or more (the literal 70000 in thousandths; no define). Influence as estate_influence reads it (the base with the
 	// development share, plus the influence modifiers). With estates not all decided at the start, a count short of N
 	// stays undecided.
-	if(node.key == "num_of_powerful_estates"sv && !node.block && !value.empty()) {
+	if(kid == preview_tkey("num_of_powerful_estates") && !node.block && !value.empty()) {
 		const double n = std::atof(value.c_str());
 		int count = 0;
 		for(size_t e = 0; e < c.estate_keys.size(); ++e) {
@@ -2772,9 +3194,9 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	// Estate agendas and crown land interactions: has_any_estates, has_any_active_estate_agenda (an agenda started by
 	// start_estate_agenda and not yet completed), can_use_crown_land_interaction = key (its cooldown has passed and its
 	// trigger holds; summon_the_diet's ai_will_do asks it of seize_land).
-	if(node.key == "has_any_estates"sv && (yes || no)) return !c.estate_keys.empty() == yes;
-	if(node.key == "has_any_active_estate_agenda"sv && (yes || no)) return (c.active_agenda >= 0) == yes;
-	if(node.key == "can_use_crown_land_interaction"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("has_any_estates") && (yes || no)) return !c.estate_keys.empty() == yes;
+	if(kid == preview_tkey("has_any_active_estate_agenda") && (yes || no)) return (c.active_agenda >= 0) == yes;
+	if(kid == preview_tkey("can_use_crown_land_interaction") && !node.block && !scope.province) {
 		const auto it = std::ranges::find_if(catalog.crown_land_interactions, [&](auto const& x) { return x.key == value; });
 		if(it == catalog.crown_land_interactions.end()) return std::nullopt;
 		if(const auto ready = c.interaction_ready.find(value); ready != c.interaction_ready.end() && ready->second > int(catalog.today)) return false;
@@ -2782,29 +3204,29 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		return preview_eval_trigger(*catalog.event_documents[it->document], it->trigger, scope);
 	}
 	// is_great_power: among the ranked great powers (preview_rank_great_powers); undecided before the first ranking.
-	if(node.key == "is_great_power"sv && (yes || no)) {
+	if(kid == preview_tkey("is_great_power") && (yes || no)) {
 		if(catalog.great_powers.empty()) return std::nullopt;
 		return (std::ranges::find(catalog.great_powers, scope.country) != catalog.great_powers.end()) == yes;
 	}
-	if(node.key == "is_subject"sv && (yes || no)) {
+	if(kid == preview_tkey("is_subject") && (yes || no)) {
 		auto const& subjects = catalog.economy_constants.is_subject;
 		return (scope.country < subjects.size() && subjects[scope.country]) == yes;
 	}
 	// has_reform also holds for the government's basic reform (common/governments basic_reform: monarchy_mechanic ...), which
 	// every country of that government has without listing it; zz_default_government_names.txt names monarchies by it.
-	if(node.key == "has_reform"sv) {
+	if(kid == preview_tkey("has_reform")) {
 		if(std::ranges::find(c.reform_keys, value) != c.reform_keys.end()) return true;
 		const auto basic = catalog.basic_reform_of.find(c.government_key);
 		return basic != catalog.basic_reform_of.end() && basic->second == value;
 	}
-	if(node.key == "exists"sv) {
+	if(kid == preview_tkey("exists")) {
 		if(yes || no) return (c.owned > 0) == yes;
 		for(auto const& other : catalog.countries) if(other.tag == value) return other.owned > 0;
 		return false;
 	}
 	// had_recent_war = N (eu4.exe FUN_140c86d70): true at war (country byte +0x289b); otherwise the whole months from the
 	// last war's end to today (year x 12 + month), divided by 12 and truncated, are at most N.
-	if(node.key == "had_recent_war"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("had_recent_war") && !node.block && !scope.province) {
 		if(std::ranges::any_of(catalog.wars, [&](auto const& w) {
 				return std::ranges::find(w.attackers, scope.country) != w.attackers.end() || std::ranges::find(w.defenders, scope.country) != w.defenders.end(); }))
 			return true;
@@ -2819,27 +3241,27 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		const int last = c.last_war_ended == INT_MIN ? 365 : c.last_war_ended; // 1.1.1
 		return double((months(catalog.start_days + int(catalog.today)) - months(last)) / 12) <= number();
 	}
-	if(node.key == "is_at_war"sv && (yes || no))
+	if(kid == preview_tkey("is_at_war") && (yes || no))
 		return std::ranges::any_of(catalog.wars, [&](auto const& w) {
 			return std::ranges::find(w.attackers, scope.country) != w.attackers.end() || std::ranges::find(w.defenders, scope.country) != w.defenders.end(); }) == yes;
-	if(node.key == "adm_tech"sv || node.key == "dip_tech"sv || node.key == "mil_tech"sv) {
-		const size_t tree = node.key == "adm_tech"sv ? 0 : node.key == "dip_tech"sv ? 1 : 2;
+	if(kid == preview_tkey("adm_tech") || kid == preview_tkey("dip_tech") || kid == preview_tkey("mil_tech")) {
+		const size_t tree = kid == preview_tkey("adm_tech") ? 0 : kid == preview_tkey("dip_tech") ? 1 : 2;
 		return double(c.tech[tree]) >= number();
 	}
-	if(node.key == "is_or_was_tag"sv) return c.tag == value; // tag changes are not simulated
-	if(node.key == "overextension_percentage"sv) return c.overextension >= number(); // a fraction: 1 is 100%
+	if(kid == preview_tkey("is_or_was_tag")) return c.tag == value; // tag changes are not simulated
+	if(kid == preview_tkey("overextension_percentage")) return c.overextension >= number(); // a fraction: 1 is 100%
 	// is_colonial_nation_of = X: the country is X's colonial nation (a subject of a colony type).
-	if(node.key == "is_colonial_nation_of"sv && !node.block && !scope.province) {
+	if(kid == preview_tkey("is_colonial_nation_of") && !node.block && !scope.province) {
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
 		return *who && c.overlord == *who && (c.subject_type == "colony"sv || c.subject_type == "crown_colony"sv ||
 			c.subject_type == "self_governing_colony"sv || c.subject_type == "private_enterprise"sv); // as is_colonial_nation
 	}
-	if(node.key == "is_colonial_nation"sv && (yes || no))
+	if(kid == preview_tkey("is_colonial_nation") && (yes || no))
 		return (c.subject_type == "colony"sv || c.subject_type == "crown_colony"sv || c.subject_type == "private_enterprise"sv ||
 			c.subject_type == "self_governing_colony"sv) == yes;
 	// claim = <country> in country scope (cb_conquest's prerequisite): the scope country claims a province the other owns.
-	if(node.key == "claim"sv) {
+	if(kid == preview_tkey("claim")) {
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
 		if(catalog.owner_index && *who < catalog.owner_index->size()) {
@@ -2851,25 +3273,25 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			if(catalog.owners[p] == *who && std::ranges::find(catalog.province_profiles[p].claim_countries, scope.country) != catalog.province_profiles[p].claim_countries.end()) return true;
 		return false;
 	}
-	if(node.key == "truce_with"sv) {
+	if(kid == preview_tkey("truce_with")) {
 		const auto who = preview_scope_country(scope, value);
 		if(!who) return std::nullopt;
 		return std::ranges::any_of(catalog.truces, [&](auto const& t) {
 			return t.until > catalog.today && ((t.first == scope.country && t.second == *who) || (t.second == scope.country && t.first == *who)); });
 	}
-	if(node.key == "owns_core_province"sv || node.key == "is_core"sv) {
+	if(kid == preview_tkey("owns_core_province") || kid == preview_tkey("is_core")) {
 		const auto id = unsigned(number());
 		for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
 			if(catalog.province_profiles[p].original_id != id) continue;
 			auto const& cores = catalog.province_profiles[p].core_countries;
 			const bool core = std::ranges::find(cores, scope.country) != cores.end();
-			return node.key == "is_core"sv ? core : core && catalog.owners[p] == scope.country;
+			return kid == preview_tkey("is_core") ? core : core && catalog.owners[p] == scope.country;
 		}
 		return false;
 	}
-	if(node.key == "owns"sv || node.key == "capital"sv) {
+	if(kid == preview_tkey("owns") || kid == preview_tkey("capital")) {
 		const auto id = unsigned(number());
-		if(node.key == "capital"sv) return c.capital < catalog.province_profiles.size() && catalog.province_profiles[c.capital].original_id == id;
+		if(kid == preview_tkey("capital")) return c.capital < catalog.province_profiles.size() && catalog.province_profiles[c.capital].original_id == id;
 		for(size_t p = 1; p < catalog.owners.size(); ++p)
 			if(catalog.province_profiles[p].original_id == id) return catalog.owners[p] == scope.country;
 		return false;
