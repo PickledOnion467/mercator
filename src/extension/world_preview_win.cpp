@@ -4032,13 +4032,32 @@ struct preview {
 		auto const& rgb8 = catalog.dynasty_colors[slot->second % catalog.dynasty_colors.size()];
 		return eu4_float_color(float(rgb8[0]) / 255.f, float(rgb8[1]) / 255.f, float(rgb8[2]) / 255.f);
 	}
+	// EU4's devastation map mode (button GFX_mapmode_devastation): case 0x3f of FUN_1412f0b40. Each province starts grey,
+	// 141fd54c8 (0.5, 0.5, 0.5). A devastated one is coloured by its devastation (three colour calls whose float operands
+	// are not read: Mercator mixes the grey towards red (1, 0, 0) by devastation / 100, after MAPMODE_DEVASTATION_DESC's
+	// "the brighter red, the more devastated"); otherwise an owned one whose state is prosperous (FUN_140abbec0, taken to
+	// be prosperity at 100) is green, 141fd5618 (0.2, 0.85, 0.2). Applied to owned provinces only, as the other modes here.
+	uint32_t devastation_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		const double d = id < catalog.province_devastation.size() ? catalog.province_devastation[id] : 0.0;
+		if(d > 0.0) {
+			const float t = float(std::clamp(d / 100.0, 0.0, 1.0));
+			return eu4_float_color(0.5f + 0.5f * t, 0.5f - 0.5f * t, 0.5f - 0.5f * t);
+		}
+		const unsigned owner = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+		if(owner && id < catalog.province_profiles.size()) {
+			const auto found = catalog.state_prosperity.find(catalog.province_profiles[id].area_key + "|" + std::to_string(owner));
+			if(found != catalog.state_prosperity.end() && found->second >= 100.0) return eu4_float_color(0.2f, 0.85f, 0.2f);
+		}
+		return eu4_float_color(0.5f, 0.5f, 0.5f);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
 	bool relations_dirty = true;
 	void refresh_relations_map(bool force = false) {
 		if(data.synthetic || (map_mode != preview_map_mode::relations && map_mode != preview_map_mode::coalition &&
-			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty)) return;
+			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty && map_mode != preview_map_mode::devastation)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4056,6 +4075,7 @@ struct preview {
 				continue;
 			}
 			if(map_mode == preview_map_mode::dynasty) { colors[id] = dynasty_color(id); continue; }
+			if(map_mode == preview_map_mode::devastation) { colors[id] = devastation_color(id); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
 			if(focus && coalition && id < stripes.size()) stripes[id] = coalition_stripe(id, focus);
@@ -9735,7 +9755,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.choose_country(france);
 					for(const auto mode : {preview_map_mode::empire, preview_map_mode::relations, preview_map_mode::coalition, preview_map_mode::institutions,
 						preview_map_mode::dynasty, preview_map_mode::religions, preview_map_mode::cultures, preview_map_mode::trade,
-						preview_map_mode::goods, preview_map_mode::political}) {
+						preview_map_mode::goods, preview_map_mode::devastation, preview_map_mode::political}) {
 						view.select_map_mode(mode);
 						view.draw();
 						// Political too, now with France as the player (the run's first capture has no country, so no fog).
@@ -9894,6 +9914,24 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								view.draw();
 								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-area-prosperity.bmp"));
 								view.activate_ui({preview_ui_action::area_view, 0});
+								// The devastation map mode: Paris's prosperous state green, a devastated province red, others grey.
+								cat.state_prosperity[key] = 100.0;
+								size_t rouen_id = 1;
+								while(rouen_id < cat.province_profiles.size() && !(rouen_id < cat.owners.size() && cat.owners[rouen_id] == unsigned(france) &&
+									cat.province_profiles[rouen_id].area_key != cat.province_profiles[paris].area_key)) ++rouen_id;
+								require(rouen_id < cat.province_profiles.size(), "No French province outside Paris's area");
+								const auto* rouen = &rouen_id;
+								cat.province_devastation.resize(cat.owners.size(), 0.0);
+								const auto saved_devastation = cat.province_devastation[*rouen];
+								cat.province_devastation[*rouen] = 50.0;
+								view.select_map_mode(preview_map_mode::devastation);
+								view.draw();
+								auto const& devastation_palette = cat.palettes[unsigned(preview_map_mode::devastation) - 2];
+								require(devastation_palette[paris] == view.eu4_float_color(0.2f, 0.85f, 0.2f) &&
+									devastation_palette[*rouen] == view.eu4_float_color(0.75f, 0.25f, 0.25f), "The devastation map mode's colours are wrong");
+								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-devastation.bmp"));
+								view.select_map_mode(preview_map_mode::political);
+								cat.province_devastation[*rouen] = saved_devastation;
 								cat.state_prosperity.erase(key);
 								if(!had_state) cat.states.erase(key);
 								view.selected = before;

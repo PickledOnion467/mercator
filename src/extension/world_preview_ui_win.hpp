@@ -425,7 +425,7 @@ public:
 		{56, "GFX_mapmode_tradevalue", "MAPMODE_TRADE_VALUE", preview_map_mode::count},
 		{61, "GFX_mapmode_trade_leagues", "MAPMODE_TRADE_LEAGUES", preview_map_mode::count},
 		{62, "GFX_mapmode_great_powers", "MAPMODE_GREAT_POWERS", preview_map_mode::count},
-		{63, "GFX_mapmode_devastation", "MAPMODE_DEVASTATION", preview_map_mode::count},
+		{63, "GFX_mapmode_devastation", "MAPMODE_DEVASTATION", preview_map_mode::devastation},
 		{64, "GFX_mapmode_patriarchs", "MAPMODE_PATRIARCHS", preview_map_mode::count},
 		{67, "GFX_mapmode_super_region", "MAPMODE_SUPER_REGION", preview_map_mode::superregions},
 		{69, "GFX_mapmode_revolution", "MAPMODE_REVOLUTION", preview_map_mode::count},
