@@ -2532,38 +2532,42 @@ an infantry type, the infantry share goes to cavalry: Anbennar's centaurs raise 
 regiment whose type the country lacks is not created. Each created regiment counts 400 toward the manpower draw.
 Each regiment's home comes from the linked list at country +0x14b0 -> +0x338, taken in turn and wrapping.
 
-Grouping and placement (FUN_1403763a0, not implemented):
-- Army size cap FUN_1403ed2f0 = 15 x (1 + country +0x2440 -> +0x8c) x (1 + min(50, modifier at +0xd18) / 100).
-  The armies number regiments / cap, rounded up.
-- The first army goes to the capital (+0x14b8) when the capital's owner is the country, else to the first province of
-  the +0x1348 list.
-- Then for each entry of the country list +0x13d8 that passes FUN_14019c850 or holds more than 5 provinces:
-  count / 8 armies (at least 1), one fewer for the capital's own list (+0x14b0 -> +0x338). This stops once enough
-  armies exist and their capacity covers the regiments.
-- Each army's province is FUN_140375de0's pick among that list's unused provinces, by the highest score:
-  - start from supply limit (FUN_1409fbce0, the TERRAIN_COLON tooltip) + 2000 x fort level (+0x2de0) + 1000;
-  - x 1.5 when the province's +0x468 tag differs from the country's;
-  - + 10000 for each non-sea neighbour (adjacency type != 3) whose owner is a foreign country that is either in the
-    country's list +0x1548 or not one of the special tags REB/PIR/NAT.
-  The army's capacity is the summed (province +0x3e4 + the capital's value) / 1000, divided by 10 for a province
-  without +0x2e0.
-- Leftover regiments go into extra armies picked from the capital's list.
-- Regiments are then spread over the armies in proportion to their capacity (from line 350 of the decompile on).
+Grouping and placement (FUN_1403763a0, not implemented; corrected 2026-12-15):
+- Nothing happens below 1 regiment. The army size cap FUN_1403ed2f0 is 15 x (1 + country +0x2440 -> +0x8c) x
+  (1 + min(50, modifier at +0xd18) / 100). The armies needed number regiments / cap, rounded up.
+- The first army goes to the capital (+0x14b8) when the capital's owner is the country. Otherwise it goes to the first
+  owned province (+0x1348), and with none, nothing is placed. Its weight is the capital block's capacity (below).
+  The supply sum starts at the capital's supply limit.
+- Blocks are the country's controller areas (+0x13d8, written by FUN_14019b340 "SetControllerArea": contiguous
+  controlled provinces), in list order. They are visited until there are enough armies and the supply sum covers
+  the regiments.
+- A block takes part when it has more than 5 provinces, or when FUN_14019c850 holds: one of its provinces borders a
+  country that has this country in its +0x1548 list, or a REB/PIR/NAT side is involved (neighbour or self). The
+  +0x1548 list is taken to be the countries at war with it (not traced).
+- A taking-part block gets count / 8 armies (at least 1), one fewer for the capital's block (+0x14b0 -> +0x338).
+- Each army goes to FUN_140375de0's pick among the block's provinces not yet used (the capital counts as used), the
+  highest score:
+  - supply limit (FUN_1409fbce0, the TERRAIN_COLON tooltip) + 2000 x fort level (+0x2de0) + 1000;
+  - x 1.5 when the province's +0x468 tag (taken to be the controller) is not the country;
+  - + 10000 per non-sea neighbour (adjacency type != 3) whose owner is another country that has this country in its
+    +0x1548 list, or when a REB/PIR/NAT side is involved.
+  The army's weight is the block's summed base tax (province +0x3e4, "SetBaseTax"), plus at the capital a value from
+  the country object at +0x9a78 (+0x1c, unidentified), / 1000. It also adds the pick's supply limit when the block
+  borders a hostile country. The weight is divided by 10 when the picked province has no state (+0x2e0, "SetState":
+  a territory).
+- After each army the supply sum grows by its province's supply limit. With country +0x13e8 nonzero (unidentified),
+  grouping also stops when regiments / it < 10.
+- Armies still missing are added in the capital's block in the same way.
+- Regiments are then shared out (lines 350-560 of the decompile). Each army, in placement order, gets weight x
+  regiments / total weight, at most its location's supply limit and at least 1. It takes artillery while under the
+  artillery share, then cavalry while under the cavalry share, then infantry. When all three lists are empty it creates
+  a new regiment of the first type the country has. Regiments left after every army go to the country's first army
+  (country +0xd18).
 
-Identified since: +0x13d8 is the country's list of controller areas. Its writer FUN_14019b340 logs
-"SetControllerArea" (province.cpp), so the entries are taken to be the contiguous blocks of provinces the country
-controls, each a province list. FUN_14019c850 returns true when a province of the block has a neighbour, or a unit
-location in the province's +0x350 list, belonging to another country other than REB. So the rule is: every
-controlled block that borders a foreign country, or has more than 5 provinces, gets count / 8 armies (at least one;
-one fewer for the capital's block, which +0x14b0 -> +0x338 is taken to be). Still unidentified: the +0x1548 list
-(foreign tags in it count even when special), and province +0x3e4 and +0x2e0 (capacity).
-The split (lines 350-560 of the decompile): each army, in placement order, gets its capacity share
-(capacity x regiments / total capacity), at most the location's supply limit and at least 1. It takes artillery while
-under the artillery share, then cavalry while under the cavalry share, then infantry. When all three lists are empty,
-it creates a new regiment of the first type the country has. Regiments left after every army go to the country's
-first army (country +0xd18). Mercator still places start armies at the capital and
-the next most developed provinces, and gives regiments homes in descending base manpower. So Anbennar's setup
-kill_units at I78's 5146 and 5134 finds no units there (Harbor #486).
+Still unidentified: +0x13e8, the block list's order, the +0x1548 list (taken to be countries at war), and the
+capital value at +0x9a78. Mercator still places start armies at the capital and the next most developed provinces,
+and gives regiments homes in descending base manpower. So Anbennar's setup kill_units at I78's 5146 and 5134 finds no
+units there (Harbor #486).
 
 ## Army tradition: maintained forts, and rulers' skills in upper case
 
