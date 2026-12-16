@@ -632,135 +632,10 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 }
 // The long chain of the trigger evaluator, apart from its commonest leaves and AND/OR/NOT (preview_eval_trigger_node_impl).
 // Kept out of line: its stack frame is large, and nested AND/OR/NOT then recurse through the small frame only.
-__declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope);
-inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope) {
-	auto const& node = doc.nodes[index];
-	auto const& catalog = *scope.catalog;
-	auto const& c = catalog.countries[scope.country];
-	std::string value = node.value;
-	std::erase(value, '"');
-	const bool yes = value == "yes"sv, no = value == "no"sv;
-	const auto number = [&] { return std::atof(value.c_str()); };
-	// Fast path: the commonest leaves (has_dlc, tag, religion, flags ... are most calls in the monthly rolls) answered
-	// before the long chain below, with the same answers it gives.
-	if(!node.block) {
-		auto const& k = node.key;
-		if(k == "has_dlc"sv) return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
-		if(k == "is_year"sv) return scope.year >= int(number());
-		// Game-setup facts, fixed for a normal game: no Random New World, no custom nation, no tutorial, end-game tags allowed
-		// (the default game rule), and the game has started once rules run.
-		if(k == "is_random_new_world"sv || k == "is_playing_custom_nation"sv || k == "is_tutorial_active"sv || k == "end_game_tags_blocked"sv) return no;
-		if(k == "has_game_started"sv) return yes;
-		// max_manpower = N: maximum manpower of at least N thousand.
-		if(k == "max_manpower"sv && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) return c.economy.max_manpower / 1000.0 >= number();
-		// have_had_reform = X: X is among the reforms in effect (the reform history is not kept: an approximation that misses
-		// reforms since replaced).
-		if(k == "have_had_reform"sv && !scope.province) return std::ranges::find(c.reform_keys, value) != c.reform_keys.end();
-		if(!scope.province && !(value == "ROOT"sv || value == "FROM"sv || value == "PREV"sv || value == "THIS"sv)) {
-			if(k == "tag"sv || k == "TAG"sv) return c.tag == value;
-			if(k == "religion"sv) return c.religion_key == value;
-			if(k == "has_country_flag"sv) return preview_has_country_flag(c, value);
-			if(k == "was_tag"sv) return false; // tag changes are not modelled
-			if(k == "has_country_modifier"sv) return preview_has_country_modifier(c, value);
-			if(k == "primary_culture"sv) return c.culture_key == value;
-			if(k == "has_reform"sv) { // with the government's basic reform, as the trigger below
-				if(std::ranges::find(c.reform_keys, value) != c.reform_keys.end()) return true;
-				const auto basic = catalog.basic_reform_of.find(c.government_key);
-				return basic != catalog.basic_reform_of.end() && basic->second == value;
-			}
-			if(k == "culture_group"sv) return c.culture_group_key == value;
-			if(k == "religion_group"sv) return c.religion_group_key == value;
-		}
-	}
-	// Hot leaves whose only branch is far down the chain below (has_estate, government, is_at_war ...: many of the crown
-	// land interactions' and decisions' checks), answered here with the answers those branches give. Ahead of the chain's
-	// generic branches only where none of them applies: those need a province scope, a numeric or ROOT/FROM/PREV/THIS
-	// value, or a key that names an advisor type or a scripted trigger. MERCATOR_SLOW_TRIGGERS=1 turns this off, to check
-	// that the answers are the same.
-	static const bool slow_triggers = std::getenv("MERCATOR_SLOW_TRIGGERS") != nullptr;
-	// average_home_autonomy (the country's saved average_home_autonomy): the plain mean of the autonomy of its provinces
-	// on the capital's continent. The 1445 save's values (MAL 19.346, KHM 2.973, MAJ 0.125) sit closer to a plain mean
-	// than to one weighted by development; the eu4.exe function is not traced.
-	if(node.key == "average_home_autonomy"sv && !node.block && !scope.province && !value.empty() && (std::isdigit(static_cast<unsigned char>(value[0])) || value[0] == '.')) {
-		double sum = 0;
-		int count = 0;
-		const auto home = c.capital && c.capital < catalog.province_profiles.size() ? catalog.province_profiles[c.capital].continent : 0;
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
-			if(catalog.owners[p] != scope.country) continue;
-			if(home && catalog.province_profiles[p].continent && catalog.province_profiles[p].continent != home) continue;
-			sum += catalog.province_profiles[p].local_autonomy;
-			++count;
-		}
-		return (count ? sum / count : 0.0) >= std::atof(value.c_str());
-	}
-	// heir_dynasty = <name>: the heir's dynasty (none without an heir).
-	if(node.key == "heir_dynasty"sv && !node.block && !scope.province) return !c.heir.empty() && c.heir_dynasty == preview_script_text(value);
-	if(node.key == "has_disaster_progress"sv && node.block) {
-		std::string_view which;
-		double at = 0;
-		for(auto f = node.first_child; f; f = doc.nodes[f].next_sibling) {
-			if(doc.nodes[f].key == "disaster"sv) which = doc.nodes[f].value;
-			else if(doc.nodes[f].key == "value"sv) at = std::atof(doc.nodes[f].value.c_str());
-		}
-		for(size_t k = 0; k < catalog.disasters.size(); ++k)
-			if(catalog.disasters[k].key == which) return (k < c.disaster_progress.size() ? c.disaster_progress[k] : 0) >= int(std::lround(at * 1000.0));
-		return std::nullopt;
-	}
-	if(!slow_triggers && !node.block && !scope.province && !value.empty() && !std::isdigit(static_cast<unsigned char>(value[0])) && value[0] != '-' && value[0] != '.' &&
-			!(value == "ROOT"sv || value == "FROM"sv || value == "PREV"sv || value == "THIS"sv)) {
-		auto const& k = node.key;
-		const auto plain = [&] {
-			return !catalog.scripted_triggers.contains(k) && std::ranges::none_of(catalog.advisor_types, [&](auto const& t) { return t.key == k; });
-		};
-		if(k == "has_estate"sv && plain()) return std::ranges::find(c.estate_keys, value) != c.estate_keys.end();
-		if(k == "has_government_attribute"sv && c.government_attributes_known && plain()) {
-			if(value == "heir"sv) return c.gov_heir;
-			if(value == "monarchy"sv) return c.gov_monarchy;
-			if(value == "republic"sv) return c.gov_republic;
-			if(value == "is_elective"sv) return c.gov_elective;
-			if(value == "has_harem"sv) return c.gov_harem;
-			if(value == "religion"sv) return c.gov_religion;
-			if(value == "dictatorship"sv) return c.gov_dictatorship;
-			if(value == "has_meritocracy"sv) return c.gov_meritocracy;
-			if(value == "papacy"sv) return c.gov_papacy;
-			if(value == "nomad"sv) return c.gov_nomad;
-			if(value == "royal_marriage"sv) return c.gov_royal_marriage;
-			return std::ranges::find(c.government_attributes, value) != c.government_attributes.end();
-		}
-		if(k == "has_estate_privilege"sv && plain()) return std::ranges::find(c.privilege_keys, value) != c.privilege_keys.end();
-		if(k == "government"sv && plain()) return c.government_key == value;
-		if(k == "technology_group"sv && plain()) return c.technology_group_key == value;
-		if(k == "normal_or_historical_nations"sv && (yes || no) && plain()) return yes;
-		if(k == "ai"sv && (yes || no) && plain()) return (!preview_human(catalog, scope.country, catalog.player)) == yes;
-		if(k == "current_age"sv && plain()) return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
-		if(k == "is_subject"sv && (yes || no) && plain()) {
-			auto const& subjects = catalog.economy_constants.is_subject;
-			return (scope.country < subjects.size() && subjects[scope.country]) == yes;
-		}
-		if(k == "has_any_estates"sv && (yes || no) && plain()) return !c.estate_keys.empty() == yes;
-		if(k == "exists"sv && plain()) {
-			if(yes || no) return (c.owned > 0) == yes;
-			for(auto const& other : catalog.countries) if(other.tag == value) return other.owned > 0;
-			return false;
-		}
-		if(k == "is_at_war"sv && (yes || no) && plain())
-			return std::ranges::any_of(catalog.wars, [&](auto const& w) {
-				return std::ranges::find(w.attackers, scope.country) != w.attackers.end() || std::ranges::find(w.defenders, scope.country) != w.defenders.end(); }) == yes;
-	}
-	if(node.block) {
-		if(preview_logic_key(node.key, "AND")) return preview_eval_trigger(doc, index, scope);
-		if(preview_logic_key(node.key, "OR")) return preview_eval_trigger(doc, index, scope, true);
-		if(preview_logic_key(node.key, "NOT")) {
-			const auto inner = preview_eval_trigger(doc, index, scope, true);
-			return inner ? std::optional<bool>(!*inner) : std::nullopt;
-		}
-	}
-	return preview_eval_trigger_node_slow(doc, index, scope);
-}
-// The trigger keys preview_eval_trigger_node_slow tests, in the order they first appear. A node's key is looked up once
+// The trigger keys preview_eval_trigger_node_impl and preview_eval_trigger_node_slow test. A node's key is looked up once
 // (preview_trigger_key_id) and each test compares that index with preview_tkey("key"), resolved when compiling, instead
 // of comparing strings down the chain. Unlisted keys get preview_no_tkey and match none of the tests.
-inline constexpr std::array<std::string_view, 401> preview_trigger_keys{
+inline constexpr std::array<std::string_view, 410> preview_trigger_keys{
 	"has_great_project"sv,
 	"check_variable"sv,
 	"is_variable_equal"sv,
@@ -1162,6 +1037,15 @@ inline constexpr std::array<std::string_view, 401> preview_trigger_keys{
 	"owns_core_province"sv,
 	"owns"sv,
 	"capital"sv,
+	"is_playing_custom_nation"sv,
+	"is_tutorial_active"sv,
+	"end_game_tags_blocked"sv,
+	"has_game_started"sv,
+	"max_manpower"sv,
+	"have_had_reform"sv,
+	"average_home_autonomy"sv,
+	"heir_dynasty"sv,
+	"has_disaster_progress"sv,
 };
 inline constexpr uint16_t preview_no_tkey = 0xffff;
 consteval uint16_t preview_tkey(std::string_view key) {
@@ -1178,9 +1062,134 @@ inline uint16_t preview_trigger_key_id(std::string_view key) {
 	const auto found = ids.find(key);
 	return found == ids.end() ? preview_no_tkey : found->second;
 }
-__declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope) {
+__declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope, uint16_t kid);
+inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope) {
 	auto const& node = doc.nodes[index];
-	const auto kid = preview_trigger_key_id(node.key); // the key's index in preview_trigger_keys (preview_tkey)
+	const auto kid = preview_trigger_key_id(node.key); // looked up once, also for the slow chain
+	auto const& catalog = *scope.catalog;
+	auto const& c = catalog.countries[scope.country];
+	std::string value = node.value;
+	std::erase(value, '"');
+	const bool yes = value == "yes"sv, no = value == "no"sv;
+	const auto number = [&] { return std::atof(value.c_str()); };
+	// Fast path: the commonest leaves (has_dlc, tag, religion, flags ... are most calls in the monthly rolls) answered
+	// before the long chain below, with the same answers it gives.
+	if(!node.block) {
+		auto const& k = node.key;
+		if(kid == preview_tkey("has_dlc")) return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
+		if(kid == preview_tkey("is_year")) return scope.year >= int(number());
+		// Game-setup facts, fixed for a normal game: no Random New World, no custom nation, no tutorial, end-game tags allowed
+		// (the default game rule), and the game has started once rules run.
+		if(kid == preview_tkey("is_random_new_world") || kid == preview_tkey("is_playing_custom_nation") || kid == preview_tkey("is_tutorial_active") || kid == preview_tkey("end_game_tags_blocked")) return no;
+		if(kid == preview_tkey("has_game_started")) return yes;
+		// max_manpower = N: maximum manpower of at least N thousand.
+		if(kid == preview_tkey("max_manpower") && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) return c.economy.max_manpower / 1000.0 >= number();
+		// have_had_reform = X: X is among the reforms in effect (the reform history is not kept: an approximation that misses
+		// reforms since replaced).
+		if(kid == preview_tkey("have_had_reform") && !scope.province) return std::ranges::find(c.reform_keys, value) != c.reform_keys.end();
+		if(!scope.province && !(value == "ROOT"sv || value == "FROM"sv || value == "PREV"sv || value == "THIS"sv)) {
+			if(kid == preview_tkey("tag") || kid == preview_tkey("TAG")) return c.tag == value;
+			if(kid == preview_tkey("religion")) return c.religion_key == value;
+			if(kid == preview_tkey("has_country_flag")) return preview_has_country_flag(c, value);
+			if(kid == preview_tkey("was_tag")) return false; // tag changes are not modelled
+			if(kid == preview_tkey("has_country_modifier")) return preview_has_country_modifier(c, value);
+			if(kid == preview_tkey("primary_culture")) return c.culture_key == value;
+			if(kid == preview_tkey("has_reform")) { // with the government's basic reform, as the trigger below
+				if(std::ranges::find(c.reform_keys, value) != c.reform_keys.end()) return true;
+				const auto basic = catalog.basic_reform_of.find(c.government_key);
+				return basic != catalog.basic_reform_of.end() && basic->second == value;
+			}
+			if(kid == preview_tkey("culture_group")) return c.culture_group_key == value;
+			if(kid == preview_tkey("religion_group")) return c.religion_group_key == value;
+		}
+	}
+	// Hot leaves whose only branch is far down the chain below (has_estate, government, is_at_war ...: many of the crown
+	// land interactions' and decisions' checks), answered here with the answers those branches give. Ahead of the chain's
+	// generic branches only where none of them applies: those need a province scope, a numeric or ROOT/FROM/PREV/THIS
+	// value, or a key that names an advisor type or a scripted trigger. MERCATOR_SLOW_TRIGGERS=1 turns this off, to check
+	// that the answers are the same.
+	static const bool slow_triggers = std::getenv("MERCATOR_SLOW_TRIGGERS") != nullptr;
+	// average_home_autonomy (the country's saved average_home_autonomy): the plain mean of the autonomy of its provinces
+	// on the capital's continent. The 1445 save's values (MAL 19.346, KHM 2.973, MAJ 0.125) sit closer to a plain mean
+	// than to one weighted by development; the eu4.exe function is not traced.
+	if(kid == preview_tkey("average_home_autonomy") && !node.block && !scope.province && !value.empty() && (std::isdigit(static_cast<unsigned char>(value[0])) || value[0] == '.')) {
+		double sum = 0;
+		int count = 0;
+		const auto home = c.capital && c.capital < catalog.province_profiles.size() ? catalog.province_profiles[c.capital].continent : 0;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+			if(catalog.owners[p] != scope.country) continue;
+			if(home && catalog.province_profiles[p].continent && catalog.province_profiles[p].continent != home) continue;
+			sum += catalog.province_profiles[p].local_autonomy;
+			++count;
+		}
+		return (count ? sum / count : 0.0) >= std::atof(value.c_str());
+	}
+	// heir_dynasty = <name>: the heir's dynasty (none without an heir).
+	if(kid == preview_tkey("heir_dynasty") && !node.block && !scope.province) return !c.heir.empty() && c.heir_dynasty == preview_script_text(value);
+	if(kid == preview_tkey("has_disaster_progress") && node.block) {
+		std::string_view which;
+		double at = 0;
+		for(auto f = node.first_child; f; f = doc.nodes[f].next_sibling) {
+			if(doc.nodes[f].key == "disaster"sv) which = doc.nodes[f].value;
+			else if(doc.nodes[f].key == "value"sv) at = std::atof(doc.nodes[f].value.c_str());
+		}
+		for(size_t k = 0; k < catalog.disasters.size(); ++k)
+			if(catalog.disasters[k].key == which) return (k < c.disaster_progress.size() ? c.disaster_progress[k] : 0) >= int(std::lround(at * 1000.0));
+		return std::nullopt;
+	}
+	if(!slow_triggers && !node.block && !scope.province && !value.empty() && !std::isdigit(static_cast<unsigned char>(value[0])) && value[0] != '-' && value[0] != '.' &&
+			!(value == "ROOT"sv || value == "FROM"sv || value == "PREV"sv || value == "THIS"sv)) {
+		auto const& k = node.key;
+		const auto plain = [&] {
+			return !catalog.scripted_triggers.contains(k) && std::ranges::none_of(catalog.advisor_types, [&](auto const& t) { return t.key == k; });
+		};
+		if(kid == preview_tkey("has_estate") && plain()) return std::ranges::find(c.estate_keys, value) != c.estate_keys.end();
+		if(kid == preview_tkey("has_government_attribute") && c.government_attributes_known && plain()) {
+			if(value == "heir"sv) return c.gov_heir;
+			if(value == "monarchy"sv) return c.gov_monarchy;
+			if(value == "republic"sv) return c.gov_republic;
+			if(value == "is_elective"sv) return c.gov_elective;
+			if(value == "has_harem"sv) return c.gov_harem;
+			if(value == "religion"sv) return c.gov_religion;
+			if(value == "dictatorship"sv) return c.gov_dictatorship;
+			if(value == "has_meritocracy"sv) return c.gov_meritocracy;
+			if(value == "papacy"sv) return c.gov_papacy;
+			if(value == "nomad"sv) return c.gov_nomad;
+			if(value == "royal_marriage"sv) return c.gov_royal_marriage;
+			return std::ranges::find(c.government_attributes, value) != c.government_attributes.end();
+		}
+		if(kid == preview_tkey("has_estate_privilege") && plain()) return std::ranges::find(c.privilege_keys, value) != c.privilege_keys.end();
+		if(kid == preview_tkey("government") && plain()) return c.government_key == value;
+		if(kid == preview_tkey("technology_group") && plain()) return c.technology_group_key == value;
+		if(kid == preview_tkey("normal_or_historical_nations") && (yes || no) && plain()) return yes;
+		if(kid == preview_tkey("ai") && (yes || no) && plain()) return (!preview_human(catalog, scope.country, catalog.player)) == yes;
+		if(kid == preview_tkey("current_age") && plain()) return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
+		if(kid == preview_tkey("is_subject") && (yes || no) && plain()) {
+			auto const& subjects = catalog.economy_constants.is_subject;
+			return (scope.country < subjects.size() && subjects[scope.country]) == yes;
+		}
+		if(kid == preview_tkey("has_any_estates") && (yes || no) && plain()) return !c.estate_keys.empty() == yes;
+		if(kid == preview_tkey("exists") && plain()) {
+			if(yes || no) return (c.owned > 0) == yes;
+			for(auto const& other : catalog.countries) if(other.tag == value) return other.owned > 0;
+			return false;
+		}
+		if(kid == preview_tkey("is_at_war") && (yes || no) && plain())
+			return std::ranges::any_of(catalog.wars, [&](auto const& w) {
+				return std::ranges::find(w.attackers, scope.country) != w.attackers.end() || std::ranges::find(w.defenders, scope.country) != w.defenders.end(); }) == yes;
+	}
+	if(node.block) {
+		if(preview_logic_key(node.key, "AND")) return preview_eval_trigger(doc, index, scope);
+		if(preview_logic_key(node.key, "OR")) return preview_eval_trigger(doc, index, scope, true);
+		if(preview_logic_key(node.key, "NOT")) {
+			const auto inner = preview_eval_trigger(doc, index, scope, true);
+			return inner ? std::optional<bool>(!*inner) : std::nullopt;
+		}
+	}
+	return preview_eval_trigger_node_slow(doc, index, scope, kid);
+}
+__declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope, uint16_t kid) {
+	auto const& node = doc.nodes[index];
 	auto const& catalog = *scope.catalog;
 	auto const& c = catalog.countries[scope.country];
 	std::string value = node.value;
