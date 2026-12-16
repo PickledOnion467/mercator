@@ -3475,6 +3475,52 @@ int main(int argc, char** argv) {
 				return total;
 			};
 			expect(siege_days(mod_defines) < siege_days(vanilla_defines), "Modded SIEGE_WIN did not shorten the sieges");
+			// A human besieger hears SIEGEOVER with the siege's length (days since it began) and its reason.
+			{
+				preview_catalog catalog;
+				catalog.defines = vanilla_defines;
+				catalog.sim_rules = preview_military_sim_rules::from(vanilla_defines);
+				catalog.countries.resize(3);
+				catalog.countries[1].owned = catalog.countries[2].owned = true;
+				catalog.countries[2].name = L"Bland";
+				catalog.player = 1;
+				catalog.owners = {0, 1, 2};
+				catalog.controllers = {0, 1, 2};
+				catalog.names = {L"", L"Home", L"Fort"};
+				catalog.province_profiles.resize(3);
+				catalog.province_profiles[2].fort_level = 2;
+				catalog.neighbors = {{}, {2}, {1}};
+				preview_unit_type infantry;
+				infantry.key = "synthetic_infantry";
+				infantry.kind = "infantry";
+				catalog.unit_types.push_back(infantry);
+				preview_army army;
+				army.owner = 1;
+				army.location = 2;
+				army.units.resize(20);
+				catalog.armies.push_back(army);
+				preview_catalog::war war;
+				war.attackers = {1};
+				war.defenders = {2};
+				catalog.wars.push_back(war);
+				catalog.message_types["SIEGEOVER"] = {true, true, "cat_combat", "combat"};
+				catalog.event_texts["SIEGEOVER_LOG"] = L"We $RESULT$ the $NAME$.";
+				catalog.event_texts["SIEGEOVER_1"] = L"The $NAME$ is Over!";
+				catalog.event_texts["RESULT_WON"] = L"won";
+				catalog.event_texts["SIEGE_DEFEAT"] = L"hunger and disease.";
+				std::mt19937 dice(7);
+				catalog.today = preview_day(100);
+				int day = 0;
+				for(; day < 3650 && preview_advance_sieges(catalog, dice).empty(); ++day) catalog.today = preview_day(101 + day);
+				expect(!catalog.message_log.empty() && catalog.message_log.back().text == L"We won the Siege of Fort." && catalog.message_popups.size() == 1,
+					"A won siege did not tell the human besieger");
+				const auto token = [&](std::wstring_view key) {
+					for(auto const& [k, v] : catalog.message_popups[0].tokens) if(k == key) return v;
+					return std::wstring{};
+				};
+				expect(token(L"$TIME$") == std::to_wstring(day) && token(L"$REASON$") == L"hunger and disease." && catalog.message_popups[0].other == 2,
+					"SIEGEOVER's popup lacks the siege's length, reason or the loser");
+			}
 			// The declaration check (FUN_140508db0): no war before DAYS_TO_DECLARE_WAR (30; the mod's 10), none under a
 			// regency, on a country a guarantees, on a subject of a's ally, or on a co-belligerent.
 			const auto may_declare = [](preview_defines const& defines, unsigned today, int setup) {

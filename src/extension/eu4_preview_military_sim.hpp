@@ -1854,6 +1854,7 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 		if(found == catalog.sieges.end()) {
 			catalog.sieges.push_back({province, force.first, 0, 0, 0, 0, garrison_full});
 			found = catalog.sieges.end() - 1;
+			found->started = int(catalog.today);
 			// SIEGEUS to the province's controller, SIEGETHEM to the besieger (the humans among them).
 			preview_log_province(catalog, "SIEGEUS", holder, province);
 			preview_log_province(catalog, "SIEGETHEM", force.first, province);
@@ -1879,7 +1880,7 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 				}
 				std::erase_if(army.units, [](auto const& u) { return u.strength <= .001f; });
 			}
-			if(s.garrison < rules.garrison_surrender) { changed.emplace_back(province, s.besieger); continue; }
+			if(s.garrison < rules.garrison_surrender) { s.stormed = true; changed.emplace_back(province, s.besieger); continue; }
 		}
 		if(++s.days < preview_siege_phase_days(catalog, rules, province, s.besieger, holder)) continue;
 		s.days = 0;
@@ -1951,6 +1952,24 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 			s.garrison = std::min(garrison_full, std::max(0.0, s.garrison - std::floor(s.garrison) * loss));
 		}
 		if(taken) changed.emplace_back(province, s.besieger);
+	}
+	// SIEGEOVER for the humans: won by the new controller, lost by the owner when it is not the new controller.
+	// SIEGEOVER_4 .. _6: the days since the siege began; the reason SIEGE_ASSAULT for a garrison stormed, SIEGE_DEFEAT
+	// ("hunger and disease.") otherwise; the garrison put to the sword after an assault (SIEGE_REASON_DESC_KILL), let out
+	// otherwise (_LIVE) -- which reason and fate EU4 picks is not traced; this pairing is Mercator's.
+	for(const auto [province, controller] : changed) {
+		const auto s = std::ranges::find(catalog.sieges, province, &preview_catalog::siege::province);
+		if(s == catalog.sieges.end()) continue;
+		const unsigned owner = province < catalog.owners.size() ? catalog.owners[province] : 0u;
+		const auto country_name = [&](unsigned id) { return id && id < catalog.countries.size() ? catalog.countries[id].name : std::wstring{}; };
+		const std::vector<std::pair<std::wstring, std::wstring>> extra{
+			{L"$TIME$", std::to_wstring(std::max(0, int(catalog.today) - s->started))},
+			{L"$REASON$", preview_localised(catalog, s->stormed ? "SIEGE_ASSAULT" : "SIEGE_DEFEAT")},
+			{L"$WINNER$", country_name(controller)},
+			{L"$RESDESC$", preview_localised(catalog, s->stormed ? "SIEGE_REASON_DESC_KILL" : "SIEGE_REASON_DESC_LIVE")}};
+		const std::wstring name = L"Siege of " + (province < catalog.names.size() ? catalog.names[province] : std::wstring{});
+		preview_log_result(catalog, "SIEGEOVER", {controller}, true, name, province, extra, owner != controller ? owner : 0u);
+		if(owner != controller) preview_log_result(catalog, "SIEGEOVER", {owner}, false, name, province, extra, controller);
 	}
 	std::erase_if(catalog.sieges, [&](auto const& s) {
 		return std::ranges::find(changed, s.province, &std::pair<uint16_t, unsigned>::first) != changed.end();

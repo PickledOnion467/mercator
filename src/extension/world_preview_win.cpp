@@ -2347,12 +2347,6 @@ struct preview {
 		preview_colonists_day(sim); // colonists arrive on their day
 
 		for(const auto [province, controller] : preview_advance_sieges(sim, military_dice)) {
-			// SIEGEOVER for the humans: won by the new controller, lost by the owner when it is not the new controller.
-			if(sim.player || !sim.message_memory.empty()) {
-				const std::wstring name = L"Siege of " + (province < sim.names.size() ? sim.names[province] : std::wstring{});
-				preview_log_result(sim, "SIEGEOVER", {controller}, true, name, province);
-				if(sim.owners[province] != controller) preview_log_result(sim, "SIEGEOVER", {sim.owners[province]}, false, name, province);
-			}
 			simulate_ownership(province, sim.owners[province], controller);
 			if(controller && controller == sim.rebel_country) preview_rebels_siege_won(sim, province, &event_dice); // siege_won_effect
 		}
