@@ -1002,6 +1002,7 @@ struct preview_catalog {
 	struct log_message {
 		int day = 0; unsigned country = 0; std::string type; std::wstring text; uint16_t province = 0;
 		std::vector<std::pair<std::wstring, std::wstring>> tokens; // $TOKEN$ -> value, for the popup's lines
+		unsigned other = 0; // the other country of the message (the popup's right shield), 0 for none
 	};
 	std::vector<log_message> message_log;
 	// Messages waiting as EU4's DefaultPopup (eu3dialog.gui) for a human: types with popup = yes in
@@ -1694,7 +1695,7 @@ inline void preview_replace_token(std::wstring& text, std::wstring_view token, s
 inline constexpr size_t preview_message_log_cap = 200;
 inline constexpr size_t preview_message_popup_cap = 20;
 inline void preview_log_message(preview_catalog& catalog, unsigned country, std::string type, std::wstring text, uint16_t province,
-		std::vector<std::pair<std::wstring, std::wstring>> tokens = {}) {
+		std::vector<std::pair<std::wstring, std::wstring>> tokens = {}, unsigned other = 0) {
 	for(auto const& [token, value] : tokens) preview_replace_token(text, token, value);
 	bool log = true;
 	if(!catalog.message_types.empty()) { // EU4's default settings: log = no types stay out of the log; popup = yes ones pop up
@@ -1702,11 +1703,11 @@ inline void preview_log_message(preview_catalog& catalog, unsigned country, std:
 		if(found != catalog.message_types.end()) {
 			log = found->second.log;
 			if(found->second.popup && !preview_localised(catalog, type + "_1").empty() && catalog.message_popups.size() < preview_message_popup_cap)
-				catalog.message_popups.push_back({int(catalog.today), country, type, text, province, tokens});
+				catalog.message_popups.push_back({int(catalog.today), country, type, text, province, tokens, other});
 		}
 	}
 	if(text.empty() || !log) return;
-	catalog.message_log.push_back({int(catalog.today), country, std::move(type), std::move(text), province, std::move(tokens)});
+	catalog.message_log.push_back({int(catalog.today), country, std::move(type), std::move(text), province, std::move(tokens), other});
 	if(catalog.message_log.size() > preview_message_log_cap) catalog.message_log.erase(catalog.message_log.begin());
 }
 // "We $RESULT$ the $NAME$." (LANDBATTLEOVER_LOG, NAVALBATTLEOVER_LOG, SIEGEOVER_LOG) for each human among `owners`:

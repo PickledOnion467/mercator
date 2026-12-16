@@ -4744,6 +4744,16 @@ private:
 					"message_popup_line4", "message_popup_line5", "message_popup_line6"};
 				for(size_t i = 1; i <= 6; ++i) values.emplace_back(line_names[i - 1], t[i]);
 				values.emplace_back("message_popup_ok", t[7]);
+				// The shields: the player's on the left, the message's other country (if any) on the right.
+				const auto tag_of = [&](unsigned id) {
+					std::wstring tag;
+					if(id && id < catalog.countries.size()) for(const char c : catalog.countries[id].tag) tag.push_back(wchar_t(c));
+					return tag;
+				};
+				t[10] = tag_of(unsigned(campaign_country));
+				t[11] = tag_of(popup->other);
+				values.emplace_back("message_popup_left_tag", t[10]);
+				if(!t[11].empty()) values.emplace_back("message_popup_right_tag", t[11]);
 				// eu4.exe FUN_1408c7790: with its flag at the message's +0x60 set, CenterOK is hidden and AgreeButton (_BTN2) and
 				// DeclineButton (_BTN3, "Go to") are shown. The flag is taken to be "the message has a place" (not traced).
 				t[8] = line("_BTN2");
@@ -7161,7 +7171,7 @@ public:
 	std::array<std::wstring, 12> colonial_popup_texts;
 	bool colonial_popup_open() const { return colonial_popup_nation != 0; }
 	bool message_popup_shown = false; // a DefaultPopup message is open for the campaign country
-	std::array<std::wstring, 10> message_popup_texts; // header, Line1 .. Line6, CenterOK, AgreeButton, DeclineButton (the UI values refer to them)
+	std::array<std::wstring, 12> message_popup_texts; // header, Line1 .. Line6, CenterOK, AgreeButton, DeclineButton (the UI values refer to them)
 	int event_year = 1444; // the year triggers are evaluated in (set by the monthly tick)
 	std::vector<uint16_t> peace_selected; // the provinces ticked in the peace window
 	std::vector<uint16_t> peace_row_provinces; // the window's rows: the enemy leader's provinces, dearest first

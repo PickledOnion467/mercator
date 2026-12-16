@@ -900,7 +900,7 @@ inline std::wstring preview_player_diplomatic_action(preview_catalog& catalog, u
 	// The outcome also goes to the player's message log (localisation <TYPE>_LOG; $RECIPIENT$ the target, $WHO$ the player).
 	const auto log = [&](char const* type) {
 		std::wstring text = preview_localised(catalog, std::string(type) + "_LOG");
-		preview_log_message(catalog, player, type, std::move(text), 0, {{L"$RECIPIENT$", name}, {L"$WHO$", a.name}});
+		preview_log_message(catalog, player, type, std::move(text), 0, {{L"$RECIPIENT$", name}, {L"$WHO$", a.name}}, target);
 	};
 	if(key == "ALLIANCETITLE"sv) {
 		if(allied) return L"You are already allied with " + name + L".";

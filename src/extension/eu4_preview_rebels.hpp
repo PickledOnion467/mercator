@@ -593,19 +593,19 @@ inline void preview_log_state_messages(preview_catalog& catalog) {
 					for(const auto joined : side)
 						if(joined != id && std::ranges::find(before->side, joined) == before->side.end()) {
 							std::wstring text = preview_localised(catalog, "MILALLHONOUR_LOG");
-							preview_log_message(catalog, id, "MILALLHONOUR", std::move(text), 0, {{L"$RECIPIENT$", name(joined)}, {L"$TARGETLIST$", name(enemy)}, {L"$VERSUS$", name(enemy)}});
+							preview_log_message(catalog, id, "MILALLHONOUR", std::move(text), 0, {{L"$RECIPIENT$", name(joined)}, {L"$TARGETLIST$", name(enemy)}, {L"$VERSUS$", name(enemy)}}, joined);
 						}
 				continue;
 			}
 			if(!side.empty() && side.front() != id) {
 				std::wstring text = preview_localised(catalog, "WEMILALLHONOUR_LOG");
-				preview_log_message(catalog, id, "WEMILALLHONOUR", std::move(text), 0, {{L"$ACTOR$", name(side.front())}, {L"$TARGETLIST$", name(enemy)}, {L"$VERSUS$", name(enemy)}});
+				preview_log_message(catalog, id, "WEMILALLHONOUR", std::move(text), 0, {{L"$ACTOR$", name(side.front())}, {L"$TARGETLIST$", name(enemy)}, {L"$VERSUS$", name(enemy)}}, side.front());
 			} else if(!war.attackers.empty() && war.attackers.front() == id) {
 				std::wstring text = preview_localised(catalog, "WEDECLWAR_LOG");
-				preview_log_message(catalog, id, "WEDECLWAR", std::move(text), 0, {{L"$WAR$", war.name}, {L"$DEFENDER$", name(war.defenders.empty() ? 0u : war.defenders.front())}});
+				preview_log_message(catalog, id, "WEDECLWAR", std::move(text), 0, {{L"$WAR$", war.name}, {L"$DEFENDER$", name(war.defenders.empty() ? 0u : war.defenders.front())}}, war.defenders.empty() ? 0u : war.defenders.front());
 			} else if(!war.defenders.empty() && war.defenders.front() == id) {
 				std::wstring text = preview_localised(catalog, "DECLWAR_LOG");
-				preview_log_message(catalog, id, "DECLWAR", std::move(text), 0, {{L"$WAR$", war.name}, {L"$AGRESSOR$", name(war.attackers.empty() ? 0u : war.attackers.front())}});
+				preview_log_message(catalog, id, "DECLWAR", std::move(text), 0, {{L"$WAR$", war.name}, {L"$AGRESSOR$", name(war.attackers.empty() ? 0u : war.attackers.front())}}, war.attackers.empty() ? 0u : war.attackers.front());
 			}
 		}
 		const double stability = catalog.countries[id].stability;
@@ -613,7 +613,7 @@ inline void preview_log_state_messages(preview_catalog& catalog) {
 			for(auto const& war : memory.wars)
 				if(std::ranges::find(wars, war.name, &preview_catalog::log_war::name) == wars.end()) {
 					std::wstring text = preview_localised(catalog, "ENDOFWARPOPUP_LOG");
-					preview_log_message(catalog, id, "ENDOFWARPOPUP", std::move(text), 0, {{L"$RECIPIENT$", name(id)}, {L"$ACTOR$", name(war.other)}});
+					preview_log_message(catalog, id, "ENDOFWARPOPUP", std::move(text), 0, {{L"$RECIPIENT$", name(id)}, {L"$ACTOR$", name(war.other)}}, war.other);
 				}
 			if(stability > memory.stability) preview_log_message(catalog, id, "STABINCREASE", preview_localised(catalog, "STABINCREASE_LOG"), 0);
 			else if(stability < memory.stability) preview_log_message(catalog, id, "STABDROP", preview_localised(catalog, "STABDROP_LOG"), 0);

@@ -9756,7 +9756,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						auto& popups = view.data.catalog.message_popups;
 						const auto saved_popups = popups;
 						popups.clear();
-						preview_log_message(view.data.catalog, unsigned(france), "MILALLACCEPT", L"", 0, {{L"$RECIPIENT$", other.name}});
+						preview_log_message(view.data.catalog, unsigned(france), "MILALLACCEPT", L"", 0, {{L"$RECIPIENT$", other.name}}, unsigned(england));
 						view.frontend.invalidate();
 						view.draw();
 						require(popups.size() == 1, "A MILALLACCEPT popup was not queued");
