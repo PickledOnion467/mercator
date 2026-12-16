@@ -6694,12 +6694,16 @@ inline void preview_complete_mission(preview_catalog& catalog, unsigned country,
 	preview_run_effects(*catalog.event_documents[m.document], m.effect, ctx);
 	preview_stab_event = "";
 }
-inline void preview_ai_missions(preview_catalog& catalog, unsigned country, preview_day today, int year) {
-	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return;
+// The AI's missions whose conditions hold (only reads the game).
+inline std::vector<size_t> preview_ai_ready_missions(preview_catalog const& catalog, unsigned country, int year) {
 	std::vector<size_t> ready;
+	if(!country || country >= catalog.countries.size() || !catalog.countries[country].owned) return ready;
 	for(size_t i = 0; i < catalog.countries[country].missions.size(); ++i)
 		if(preview_mission_ready(catalog, country, i, year)) ready.push_back(i);
-	for(const auto i : ready) preview_complete_mission(catalog, country, i, today, year);
+	return ready;
+}
+inline void preview_ai_missions(preview_catalog& catalog, unsigned country, preview_day today, int year) {
+	for(const auto i : preview_ai_ready_missions(catalog, country, year)) preview_complete_mission(catalog, country, i, today, year);
 }
 // The AI's wanted provinces, mission term (eu4.exe FUN_140183420 in the strategy update; FUN_14017e630 adds to the
 // list behind the save's conquer_prov). For every mission of the country's tree whose required missions are completed and

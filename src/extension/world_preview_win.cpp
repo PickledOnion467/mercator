@@ -2324,10 +2324,18 @@ struct preview {
 					});
 				wants_until(due.size());
 				// AI missions: on the days whose day of the month (from 0) is the country's index mod 15 (FUN_1400a32f0).
-				for(unsigned id = 1; id < sim.countries.size(); ++id) {
-					if(!sim.countries[id].owned || preview_human(sim, id, day_player) || int(id % 15) != (int(ymd.day) - 1) % 15) continue;
+				// The readiness checks only read the game, so they run on all cores (preview_parallel_picks: after a country
+				// completes a mission, the ones after it are checked again), the completions in country order.
+				{
 					const preview_clock_profile _m("ai_decisions: missions");
-					preview_ai_missions(sim, id, preview_day(sim_date.value), int(ymd.year));
+					std::vector<unsigned> mission_due;
+					for(unsigned id = 1; id < sim.countries.size(); ++id)
+						if(sim.countries[id].owned && !preview_human(sim, id, day_player) && int(id % 15) == (int(ymd.day) - 1) % 15) mission_due.push_back(id);
+					preview_parallel_picks<std::optional<std::vector<size_t>>>(mission_due,
+						[&](unsigned id) { auto ready = preview_ai_ready_missions(sim, id, int(ymd.year)); return ready.empty() ? std::nullopt : std::optional(std::move(ready)); },
+						[&](unsigned id, std::optional<std::vector<size_t>> const& ready) {
+							for(const auto i : *ready) preview_complete_mission(sim, id, i, preview_day(sim_date.value), int(ymd.year));
+						});
 				}
 			// AI debasing: daily on 4 days in 5 (the country's index mod 5 differs from the day's; FUN_1400b0fa0).
 			for(unsigned id = 1; id < sim.countries.size(); ++id)
