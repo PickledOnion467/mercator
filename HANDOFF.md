@@ -79,15 +79,21 @@ Questions the owner hasn't answered yet:
 ## 3. State now
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
-- **Open start-manpower misses (2026-12-15, asked Codex for EU4 tooltips).** Against England1444_11_13, 581 of 665
-  countries' max manpower is within 2%.
-  - Ming is 66330 vs 52973. Its save inputs reproduce the cap, so the gap is starting autonomy: the save holds
-    13.5 / 28.5 / 55, where Mercator's fitted model gives about 5. min_autonomy = 25 is not a manpower floor; tested,
-    it makes the cap worse.
-  - Bohemia is 16461 vs 12215. Its provinces compute to Mercator's value, so an unknown national term of about -26%
-    is missing.
-  - The Wild Hunt (I78) start pool, 8859 of 22751 in EU4, is also unexplained. Unit effects cost no manpower (Codex
+- **Start manpower (2026-12-15).** Province manpower now follows eu4.exe (FUN_140a0b740): 250 x base manpower x
+  max(0, summed efficiency) x (1 - autonomy), where the efficiency has no implicit 1 and includes the owner's
+  global_manpower_modifier and the manpower_in_* terms. It is recomputed each aggregation, and add_devastation applies at
+  once. Bohemia is now 12,308 against EU4's 12,215. Caps 3 days in: 597 of 665 within 2% of England1444_11_13.
+  - Ming's start autonomy comes from its history's Domination block (+25 / +10 / +50 by region), run at load; it was
+    never wrong after day 1. Its December drop needs the celestial empire state (Codex #560).
+  - Open, asked of Codex:
+    - Kazan (KHA) loses its cores outside its home provinces at the start, with +30 autonomy there (save: 37 vs 7).
+      No script found.
+    - 80 of 955 countries in the save lack a reform their history gave them (Shirvan's steppe_horde, Timur's,
+      Scotland's and Hungary's autocracy_reform, Sweden's feudalism_reform). Shirvan is +23% and Timur +11% in
+      Mercator for that reason.
+  - The Wild Hunt (I78) start pool, 8,859 of 22,751 in EU4, is also unexplained. Unit effects cost no manpower (Codex
     #529).
+  - MERCATOR_MANPOWER_DUMP=<file> writes each country's caps and each province's men at the end of a run.
 - **Start armies placed as EU4 does (2026-12-15).** generate_preview_armies follows FUN_1403763a0 (docs/EU4_DECOMPILED_RULES.md
   "Start army composition and placement"). Each controller area with more than 5 provinces, or a hostile border, gets
   armies at its best supply + fort province, and regiments are shared by base-tax weight. 1444 save army locations:
