@@ -87,8 +87,11 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   modelled), blue otherwise; no fort grey 0.5, impassable 0.37. Not drawn: a red override under an unidentified flag.
 - **Unrest map mode (2026-12-16)** (button 12, case 0xc, body 0x1412f7f03): the player's and its direct subjects'
   provinces green (0.15, 0.9, 0.15) at no unrest, else yellow-to-red by min(1, unrest / 20); subjects mixed halfway to
-  grey; others grey 0.5. Sea provinces' own colour and check (FUN_140a1def0) not read. Supply limit (case 0x10) is
-  next but depends on the selected army.
+  grey; others grey 0.5. Sea provinces' own colour and check (FUN_140a1def0) not read.
+- **Supply limit map mode (2026-12-16)** (button 16, case 0x10): with no army selected, each land province's whole
+  supply limit for the player over the map's lowest and highest, on the red-yellow-green ramp; impassable 0.37. Range
+  taken over land only (EU4 also counts sea provinces; their supply not checked). Not done: the selected-army branch
+  (army size against each province's supply).
 - **Prosperity (2026-12-16).** preview_prosperity_month, after devastation, from eu4.exe's state update FUN_140abbf00
   (states.cpp). Per state (catalog.states keys, the owner's provinces in the area), 0..100: with stability >= 1 and no
   devastation, a d20 under ADM + DIP + MIL adds PROSPERITY_INCREASE_SIZE + local_prosperity_growth (summed over the

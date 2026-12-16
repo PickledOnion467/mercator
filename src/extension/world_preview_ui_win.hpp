@@ -397,7 +397,7 @@ public:
 		{12, "GFX_mapmode_rebel", "MAPMODE_UNREST", preview_map_mode::unrest},
 		{14, "GFX_mapmode_colonial", "MAPMODE_COLONIAL", preview_map_mode::count},
 		{15, "GFX_mapmode_tech", "MAPMODE_TECH_COST", preview_map_mode::count},
-		{16, "GFX_mapmode_supplylimit", "MAPMODE_SUPPLY_LIMIT", preview_map_mode::count},
+		{16, "GFX_mapmode_supplylimit", "MAPMODE_SUPPLY_LIMIT", preview_map_mode::supply_limit},
 		{17, "GFX_mapmode_buildings", "MAPMODE_BUILDINGS", preview_map_mode::count},
 		{18, "GFX_mapmode_players_small", "MAPMODE_PLAYERS", preview_map_mode::count},
 		{19, "GFX_mapmode_acceptedculture", "MAPMODE_ACCEPTEDCULTURES", preview_map_mode::count},

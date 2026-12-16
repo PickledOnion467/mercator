@@ -4103,6 +4103,20 @@ struct preview {
 		if(owner != player) c = glm::mix(c, glm::vec3(0.5f), 0.5f);
 		return eu4_float_color(c.r, c.g, c.b);
 	}
+	// EU4's supply limit map mode (button GFX_mapmode_supplylimit) with no army selected: case 0x10 of FUN_1412f0b40. Each
+	// province's supply limit for the player (FUN_1409fbce0, whole: FUN_1400cfcd0) over the lowest and highest outside
+	// impassable provinces gives t on FUN_141513bf0's ramp 141fd5538 (0.85, 0.2, 0.2) - 141fd55a8 (0.85, 0.85, 0.2) -
+	// 141fd5618 (0.2, 0.85, 0.2). Impassable provinces 141fd5df8 (0.37); sea provinces take a colour of their own (kept).
+	// Mercator takes the range over land provinces only. Not done: the branch for a selected army (the first of the
+	// player's selection), which compares each province's supply with the army's size (attrition red / yellow / green).
+	uint32_t supply_color(float t) const {
+		struct rgbf { float r, g, b; };
+		const rgbf red{0.85f, 0.2f, 0.2f}, yellow{0.85f, 0.85f, 0.2f}, green{0.2f, 0.85f, 0.2f};
+		const auto blend = [](rgbf a, rgbf b, float u) { return rgbf{a.r + (b.r - a.r) * u, a.g + (b.g - a.g) * u, a.b + (b.b - a.b) * u}; };
+		t = std::clamp(t, 0.f, 1.f);
+		const auto c = t >= .5f ? blend(yellow, green, (t - .5f) * 2.f) : blend(red, yellow, t * 2.f);
+		return eu4_float_color(c.r, c.g, c.b);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
@@ -4110,7 +4124,8 @@ struct preview {
 	void refresh_relations_map(bool force = false) {
 		if(data.synthetic || (map_mode != preview_map_mode::relations && map_mode != preview_map_mode::coalition &&
 			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty && map_mode != preview_map_mode::devastation &&
-			map_mode != preview_map_mode::local_autonomy && map_mode != preview_map_mode::fort_level && map_mode != preview_map_mode::unrest)) return;
+			map_mode != preview_map_mode::local_autonomy && map_mode != preview_map_mode::fort_level && map_mode != preview_map_mode::unrest &&
+			map_mode != preview_map_mode::supply_limit)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4120,7 +4135,25 @@ struct preview {
 		const bool coalition = map_mode == preview_map_mode::coalition;
 		auto& colors = catalog.palettes[unsigned(map_mode) - 2];
 		std::vector<uint32_t> stripes(catalog.occupation_colors.size(), 0u);
+		// The supply limit mode's range: the lowest and highest whole supply limit over the land provinces.
+		int supply_low = 1000, supply_high = -1;
+		std::vector<int> supply;
+		if(map_mode == preview_map_mode::supply_limit) {
+			supply.assign(catalog.owners.size(), 0);
+			for(size_t id = 1; id < supply.size() && id < catalog.province_profiles.size(); ++id) {
+				if(catalog.province_profiles[id].kind != preview_province_kind::land) continue;
+				supply[id] = int(preview_supply_limit(catalog, uint16_t(id), frontend.playing_country()));
+				supply_low = std::min(supply_low, supply[id]);
+				supply_high = std::max(supply_high, supply[id]);
+			}
+		}
 		for(size_t id = 1; id < catalog.owners.size() && id < colors.size(); ++id) {
+			if(map_mode == preview_map_mode::supply_limit) {
+				if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) colors[id] = eu4_float_color(0.37f, 0.37f, 0.37f);
+				else if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::land)
+					colors[id] = supply_color(supply_high > supply_low ? float(supply[id] - supply_low) / float(supply_high - supply_low) : 0.f);
+				continue;
+			}
 			if(!catalog.owners[id]) continue;
 			if(map_mode == preview_map_mode::institutions) {
 				colors[id] = institutions_color(id);
@@ -10026,6 +10059,21 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									require(unrest_palette[paris] == view.eu4_float_color(c.r, c.g, c.b) && unrest_palette[english] == view.eu4_float_color(0.5f, 0.5f, 0.5f),
 										"The unrest map mode's colours are wrong");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-unrest.bmp"));
+								}
+								// Supply limit: Paris on the red-yellow-green ramp by its place in the map's range.
+								view.select_map_mode(preview_map_mode::supply_limit);
+								view.draw();
+								{
+									auto const& supply_palette = cat.palettes[unsigned(preview_map_mode::supply_limit) - 2];
+									int low = 1000, high = -1;
+									for(size_t q = 1; q < cat.province_profiles.size() && q < cat.owners.size(); ++q)
+										if(cat.province_profiles[q].kind == preview_province_kind::land) {
+											const int s = int(preview_supply_limit(cat, uint16_t(q), unsigned(france)));
+											low = std::min(low, s); high = std::max(high, s);
+										}
+									const int paris_supply = int(preview_supply_limit(cat, uint16_t(paris), unsigned(france)));
+									require(high > low && supply_palette[paris] == view.supply_color(float(paris_supply - low) / float(high - low)), "The supply limit map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-supply.bmp"));
 								}
 								view.select_map_mode(preview_map_mode::political);
 								cat.province_devastation[*rouen] = saved_devastation;
