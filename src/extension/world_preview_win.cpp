@@ -2067,6 +2067,9 @@ struct preview {
 				if(k.owned)
 					gov << k.tag << " merit=" << k.meritocracy << (k.gov_meritocracy ? "*" : "") << " devotion=" << k.devotion << (k.gov_devotion ? "*" : "")
 						<< " horde_unity=" << k.horde_unity << " republican_tradition=" << k.republican_tradition << '\n';
+			auto const& c = data.catalog;
+			gov << "celestial emperor=" << (c.celestial_emperor && c.celestial_emperor < c.countries.size() ? c.countries[c.celestial_emperor].tag : std::string("-"))
+				<< " mandate=" << c.celestial_mandate << " decree=" << (c.celestial_decree.empty() ? std::string("-") : c.celestial_decree) << '\n';
 		}
 		std::ofstream dump(state_path);
 		dump.precision(17);
@@ -2930,6 +2933,7 @@ struct preview {
 			{ const preview_clock_profile _p("loot_month"); preview_loot_month(sim, int(sim.today)); } // hostile armies loot
 			{ const preview_clock_profile _p("war_exhaustion_month"); preview_war_exhaustion_month(sim); }
 			{ const preview_clock_profile _p("autonomy_month"); preview_autonomy_month(sim); } // autonomy falls by global_autonomy and peace's -0.1
+			preview_celestial_month(sim); // the Mandate's yearly change, a twelfth
 			{ const preview_clock_profile _p("reform_progress_monthly"); preview_reform_progress_monthly(sim); }
 			{ const preview_clock_profile _p("splendor_month"); preview_splendor_month(sim); } // ages' splendor
 			// The on_actions pulses for every country (eu4_preview_events.hpp). The player's events go to the event

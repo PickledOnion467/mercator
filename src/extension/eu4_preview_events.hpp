@@ -8958,6 +8958,38 @@ inline void preview_update_blockades(preview_catalog& catalog) {
 // by 0.3 in duchies, 0.375 in kingdoms and 0.45 in Ming: three months of -0.1, -0.125, -0.15. Not here: provinces'
 // local_autonomy modifiers and minimum autonomy (territories, colonies, corruption). Manpower and sailors, computed with
 // (1 - autonomy), are rescaled as add_local_autonomy does; tax and production follow in the next economy aggregation.
+// The Mandate's yearly change, a twelfth each month (Mandate of Heaven, the Emperor of China), from the NDiplomacy defines'
+// own descriptions (eu4.exe's update is not traced):
+// - CELESTIAL_EMPIRE_MANDATE_PER_STABILITY (0.4) for each point of positive stability;
+// - _PER_HUNDRED_TRIBUTARY_DEV (0.15) for each hundred development of the emperor's tributaries;
+// - _PER_HUNDRED_DEVASTATION (-12) for each hundred of the emperor's development, scaled by its devastation;
+// - _PER_5_LOANS (-0.6) for every 5 loans;
+// - the imperial_mandate modifier (corruption -1 a point, eunuch and church privileges).
+// Not here: _PER_STATE_WITH_PROSPERITY (prosperity is not modelled) and _PER_HUNDRED_NONTRIBUTARY_DEV (0 in vanilla, the
+// neighbours not identified). Ming at the start: 907 tributary development gives +1.36 a year, where EU4 shows 80 ->
+// 80.14 -> 80.28 a month (+1.68; Harbor #565): 0.32 a year is unexplained.
+inline void preview_celestial_month(preview_catalog& catalog) {
+	const unsigned emperor = catalog.celestial_emperor;
+	if(!emperor || emperor >= catalog.countries.size() || !catalog.countries[emperor].owned) return;
+	if(std::ranges::find(catalog.active_dlcs, "Mandate of Heaven") == catalog.active_dlcs.end()) return;
+	auto const& e = catalog.countries[emperor];
+	auto const& d = catalog.defines;
+	double tributary_dev = 0;
+	for(auto const& k : catalog.countries)
+		if(k.owned && k.overlord == emperor && k.subject_type == "tributary_state"sv) tributary_dev += double(k.total_development);
+	double devastated = 0;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size() && p < catalog.province_devastation.size(); ++p)
+		if(catalog.owners[p] == emperor) {
+			auto const& dev = catalog.province_profiles[p].development;
+			devastated += double(dev[0] + dev[1] + dev[2]) * catalog.province_devastation[p] / 100.0;
+		}
+	const double yearly = d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_STABILITY", 0.4) * std::max(0.0, e.stability) +
+		d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_HUNDRED_TRIBUTARY_DEV", 0.15) * tributary_dev / 100.0 +
+		d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_HUNDRED_DEVASTATION", -12.0) * devastated / 100.0 +
+		d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_5_LOANS", -0.6) * double(e.military.loans.size() / 5) +
+		preview_country_modifier(e, "imperial_mandate");
+	catalog.celestial_mandate = std::clamp(catalog.celestial_mandate + yearly / 12.0, 0.0, 100.0);
+}
 inline void preview_autonomy_month(preview_catalog& catalog) {
 	std::vector<double> change(catalog.countries.size(), 0.0);
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {

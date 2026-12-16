@@ -2309,6 +2309,11 @@ int main(int argc, char** argv) {
 			preview_apply_level_modifiers(catalog);
 			expect(catalog.countries[2].start_modifiers["global_manpower_modifier"] == 0.0 && std::abs(catalog.countries[2].start_modifiers["global_unrest"] + 1.5) < 1e-9,
 				"positive_mandate at Mandate 80 was not 0.6 strength");
+			// The monthly Mandate change: stability 2 (+0.8) and 400 tributary development (+0.6) a year, a twelfth a month.
+			catalog.countries[2].stability = 2;
+			catalog.countries[1].overlord = 2; catalog.countries[1].subject_type = "tributary_state"; catalog.countries[1].total_development = 400;
+			preview_celestial_month(catalog);
+			expect(std::abs(catalog.celestial_mandate - (80.0 + 1.4 / 12.0)) < 1e-9, "the Mandate did not change by a twelfth of stability and tributary terms");
 		}
 		// Colonial nations (preview_colonial_nations_month): more than MAX_CROWN_COLONIES (4) cored overseas cities in one
 		// colonial region make one in the first dormant slot, a subject of the colonizer; later cities there join it.
