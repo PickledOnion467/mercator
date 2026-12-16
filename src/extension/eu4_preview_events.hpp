@@ -1325,10 +1325,12 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 				index_epoch = preview_campaign_epoch;
 			}
 			const auto found = province_index.find(fk + "=" + fv);
-			index_lock.unlock(); // rebuilt only when the day changes, never during a day's checks
 			if(found == province_index.end()) return false;
+			// Copied under the lock: another catalog (the interface's copy, a study's) rebuilds the shared index for itself.
+			const std::vector<uint16_t> provinces = found->second;
+			index_lock.unlock();
 			bool open = false;
-			for(const auto p : found->second) {
+			for(const auto p : provinces) {
 				auto inner = scope;
 				if(!inner.root) inner.root = scope.country;
 				inner.prev = scope.province ? 0u : scope.country;
@@ -1672,7 +1674,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 					else if(!holds) entry.open.push_back(other);
 				}
 			}
-			results_lock.unlock(); // the entry is rebuilt only when the day changes
+			// Read under the lock: another catalog (the interface's copy, a study's) rebuilds the shared entry for itself.
 			if(std::ranges::any_of(entry.yes, counts)) return true;
 			if(std::ranges::any_of(entry.open, counts)) return std::nullopt;
 			return false;
@@ -1741,25 +1743,23 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		// <area> / <region> / <superregion> = { ... }: holds when any province of it does (read from the game's scripts:
 		// the Japan discovery event needs NOT = { 1020 = { has_discovered = ROOT } } with japan_region = { has_discovered =
 		// ROOT }, and 1020 is in japan_region, so the scope cannot mean all its provinces). Not traced in eu4.exe.
-		// Each place's provinces in ascending order (built once per catalog, not a scan of every province per check). The
-		// lock is taken only to build it: the AI's parallel picks read it many times a day.
-		static std::atomic<const preview_catalog*> places_catalog{nullptr};
-		static std::unordered_map<std::string, std::vector<uint16_t>, preview_fast_hash, std::equal_to<>> places;
-		if(places_catalog.load(std::memory_order_acquire) != &catalog) {
-			std::unique_lock places_lock(preview_eval_cache_mutex);
-			if(places_catalog.load(std::memory_order_relaxed) != &catalog) {
-				places.clear();
+		// Each place's provinces in ascending order (preview_catalog::places, built once per catalog, not a scan of every
+		// province per check). The lock is taken only to build it: the AI's parallel picks read it many times a day.
+		if(!std::atomic_ref<int>(catalog.places_ready).load(std::memory_order_acquire)) {
+			const std::lock_guard places_lock(preview_eval_cache_mutex);
+			if(!catalog.places_ready) {
 				for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
 					auto const& pr = catalog.province_profiles[p];
 					for(auto const* k : {&pr.area_key, &pr.region_key, &pr.superregion_key, &pr.continent_key}) {
 						if(k->empty()) continue;
-						auto& list = places[*k];
+						auto& list = catalog.places[*k];
 						if(list.empty() || list.back() != uint16_t(p)) list.push_back(uint16_t(p));
 					}
 				}
-				places_catalog.store(&catalog, std::memory_order_release);
+				std::atomic_ref<int>(catalog.places_ready).store(1, std::memory_order_release);
 			}
 		}
+		auto const& places = catalog.places;
 		const auto place = places.find(node.key);
 		if(place != places.end()) {
 			// type = all: every province of it must hold (eu4's scope blocks take type = all / any; any is the default).
@@ -2250,8 +2250,13 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		return std::ranges::any_of(c.active_policies, [&](auto const& a) { return a.policy < catalog.policies.size() && catalog.policies[a.policy].key == value; });
 	// <religion> = N / <trade good> = N (country scope): at least N owned provinces of that religion / producing it.
 	if(!scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0]))) {
-		if(catalog.goods_keys_seen.empty())
-			for(auto const& profile : catalog.province_profiles) if(!profile.goods_key.empty()) catalog.goods_keys_seen.insert(profile.goods_key);
+		if(!std::atomic_ref<int>(catalog.goods_keys_ready).load(std::memory_order_acquire)) {
+			const std::lock_guard lock(preview_eval_cache_mutex);
+			if(!catalog.goods_keys_ready) {
+				for(auto const& profile : catalog.province_profiles) if(!profile.goods_key.empty()) catalog.goods_keys_seen.insert(profile.goods_key);
+				std::atomic_ref<int>(catalog.goods_keys_ready).store(1, std::memory_order_release);
+			}
+		}
 		const bool religion = catalog.religion_groups.contains(node.key);
 		if(religion || catalog.goods_keys_seen.contains(node.key)) {
 			size_t count = 0;

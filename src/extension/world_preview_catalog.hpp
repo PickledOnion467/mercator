@@ -1194,7 +1194,15 @@ struct preview_catalog {
 	std::vector<std::string> tech_group_order; // common/technology.txt groups in file order (GFX_tech_group_strip frame = index + 1)
 	std::unordered_set<std::string> primitive_tech_groups; // common/technology.txt groups with is_primitive = yes
 	std::unordered_set<std::string> religion_uses; // "religion:uses_X" for each uses_X = yes in common/religions
-	mutable std::unordered_set<std::string> goods_keys_seen; // trade goods on the map (filled when first asked)
+	// Trade goods on the map, filled when first asked. Triggers run on all cores, so it is filled under
+	// preview_eval_cache_mutex and goods_keys_ready (atomic_ref) is set after it.
+	mutable std::unordered_set<std::string> goods_keys_seen;
+	mutable int goods_keys_ready = 0;
+	// Each area's, region's, superregion's and continent's provinces in ascending order, for the place-scope triggers.
+	// Filled when first asked, under preview_eval_cache_mutex, with places_ready (atomic_ref) set after it. It belongs to
+	// this catalog, so another catalog (the interface's copy, a study's) never rebuilds it under a reader.
+	mutable std::unordered_map<std::string, std::vector<uint16_t>, preview_fast_hash, std::equal_to<>> places;
+	mutable int places_ready = 0;
 	// Countries each country borders by land (owned provinces adjacent), rebuilt once a day when asked (has_opinion).
 	mutable std::vector<std::vector<unsigned>> border_countries;
 	mutable int border_countries_day = -1;

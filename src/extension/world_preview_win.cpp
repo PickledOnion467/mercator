@@ -6565,6 +6565,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			std::optional<preview_campaign_capture> roundtrip;
 			bool roundtrip_taken = false;
 			const auto end_day = before.value + std::atoi(days_text);
+			// One update_calendar can run several days at the maximum speed, so without a stop day a run sometimes ended a day
+			// late (1101 of 1100 days in 2 of 6 runs, which looked like nondeterminism). The day loop stops at end_day exactly.
+			view.sim_stop_day = int(end_day);
 			const auto digest = [&] {
 				std::array<std::mt19937, 8> dice;
 				const auto streams = view.campaign_dice();
