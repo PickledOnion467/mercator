@@ -91,8 +91,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     Kazan, Shaybanid or Timur numbers.
   - Ming: meritocracy (the DLC-conditional has_meritocracy, 367fff3) and the Celestial Empire state
     (preview_catalog::celestial_emperor / celestial_mandate / celestial_decree, e9b82d5) are in. The Mandate changes
-    monthly from the CELESTIAL_EMPIRE_MANDATE_* defines (a200d39): Ming +0.113 a month vs EU4's +0.14 (0.32 a year
-    unexplained, tooltip asked of Codex). Decrees and prosperity are not modelled.
+    monthly from the CELESTIAL_EMPIRE_MANDATE_* defines, plus the imperial_mandate modifier counted whole each month. Ming
+    is 80.143 / 80.287 against EU4's 80.14 / 80.28, with the Forbidden City's +0.03 included (Harbor #587). Monuments now
+    give their tier province and country modifiers while can_use_modifiers_trigger holds (preview_great_project_modifiers).
+    Not modelled: area modifiers, building and upgrading monuments, decrees, prosperity.
   - Restores must carry province_local_manpower, and devastation_applied with it (Harbor #581, #583).
   - The Wild Hunt (I78) start pool, 8,859 of 22,751 in EU4, is also unexplained. Unit effects cost no manpower (Codex
     #529).
