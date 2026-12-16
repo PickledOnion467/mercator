@@ -6276,6 +6276,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				std::vector<kept> before;
 				for(auto const& k : data.catalog.countries) before.push_back({k.prestige, k.military.treasury, {k.military.power[0], k.military.power[1], k.military.power[2]}});
 				generate_preview_armies(data.catalog);
+				// MERCATOR_START_ARMY_DUMP=<file>: each start army's owner, province (history id) and regiment count, to compare
+				// with a 1444 save's armies.
+				if(char army_path[512] = {}; GetEnvironmentVariableA("MERCATOR_START_ARMY_DUMP", army_path, sizeof(army_path))) {
+					std::ofstream out(army_path);
+					for(auto const& a : data.catalog.armies)
+						if(!a.navy && a.owner < data.catalog.countries.size() && a.location < data.catalog.province_profiles.size())
+							out << data.catalog.countries[a.owner].tag << ' ' << data.catalog.province_profiles[a.location].original_id << ' ' << a.units.size() << '\n';
+				}
 				data.catalog.start_armies_raised = true; // trading bonuses apply from here (preview_aggregate_economy)
 				for(size_t i = 0; i < before.size() && i < data.catalog.countries.size(); ++i) {
 					auto& k = data.catalog.countries[i];

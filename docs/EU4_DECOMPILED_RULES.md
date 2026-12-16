@@ -2532,7 +2532,8 @@ an infantry type, the infantry share goes to cavalry: Anbennar's centaurs raise 
 regiment whose type the country lacks is not created. Each created regiment counts 400 toward the manpower draw.
 Each regiment's home comes from the linked list at country +0x14b0 -> +0x338, taken in turn and wrapping.
 
-Grouping and placement (FUN_1403763a0, not implemented; corrected 2026-12-15):
+Grouping and placement (FUN_1403763a0; implemented 2026-12-15 in generate_preview_armies, once the province graph
+exists):
 - Nothing happens below 1 regiment. The army size cap FUN_1403ed2f0 is 15 x (1 + country +0x2440 -> +0x8c) x
   (1 + min(50, modifier at +0xd18) / 100). The armies needed number regiments / cap, rounded up.
 - The first army goes to the capital (+0x14b8) when the capital's owner is the country. Otherwise it goes to the first
@@ -2566,9 +2567,19 @@ Grouping and placement (FUN_1403763a0, not implemented; corrected 2026-12-15):
   (country +0xd18).
 
 Still unidentified: the block list's order, the +0x1548 list (taken to be countries at war), and the
-capital value at +0x9a78. Mercator still places start armies at the capital and the next most developed provinces,
-and gives regiments homes in descending base manpower. So Anbennar's setup kill_units at I78's 5146 and 5134 finds no
-units there (Harbor #486).
+capital value at +0x9a78.
+
+Mercator's assumptions:
+- areas are ordered by their lowest province, and a tie keeps the lowest province;
+- hostile means at war with the country, or REB/PIR/NAT;
+- the capital value is 0, and the army size cap is 15;
+- fort level is 2 per fort building tier, plus 1 at the capital (province fort_level modifiers are not counted);
+- regiment homes still go in descending base manpower.
+
+Against England1444_11_13 (MERCATOR_START_ARMY_DUMP) the save's army locations matched rose from 672 to 683 of 708.
+In countries with several armies they rose from 44 to 55 of 79 (France: Paris 14 and Narbonne 12, against 14 and 11).
+Remaining misses are 1-2 regiment stacks in the save, neighbouring provinces, and Morocco's two armies of 7, where
+Mercator's capital supply covers all 15 regiments.
 
 ## Army tradition: maintained forts, and rulers' skills in upper case
 

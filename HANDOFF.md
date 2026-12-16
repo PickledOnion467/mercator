@@ -79,6 +79,10 @@ Questions the owner hasn't answered yet:
 ## 3. State now
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
+- **Start armies placed as EU4 does (2026-12-15).** generate_preview_armies follows FUN_1403763a0 (docs/EU4_DECOMPILED_RULES.md
+  "Start army composition and placement"). Each controller area with more than 5 provinces, or a hostile border, gets
+  armies at its best supply + fort province, and regiments are shared by base-tax weight. 1444 save army locations:
+  672 -> 683 of 708. `MERCATOR_START_ARMY_DUMP=<file>` lists each start army (tag, history province, regiments).
 - **AI estate pass on EU4's cadence (2026-12-15).** `preview_ai_estate_pass` (FUN_1400a00e0): the country's day of a
   64-day cycle, then daily while the last pass acted. Each pass makes one grant, one revoke, then the best interaction.
   It replaces the monthly six-round privileges and the daily interactions (docs/EU4_AI_TRACE.md "Estate privileges").
