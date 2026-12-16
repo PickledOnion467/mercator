@@ -306,8 +306,16 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - declarewar (the player declares) and declarewar_onus (declared on the player) from FUN_140501290;
   - peace_accepted from FUN_140598ed0, played whenever the player leaves a war (which party EU4 checks is not traced).
   The tab_* names in eu4.exe are the topbar's GUI element names (FUN_140b7caf0, FUN_140816680); no code that plays
-  them as sounds was found, so tab sounds stay off. Unit sounds (army_click, army_move, navy_move, illegal_moveorder,
-  mergearmynavy, split_army_fleet; callers in FUN_140d429e0, FUN_141470b20 and others) are not wired yet; no music.
+  them as sounds was found, so tab sounds stay off.
+- **Unit sounds**:
+  - Selecting an army plays army_click, and a fleet boat_click. Neither restarts while it still plays (FUN_140d41b60).
+  - A right-click move order plays army_move / navy_move when a path is found, else illegal_moveorder (FUN_140d429e0).
+    When several units are ordered, the last unit's sound is heard.
+  Not wired: mergearmynavy and split_army_fleet (callers FUN_141470b20, FUN_14144f720 and others, not read). No music.
+- `MERCATOR_SOUND_LOG=<file>` logs every sound asked for, also in silent hidden-window runs. The army study
+  (`MERCATOR_ARMY_STUDY=236 MERCATOR_ARMY_PANEL=1 MERCATOR_DECLARE_STUDY=1 MERCATOR_DIPLO_STUDY=1`) logs new_alert,
+  army_click x2, declarewar and peace_accepted. That study then stops at "No reachable enemy army for the army study"
+  (183 the same, 87 at the selection check); on failure the report holds only the error. Not investigated.
 - **Recruit General** (military view `military_button_recruit_general`, `preview_recruit_general` in
   eu4_preview_events.hpp). From eu4.exe:
   - Cost: PS_BUY_GENERAL x (1 + leader_cost + general_cost), finished with all_power_cost (FUN_140951980 type 3).

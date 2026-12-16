@@ -886,6 +886,7 @@ struct preview {
 		frontend.selected_count = unsigned(selected_armies.size());
 		frontend.selected_list = selected_armies;
 		if(selected_army >= 0) frontend.close_province();
+		play_select_sound(selected_army);
 		frontend.invalidate();
 	}
 	// The selection box outline, drawn over the map (scissored clears: two pixels wide, EU4's pale gold).
@@ -912,10 +913,34 @@ struct preview {
 		const auto target = pick(x, y);
 		if(!target) return false;
 		if(selected_armies.empty()) selected_armies.push_back(selected_army);
-		for(const auto army : selected_armies)
-			if(army >= 0 && size_t(army) < data.catalog.armies.size()) preview_order_move(data.catalog, unsigned(army), target, map_size_texels());
+		// EU4's move order (FUN_140d429e0) sounds for each of the player's units ordered: army_move or navy_move when a
+		// path is found, illegal_moveorder when not. One interface sound plays at a time, so the last unit's is heard.
+		std::string sound;
+		const auto player = unsigned(frontend.playing_country());
+		for(const auto army : selected_armies) {
+			if(army < 0 || size_t(army) >= data.catalog.armies.size()) continue;
+			preview_order_move(data.catalog, unsigned(army), target, map_size_texels());
+			auto const& unit = data.catalog.armies[size_t(army)];
+			if(player && unit.owner == player) sound = unit.path.empty() ? "illegal_moveorder" : unit.navy ? "navy_move" : "army_move";
+		}
+		play_unit_sound(sound);
 		frontend.invalidate();
 		return true;
+	}
+	// A unit's sound: selection (FUN_140d41b60: army_click, boat_click for a fleet, skipped while the same sound still
+	// plays) and move orders (above).
+	std::string last_unit_sound; // the last one chosen (tests read it; hidden-window runs are silent)
+	void play_unit_sound(std::string const& sound) {
+		if(sound.empty()) return;
+		last_unit_sound = sound;
+		if(preview_ui_trace()) std::fprintf(stderr, "ui sound %s\n", sound.c_str());
+		play_named_sound(sound);
+	}
+	void play_select_sound(int army) {
+		if(army < 0 || size_t(army) >= data.catalog.armies.size()) return;
+		const std::string sound = data.catalog.armies[size_t(army)].navy ? "boat_click" : "army_click";
+		if(const auto found = click_players.find(sound); found != click_players.end() && playing_click == &found->second && found->second.is_playing()) return;
+		play_unit_sound(sound);
 	}
 	void select(int x, int y) {
 		if(frontend.in_main_menu()) return; // EU4's main menu takes no map clicks
@@ -929,6 +954,7 @@ struct preview {
 			frontend.selected_count = 1;
 			// As in EU4, selecting an army closes the province view; the troop panel takes its place.
 			frontend.close_province();
+			play_select_sound(army);
 			frontend.invalidate();
 			return;
 		}
@@ -958,8 +984,14 @@ struct preview {
 	void play_click(preview_ui_target target) { play_named_sound(frontend.click_sound_of(target)); }
 	void play_named_sound(std::string const& name) {
 		static const bool silent = GetEnvironmentVariableW(L"MERCATOR_HIDDEN_WINDOW", nullptr, 0) > 1;
-		if(silent) return;
 		if(name.empty()) return;
+		// MERCATOR_SOUND_LOG=<file>: each sound asked for, one name a line, also in silent hidden-window runs.
+		static std::ofstream sound_log = [] {
+			wchar_t path[MAX_PATH]{};
+			return GetEnvironmentVariableW(L"MERCATOR_SOUND_LOG", path, MAX_PATH) > 0 ? std::ofstream(std::filesystem::path(path)) : std::ofstream();
+		}();
+		if(sound_log.is_open()) sound_log << name << std::endl;
+		if(silent) return;
 		const auto found = data.catalog.sounds.find(name);
 		if(found == data.catalog.sounds.end()) return;
 		auto [player, made] = click_players.try_emplace(name, found->second.path.wstring());
@@ -7499,7 +7531,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.box_start.reset();
 					const bool box_select = std::ranges::find(view.selected_armies, own_army) != view.selected_armies.end();
 					study_report << "province_click=" << province_click << " counter_click=" << counter_click << " box_select=" << box_select <<
-						" box_armies=" << view.selected_armies.size() << std::endl;
+						" box_armies=" << view.selected_armies.size() << " select_sound=" << view.last_unit_sound << std::endl;
 					if(!province_click || !counter_click || !box_select) throw std::runtime_error("Army or province selection by click or box failed");
 					view.selected_army = own_army;
 					view.selected_armies = {own_army};
