@@ -1491,6 +1491,21 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::message_popup_goto:
+			// DefaultPopup's DeclineButton ("Go to", <TYPE>_BTN3): closes the message and centres the map on its province.
+			if(const auto seat = frontend.playing_country()) {
+				auto& waiting = data.catalog.message_popups;
+				if(const auto at = std::ranges::find(waiting, unsigned(seat), &preview_catalog::log_message::country); at != waiting.end()) {
+					const auto province = at->province;
+					waiting.erase(at);
+					auto const& centroids = data.catalog.province_centroids;
+					auto const& raster = state.map_state.map_data;
+					if(province < centroids.size() && centroids[province].x >= 0.f && raster.size_x && raster.size_y)
+						state.map_state.pos = centroids[province] / glm::vec2{float(raster.size_x), float(raster.size_y)};
+				}
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::colonial_ok:
 			// NewColonialCountryPopup's OK: the typed name (the suggested one when left as it was) is the nation's.
 			if(const auto nation = frontend.colonial_popup_nation; nation && nation < data.catalog.countries.size()) {
@@ -9750,6 +9765,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						SendMessageW(view.hwnd, WM_KEYDOWN, VK_RETURN, 0);
 						view.draw();
 						require(popups.empty() && !view.frontend.message_popup_shown, "Enter did not close the message popup");
+						// A message with a province offers "Go to" (DeclineButton, _BTN3): it closes the popup and centres the map there.
+						// (Only where the layout has the popup: the external-UI fixture's layout does not.)
+						if(catalog.interface_layouts.at("mercator_campaign").find(0, "message_popup")) {
+							preview_log_message(view.data.catalog, unsigned(france), "REVOLT", L"", uint16_t(other.capital), {{L"$PROV$", L"London"}});
+							view.frontend.invalidate();
+							view.draw();
+							const auto go_to = view.frontend.point({preview_ui_action::message_popup_goto});
+							require(go_to.has_value() && view.frontend.point({preview_ui_action::message_popup_ok}).has_value(),
+								"A popup with a province did not offer Go to and OK");
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-message-popup-goto.bmp"));
+							state.map_state.pos = {0.1f, 0.1f};
+							click(*go_to);
+							const auto centre = catalog.province_centroids[other.capital] / glm::vec2{float(state.map_state.map_data.size_x), float(state.map_state.map_data.size_y)};
+							require(popups.empty() && glm::length(state.map_state.pos - centre) < 1e-4f, "Go to did not close the popup and centre the map");
+							popups.clear();
+						}
 						popups = saved_popups;
 						log = saved;
 					}

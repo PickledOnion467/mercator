@@ -18483,7 +18483,8 @@ guiTypes = {
 		# EU4's DefaultPopup (interface/eu3dialog.gui, eu3dialogtype, CENTER at (-225, -160), 500 x 320): a message whose
 		# messagetypes.txt type has popup = yes, for the campaign country, oldest first. Header, Line1 .. Line6 and CenterOK
 		# from that file; Line6 wraps (its texts run past 460 px). Not drawn: the shields, the header and footer decorations
-		# and the Settings button. The Agree/Decline pair (EU4's "Go to") is not offered.
+		# and the Settings button. A message with a province shows AgreeButton (_BTN2) and DeclineButton (_BTN3, "Go to") in
+		# place of CenterOK (eu4.exe FUN_1408c7790; its condition is taken to be the province).
 		containerWindowType = {
 			name = "message_popup"
 			position = { x = -225 y = -160 }
@@ -18566,6 +18567,25 @@ guiTypes = {
 				buttonFont = "vic_18"
 				mercator_binding = "message_popup_ok"
 				mercator_action = "message_popup_ok"
+				mercator_when = "message_popup_center"
+			}
+			guiButtonType = {
+				name = "message_popup_agree"
+				position = { x = 274 y = 270 }
+				quadTextureSprite = "largefloaterbutton"
+				buttonFont = "vic_18"
+				mercator_binding = "message_popup_agree"
+				mercator_action = "message_popup_ok"
+				mercator_when = "message_popup_place"
+			}
+			guiButtonType = {
+				name = "message_popup_decline"
+				position = { x = 77 y = 270 }
+				quadTextureSprite = "largefloaterbutton"
+				buttonFont = "vic_18"
+				mercator_binding = "message_popup_goto"
+				mercator_action = "message_popup_goto"
+				mercator_when = "message_popup_place"
 			}
 		}
 		# EU4's NewColonialCountryPopup (new_colonial_country_message.gui, eu3dialogtype, CENTER at (-225, -160), 500 wide):

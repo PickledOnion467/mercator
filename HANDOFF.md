@@ -228,7 +228,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   interface/messagetypes.txt decides which reach the log (any block with log = yes; ENDOFWARPOPUP is popup-only, not
   logged). The wheel over the log scrolls back through older lines. Popups: popup = yes types with a <TYPE>_1 line queue
   EU4's DefaultPopup (eu3dialog.gui; header, Line1-6, CenterOK = _BTN1, Enter closes it), $MONARCHTITLE$ = MY + ruler
-  title (FUN_140317b30/FUN_140315ad0), unfilled tokens dropped; no shields, decorations or "Go to" yet. Not done: the
+  title (FUN_140317b30/FUN_140315ad0), unfilled tokens dropped. A message with a province shows OK (_BTN2) and "Go to" (_BTN3,
+  centres the map) in place of CenterOK (FUN_1408c7790; its condition, the message's +0x60, is inferred to be the
+  province). No shields or decorations yet. Not done: the
   other messagetypes.txt types with log = yes. The filter checkboxes work: the five category buttons hide by
   messagetypes.txt msg_icontype (combat, diplo, gov, trade, event; inferred from the sprite names, EU4's mapping is
   not traced), logfilter_me hides the player's own lines; logfilter_interesting/other are drawn, with nothing behind
