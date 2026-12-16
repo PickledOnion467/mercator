@@ -257,6 +257,52 @@ int main(int argc, char** argv) {
 			preview_advance_ai(catalog, 0, glm::vec2(100.f, 100.f));
 			expect(split && catalog.armies.size() == 3, "An AI stack does not send its transports' worth of regiments across the sea, or sends more");
 		}
+		// A naval battle's end tells the human NAVALBATTLEOVER with ship counts, captures, the winner's adjective and the enemy.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			for(auto& k : catalog.countries) k.owned = true;
+			catalog.countries[1].adjective = L"Alandic";
+			catalog.countries[2].name = L"Bland";
+			catalog.player = 1;
+			catalog.names = {L"", L"Sea"};
+			catalog.owners = {0, 0};
+			catalog.neighbors = {{}, {}};
+			catalog.water_province = {0, 1};
+			catalog.wars.resize(1);
+			catalog.wars[0].attackers = {1};
+			catalog.wars[0].defenders = {2};
+			preview_unit_type ship;
+			ship.key = "synthetic_heavy";
+			ship.kind = "heavy_ship";
+			catalog.unit_types.push_back(ship);
+			preview_army ours, theirs;
+			ours.owner = 1; ours.location = 1; ours.navy = true;
+			ours.units = {{0, 1.f, 3.f}, {0, 1.f, 3.f}};
+			theirs.owner = 2; theirs.location = 1; theirs.navy = true;
+			theirs.units = {{0, .1f, 0.f}, {0, .9f, 0.f}};
+			catalog.armies = {ours, theirs};
+			catalog.message_types["NAVALBATTLEOVER"] = {true, true, "cat_combat", "combat"};
+			catalog.event_texts["NAVALBATTLEOVER_LOG"] = L"We $RESULT$ the $NAME$.";
+			catalog.event_texts["NAVALBATTLEOVER_1"] = L"$NAME$";
+			catalog.event_texts["RESULT_WON"] = L"won";
+			preview_catalog::battle b;
+			b.province = 1;
+			b.naval = true;
+			b.attacker.armies = {0};
+			b.defender.armies = {1};
+			std::mt19937 dice(3);
+			const auto rules = preview_military_sim_rules::from(catalog.defines);
+			preview_naval_battle_day(catalog, b, dice, rules, 5, 5);
+			const auto token = [&](std::wstring_view key) {
+				if(catalog.message_popups.empty()) return std::wstring{L"-"};
+				for(auto const& [k, v] : catalog.message_popups[0].tokens) if(k == key) return v;
+				return std::wstring{L"-"};
+			};
+			expect(b.over && catalog.message_log.size() == 1 && catalog.message_log[0].text == L"We won the Naval Battle of Sea." &&
+				token(L"$WINNER$") == L"Alandic" && token(L"$OTHER$") == L"Bland" && token(L"$SHIPS$") != L"-" && token(L"$CAPTURE$") != L"-" &&
+				catalog.message_popups[0].other == 2, "NAVALBATTLEOVER lacks its ship counts, captures, winner or enemy");
+		}
 		// A subject declares only on whom its subject type's can_fight lists (common/subject_types).
 		{
 			preview_catalog catalog;

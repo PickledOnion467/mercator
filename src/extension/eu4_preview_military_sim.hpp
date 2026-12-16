@@ -960,8 +960,27 @@ inline void preview_naval_battle_day(preview_catalog& catalog, preview_catalog::
 	if(!catalog.message_memory.empty() || catalog.player) {
 		const std::wstring name = L"Naval Battle of " + (b.province < catalog.names.size() ? catalog.names[b.province] : std::wstring{});
 		const auto owners = [&](auto const& side) { std::vector<unsigned> v; for(const auto a : side.armies) v.push_back(catalog.armies[a].owner); return v; };
-		preview_log_result(catalog, "NAVALBATTLEOVER", owners(winner), true, name, b.province);
-		preview_log_result(catalog, "NAVALBATTLEOVER", owners(loser), false, name, b.province);
+		// NAVALBATTLEOVER_6: the ships each side loses as counted below (the winner's sunk, the loser's under 30% strength),
+		// those captured (the loser's damaged but afloat), the other side's leader and the winner's adjective.
+		const auto count = [&](auto const& side, auto&& pick) {
+			int n = 0;
+			for(const auto a : side.armies) for(auto const& unit : catalog.armies[a].units) n += pick(unit) ? 1 : 0;
+			return n;
+		};
+		const int winner_lost = count(winner, [](auto const& u) { return u.strength <= 0.f; });
+		const int loser_lost = count(loser, [](auto const& u) { return u.strength < .3f; });
+		const int captured = count(loser, [](auto const& u) { return u.strength > 0.f && u.strength < .3f; });
+		const auto leader = [&](auto const& side) { return side.armies.empty() ? 0u : catalog.armies[side.armies.front()].owner; };
+		const auto country = [&](unsigned id) -> decltype(&catalog.countries[0]) { return id && id < catalog.countries.size() ? &catalog.countries[id] : nullptr; };
+		const auto* victor = country(leader(winner));
+		const auto view_of = [&](auto const& them, bool us_won, int ours, int theirs) {
+			const auto* other = country(leader(them));
+			return std::vector<std::pair<std::wstring, std::wstring>>{{L"$SHIPS$", std::to_wstring(ours)}, {L"$THEIRSHIP$", std::to_wstring(theirs)},
+				{L"$CAPTURE$", std::to_wstring(captured)}, {L"$WINNER$", victor ? victor->adjective : std::wstring{}},
+				{L"$OTHER$", other ? other->name : std::wstring{}}, {L"$OTHERRESULT$", preview_localised(catalog, us_won ? "RESULT_LOSS" : "RESULT_WON")}};
+		};
+		preview_log_result(catalog, "NAVALBATTLEOVER", owners(winner), true, name, b.province, view_of(loser, true, winner_lost, loser_lost), leader(loser));
+		preview_log_result(catalog, "NAVALBATTLEOVER", owners(loser), false, name, b.province, view_of(winner, false, loser_lost, winner_lost), leader(winner));
 	}
 	// Damaged losing ships are captured by the winner's first fleet; sunk ships are gone.
 	auto& captor = catalog.armies[winner.armies.front()];

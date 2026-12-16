@@ -232,7 +232,7 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   centres the map) in place of CenterOK (FUN_1408c7790; its condition, the message's +0x60, is inferred to be the
   province). Shields: the player left, the message's other country right (Mercator's choice). Land battle popups fill USNUM/USLOSS/THEIRNUM/THEIRLOST/OTHER/OTHERRESULT (men left plus
   losses). Siege popups fill TIME (days since the siege began), REASON (SIEGE_ASSAULT if stormed, else SIEGE_DEFEAT),
-  WINNER and RESDESC (KILL after an assault, else LIVE; pairing Mercator's). Naval popups lack ship counts and captures.
+  WINNER and RESDESC (KILL after an assault, else LIVE; pairing Mercator's). Naval popups fill SHIPS/THEIRSHIP, CAPTURE (a number), WINNER (adjective), OTHER, OTHERRESULT.
   No decorations yet. Not done: the
   other messagetypes.txt types with log = yes. The filter checkboxes work: the five category buttons hide by
   messagetypes.txt msg_icontype (combat, diplo, gov, trade, event; inferred from the sprite names, EU4's mapping is
