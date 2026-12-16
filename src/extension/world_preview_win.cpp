@@ -4033,16 +4033,16 @@ struct preview {
 		return eu4_float_color(float(rgb8[0]) / 255.f, float(rgb8[1]) / 255.f, float(rgb8[2]) / 255.f);
 	}
 	// EU4's devastation map mode (button GFX_mapmode_devastation): case 0x3f of FUN_1412f0b40. Each province starts grey,
-	// 141fd54c8 (0.5, 0.5, 0.5). A devastated one is coloured by its devastation (three colour calls whose float operands
-	// are not read: Mercator mixes the grey towards red (1, 0, 0) by devastation / 100, after MAPMODE_DEVASTATION_DESC's
-	// "the brighter red, the more devastated"); otherwise an owned one whose state is prosperous (FUN_140abbec0, taken to
-	// be prosperity at 100) is green, 141fd5618 (0.2, 0.85, 0.2). Applied to owned provinces only, as the other modes here.
+	// 141fd54c8 (0.5, 0.5, 0.5). A devastated one (devastation above 0) is (0.5 + devastation / 200, 0.2, 0.2): the case
+	// body at 0x1412f5f45 sets the colour's blue (+0x18, FUN_141513ad0) and green (+0x14, FUN_141513a90) to 0.2 and its red
+	// (+0x10, FUN_141513a50) to devastation / 200 + 0.5. Otherwise an owned one whose state is prosperous (FUN_140abbec0,
+	// taken to be prosperity at 100) is green, 141fd5618 (0.2, 0.85, 0.2). Applied to owned provinces only, as the other
+	// modes here.
 	uint32_t devastation_color(size_t id) const {
 		auto const& catalog = data.catalog;
 		const double d = id < catalog.province_devastation.size() ? catalog.province_devastation[id] : 0.0;
 		if(d > 0.0) {
-			const float t = float(std::clamp(d / 100.0, 0.0, 1.0));
-			return eu4_float_color(0.5f + 0.5f * t, 0.5f - 0.5f * t, 0.5f - 0.5f * t);
+			return eu4_float_color(float(d) / 200.f + 0.5f, 0.2f, 0.2f);
 		}
 		const unsigned owner = id < catalog.owners.size() ? catalog.owners[id] : 0u;
 		if(owner && id < catalog.province_profiles.size()) {
@@ -9928,7 +9928,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								view.draw();
 								auto const& devastation_palette = cat.palettes[unsigned(preview_map_mode::devastation) - 2];
 								require(devastation_palette[paris] == view.eu4_float_color(0.2f, 0.85f, 0.2f) &&
-									devastation_palette[*rouen] == view.eu4_float_color(0.75f, 0.25f, 0.25f), "The devastation map mode's colours are wrong");
+									devastation_palette[*rouen] == view.eu4_float_color(0.75f, 0.2f, 0.2f), "The devastation map mode's colours are wrong");
 								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-devastation.bmp"));
 								view.select_map_mode(preview_map_mode::political);
 								cat.province_devastation[*rouen] = saved_devastation;

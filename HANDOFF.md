@@ -90,9 +90,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   filled to the value (institution_progress_bar.dds, shader tint not applied) and strip frames 4 / 3 / 2 / 1 (prosperous,
   growing, declining, neither). The devastation map mode (button 63, case 0x3f of FUN_1412f0b40; EU4 has
   no separate prosperity mode): grey 141fd54c8 (0.5, 0.5, 0.5), prosperous states green 141fd5618 (0.2, 0.85, 0.2), both
-  read; devastated provinces grey-to-red by devastation, an approximation (the colour calls' float operands sit in code
-  this Ghidra project has not disassembled, jump-table target 0x1412f5d45). Not yet: prosperity in the .eu4 save
-  reader/writer (Codex).
+  read; devastated provinces (0.5 + devastation / 200, 0.2, 0.2), read from the case body at 0x1412f5f45 (disassembled
+  in memory by ghidra_scripts/DisasmAt.java and JumpTableScan.java; the project itself stays unchanged). Not yet:
+  prosperity in the .eu4 save reader/writer (Codex).
 - **Start manpower (2026-12-15).** Province manpower now follows eu4.exe (FUN_140a0b740): 250 x base manpower x
   max(0, summed efficiency) x (1 - autonomy), where the efficiency has no implicit 1 and includes the owner's
   global_manpower_modifier and the manpower_in_* terms. It is recomputed each aggregation, and add_devastation applies at
