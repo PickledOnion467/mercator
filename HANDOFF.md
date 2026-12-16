@@ -223,7 +223,8 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   (REVOLT_LOG), and from day-to-day state changes (preview_log_state_messages) DECLWAR, WEDECLWAR, ENDOFWARPOPUP,
   STABINCREASE and STABDROP; LANDBATTLEOVER, NAVALBATTLEOVER and SIEGEOVER (won/lost; the names "Battle of",
   "Siege of" + province are Mercator's); WEMILALLHONOUR and MILALLHONOUR (war calls); and the player's diplomatic
-  outcomes (MILALLACCEPT/REJECT, MILALLWEBAN, IMPROVERELATIONS, ROYMARACCEPT/REJECT, ROYMARWEBREAK).
+  outcomes (MILALLACCEPT/REJECT, MILALLWEBAN, IMPROVERELATIONS, ROYMARACCEPT/REJECT, ROYMARWEBREAK); SIEGEUS and SIEGETHEM
+  when a siege starts.
   interface/messagetypes.txt decides which reach the log (any block with log = yes; ENDOFWARPOPUP is popup-only, not
   logged). Not done: the other messagetypes.txt types with log = yes, the category filter checkboxes,
   scrolling and popups. The interface GPU test captures <out>-messagelog.bmp.

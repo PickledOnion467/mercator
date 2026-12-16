@@ -1840,6 +1840,9 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 		if(found == catalog.sieges.end()) {
 			catalog.sieges.push_back({province, force.first, 0, 0, 0, 0, garrison_full});
 			found = catalog.sieges.end() - 1;
+			// SIEGEUS to the province's controller, SIEGETHEM to the besieger (the humans among them).
+			preview_log_province(catalog, "SIEGEUS", holder, province);
+			preview_log_province(catalog, "SIEGETHEM", force.first, province);
 		}
 		auto& s = *found;
 		// Assaults (only through a breach): each day the usable attackers (up to ASSAULT_WIDTH_LIMIT x a full garrison) and

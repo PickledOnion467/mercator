@@ -799,6 +799,12 @@ int main(int argc, char** argv) {
 			preview_log_message(catalog, 1, "ENDOFWARPOPUP", L"peace", 0);
 			preview_log_message(catalog, 1, "STABDROP", L"drop", 0);
 			expect(catalog.message_log.size() == 10 && last() == L"drop", "messagetypes.txt's log = no was not honoured");
+			catalog.event_texts["SIEGEUS_LOG"] = L"Our fortress in $PROV$ is under siege.";
+			if(catalog.names.empty()) catalog.names.resize(1);
+			catalog.names[0] = L"Here";
+			preview_log_province(catalog, "SIEGEUS", 1, 0);
+			preview_log_province(catalog, "SIEGEUS", 2, 0);
+			expect(catalog.message_log.size() == 11 && last() == L"Our fortress in Here is under siege.", "SIEGEUS not logged for the human only");
 		}
 		{
 			// CalcNationalismTag (FUN_140a91470): among a culture's countries and the core holders in its group, a core on the

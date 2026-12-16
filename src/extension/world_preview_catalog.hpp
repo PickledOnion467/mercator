@@ -1708,6 +1708,13 @@ inline void preview_log_result(preview_catalog& catalog, std::string const& type
 		preview_log_message(catalog, id, type, std::move(text), province);
 	}
 }
+// A message about a province ($PROV$) for `country` when it is human: <type>_LOG.
+inline void preview_log_province(preview_catalog& catalog, std::string const& type, unsigned country, uint16_t province) {
+	if(!country || !preview_human(catalog, country, catalog.player)) return;
+	std::wstring text = preview_localised(catalog, type + "_LOG");
+	preview_replace_token(text, L"$PROV$", province < catalog.names.size() ? catalog.names[province] : std::wstring{});
+	preview_log_message(catalog, country, type, std::move(text), province);
+}
 // A country's states in areas where it no longer owns a province are dropped (inferred: EU4 saves' map_area_data lists a
 // state only with an owned province of its country; Harbor #266). Called for the countries that lose provinces.
 inline void preview_drop_stale_states(preview_catalog& catalog, unsigned country) {
