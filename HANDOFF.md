@@ -314,7 +314,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - The merge button plays mergearmynavy (FUN_141470b20) and split-in-half plays split_army_fleet (FUN_14146a200). Both
     play unconditionally in the button handler, before the command. A MERCATOR_FRAME_PROFILE_MERGE run logs both.
   The other split_army_fleet callers (FUN_14144f720 and four more; probably detach siege or damaged) are not read, so
-  those buttons keep their GUI click sound. No music.
+  those buttons keep their GUI click sound.
+- **Music: blocked on an Ogg decoder.** EU4's music is Ogg Vorbis (music/*.ogg named in music/music.asset; songs.txt
+  weights each song by triggers such as is_at_war; maintheme only on the main screen). Alice's DirectShow player cannot
+  decode Ogg. Media Foundation can't either on the dev machine (MFCreateSourceReaderFromURL: 0xc00d36c4, even with Web
+  Media Extensions installed). Nothing on disk provides one. stb_vorbis (a single public-domain file) would do, but
+  downloading it needs the owner's OK.
 - `MERCATOR_SOUND_LOG=<file>` logs every sound asked for, also in silent hidden-window runs. The army study
   (`MERCATOR_ARMY_STUDY=236 MERCATOR_ARMY_PANEL=1 MERCATOR_DECLARE_STUDY=1 MERCATOR_DIPLO_STUDY=1`) logs new_alert,
   army_click x2, declarewar and peace_accepted. On failure the study's report holds only the error.
