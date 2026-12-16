@@ -2697,6 +2697,8 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	// revolt_percentage = F: rebels are not modelled (no province is rebel-held).
 	if(node.key == "revolt_percentage"sv && !node.block) return 0.0 >= number();
+	// is_emperor_of_china: the catalog's Emperor of China (set at the start from history, kept by saves).
+	if(node.key == "is_emperor_of_china"sv && (yes || no)) return (catalog.celestial_emperor && catalog.countries.data() + catalog.celestial_emperor == &c) == yes;
 	if(node.key == "is_part_of_hre"sv || node.key == "dominant_religion"sv || node.key == "is_emperor_of_china"sv)
 		if(const auto found = c.start_facts.find(node.key); found != c.start_facts.end() && !found->second.empty()) return found->second == value;
 	// The subject's type (common/subject_types key); a country that is nobody's subject is no subject of any type.
@@ -9139,6 +9141,7 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 		if(o && o < catalog.countries.size() && catalog.fort_levels[p] && best_fort[o] > 0 && !(p < catalog.fort_mothballed.size() && catalog.fort_mothballed[p]))
 			fort_sum[o] += std::min(1.0, double(catalog.fort_levels[p]) / double(best_fort[o]));
 	}
+	const bool mandate_dlc = std::ranges::find(catalog.active_dlcs, "Mandate of Heaven") != catalog.active_dlcs.end();
 	for(auto& k : catalog.countries) {
 		if(!k.owned) continue;
 		const size_t id = size_t(&k - catalog.countries.data());
@@ -9163,6 +9166,16 @@ inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 			if(name == "maintained_forts"sv) return development[id] > 0 ? std::min(1.0, 50.0 * fort_sum[id] / development[id]) : 0.0;
 			// power_projection (prestige +0.5, legitimacy +0.5, global_trade_power +0.2 ... at 100): x the power projection / 100.
 			if(name == "power_projection"sv) return preview_power_projection(k) / 100.0;
+			// The Mandate (Mandate of Heaven, the Emperor of China): positive_mandate at full strength at 100 and none at the
+			// threshold (CELESTIAL_EMPIRE_MODIFIER_THRESHOLD 50), negative_mandate at full strength at 0 (static modifier
+			// comments: "100% strength at 100 mandate, 0% at 50 mandate"). Its global_manpower_modifier -0.5 is the cap drop
+			// that EU4 shows when a save loses the celestial state (Harbor #560).
+			if(name == "positive_mandate"sv || name == "negative_mandate"sv) {
+				if(id != catalog.celestial_emperor || !mandate_dlc) return 0.0;
+				const double threshold = catalog.defines.get("NDiplomacy.CELESTIAL_EMPIRE_MODIFIER_THRESHOLD", 50.0), m = catalog.celestial_mandate;
+				if(name == "positive_mandate"sv) return m > threshold && threshold < 100.0 ? (m - threshold) / (100.0 - threshold) : 0.0;
+				return m < threshold && threshold > 0.0 ? (threshold - m) / threshold : 0.0;
+			}
 			return 0.0;
 		};
 		for(auto const& [name, terms] : catalog.level_static_modifiers) {

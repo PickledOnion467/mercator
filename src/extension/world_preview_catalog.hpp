@@ -915,6 +915,12 @@ struct preview_catalog {
 	// common/event_modifiers and static_modifiers by name, for modifiers added during play (events, decisions).
 	std::unordered_map<std::string, std::vector<std::pair<std::string, double>>> named_modifiers;
 	std::vector<std::string> active_dlcs; // the DLC names has_dlc tests (quotes stripped)
+	// The Celestial Empire (Mandate of Heaven): the Emperor of China (0: none; history/diplomacy/celestial_empire.txt's last
+	// celestial_emperor at the start), its Mandate (a new emperor's NDiplomacy.CELESTIAL_EMPIRE_DEFAULT_INFLUENCE, 80; the
+	// save's imperial_influence) and its active decree (empty: none). Not modelled: the yearly Mandate change and decrees.
+	unsigned celestial_emperor = 0;
+	double celestial_mandate = 80;
+	std::string celestial_decree;
 	// events/*.txt, parsed: each country event's id, its document and node, whether it only fires when triggered,
 	// and its mean_time_to_happen in months (0 when it has none).
 	std::vector<std::shared_ptr<mercator::eu4::script::Document>> event_documents;

@@ -2284,6 +2284,32 @@ int main(int argc, char** argv) {
 				preview_eval_trigger(targets, first, {&catalog, 1, 1444, 2}) == true,
 				"has_saved_global_event_target did not read the saved targets");
 		}
+		// The Celestial Empire: is_emperor_of_china reads catalog.celestial_emperor, and the Mandate scales positive_mandate /
+		// negative_mandate on the emperor only, with Mandate of Heaven (negative at 25: half strength, -0.25 manpower).
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			for(unsigned id = 1; id < 3; ++id) catalog.countries[id].owned = true;
+			catalog.celestial_emperor = 2;
+			const auto doc = mercator::eu4::script::parse("a = { is_emperor_of_china = yes }");
+			const auto first = doc.nodes[0].first_child;
+			expect(preview_eval_trigger(doc, first, {&catalog, 2, 1444}) == true && preview_eval_trigger(doc, first, {&catalog, 1, 1444}) == false,
+				"is_emperor_of_china did not read the catalog's Emperor of China");
+			catalog.level_static_modifiers["negative_mandate"] = {{"global_manpower_modifier", -0.5}};
+			catalog.level_static_modifiers["positive_mandate"] = {{"global_unrest", -2.5}};
+			catalog.celestial_mandate = 25;
+			preview_apply_level_modifiers(catalog);
+			expect(catalog.countries[2].start_modifiers["global_manpower_modifier"] == 0.0, "the Mandate applied without Mandate of Heaven");
+			catalog.active_dlcs.push_back("Mandate of Heaven");
+			preview_apply_level_modifiers(catalog);
+			expect(std::abs(catalog.countries[2].start_modifiers["global_manpower_modifier"] + 0.25) < 1e-9 &&
+				catalog.countries[1].start_modifiers["global_manpower_modifier"] == 0.0 && catalog.countries[2].start_modifiers["global_unrest"] == 0.0,
+				"negative_mandate at Mandate 25 was not half strength on the emperor alone");
+			catalog.celestial_mandate = 80;
+			preview_apply_level_modifiers(catalog);
+			expect(catalog.countries[2].start_modifiers["global_manpower_modifier"] == 0.0 && std::abs(catalog.countries[2].start_modifiers["global_unrest"] + 1.5) < 1e-9,
+				"positive_mandate at Mandate 80 was not 0.6 strength");
+		}
 		// Colonial nations (preview_colonial_nations_month): more than MAX_CROWN_COLONIES (4) cored overseas cities in one
 		// colonial region make one in the first dormant slot, a subject of the colonizer; later cities there join it.
 		{

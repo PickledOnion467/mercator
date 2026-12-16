@@ -2664,6 +2664,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!document.nodes[part].block && document.nodes[part].key == "celestial_emperor") { celestial_emperor = document.nodes[part].value; latest = when; }
 			}
 		}
+		catalog.celestial_emperor = 0;
+		catalog.celestial_decree.clear();
+		catalog.celestial_mandate = catalog.defines.get("NDiplomacy.CELESTIAL_EMPIRE_DEFAULT_INFLUENCE", 80.0);
+		if(!celestial_emperor.empty())
+			for(size_t i = 1; i < catalog.countries.size() && i < sdk.countries.size(); ++i)
+				if(sdk.countries[i].tag == celestial_emperor) catalog.celestial_emperor = unsigned(i);
 		// The Holy Roman Emperor at the start (mission potentials' is_emperor).
 		const std::string hre_emperor = preview_history_emperor(files, sdk.date);
 		for(size_t i = 1; i < catalog.countries.size() && i < sdk.countries.size(); ++i) {
@@ -3546,7 +3552,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto const& [key, value] : found->second.modifiers) catalog.republican_tradition_modifiers.emplace_back(key, value);
 		if(const auto found = province_rules.static_modifiers.find("war_exhaustion"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.war_exhaustion_modifiers.emplace_back(key, value);
-		for(char const* name : {"legitimacy", "horde_unity", "devotion", "meritocracy", "low_meritocracy", "army_tradition", "navy_tradition", "maintained_forts", "positive_piety", "inverse_religious_unity", "power_projection"})
+		for(char const* name : {"legitimacy", "horde_unity", "devotion", "meritocracy", "low_meritocracy", "army_tradition", "navy_tradition", "maintained_forts", "positive_piety", "inverse_religious_unity", "power_projection", "positive_mandate", "negative_mandate"})
 			if(const auto found = province_rules.static_modifiers.find(name); found != province_rules.static_modifiers.end())
 				catalog.level_static_modifiers[name].assign(found->second.modifiers.begin(), found->second.modifiers.end());
 		if(const auto found = province_rules.static_modifiers.find("prestige"); found != province_rules.static_modifiers.end())
