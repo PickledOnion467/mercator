@@ -670,6 +670,100 @@ int main(int argc, char** argv) {
 			expect(preview_eval_trigger(*doc, block("t1"), scope) == false && catalog.rebel_target[1] == 1, "REB still holding a province keeps the country hostile");
 		}
 		{
+			// Rebel factions from unrest (eu4_preview_rebels.hpp): a type's spawn_chance and defection, the weight with a province
+			// ROOT and `owner` (GetMostLikelyRebel FUN_140a93950), the monthly chance (FUN_140aa6f60), factions per type and key,
+			// and an uprising at 100% (FUN_140a85650) that raises armies of one faction and resets progress.
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			auto& c = catalog.countries[1];
+			c.owned = 1;
+			c.tag = "AAA";
+			c.culture_key = "aaa_culture";
+			c.religion_key = "faith";
+			c.tech = {10, 10, 10};
+			c.military.land_morale = 4.0;
+			c.economy.land_force_limit = 40;
+			c.unit_keys[0] = "inf_a";
+			catalog.countries[2].tag = "REB";
+			catalog.unit_types.push_back({"inf_a", "infantry"});
+			catalog.province_profiles.resize(4);
+			for(auto& pr : catalog.province_profiles) { pr.development = {3, 3, 3}; pr.religion_key = "faith"; pr.culture_key = "aaa_culture"; }
+			catalog.province_profiles[3].culture_key = "other_culture";
+			catalog.province_profiles[1].core_countries = {1};
+			catalog.owners = {0, 1, 1, 1};
+			catalog.controllers = {0, 1, 1, 1};
+			catalog.neighbors = {{}, {2}, {1, 3}, {2}};
+			catalog.water_province = {0, 0, 0, 0};
+			catalog.impassable = {0, 0, 0, 0};
+			catalog.province_base_unrest = {0, 10, 10, 0};
+			catalog.named_modifiers["recent_uprising"] = {{"local_unrest", -100.0}};
+			auto doc = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"plain_rebels = { infantry = 1 defection = none independence = none spawn_chance = { factor = 2"
+				" modifier = { factor = 0.5 owner = { primary_culture = ROOT } } modifier = { factor = 0.25 is_core = owner } } }"
+				" faith_rebels = { infantry = 1 defection = religion spawn_chance = { factor = 0.6 } }"));
+			catalog.event_documents.push_back(doc);
+			for(auto n = doc->nodes[0].first_child; n; n = doc->nodes[n].next_sibling) {
+				preview_catalog::rebel_type_entry type{doc->nodes[n].key, 0};
+				preview_read_rebel_type(*doc, n, type);
+				catalog.rebel_types.push_back(type);
+			}
+			expect(catalog.rebel_types[0].spawn_chance && catalog.rebel_types[0].defection == 0 && !catalog.rebel_types[0].nationalist &&
+				catalog.rebel_types[1].defection == 2, "spawn_chance and defection were not read");
+			// Province 1: 2 x 0.5 (the owner's culture is ROOT's) x 0.25 (a core of its owner) = 0.25; province 2: 2 x 0.5 = 1;
+			// province 3 (another culture, no core): 2.
+			const auto weight = [&](uint16_t p, size_t t) { return preview_rebel_spawn_weight(catalog, catalog.rebel_types[t], {&catalog, 1, 1444, p, 1, 0, 0, p}); };
+			expect(weight(1, 0) == 250 && weight(2, 0) == 1000 && weight(3, 0) == 2000, "spawn_chance with a province ROOT and owner");
+			expect(preview_most_likely_rebel(catalog, 1).type == 1 && preview_most_likely_rebel(catalog, 1).key == "faith" &&
+				preview_most_likely_rebel(catalog, 2).type == 0, "The most likely rebel type is the heaviest");
+			// Monthly chance: unrest 10 in two provinces: S = 0.5 x 20 = 10, x max(0.5, 2 - 10 / 25) = 16, / 100 -> 160 per mille.
+			preview_catalog::revolt_faction_entry f{0, 1, "", 0, {1, 2}};
+			const std::vector<int64_t> unrest{0, 10000, 10000, 0};
+			expect(preview_revolt_chance(catalog, f, unrest) == 160, "Monthly revolt chance");
+			c.overextension = 1.5; // over 100%: x (1 + 2 x 1.5)
+			expect(preview_revolt_chance(catalog, f, unrest) == 640, "Revolt chance with overextension");
+			c.overextension = 0;
+			std::mt19937 dice(3);
+			catalog.today = preview_day(1);
+			preview_revolts_month(catalog, dice);
+			expect(catalog.revolt_factions.size() == 2 && catalog.province_revolt_faction[1] && catalog.province_revolt_faction[2] &&
+				catalog.province_revolt_faction[1] != catalog.province_revolt_faction[2], "Provinces did not form a faction per type and key");
+			const auto faction = catalog.province_revolt_faction[2] - 1;
+			catalog.revolt_factions[faction].progress = 100000;
+			preview_revolts_day(catalog, dice);
+			expect(!catalog.armies.empty() && catalog.armies[0].owner == 2 && catalog.revolt_factions[faction].progress == 0,
+				"A faction at 100% with unrest did not rise");
+			expect(std::ranges::all_of(catalog.armies, [&](auto const& a) { return a.rebel_faction == catalog.armies[0].rebel_faction; }),
+				"An uprising's armies are not one faction");
+			expect(std::ranges::find(catalog.province_profiles[2].event_modifiers, std::string("recent_uprising"), &preview_province_profile::timed_modifier::name) !=
+				catalog.province_profiles[2].event_modifiers.end(), "The uprising's province did not get recent_uprising");
+		}
+		{
+			// CalcNationalismTag (FUN_140a91470): among a culture's countries and the core holders in its group, a core on the
+			// province (+200,000) outweighs being the culture's `primary` tag (+50,000); never the owner or another group.
+			preview_catalog catalog;
+			catalog.countries.resize(5);
+			const char* tags[] = {"", "OWN", "PRM", "COR", "FAR"};
+			const char* cultures[] = {"", "own_c", "prov_c", "prov_c", "far_c"};
+			for(unsigned i = 1; i < 5; ++i) { catalog.countries[i].tag = tags[i]; catalog.countries[i].culture_key = cultures[i]; catalog.countries[i].owned = 1; catalog.countries[i].religion_key = "faith"; }
+			catalog.culture_groups = {{"own_c", "g"}, {"prov_c", "g"}, {"far_c", "h"}};
+			catalog.culture_primary_tags = {{"prov_c", "PRM"}};
+			catalog.province_profiles.resize(4);
+			catalog.province_profiles[1].culture_key = "prov_c";
+			catalog.province_profiles[1].religion_key = "faith";
+			catalog.province_profiles[2].culture_key = "prov_c";
+			catalog.province_profiles[3].culture_key = "prov_c";
+			catalog.countries[2].capital = 2;
+			catalog.countries[3].capital = 3;
+			catalog.owners = {0, 1, 2, 3};
+			expect(preview_nationalism_tag(catalog, 1) == 2, "The culture's primary tag leads without cores");
+			catalog.province_profiles[1].core_countries = {1, 3, 4};
+			expect(preview_nationalism_tag(catalog, 1) == 3, "A core holder of the group outweighs the primary tag; the owner and other groups never count");
+			// common/revolt_triggers: COR = { always = no } leaves the primary tag.
+			catalog.event_documents.push_back(std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse("COR = { always = no }")));
+			catalog.revolt_triggers["COR"] = {0, catalog.event_documents[0]->nodes[0].first_child};
+			expect(preview_nationalism_tag(catalog, 1) == 2, "A tag whose revolt trigger fails is no nationalism target");
+		}
+		{
 			// Alerts (eu4_preview_alerts.hpp): common/alerts.txt categories and banners (a mod's override, unknown and
 			// unlisted names), and the conditions: an empty advisor seat, an idle merchant with a node it has power in, the
 			// output sorted by id.

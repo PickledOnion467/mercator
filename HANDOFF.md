@@ -177,7 +177,15 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - The AI's peacetime moves (a stand-in for FUN_14014acc0): armies outside their land return home; with rebels it
     gathers against stronger rebel armies, then attacks them and retakes REB-held provinces. Rebels raise the AI's
     land maintenance to at least 0.5 (part of FUN_1400b5700's rebels-or-foreign-armies case).
-  Not done: unrest-driven factions, demands enforced, leaders, relocation, rebels breaking a country.
+  - Unrest-driven factions (2026-12-16; docs/EU4_DECOMPILED_RULES.md "Rebel factions"): each month a province keeps its
+    faction while unrest >= 0 and progress > 20%, else takes the type with the highest spawn_chance (ROOT the province;
+    `owner`, `tolerance_to_this`, `nationalism_debug`, culture/religion = ROOT supported for it); factions per type and
+    key (nationalists' tag by the traced CalcNationalismTag scoring, religion for religious rebels). Progress +10% when
+    rand%1000 < chance (FUN_140aa6f60), not on the start date, blocked for recently bankrupt AI countries while a human
+    plays; at 100% with unrest the faction rises (FUN_140a85650: recent_uprising, armies by development). France
+    1445.2.2 save: 2,288 of 2,472 provinces in a faction of the same country and type. `<state dump>.revolts` lists them.
+  Not done: demands enforced, leaders, relocation, rebels breaking a country, support rebels, the player's REVOLT
+  message and sound. Nationalist targets honour common/revolt_triggers (country +0x2190).
   1100 days from 1444: 14 risings, 10 ended; CAS infantes_of_aragon ends on day 476. The run took 122 s (87 s for
   the run before the last fixes); the extra time is in AI alliances, decisions and crown land, not rebels (41 ms).
   MERCATOR_TRACE_REBELS=1 prints spawns, sieges won, ends, AI hunts and a 90-day status per country.
@@ -205,9 +213,7 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   MERCATOR_TRACE_DISASTERS=1 prints starts, ends, monthly progress and a first-month audit of undecided conditions
   (none in vanilla now); MERCATOR_TRACE_DISASTER_TAG=<tag> prints one country's can_start answers.
 
-  **Gap: rebels are not simulated.** Disasters whose can_end asks for no rebel armies or rebel-held provinces end one
-  month after they start (CAS infantes_of_aragon, GRA granada_succession_war in a 1100-day all-DLC run); their on_start
-  events' spawn_rebels does nothing. Also not here: ended_by_country_breaking_to_rebels, stability_hit_on_war, the
+  Rebels are simulated now (spawn_rebels and unrest-driven factions, below). Not here: ended_by_country_breaking_to_rebels, stability_hit_on_war, the
   player's start notification, DISASTER_PROGRESS_WHY lines. Cost: disasters_month 2.5 s per 1100 days (94.8 s total).
 - **Alert icons** (owner: "add the popups including sliding animations and dismissal", EU4's alert banners under the
   top bar). eu4_preview_alerts.hpp: the 114 alert ids of FUN_140df20f0 (id = GFX_alerticons frame), categories, banners

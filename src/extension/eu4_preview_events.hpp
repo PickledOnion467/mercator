@@ -124,6 +124,9 @@ struct preview_trigger_scope {
 	uint16_t province = 0; // a province scope (any_owned_province), 0 for the country
 	unsigned root = 0, from = 0; // ROOT (0: the first country scope) and FROM (0: none)
 	unsigned prev = 0; // PREV: the country scope this one was entered from (0: none, or a province)
+	// A province ROOT (a rebel type's spawn_chance, GetMostLikelyRebel FUN_140a93950): culture and religion triggers
+	// with ROOT compare with this province's. 0: ROOT is the country `root`.
+	uint16_t root_province = 0;
 };
 // The country a scope word or tag names: ROOT, FROM, THIS (the current country, or a province's owner), a tag (0 when the
 // tag does not exist). PREV and event targets are not resolved (nullopt).
@@ -149,6 +152,13 @@ inline std::optional<unsigned> preview_scope_country(preview_trigger_scope const
 		return found->second.first;
 	}
 	if(word == "PREV"sv) return scope.prev ? std::optional<unsigned>(scope.prev) : std::nullopt;
+	// owner / controller: a province scope's owner or controller (`is_core = owner`, `religion = owner` in rebel types'
+	// spawn_chance); undecided in a country scope.
+	if(word == "owner"sv || word == "controller"sv) {
+		if(!scope.province) return std::nullopt;
+		auto const& list = word == "owner"sv ? catalog.owners : catalog.controllers;
+		return scope.province < list.size() ? list[scope.province] : 0u;
+	}
 	const auto found = catalog.tag_index.find(std::string(word));
 	return found == catalog.tag_index.end() ? 0u : found->second;
 }
@@ -635,7 +645,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 // The trigger keys preview_eval_trigger_node_impl and preview_eval_trigger_node_slow test. A node's key is looked up once
 // (preview_trigger_key_id) and each test compares that index with preview_tkey("key"), resolved when compiling, instead
 // of comparing strings down the chain. Unlisted keys get preview_no_tkey and match none of the tests.
-inline constexpr std::array<std::string_view, 410> preview_trigger_keys{
+inline constexpr std::array<std::string_view, 413> preview_trigger_keys{
 	"has_great_project"sv,
 	"check_variable"sv,
 	"is_variable_equal"sv,
@@ -1046,6 +1056,9 @@ inline constexpr std::array<std::string_view, 410> preview_trigger_keys{
 	"average_home_autonomy"sv,
 	"heir_dynasty"sv,
 	"has_disaster_progress"sv,
+	"tolerance_to_this"sv,
+	"nationalism_debug"sv,
+	"has_revolution_in_province"sv,
 };
 inline constexpr uint16_t preview_no_tkey = 0xffff;
 consteval uint16_t preview_tkey(std::string_view key) {
@@ -1196,6 +1209,37 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	std::erase(value, '"');
 	const bool yes = value == "yes"sv, no = value == "no"sv;
 	const auto number = [&] { return std::atof(value.c_str()); };
+	// Culture and religion against a province ROOT (preview_trigger_scope::root_province): in a country scope the
+	// country's primary culture, culture group, accepted cultures, religion or religion group; in a province scope the
+	// province's culture, culture group, religion or religion group.
+	if(scope.root_province && value == "ROOT"sv && scope.root_province < catalog.province_profiles.size() &&
+			(kid == preview_tkey("primary_culture") || kid == preview_tkey("culture_group") || kid == preview_tkey("accepted_culture") ||
+			kid == preview_tkey("religion") || kid == preview_tkey("religion_group") || kid == preview_tkey("culture"))) {
+		auto const& root = catalog.province_profiles[scope.root_province];
+		if(scope.province && scope.province < catalog.province_profiles.size()) {
+			auto const& here = catalog.province_profiles[scope.province];
+			if(kid == preview_tkey("culture") || kid == preview_tkey("primary_culture")) return here.culture_key == root.culture_key;
+			if(kid == preview_tkey("culture_group")) return catalog.culture_group_of(here.culture_key) == catalog.culture_group_of(root.culture_key);
+			if(kid == preview_tkey("religion")) return here.religion_key == root.religion_key;
+			if(kid == preview_tkey("religion_group")) return catalog.religion_group_of(here.religion_key) == catalog.religion_group_of(root.religion_key);
+			return std::nullopt;
+		}
+		if(kid == preview_tkey("primary_culture") || kid == preview_tkey("culture")) return c.culture_key == root.culture_key;
+		if(kid == preview_tkey("culture_group")) return c.culture_group_key == catalog.culture_group_of(root.culture_key);
+		if(kid == preview_tkey("accepted_culture")) return std::ranges::find(c.accepted_culture_keys, root.culture_key) != c.accepted_culture_keys.end();
+		if(kid == preview_tkey("religion")) return c.religion_key == root.religion_key;
+		return c.religion_group_key == catalog.religion_group_of(root.religion_key);
+	}
+	// tolerance_to_this = N (province scope): the owner's tolerance of the province's religion (preview_religion_tolerance,
+	// with the legitimacy share as unrest sees it) is at least N. Not traced in eu4.exe.
+	if(kid == preview_tkey("tolerance_to_this") && !node.block) {
+		if(!scope.province || scope.province >= catalog.province_profiles.size() || scope.province >= catalog.owners.size()) return std::nullopt;
+		const unsigned owner = catalog.owners[scope.province];
+		if(!owner || owner >= catalog.countries.size()) return std::nullopt;
+		return preview_religion_tolerance(catalog, catalog.countries[owner], catalog.province_profiles[scope.province].religion_key, true) >= number();
+	}
+	// nationalism_debug (a console switch) is off; has_revolution_in_province: no revolutions in the preview.
+	if(kid == preview_tkey("nationalism_debug") || kid == preview_tkey("has_revolution_in_province")) return !node.block && (yes || no) ? std::optional<bool>(no) : std::optional<bool>(false);
 	// has_great_project = { type = X tier = N } (province scope): a great project of that key (`any`: any) stands here at
 	// tier N or above (no tier: any tier). In a country scope it is undecided.
 	if(node.block && kid == preview_tkey("has_great_project")) {
@@ -2466,7 +2510,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			// The province's start culture and religion (conversions in play are not modelled); ROOT compares with the root country's.
 			std::string own = kid == preview_tkey("culture") ? profile.culture_key : profile.religion_key;
 			if(own.empty()) return std::nullopt;
-			if(value == "ROOT"sv || value == "FROM"sv || value == "THIS"sv || value == "PREV"sv) {
+			if(value == "ROOT"sv || value == "FROM"sv || value == "THIS"sv || value == "PREV"sv || value == "owner"sv || value == "controller"sv) {
 				const auto who = preview_scope_country(scope, value);
 				if(!who || !*who) return std::nullopt;
 				auto const& other = catalog.countries[*who];

@@ -973,13 +973,29 @@ struct preview_catalog {
 		double infantry = 1, cavalry = 0, artillery = 0, morale = 1;
 		std::string area = "nation";
 		bool resilient = true, general = true, will_relocate = false;
+		// spawn_chance (GetMostLikelyRebel FUN_140a93950); `defection` sets how provinces group into factions
+		// (FUN_14076bfc0: none 0, one per country; nation_rebel_tag 1, one per target tag; religion 2, one per religion);
+		// independence = nation_rebel_tag needs a target tag (CalcNationalismTag FUN_140a91470).
+		uint32_t spawn_chance = 0;
+		uint8_t defection = 0;
+		bool nationalist = false;
 	};
 	std::vector<rebel_type_entry> rebel_types;
+	// common/revolt_triggers: tag -> (event document, trigger node). A tag with one is a nationalism target only for
+	// provinces where it holds (country +0x2190, CalcNationalismTag FUN_140a91470); the first of duplicates is kept.
+	std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> revolt_triggers;
 	// A rebel faction raised by spawn_rebels: its type, the country it rises in, the province it rose in, its culture
 	// and religion. It lasts while it has an army.
 	struct rebel_faction_entry { int id = 0; uint16_t type = 0; unsigned country = 0; uint16_t province = 0; std::string culture, religion; bool alive = true; };
 	std::vector<rebel_faction_entry> rebel_factions;
 	int next_rebel_faction = 1;
+	// Rebel factions brewing in a country from its provinces' unrest (eu4_preview_rebels.hpp, rebelfaction.cpp): the type,
+	// the country, the grouping key (target tag or religion, empty for one per country), progress in thousandths of a
+	// percent (0..100000, faction +0x148) and the provinces in it. province_revolt_faction: per province, the index of
+	// its faction + 1 (0 for none).
+	struct revolt_faction_entry { uint16_t type = 0; unsigned country = 0; std::string key; int progress = 0; std::vector<uint16_t> provinces; };
+	std::vector<revolt_faction_entry> revolt_factions;
+	std::vector<uint32_t> province_revolt_faction;
 	unsigned rebel_country = 0; // the REB country (controller of rebel-held provinces, owner of rebel armies); 0 when missing
 	// Per country, 1 while rebels rise in it (a rebel army of its faction, or a province of its held by REB): its armies
 	// and the rebels' are hostile (preview_armies_hostile) without a war between them.
@@ -1134,6 +1150,7 @@ struct preview_catalog {
 	std::unordered_map<std::string, preview_day> global_flags; // set_global_flag, with the day set
 	std::unordered_map<std::string, unsigned> tag_index; // country tag -> index
 	std::unordered_map<std::string, std::string> culture_groups, religion_groups; // culture -> group, religion -> group
+	std::unordered_map<std::string, std::string> culture_primary_tags; // culture -> its `primary` tag (common/cultures)
 	std::string culture_group_of(std::string const& culture) const { const auto f = culture_groups.find(culture); return f == culture_groups.end() ? std::string{} : f->second; }
 	std::string religion_group_of(std::string const& religion) const { const auto f = religion_groups.find(religion); return f == religion_groups.end() ? std::string{} : f->second; }
 	// common/opinion_modifiers (eu4.exe FUN_140948b10 reads them; defaults from the loader FUN_14094d020): opinion,

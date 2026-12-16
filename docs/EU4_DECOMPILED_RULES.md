@@ -3613,9 +3613,10 @@ A province's faction is province +0x138.
 - **Monthly step** (`FUN_140a9afa0`, from the country update `FUN_1402f36c0` for each faction in country +0xe68):
   skipped on the start date (gamestate +0x1dd0 == +0x1df4). r = rand % 1000 (rebelfaction.cpp line 0x611). If chance > r
   and the block below does not hold: progress += UPRISING_INCREASE (10%), at most 100%. Otherwise, if chance < 1:
-  progress -= UPRISING_INCREASE, at least 0. Block: a per-country list at gamestate +0x1d48 is non-empty, the
-  country's entry is 0, and the country's date +0xe00 + BANKRUPTCY_DURATION years is not past. The list is not
-  identified.
+  progress -= UPRISING_INCREASE, at least 0. Block: the gamestate's per-country table +0x1d48 (non-zero for human
+  players) is non-empty, the country's entry is 0 (an AI), and its last bankruptcy (+0xe00, written by GoBankrupt
+  `FUN_14033b770`) + BANKRUPTCY_DURATION years (x 8760 hours) is not past: recently bankrupt AI countries gain no
+  progress while a human plays.
 - **Rise** (`FUN_140a86000`, from `FUN_1402ee280`; same body as `FUN_140a855b0`): for a country that exists, is not
   REB or the two other special tags, and owns provinces, each faction with progress >= 100% and positive
   `FUN_140aa7230` (the sum of its owned provinces' unrest / 100, positive parts) rises (`FUN_140a85650`).
@@ -3630,5 +3631,21 @@ A province's faction is province +0x138.
   remove it from the list, raise an army there (`FUN_140a87300`) of the rebel size for size 3 (`FUN_140a86f50`,
   rounded up), or all the rest when it is the last province or the rest would be below REVOLT_SIZE_BASE. Then the
   player is told (REVOLT message, "revolt" sound) and progress drops by its own value, to 0.
-- **Open:** how a province picks its faction (province +0x138; `FUN_1414cf730` on province +0x81c gives it when
-  +0x138 is empty) and when factions are made or removed.
+- **A province's faction** (`CalculateRevoltRebelFaction`, `FUN_140a255d0`, from the monthly province update
+  `FUN_1409f35c0`): kept while its unrest is >= 0 and its faction's progress is above 20%; otherwise
+  `GetMostLikelyRebel` (`FUN_140a93950`) picks the type with the highest spawn_chance (deterministic, strict >: the
+  first on a tie), with ROOT the province. The matcher `FUN_14076bfc0` joins an existing faction of the same type
+  and key (mode +0x2cc: 0 one per type; 1 per target tag (nationalists) or culture; 2 per religion) or makes one.
+  Empty factions are dropped.
+- **Nationalism tag** (`CalcNationalismTag`, `FUN_140a91470`): candidates are, when the province's culture is not the
+  owner's primary culture, the countries of that culture whose capital has it, plus every country with a core on the
+  province; never the owner, its overlord or the special tags. Each candidate whose primary culture is in the
+  province culture's group scores 10,000, +50,000 when it is the culture's `primary` tag, +10,000 when it exists
+  (+0x1344, or tag type 7), +100,000 for the province's culture (else +50,000 for its group), +100,000 for the
+  province's religion (else +50,000 for its group), +200,000 for a core on the province and +99,000 when the province
+  is its capital. The highest score wins (strict >), and only if the candidate's revolt trigger holds for the province:
+  country +0x2190, set by `FUN_140285220` from common/revolt_triggers (a tag block of triggers; a second block for a
+  tag is reported as "Duplicate revolt trigger"), evaluated with the province as scope.
+- **Compared with eu4.exe** (France 1445.2.2 save, Mercator from 1444.11.11 with the same DLCs): 2,288 of 2,472
+  provinces in a faction of the same country and type (before the nationalism tag scoring above).
+- **Open:** nothing in this trace; demands, leaders and support rebels are not traced.

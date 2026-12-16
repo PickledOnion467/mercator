@@ -513,6 +513,19 @@ inline void read_preview_culture_groups(mercator::eu4::script::Document const& d
 		}
 	}
 }
+// Culture -> its `primary = TAG` (common/cultures), the culture's own nation (CalcNationalismTag FUN_140a91470).
+inline void read_preview_culture_primaries(mercator::eu4::script::Document const& doc, std::unordered_map<std::string, std::string>& primaries) {
+	if(doc.nodes.empty()) return;
+	for(auto group = doc.nodes[0].first_child; group; group = doc.nodes[group].next_sibling) {
+		if(!doc.nodes[group].block) continue;
+		for(auto child = doc.nodes[group].first_child; child; child = doc.nodes[child].next_sibling) {
+			auto const& node = doc.nodes[child];
+			if(!node.block) continue;
+			for(auto f = node.first_child; f; f = doc.nodes[f].next_sibling)
+				if(!doc.nodes[f].block && doc.nodes[f].key == "primary") primaries.insert_or_assign(node.key, doc.nodes[f].value);
+		}
+	}
+}
 // The name lists of common/cultures (male_names, female_names, dynasty_names), per culture and per group, in file
 // order (the order EU4 creates its dynasties in, which a random index picks from).
 template<typename lists_t>

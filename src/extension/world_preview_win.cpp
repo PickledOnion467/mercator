@@ -2140,6 +2140,15 @@ struct preview {
 	// MERCATOR_STATE_DUMP: each country's state after a run (treasury, stability, prestige, flags, modifiers, privileges,
 	// crown land, decisions taken), to check that a speed-up or the simulation thread leaves the results unchanged.
 	void write_state_dump(char const* state_path) {
+		// <path>.revolts: each rebel faction brewing from unrest: country, type, key, progress (%) and its provinces.
+		{
+			std::ofstream revolts(std::string(state_path) + ".revolts");
+			for(auto const& f : data.catalog.revolt_factions) {
+				revolts << data.catalog.countries[f.country].tag << ' ' << data.catalog.rebel_types[f.type].key << ' ' << (f.key.empty() ? "-" : f.key) << ' ' << f.progress / 1000 << " :";
+				for(const auto p : f.provinces) revolts << ' ' << data.catalog.province_profiles[p].original_id;
+				revolts << '\n';
+			}
+		}
 		// <path>.wars: each active war's parties with their 21 loss values (preview_catalog::war::participants), rounded.
 		{
 			std::ofstream wars(std::string(state_path) + ".wars");
@@ -2318,6 +2327,7 @@ struct preview {
 			simulate_ownership(province, sim.owners[province], controller);
 			if(controller && controller == sim.rebel_country) preview_rebels_siege_won(sim, province, &event_dice); // siege_won_effect
 		}
+		{ const preview_clock_profile _p("revolts_day"); preview_revolts_day(sim, event_dice); } // factions at 100% rise (FUN_140a86000)
 		{ const preview_clock_profile _p("rebels_day"); preview_rebels_day(sim, map_size_texels()); } // rebel factions and armies
 		{ const preview_clock_profile _p("expire_country_modifiers"); preview_expire_country_modifiers(sim, sim_date.value); } // timed country modifiers run out
 		{ const preview_clock_profile _p("great_project_modifiers"); preview_great_project_modifiers(sim, int(sim_date.to_ymd(state.start_date).year)); } // monuments' tier modifiers for their owners
@@ -3018,6 +3028,7 @@ struct preview {
 			{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(sim, event_dice); } // FUN_140312c50
 			{ const preview_clock_profile _p("triggered_modifiers_month"); preview_triggered_modifiers_month(sim); } // province triggered modifiers' values
 			{ const preview_clock_profile _p("disasters_month"); preview_disasters_month(sim, &event_dice); } // FUN_1403e0c30
+			{ const preview_clock_profile _p("revolts_month"); preview_revolts_month(sim, event_dice); } // rebel factions' provinces and progress
 			{ const preview_clock_profile _p("rank_great_powers"); preview_rank_great_powers(sim); } // FUN_1407cdf50
 			{ const preview_clock_profile _p("trading_bonus_month"); preview_trading_bonus_month(sim); } // an approximation
 			{ const preview_clock_profile _p("ages_month"); preview_ages_month(sim, sim_date.to_ymd(state.start_date).year, &event_dice); } // progress towards the next age

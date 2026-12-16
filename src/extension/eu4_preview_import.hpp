@@ -684,6 +684,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const auto path = files.resolve(entry);
 			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
 			read_preview_culture_groups(document, culture_groups);
+			read_preview_culture_primaries(document, catalog.culture_primary_tags);
 			read_preview_culture_names(document, culture_names, culture_group_names);
 		}
 		for(auto const& [culture, group] : culture_groups) extra_terms.push_back(culture);
@@ -1944,6 +1945,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.event_texts.try_emplace(type.key + "_title");
 				catalog.rebel_types.push_back(std::move(type));
 			}
+			catalog.event_documents.push_back(std::move(document));
+		}
+		// Revolt triggers (common/revolt_triggers; FUN_140285220 reports "Duplicate revolt trigger" and keeps the first).
+		for(auto const& entry : files.list("common/revolt_triggers", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto t = document->nodes[0].first_child; t; t = document->nodes[t].next_sibling)
+				if(document->nodes[t].block) catalog.revolt_triggers.try_emplace(document->nodes[t].key, index, t);
 			catalog.event_documents.push_back(std::move(document));
 		}
 		// Country events (events/*.txt) for the event engine (eu4_preview_events.hpp).
