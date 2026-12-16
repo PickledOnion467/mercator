@@ -6497,6 +6497,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			if(char state_path[512] = {}; GetEnvironmentVariableA("MERCATOR_STATE_DUMP", state_path, sizeof(state_path))) {
 				view.write_state_dump(state_path);
 			}
+			// MERCATOR_MANPOWER_DUMP=<file>: each country's max manpower and max sailors after the run (tab-separated, with a
+			// header, as the start economy dump), to compare caps after start events such as Bohemia's devastation.
+			if(char mp_path[512] = {}; GetEnvironmentVariableA("MERCATOR_MANPOWER_DUMP", mp_path, sizeof(mp_path))) {
+				std::ofstream out(mp_path);
+				out << "tag\tmax_manpower\tmax_sailors\n";
+				for(auto const& k : data.catalog.countries)
+					if(k.owned) out << k.tag << '\t' << k.economy.max_manpower << '\t' << k.economy.max_sailors << '\n';
+			}
 			std::vector<std::tuple<double, uint64_t, std::string>> keys;
 			for(auto const& [key, entry] : preview_trigger_profile) keys.emplace_back(entry.first, entry.second, key);
 			std::ranges::sort(keys, std::greater{});
@@ -8894,7 +8902,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										if(c.owners[q] == fra && c.countries[fra].capital != q && c.province_profiles[q].kind == preview_province_kind::land) target = uint16_t(q);
 									if(target && castile_id) {
 										const auto saved_controller = c.controllers[target];
-										const auto saved_goods = c.province_local_goods, saved_manpower = c.province_manpower;
+										const auto saved_goods = c.province_local_goods, saved_manpower = c.province_manpower, saved_local_manpower = c.province_local_manpower;
 										const auto saved_devastation = c.province_devastation, saved_applied = c.devastation_applied;
 										const auto saved_profile = c.province_profiles[target];
 										c.controllers[target] = castile_id;
@@ -8904,7 +8912,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										for(int m = 0; m < 12; ++m) preview_devastation_month(c);
 										study_report << "devastation province=" << saved_profile.original_id << " after_12_occupied=" << occupied << " goods_modifier=" << goods_occupied
 											<< " after_12_recovering=" << c.province_devastation[target] << "\n";
-										c.province_local_goods = saved_goods; c.province_manpower = saved_manpower;
+										c.province_local_goods = saved_goods; c.province_manpower = saved_manpower; c.province_local_manpower = saved_local_manpower;
 										c.province_devastation = saved_devastation; c.devastation_applied = saved_applied;
 										c.province_profiles[target] = saved_profile;
 									}

@@ -1322,6 +1322,8 @@ struct preview_catalog {
 	std::vector<trade_modifier> trade_modifiers;
 	// Static local_tax_modifier terms (city, core, same_culture_group, non_accepted_culture), read at the economy import.
 	double city_tax_term = 0.25, core_tax_term = 0.75, same_group_tax_term = -0.15, other_culture_tax_term = -0.33;
+	// Static local_manpower_modifier terms (land_province, core, same_culture_group, non_accepted_culture), likewise.
+	double land_manpower_term = 0.25, core_manpower_term = 0.75, same_group_manpower_term = -0.15, other_culture_manpower_term = -0.33;
 	// common/estates country_modifier_happy / _neutral / _angry per estate key (index 0 happy, 1 neutral, 2 angry).
 	std::unordered_map<std::string, std::array<std::vector<std::pair<std::string, double>>, 3>> estate_country_modifiers;
 	std::unordered_map<std::string, std::array<int, 3>> estate_colors; // common/estates `color` per estate key
@@ -1444,6 +1446,8 @@ struct preview_catalog {
 	// can be recomputed when provinces change hands: local tax modifier, goods before the owner's goods-size modifiers,
 	// local goods-size modifier, local production efficiency.
 	std::vector<double> province_local_tax, province_raw_goods, province_local_goods, province_local_efficiency;
+	// Each province's local_manpower_modifier from buildings, province modifiers and devastation (not the statics above).
+	std::vector<double> province_local_manpower;
 	std::vector<double> province_trade_value_modifier; // the province's trade_value_modifier (incense +0.1, modifiers)
 	std::vector<double> province_land_forcelimit, province_naval_forcelimit; // the province's own force limit terms (goods, buildings)
 	// Separatism: the calendar year a province changed owner in a peace (INT_MIN: never), and the nationalism static

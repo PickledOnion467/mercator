@@ -223,6 +223,7 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 	auto const& is_subject = k.is_subject;
 	const double gold_mine_size = catalog.defines.get("NEconomy.GOLD_MINE_SIZE", 40.0);
 	const double capital_autonomy = catalog.defines.get("NEconomy.CAPITAL_MAX_AUTONOMY", 0.0); // the capital's autonomy is at most this
+	const double base_men = catalog.defines.get("NMilitary.BASE_MP_TO_MANPOWER", 0.25) * 1000.0;
 	for(auto& country : catalog.countries) country.economy = {};
 	// total_development (the trigger, the rank requirement): the owned provinces' development, recounted here (it was
 	// the start date's).
@@ -398,6 +399,33 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		if(profile.goods_key == "gold")
 			gold[owner] += (goods - catalog.province_raw_goods[p] * merchant_bonus(p, owner)) * gold_mine_size * (1.0 - (country.capital == p ? std::min(capital_autonomy, profile.local_autonomy) : preview_effective_autonomy(catalog, p)) / 100.0);
 		production[owner] += catalog.province_production[p];
+		// Manpower (FUN_140a0b740, summed by FUN_14034d160): base manpower (+ a tribe's military development at its capital)
+		// x BASE_MP_TO_MANPOWER (250 men) x max(0, efficiency) x (1 - autonomy), the static local_autonomy_multiplicative.
+		// The efficiency is a sum, with no 1 of its own: the province's local_manpower_modifier (the statics land_province
+		// +0.25, core +0.75, same_culture_group -0.15 or non_accepted_culture -0.33, buildings, modifiers, devastation x
+		// -2.0) + the owner's global_manpower_modifier + manpower_in_true_faith_provinces (province religion = the owner's)
+		// + manpower_in_own_culture / _accepted_culture / _culture_group_provinces by the province culture's class
+		// (FUN_140280390 2 / 3 / 4). A cored land province of an accepted culture sums to 1, as before; devastated or
+		// non-core land now gives what EU4 shows (Bohemia's 50-devastation provinces 0: 12,215 as in the 1444 save,
+		// was 16,461). Not here: x 3 with extra_manpower_at_religious_war while at a religious war (+0x287e).
+		{
+			const double tribe = country.capital == p ? std::floor(preview_tribe_development(catalog, owner)[2]) : 0.0;
+			double efficiency = catalog.land_manpower_term + (p < catalog.province_local_manpower.size() ? catalog.province_local_manpower[p] : 0.0) +
+				preview_country_modifier(country, "global_manpower_modifier");
+			if(std::ranges::find(profile.core_countries, owner) != profile.core_countries.end()) efficiency += catalog.core_manpower_term;
+			if(!country.religion_key.empty() && profile.religion_key == country.religion_key) efficiency += preview_country_modifier(country, "manpower_in_true_faith_provinces");
+			if(!profile.culture_key.empty()) {
+				const bool own = profile.culture_key == country.culture_key;
+				const bool accepted = !own && std::ranges::find(country.accepted_culture_keys, profile.culture_key) != country.accepted_culture_keys.end();
+				const bool group = !own && !accepted && !country.culture_key.empty() && catalog.culture_group_of(profile.culture_key) == catalog.culture_group_of(country.culture_key);
+				if(own) efficiency += preview_country_modifier(country, "manpower_in_own_culture_provinces");
+				else if(accepted) efficiency += preview_country_modifier(country, "manpower_in_accepted_culture_provinces");
+				else if(group) efficiency += preview_country_modifier(country, "manpower_in_culture_group_provinces");
+				if(!own && !accepted) efficiency += group ? catalog.same_group_manpower_term : catalog.other_culture_manpower_term;
+			}
+			catalog.province_manpower[p] = (double(profile.development[2]) + tribe) * base_men * std::max(0.0, efficiency) *
+				(1.0 - (country.capital == p ? 0.0 : preview_effective_autonomy(catalog, p)) / 100.0);
+		}
 		men[owner] += catalog.province_manpower[p];
 	}
 	std::vector<double> land_raw(catalog.countries.size(), 0.0);
@@ -415,8 +443,11 @@ inline void preview_aggregate_economy(preview_catalog& catalog) {
 		e.monthly_production = production[id] / 12.0;
 		e.monthly_gold = gold[id] / 12.0;
 		// 250 men per base manpower plus global_manpower thousands (base_values: 10): vanilla 1445, 567 of 665 within 1%.
-		e.max_manpower = (men[id] + preview_country_modifier(country, "global_manpower") * 1000.0) *
-			(1 + preview_country_modifier(country, "global_manpower_modifier"));
+		// Max manpower (FUN_14034d160): the provinces (their efficiency holds global_manpower_modifier) + global_manpower
+		// (base_values: 10 thousand) x (1 + global_manpower_modifier), at least 1000. Not here: a further term from
+		// FUN_14070ba10, also scaled by the modifier.
+		e.max_manpower = std::max(1000.0, men[id] + preview_country_modifier(country, "global_manpower") * 1000.0 *
+			(1 + preview_country_modifier(country, "global_manpower_modifier")));
 		// The pool refills over NMilitary.MAX_MANPOWER (10) years, at least MIN_MONTHLY_MANPOWER (0.1 thousand) a month.
 		e.monthly_manpower = std::max(catalog.defines.get("NMilitary.MIN_MONTHLY_MANPOWER", 0.1) * 1000.0, e.max_manpower / (12.0 * catalog.defines.get("NMilitary.MAX_MANPOWER", 10.0))) * (1 + preview_country_modifier(country, "manpower_recovery_speed"));
 		// CalcMaxSailors (FUN_14034dea0): the provinces' sailors (FUN_140a0c6d0: local_sailors x (1 + local_sailors_modifier +
@@ -492,6 +523,10 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	catalog.core_tax_term = static_value("core", "local_tax_modifier");
 	catalog.same_group_tax_term = static_value("same_culture_group", "local_tax_modifier");
 	catalog.other_culture_tax_term = static_value("non_accepted_culture", "local_tax_modifier");
+	catalog.land_manpower_term = static_value("land_province", "local_manpower_modifier");
+	catalog.core_manpower_term = static_value("core", "local_manpower_modifier");
+	catalog.same_group_manpower_term = static_value("same_culture_group", "local_manpower_modifier");
+	catalog.other_culture_manpower_term = static_value("non_accepted_culture", "local_manpower_modifier");
 	for(auto const& [name, terms] : {std::pair{"positive_stability", &catalog.positive_stability}, std::pair{"negative_stability", &catalog.negative_stability}})
 		if(const auto found = rules.static_modifiers.find(name); found != rules.static_modifiers.end()) *terms = found->second.modifiers;
 	if(const auto found = rules.static_modifiers.find("inflation"); found != rules.static_modifiers.end()) catalog.inflation_terms = found->second.modifiers;
@@ -502,6 +537,7 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 	catalog.economy_constants = {development_land_limit, development_naval_limit, vassal_land_limit, subject_naval_limit, vassal_counts, is_subject};
 	const size_t provinces = catalog.owners.size();
 	catalog.province_local_tax.assign(provinces, 0.0);
+	catalog.province_local_manpower.assign(provinces, 0.0);
 	catalog.province_raw_goods.assign(provinces, 0.0);
 	catalog.province_local_goods.assign(provinces, 0.0);
 	catalog.province_trade_value_modifier.assign(provinces, 0.0);
@@ -537,6 +573,7 @@ inline void compute_preview_economy(preview_catalog& catalog, preview_economy_in
 		const auto [base_tax, base_production, base_manpower] = profile.development;
 		const double development = double(base_tax + base_production + base_manpower);
 		catalog.province_local_tax[p] = preview_province_local(rules, profile, "local_tax_modifier");
+		catalog.province_local_manpower[p] = preview_province_local(rules, profile, "local_manpower_modifier");
 		{
 			auto& own = catalog.province_profiles[p];
 			own.local_development_cost += preview_province_local(rules, profile, "local_development_cost");

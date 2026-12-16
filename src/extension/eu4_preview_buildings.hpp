@@ -76,6 +76,7 @@ inline void preview_apply_building(preview_catalog& catalog, uint16_t p, preview
 	};
 	const double before = old_manpower();
 	if(p < catalog.province_local_tax.size()) catalog.province_local_tax[p] += value("local_tax_modifier");
+	if(p < catalog.province_local_manpower.size()) catalog.province_local_manpower[p] += value("local_manpower_modifier");
 	if(p < catalog.province_local_efficiency.size()) catalog.province_local_efficiency[p] += value("local_production_efficiency");
 	if(p < catalog.province_local_goods.size()) catalog.province_local_goods[p] += value("trade_goods_size_modifier");
 	if(p < catalog.province_raw_goods.size()) catalog.province_raw_goods[p] += catalog.manufactory_goods_factor * value("trade_goods_size");

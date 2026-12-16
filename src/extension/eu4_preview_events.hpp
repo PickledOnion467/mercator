@@ -2994,6 +2994,7 @@ inline void preview_apply_province_modifiers(preview_catalog& catalog, uint16_t 
 	};
 	const double before = manpower_terms();
 	if(p < catalog.province_local_tax.size()) catalog.province_local_tax[p] += value("local_tax_modifier");
+	if(p < catalog.province_local_manpower.size()) catalog.province_local_manpower[p] += value("local_manpower_modifier");
 	if(p < catalog.province_local_efficiency.size()) catalog.province_local_efficiency[p] += value("local_production_efficiency");
 	if(p < catalog.province_local_goods.size()) catalog.province_local_goods[p] += value("trade_goods_size_modifier");
 	// Province and triggered modifiers' flat trade_goods_size is goods produced one for one (Sweden's stora_kopparberget
