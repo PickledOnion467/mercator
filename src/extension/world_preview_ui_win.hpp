@@ -7984,6 +7984,98 @@ void main() {
 			return !a.landed || a.vy != 0.f || a.x != alert_column(a.slot) || a.category == 0; // the HIGH banner animates
 		});
 	}
+	// The message log (menubar.gui messagelog_window in the full-screen menubar window, LOWER_RIGHT): 770 x 100 at
+	// (-1325, -100) from the screen's lower right when shown, (-1325, 10) when hidden, sliding between them in 1000 ms
+	// (animation_type decelerated). GFX_log_bg at (0, -10); the messagelog listbox at (120, 10), 715 x 90, rows the logtext
+	// window (700 x 18, spacing 5) with messagelogbutton's text (vic_18, left) at (10, -6). Mercator's choices, not traced:
+	// shown while the cursor is over the window or the 12 px screen strip below it; newest message first.
+	float message_log_shown = 0.f; // 0 hidden .. 1 shown
+	std::chrono::steady_clock::time_point message_log_tick{};
+	army_counter_texture message_log_texture;
+	RECT message_log_rect{};
+	bool message_log_painted() const { return !IsRectEmpty(&message_log_rect); }
+	void draw_message_log(int viewport_width, int viewport_height, preview_catalog const& catalog, POINT cursor) {
+		if(!active || !program || !campaign_country) return;
+		std::vector<std::wstring const*> lines;
+		for(auto at = catalog.message_log.rbegin(); at != catalog.message_log.rend() && lines.size() < 4; ++at)
+			if(at->country == campaign_country) lines.push_back(&at->text);
+		const float z = float(layout_dpi) / 96.f;
+		const auto u = [z](float v) { return long(std::lround(v * z)); };
+		const long left = viewport_width - u(1325.f), shown_top = viewport_height - u(100.f), hidden_top = viewport_height + u(10.f);
+		const RECT shown_rect{left, shown_top - u(10.f), left + u(770.f), viewport_height};
+		const RECT strip{left, viewport_height - u(12.f), left + u(770.f), viewport_height};
+		const bool want = PtInRect(&strip, cursor) || (message_log_shown > 0.5f && PtInRect(&shown_rect, cursor));
+		const auto now = std::chrono::steady_clock::now();
+		const float dt = message_log_tick.time_since_epoch().count() ? std::chrono::duration<float>(now - message_log_tick).count() : 0.f;
+		message_log_tick = now;
+		message_log_shown = std::clamp(message_log_shown + (want ? dt : -dt) / 1.f, 0.f, 1.f);
+		static const bool settle = GetEnvironmentVariableW(L"MERCATOR_HIDDEN_WINDOW", nullptr, 0) > 1;
+		if(settle) message_log_shown = lines.empty() ? 0.f : 1.f;
+		message_log_rect = {};
+		if(message_log_shown <= 0.f) return;
+		const float eased = 1.f - (1.f - message_log_shown) * (1.f - message_log_shown); // decelerated
+		const long top = long(std::lround(float(hidden_top) + float(shown_top - hidden_top) * eased));
+		const auto* log_bg = named_artwork("GFX_log_bg");
+		const auto* font = installed_font("vic_18");
+		const int w = int(u(log_bg ? std::max(770.f, float(log_bg->frame_width())) : 770.f));
+		const int h = int(u(log_bg ? std::max(110.f, float(log_bg->height)) : 110.f));
+		std::wstring key = std::to_wstring(w) + L"|" + std::to_wstring(h);
+		for(auto const* line : lines) key += L"|" + *line;
+		auto& entry = message_log_texture;
+		if(!entry.texture) {
+			glGenTextures(1, &entry.texture);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		}
+		if(entry.key != key) {
+			canvas out(w, h, true);
+			if(!out.pixels) return;
+			if(log_bg) {
+				const RECT r{0, 0, u(float(log_bg->frame_width())), u(float(log_bg->height))};
+				out.blit(*log_bg, r, 255, &r, 0);
+			}
+			// The canvas starts at the window's y - 10 (log_bg's offset), so window coordinates are y + 10.
+			for(size_t i = 0; i < lines.size(); ++i) {
+				const float row = 10.f + 10.f + float(i) * 23.f;
+				const RECT r{u(120.f + 10.f), u(row - 6.f), u(120.f + 10.f + 700.f), u(row - 6.f + 16.f)};
+				if(font) font->draw(out, *lines[i], r, int(u(float(font->line_height))), ui::alignment::left, RGB(255, 255, 255));
+			}
+			GdiFlush();
+			glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+			glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+			glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+			entry.key = key;
+			entry.width = w;
+			entry.height = h;
+		}
+		const long canvas_top = top - u(10.f);
+		message_log_rect = {left, canvas_top, left + w, canvas_top + h};
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		glViewport(left, viewport_height - (canvas_top + h), w, h);
+		glBindTexture(GL_TEXTURE_2D, entry.texture);
+		glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
 	void draw_alerts(int viewport_width, int viewport_height, preview_catalog const& catalog) {
 		alert_hits.clear();
 		if(!active || !program || !campaign_country) return;
@@ -8628,6 +8720,7 @@ void main() {
 		if(campaign_country && ui::hit_test<preview_ui_target>(map_icon_hits, x, y, true).action != preview_ui_action::none) return true;
 		if(campaign_country && ui::hit_test<preview_ui_target>(alert_hits, x, y, true).action != preview_ui_action::none) return true;
 		if(PtInRect(&clock_bounds, cursor)) return true;
+		if(campaign_country && PtInRect(&message_log_rect, cursor)) return true;
 		if(authored()) {
 			const auto inside = [&](RECT const& rect) { return PtInRect(&rect, cursor) != FALSE; };
 			const bool solid = std::ranges::any_of(campaign_surfaces, [&](RECT const& rect) {

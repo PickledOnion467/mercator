@@ -186,7 +186,7 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     1445.2.2 save: 2,324 of 2,472 provinces in a faction of the same country and type; 66 of the rest are Ming ties
     that EU4 breaks in a type order not yet traced (rules doc). `<state dump>.revolts` lists them.
   The player hears "revolt" when one of its factions rises. Not done: demands enforced, leaders, relocation, rebels
-  breaking a country, support rebels, the REVOLT message (no message log yet). Nationalist targets honour common/revolt_triggers (country +0x2190).
+  breaking a country, support rebels, nothing else; the REVOLT_LOG line goes to the message log (below). Nationalist targets honour common/revolt_triggers (country +0x2190).
   1100 days from 1444: 14 risings, 10 ended; CAS infantes_of_aragon ends on day 476. The run took 122 s (87 s for
   the run before the last fixes); the extra time is in AI alliances, decisions and crown land, not rebels (41 ms).
   MERCATOR_TRACE_REBELS=1 prints spawns, sieges won, ends, AI hunts and a 90-day status per country.
@@ -216,6 +216,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 
   Rebels are simulated now (spawn_rebels and unrest-driven factions, below). Not here: ended_by_country_breaking_to_rebels, stability_hit_on_war, the
   player's start notification, DISASTER_PROGRESS_WHY lines. Cost: disasters_month 2.5 s per 1100 days (94.8 s total).
+- **Message log** (2026-12-16): catalog.message_log holds the humans' messages (type, text, day, province; at most
+  200). menubar.gui messagelog_window is drawn from its gui values (GFX_log_bg, listbox at (120, 10), logtext rows 18 px
+  with spacing 5, vic_18): it slides up from the screen's bottom (1000 ms, decelerated) while the cursor is over it or the
+  12 px strip below it, newest first. The hover rule and the order are Mercator's choices (not traced). Only REVOLT
+  (REVOLT_LOG) writes to it so far; the other messagetypes.txt types with log = yes, the category filter checkboxes,
+  scrolling and popups are not done. The interface GPU test captures <out>-messagelog.bmp.
 - **Alert icons** (owner: "add the popups including sliding animations and dismissal", EU4's alert banners under the
   top bar). eu4_preview_alerts.hpp: the 114 alert ids of FUN_140df20f0 (id = GFX_alerticons frame), categories, banners
   and sounds from common/alerts.txt (mod overlay; unlisted alerts stay disabled). world_preview_ui_win.hpp

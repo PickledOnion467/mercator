@@ -558,10 +558,51 @@ inline int preview_uprising_size(preview_catalog const& catalog, size_t faction,
 
 // An uprising (FUN_140a85650): the recent_uprising modifier on its provinces, then armies in the most developed of them
 // (with a random part) until the regiments are spent; progress goes back to 0.
+// Message log helpers. Localised text by key ("" when missing); every occurrence of a $TOKEN$ replaced.
+inline std::wstring preview_localised(preview_catalog const& catalog, std::string const& key) {
+	const auto found = catalog.event_texts.find(key);
+	return found == catalog.event_texts.end() ? std::wstring{} : found->second;
+}
+inline void preview_replace_token(std::wstring& text, std::wstring_view token, std::wstring const& value) {
+	for(size_t at = text.find(token); at != std::wstring::npos; at = text.find(token, at + value.size())) text.replace(at, token.size(), value);
+}
+inline constexpr size_t preview_message_log_cap = 200;
+inline void preview_log_message(preview_catalog& catalog, unsigned country, std::string type, std::wstring text, uint16_t province) {
+	if(text.empty()) return;
+	catalog.message_log.push_back({int(catalog.today), country, std::move(type), std::move(text), province});
+	if(catalog.message_log.size() > preview_message_log_cap) catalog.message_log.erase(catalog.message_log.begin());
+}
+// A faction's name (<type>_name, "$COUNTRY$ Noble Rebels"): $COUNTRY$ the country's adjective, $INDEP$ the target
+// tag's (nationalists), $RELIGION$ and $HERETIC$ the faction's religion (its key, else the country's), $CULTURE$ the
+// country's culture. Falls back to <type>_title, then the key.
+inline std::wstring preview_rebel_faction_name(preview_catalog const& catalog, uint16_t type, unsigned country, std::string const& key) {
+	if(type >= catalog.rebel_types.size()) return {};
+	auto const& t = catalog.rebel_types[type];
+	std::wstring text = preview_localised(catalog, t.key + "_name");
+	if(text.empty()) text = preview_localised(catalog, t.key + "_title");
+	if(text.empty()) return std::wstring(t.key.begin(), t.key.end());
+	auto const* c = country < catalog.countries.size() ? &catalog.countries[country] : nullptr;
+	preview_replace_token(text, L"$COUNTRY$", c ? c->adjective : std::wstring{});
+	if(text.find(L"$INDEP$") != std::wstring::npos) {
+		const auto target = catalog.tag_index.find(key);
+		preview_replace_token(text, L"$INDEP$", target != catalog.tag_index.end() && target->second < catalog.countries.size() ? catalog.countries[target->second].adjective : std::wstring{});
+	}
+	const std::string religion = t.defection == 2 && !key.empty() ? key : c ? c->religion_key : std::string{};
+	const auto faith = catalog.religion_names.find(religion);
+	const std::wstring faith_name = faith == catalog.religion_names.end() ? std::wstring(religion.begin(), religion.end()) : faith->second;
+	preview_replace_token(text, L"$RELIGION$", faith_name);
+	preview_replace_token(text, L"$HERETIC$", faith_name);
+	if(c) {
+		const auto culture = catalog.culture_labels.find(c->culture_key);
+		preview_replace_token(text, L"$CULTURE$", culture == catalog.culture_labels.end() ? std::wstring{} : culture->second);
+	}
+	return text;
+}
 inline void preview_uprising(preview_catalog& catalog, size_t faction, std::mt19937& dice) {
 	std::vector<uint16_t> provinces;
 	int remaining = preview_uprising_size(catalog, faction, provinces);
 	auto const f = catalog.revolt_factions[faction];
+	uint16_t first_province = 0;
 	const int months = int(catalog.defines.get("NCountry.RECENT_UPRISING_IN_MONTHS", 120.0));
 	if(const auto found = catalog.named_modifiers.find("recent_uprising"); found != catalog.named_modifiers.end())
 		for(const auto p : provinces) {
@@ -586,6 +627,7 @@ inline void preview_uprising(preview_catalog& catalog, size_t faction, std::mt19
 			if(pick == SIZE_MAX || best < score) { best = score; pick = i; }
 		}
 		const uint16_t p = provinces[pick];
+		if(!first_province) first_province = p;
 		provinces.erase(provinces.begin() + ptrdiff_t(pick));
 		int size = preview_rebel_size(catalog, p, 3000, false);
 		if(provinces.empty() || int64_t(remaining - size) * 1000 < base) size = remaining;
@@ -597,9 +639,17 @@ inline void preview_uprising(preview_catalog& catalog, size_t faction, std::mt19
 		std::fprintf(stderr, "rebels rise day=%d %s %s key=%s\n", int(catalog.today), catalog.countries[f.country].tag.c_str(),
 			catalog.rebel_types[f.type].key.c_str(), f.key.c_str());
 	catalog.revolt_factions[faction].progress = 0;
-	// The player is told (REVOLT message, "revolt" sound): counted here, heard through preview_state_sound.
+	// The player is told (REVOLT message, "revolt" sound): counted here, heard through preview_state_sound; the message
+	// (REVOLT_LOG, "$REBELS$ are revolting in $PROV$!") goes to the log, the province the first army's.
 	if(catalog.uprisings.size() < catalog.countries.size()) catalog.uprisings.resize(catalog.countries.size());
 	if(f.country < catalog.uprisings.size()) ++catalog.uprisings[f.country];
+	if(preview_human(catalog, f.country, catalog.player)) {
+		const uint16_t at = first_province;
+		std::wstring text = preview_localised(catalog, "REVOLT_LOG");
+		preview_replace_token(text, L"$REBELS$", preview_rebel_faction_name(catalog, f.type, f.country, f.key));
+		preview_replace_token(text, L"$PROV$", at < catalog.province_labels.size() ? catalog.province_labels[at] : std::wstring{});
+		preview_log_message(catalog, f.country, "REVOLT", std::move(text), at);
+	}
 }
 
 // Monthly: each province's faction (CalculateRevoltRebelFaction FUN_140a255d0), then each faction's progress

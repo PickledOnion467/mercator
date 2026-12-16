@@ -5640,6 +5640,10 @@ struct preview {
 			frontend.set_map_texels(map_size_texels()); // colonial range in the province view's colonist button
 			frontend.draw(width, height, data.catalog, country, selected, ui_date, terrain, terrain_available(), clock.running, clock.speed, map_mode,
 				state.map_state.pos);
+			// The message log above the panels: it only shows while hovered (draw_message_log).
+			POINT cursor{-1, -1};
+			if(GetCursorPos(&cursor)) ScreenToClient(hwnd, &cursor);
+			frontend.draw_message_log(width, height, data.catalog, cursor);
 			++draw_calls;
 		}
 	}
@@ -9668,6 +9672,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				out << "inspector_button=" << inspector->x << ',' << inspector->y << '\n';
 				const auto campaign_capture = capture.parent_path() / (capture.stem().wstring() + L"-campaign.bmp");
 				view.capture(campaign_capture);
+				// The message log (menubar.gui messagelog_window): a REVOLT line for the player is painted at the screen's bottom.
+				{
+					auto& log = view.data.catalog.message_log;
+					const auto saved = log;
+					log.push_back({0, unsigned(france), "REVOLT", L"French Noble Rebels are revolting in Paris!", uint16_t(other.capital)});
+					view.draw();
+					require(view.frontend.message_log_painted(), "The message log was not painted with a message for the player");
+					view.capture(capture.parent_path() / (capture.stem().wstring() + L"-messagelog.bmp"));
+					log = saved;
+					view.draw();
+				}
 				// The treasury tooltip (the 02_tooltip_treasury reference): hover the top bar's gold icon.
 				if(const auto& top_ui = catalog.interface_layouts.at("mercator_campaign"); view.width == 3440)
 					if(const auto gold = top_ui.find(0, "treasury_icon"))

@@ -697,6 +697,11 @@ int main(int argc, char** argv) {
 			catalog.impassable = {0, 0, 0, 0};
 			catalog.province_base_unrest = {0, 10, 10, 0};
 			catalog.named_modifiers["recent_uprising"] = {{"local_unrest", -100.0}};
+			catalog.player = 1;
+			c.adjective = L"Aian";
+			catalog.province_labels = {L"", L"One", L"Two", L"Three"};
+			catalog.event_texts["REVOLT_LOG"] = L"$REBELS$ are revolting in $PROV$!";
+			catalog.event_texts["plain_rebels_name"] = L"$COUNTRY$ Plain Rebels";
 			auto doc = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
 				"plain_rebels = { infantry = 1 defection = none independence = none spawn_chance = { factor = 2"
 				" modifier = { factor = 0.5 owner = { primary_culture = ROOT } } modifier = { factor = 0.25 is_core = owner } } }"
@@ -733,6 +738,9 @@ int main(int argc, char** argv) {
 			expect(!catalog.armies.empty() && catalog.armies[0].owner == 2 && catalog.revolt_factions[faction].progress == 0,
 				"A faction at 100% with unrest did not rise");
 			expect(catalog.uprisings.size() > 1 && catalog.uprisings[1] == 1, "The uprising was not counted for its country");
+			expect(catalog.message_log.size() == 1 && catalog.message_log[0].type == "REVOLT" && catalog.message_log[0].country == 1 &&
+				catalog.message_log[0].text == L"Aian Plain Rebels are revolting in " + catalog.province_labels[catalog.message_log[0].province] + L"!",
+				"The player's uprising did not log REVOLT_LOG");
 			expect(std::ranges::all_of(catalog.armies, [&](auto const& a) { return a.rebel_faction == catalog.armies[0].rebel_faction; }),
 				"An uprising's armies are not one faction");
 			expect(std::ranges::find(catalog.province_profiles[2].event_modifiers, std::string("recent_uprising"), &preview_province_profile::timed_modifier::name) !=

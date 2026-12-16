@@ -997,6 +997,10 @@ struct preview_catalog {
 	std::vector<revolt_faction_entry> revolt_factions;
 	std::vector<uint32_t> province_revolt_faction;
 	std::vector<uint32_t> uprisings; // per country: factions risen so far (the player hears "revolt", preview_state_sound)
+	// The players' message log (interface/messagetypes.txt types with log = yes; menubar.gui messagelog), oldest first, at
+	// most preview_message_log_cap entries. `country` is the human the message is for.
+	struct log_message { int day = 0; unsigned country = 0; std::string type; std::wstring text; uint16_t province = 0; };
+	std::vector<log_message> message_log;
 	unsigned rebel_country = 0; // the REB country (controller of rebel-held provinces, owner of rebel armies); 0 when missing
 	// Per country, 1 while rebels rise in it (a rebel army of its faction, or a province of its held by REB): its armies
 	// and the rebels' are hostile (preview_armies_hostile) without a war between them.
