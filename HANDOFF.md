@@ -236,7 +236,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Header and footer decorations drawn (the footer's y = -280 read as 280).
   The Settings button opens messagesettings.gui (log, popup, on map, pause, icon per type; OK/Enter applies, Cancel/
   Escape drops). Log, popup and pause take effect (a pausing type pops up and stops the clock,
-  apply_day_effects); on map and icon are kept only. Saved in mercator_settings.txt as
+  apply_day_effects); on map floats <TYPE>_MAP ("Revolt!") over the message's
+  province for 3 s, rising and fading (timings and font are Mercator's; types without _MAP or without a province, such
+  as war declarations, show nothing: inferred, not traced). Icon is kept only. Saved in mercator_settings.txt as
   message.<TYPE>=log,popup,onmap,pause,icon (yes/no), replacing messagetypes.txt's values at start. Not done: the
   other messagetypes.txt types with log = yes. The filter checkboxes work: the five category buttons hide by
   messagetypes.txt msg_icontype (combat, diplo, gov, trade, event; inferred from the sprite names, EU4's mapping is

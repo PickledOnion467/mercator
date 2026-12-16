@@ -8536,6 +8536,87 @@ void main() {
 		glViewport(0, 0, viewport_width, viewport_height);
 		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
 	}
+	// "Show on map": the campaign country's new map messages (catalog.map_messages), each shown for 3 s from when the view
+	// first sees it, rising 40 px and fading out over its last second (timings Mercator's), in vic_22 over a dark shadow.
+	struct map_text { std::wstring text; uint16_t province = 0; std::chrono::steady_clock::time_point born; };
+	std::vector<map_text> map_texts;
+	uint32_t map_texts_seen = 0;
+	std::unordered_map<std::wstring, army_counter_texture> map_text_textures;
+	static constexpr float map_text_seconds = 3.f;
+	void sync_map_texts(preview_catalog const& catalog) {
+		const auto now = std::chrono::steady_clock::now();
+		if(catalog.map_message_count < map_texts_seen) map_texts_seen = 0; // a new campaign
+		const size_t fresh = std::min<size_t>(catalog.map_message_count - map_texts_seen, catalog.map_messages.size());
+		for(size_t i = catalog.map_messages.size() - fresh; i < catalog.map_messages.size(); ++i)
+			if(auto const& m = catalog.map_messages[i]; campaign_country && m.country == unsigned(campaign_country)) map_texts.push_back({m.text, m.province, now});
+		map_texts_seen = catalog.map_message_count;
+		std::erase_if(map_texts, [&](auto const& t) { return std::chrono::duration<float>(now - t.born).count() > map_text_seconds; });
+	}
+	void draw_map_texts(int viewport_width, int viewport_height, std::span<const std::pair<size_t, POINT>> placed) {
+		if(!active || !program || placed.empty()) return;
+		const float z = float(layout_dpi) / 96.f;
+		const auto u = [z](float v) { return long(std::lround(v * z)); };
+		const auto* font = installed_font("vic_22");
+		if(!font) return;
+		const auto now = std::chrono::steady_clock::now();
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		for(auto const& [index, at] : placed) {
+			if(index >= map_texts.size()) continue;
+			auto const& t = map_texts[index];
+			const float age = std::chrono::duration<float>(now - t.born).count();
+			const int w = int(u(240.f)), h = int(u(30.f));
+			const long left = at.x - w / 2, top = at.y - h / 2 - u(40.f * std::clamp(age / map_text_seconds, 0.f, 1.f));
+			if(left + w < 0 || top + h < 0 || left >= viewport_width || top >= viewport_height) continue;
+			auto& entry = map_text_textures[t.text];
+			if(!entry.texture) {
+				glGenTextures(1, &entry.texture);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			if(entry.width != w || entry.height != h) {
+				canvas out(w, h, true);
+				if(!out.pixels) continue;
+				const RECT shadow{2, 2, w + 2, h + 2}, face{0, 0, w, h};
+				font->draw(out, t.text, shadow, int(u(float(font->line_height))), ui::alignment::centered, RGB(0, 0, 0));
+				font->draw(out, t.text, face, int(u(float(font->line_height))), ui::alignment::centered, RGB(255, 255, 255));
+				GdiFlush();
+				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+				glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+				glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+				glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+				entry.width = w;
+				entry.height = h;
+			}
+			// The last second fades out: the premultiplied texture drawn with a constant blend factor.
+			const float fade = std::clamp(map_text_seconds - age, 0.f, 1.f);
+			glBlendColor(fade, fade, fade, fade);
+			glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+			glViewport(left, viewport_height - (top + h), w, h);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		}
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
 	void draw_trade_modifier_icons(int viewport_width, int viewport_height,
 			std::span<const std::tuple<unsigned, POINT, std::vector<std::string>>> placed) {
 		if(!active || !program || placed.empty()) return;

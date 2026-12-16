@@ -2656,6 +2656,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		for(auto const& [type, settings] : catalog.message_types)
 			if(settings.popup)
 				for(auto suffix : {"_HEADER", "_1", "_2", "_3", "_4", "_5", "_6", "_BTN1", "_BTN2", "_BTN3", "_TITLE"}) catalog.event_texts.try_emplace(type + suffix);
+		for(auto const& [type, settings] : catalog.message_types)
+			if(settings.onmap) catalog.event_texts.try_emplace(type + "_MAP");
 		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
 		for(size_t tree = 0; tree < technologies.size(); ++tree)

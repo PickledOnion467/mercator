@@ -870,6 +870,14 @@ int main(int argc, char** argv) {
 			const auto pauses = catalog.pause_popups;
 			preview_log_message(catalog, 1, "MILALLACCEPT", L"x", 0);
 			expect(catalog.message_popups.size() == 3 && catalog.pause_popups == pauses + 1, "A pausing message type did not pop up and request a pause");
+			// "Show on map": <TYPE>_MAP with its tokens over the message's province; none without a province.
+			catalog.message_types["REVOLT"] = {true, false, "cat_military", "combat", true, false, false};
+			catalog.event_texts["REVOLT_MAP"] = L"$REBELS$!";
+			const auto shown = catalog.map_message_count;
+			preview_log_message(catalog, 1, "REVOLT", L"x", 0, {{L"$REBELS$", L"Revolt"}});
+			preview_log_message(catalog, 1, "REVOLT", L"x", 2, {{L"$REBELS$", L"Revolt"}});
+			expect(catalog.map_message_count == shown + 1 && catalog.map_messages.back().text == L"Revolt!" && catalog.map_messages.back().province == 2,
+				"A Show on map message was not placed over its province");
 		}
 		{
 			// CalcNationalismTag (FUN_140a91470): among a culture's countries and the core holders in its group, a core on the

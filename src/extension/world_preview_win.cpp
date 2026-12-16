@@ -5697,6 +5697,26 @@ struct preview {
 			frontend.draw_fort_icons(width, height, forts);
 		}
 		draw_selection_box();
+		// "Show on map" texts over their provinces, under the interface.
+		if(frontend.active && frontend.playing_country()) {
+			frontend.sync_map_texts(data.catalog);
+			std::vector<std::pair<size_t, POINT>> placed;
+			if(!frontend.map_texts.empty()) {
+				const auto text_pose = camera_pose();
+				const auto texels = map_size_texels();
+				auto const& centroids = data.catalog.province_centroids;
+				for(size_t i = 0; i < frontend.map_texts.size(); ++i) {
+					const auto id = frontend.map_texts[i].province;
+					if(id >= data.catalog.source_ids.size()) continue;
+					const auto province = data.catalog.source_ids[id];
+					if(province >= centroids.size() || centroids[province].x < 0.f) continue;
+					const glm::vec2 uv = centroids[province] / texels;
+					const auto point = text_pose.screen(glm::vec3(map_displacement(uv, text_pose), terrain_amount() * map_icon_height(centroids[province].x)));
+					placed.emplace_back(i, POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))});
+				}
+			}
+			frontend.draw_map_texts(width, height, placed);
+		}
 		begin_section("draw: interface");
 		if(frontend.active && frontend.playing_country() != alerts_player) {
 			alerts_player = frontend.playing_country();
@@ -9839,6 +9859,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							view.apply_day_effects();
 							require(!view.clock.running, "A Popup and Pause message did not pause the game");
 							view.data.catalog.message_types.at("MILALLACCEPT").pause = false;
+							// "Show on map": REVOLT's "Revolt!" over the province.
+							if(view.data.catalog.message_types.contains("REVOLT") && !preview_localised(view.data.catalog, "REVOLT_MAP").empty()) {
+								preview_log_message(view.data.catalog, unsigned(france), "REVOLT", L"", uint16_t(view.data.catalog.countries[france].capital));
+								view.draw();
+								require(view.frontend.map_texts.size() == 1 && view.frontend.map_texts.front().text == L"Revolt!", "REVOLT did not show Revolt! on the map");
+								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-map-text.bmp"));
+							}
 							popups.erase(popups.begin() + 1, popups.end());
 						}
 						SendMessageW(view.hwnd, WM_KEYDOWN, VK_RETURN, 0);

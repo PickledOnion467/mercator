@@ -1008,6 +1008,10 @@ struct preview_catalog {
 	// Messages waiting as EU4's DefaultPopup (eu3dialog.gui) for a human: types with popup = yes in
 	// interface/messagetypes.txt and a <TYPE>_1 line. The oldest is shown; its OK removes it.
 	std::vector<log_message> message_popups;
+	// "Show on map" (messagetypes.txt onmap): <TYPE>_MAP texts ("Revolt!") over the message's province, the last 16 kept;
+	// map_message_count counts all, so the view can tell which are new.
+	std::vector<log_message> map_messages;
+	uint32_t map_message_count = 0;
 	uint32_t pause_popups = 0; // popups queued whose type pauses (pausepopup / "Popup and Pause"); the clock pauses when it grows
 	// interface/messagetypes.txt: per type, whether any of its blocks (to_me, from_me, ...) has log = yes, its category
 	// and icon type. Empty when the file is missing: every message is logged.
@@ -1705,6 +1709,15 @@ inline void preview_log_message(preview_catalog& catalog, unsigned country, std:
 		const auto found = catalog.message_types.find(type);
 		if(found != catalog.message_types.end()) {
 			log = found->second.log;
+			if(found->second.onmap && province) {
+				std::wstring on_map = preview_localised(catalog, type + "_MAP");
+				for(auto const& [token, value] : tokens) preview_replace_token(on_map, token, value);
+				if(!on_map.empty()) {
+					catalog.map_messages.push_back({int(catalog.today), country, type, std::move(on_map), province, {}, other});
+					if(catalog.map_messages.size() > 16) catalog.map_messages.erase(catalog.map_messages.begin());
+					++catalog.map_message_count;
+				}
+			}
 			if((found->second.popup || found->second.pause) && !preview_localised(catalog, type + "_1").empty() && catalog.message_popups.size() < preview_message_popup_cap)
 			{
 				catalog.message_popups.push_back({int(catalog.today), country, type, text, province, tokens, other});
