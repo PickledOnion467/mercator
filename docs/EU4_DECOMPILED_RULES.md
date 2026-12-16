@@ -2555,8 +2555,9 @@ Grouping and placement (FUN_1403763a0, not implemented; corrected 2026-12-15):
   the country object at +0x9a78 (+0x1c, unidentified), / 1000. It also adds the pick's supply limit when the block
   borders a hostile country. The weight is divided by 10 when the picked province has no state (+0x2e0, "SetState":
   a territory).
-- After each army the supply sum grows by its province's supply limit. With country +0x13e8 nonzero (unidentified),
-  grouping also stops when regiments / it < 10.
+- After each army the supply sum grows by its province's supply limit. A block also stops after one army when
+  regiments / the number of controller areas < 10. +0x13e8 is that count: FUN_14019b340 and FUN_140302d80 write it
+  with the +0x13d8 list, and FUN_140302e10 decrements it when an area is removed.
 - Armies still missing are added in the capital's block in the same way.
 - Regiments are then shared out (lines 350-560 of the decompile). Each army, in placement order, gets weight x
   regiments / total weight, at most its location's supply limit and at least 1. It takes artillery while under the
@@ -2564,7 +2565,7 @@ Grouping and placement (FUN_1403763a0, not implemented; corrected 2026-12-15):
   a new regiment of the first type the country has. Regiments left after every army go to the country's first army
   (country +0xd18).
 
-Still unidentified: +0x13e8, the block list's order, the +0x1548 list (taken to be countries at war), and the
+Still unidentified: the block list's order, the +0x1548 list (taken to be countries at war), and the
 capital value at +0x9a78. Mercator still places start armies at the capital and the next most developed provinces,
 and gives regiments homes in descending base manpower. So Anbennar's setup kill_units at I78's 5146 and 5134 finds no
 units there (Harbor #486).
