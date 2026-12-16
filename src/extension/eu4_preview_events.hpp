@@ -3499,6 +3499,8 @@ inline void preview_apply_province_modifiers(preview_catalog& catalog, uint16_t 
 	profile.local_development_cost += value("local_development_cost");
 	profile.local_build_cost += value("local_build_cost");
 	profile.local_build_time += value("local_build_time");
+	profile.local_great_project_upgrade_cost += value("local_great_project_upgrade_cost");
+	profile.local_great_project_upgrade_time += value("local_great_project_upgrade_time");
 	profile.local_core_creation += value("local_core_creation");
 	profile.local_autonomy = std::clamp(profile.local_autonomy + value("local_autonomy"), 0.0, 100.0);
 }
@@ -5061,6 +5063,29 @@ inline bool preview_demote_culture(preview_catalog& catalog, unsigned country, s
 	return true;
 }
 inline void preview_run_effects(mercator::eu4::script::Document const& doc, uint32_t block, preview_effect_context& ctx);
+// Sets a project's tier (FUN_1407d2cf0): when it rises, the new tier's on_upgraded runs in the province, the owner in
+// scope. The modifiers follow on the next preview_great_project_modifiers pass.
+inline void preview_set_great_project_tier(preview_catalog& catalog, uint16_t p, std::string_view key, int tier) {
+	if(p >= catalog.province_profiles.size() || tier < 0 || tier > 3) return;
+	auto& projects = catalog.province_profiles[p].great_projects;
+	const auto at = std::ranges::find(projects, key, &std::pair<std::string, int>::first);
+	if(at == projects.end() || at->second == tier) return;
+	const int before = at->second;
+	at->second = tier;
+	if(tier <= before) return;
+	const auto def = catalog.great_project_defs.find(std::string(key));
+	if(def == catalog.great_project_defs.end()) return;
+	const uint32_t block = def->second.on_upgraded[size_t(tier)];
+	if(!block || def->second.document >= catalog.event_documents.size()) return;
+	preview_effect_context ctx;
+	ctx.catalog = &catalog;
+	ctx.country = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+	ctx.province = p;
+	ctx.from = ctx.country;
+	ctx.today = catalog.today;
+	ctx.year = (catalog.start_days + int(catalog.today)) / 365;
+	preview_run_effects(*catalog.event_documents[def->second.document], block, ctx);
+}
 inline void preview_trade_modifier_add(preview_catalog& catalog, mercator::eu4::script::Document const& doc, uint32_t index,
 		preview_trigger_scope const& scope, uint16_t node) {
 	preview_catalog::trade_modifier m;
@@ -5671,6 +5696,21 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		if(key == "add_province_triggered_modifier"sv) { if(std::ranges::find(profile.triggered_modifiers, value) == profile.triggered_modifiers.end()) profile.triggered_modifiers.push_back(value); return; }
 		if(key == "remove_province_triggered_modifier"sv) { std::erase(profile.triggered_modifiers, value); return; }
 		if(key == "clr_province_flag"sv) { profile.flags.erase(value); return; }
+		// add_great_project_tier = { type = X tier = N } (FUN_14067efe0): the project here gains N tiers (FUN_1407d2cf0
+		// keeps it within 0..3), running the new tier's on_upgraded when it rises.
+		if(key == "add_great_project_tier"sv && node.block) {
+			std::string type;
+			int amount = 0;
+			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+				if(doc.nodes[part].key == "type"sv) type = doc.nodes[part].value;
+				else if(doc.nodes[part].key == "tier"sv) amount = std::atoi(doc.nodes[part].value.c_str());
+			}
+			const auto here = std::ranges::find(profile.great_projects, type, &std::pair<std::string, int>::first);
+			if(here == profile.great_projects.end()) return;
+			const int to = here->second + amount;
+			if(to >= 0 && to <= 3) preview_set_great_project_tier(catalog, ctx.province, type, to);
+			return;
+		}
 		if((key == "add_province_modifier"sv || key == "add_permanent_province_modifier"sv) && node.block) {
 			std::string name;
 			int days = -1;
@@ -9552,47 +9592,128 @@ inline std::string preview_state_sound(preview_catalog const& catalog, unsigned 
 	memory.wars = std::move(wars);
 	return sound;
 }
-// Great projects' modifiers (common/great_projects tier_N): a project's current tier gives its province_modifiers to its
-// province and its country_modifiers to the province's owner while can_use_modifiers_trigger holds there (province scope;
-// the Forbidden City's: owner = { has_reform = celestial_empire }). Kept as the applied lists, so only changes are added
-// or taken away. Not here: area_modifier (which provinces of the area it reaches is not traced) and building or
-// upgrading projects during play.
+// One common/great_projects entry into its definition (eu4.exe's parser FUN_1407d3bd0 for the tiers): every field is
+// read from the file, so a mod's projects and changed vanilla ones load as vanilla's.
+inline void preview_read_great_project(mercator::eu4::script::Document const& document, uint32_t top, preview_catalog::great_project_def& def) {
+	// A script value's base (`months = N` / `factor = N` directly in the block). Its conditional entries
+	// (FUN_1407d6a50 / FUN_1407d7430 scale the base by each entry whose triggers hold) are not read: vanilla
+	// has none.
+	const auto base_of = [&](uint32_t block, std::string_view field) {
+		for(auto c = document.nodes[block].first_child; c; c = document.nodes[c].next_sibling)
+			if(!document.nodes[c].block && document.nodes[c].key == field) return std::atof(document.nodes[c].value.c_str());
+		return 0.0;
+	};
+	for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
+		auto const& n = document.nodes[f];
+		if(!n.block) {
+			if(n.key == "type") def.type = n.value;
+			else if(n.key == "build_cost") def.build_cost = std::atof(n.value.c_str());
+			else if(n.key == "starting_tier") def.starting_tier = std::clamp(std::atoi(n.value.c_str()), 0, 3);
+			continue;
+		}
+		if(n.key == "can_use_modifiers_trigger") def.can_use = f;
+		else if(n.key == "can_upgrade_trigger") def.can_upgrade = f;
+		else if(n.key == "keep_trigger") def.keep = f;
+		else if(n.key == "build_trigger") def.build_trigger = f;
+		else if(n.key == "on_built") def.on_built = f;
+		else if(n.key == "on_destroyed") def.on_destroyed = f;
+		else if(n.key == "time") def.build_months = base_of(f, "months");
+		else if(n.key.size() == 6 && n.key.starts_with("tier_") && n.key[5] >= '0' && n.key[5] <= '3') {
+			const size_t t = size_t(n.key[5] - '0');
+			for(auto part = n.first_child; part; part = document.nodes[part].next_sibling) {
+				if(!document.nodes[part].block) continue;
+				auto const& k = document.nodes[part].key;
+				if(k == "province_modifiers") def.province_modifiers[t] = preview_modifiers_of(document, part);
+				else if(k == "area_modifier") def.area_modifiers[t] = preview_modifiers_of(document, part);
+				else if(k == "region_modifier") def.region_modifiers[t] = preview_modifiers_of(document, part);
+				else if(k == "country_modifiers") def.country_modifiers[t] = preview_modifiers_of(document, part);
+				else if(k == "upgrade_time") def.upgrade_months[t] = base_of(part, "months");
+				else if(k == "cost_to_upgrade") def.upgrade_cost[t] = base_of(part, "factor");
+				else if(k == "on_upgraded") def.on_upgraded[t] = part;
+				else if(k == "conditional_modifier") {
+					preview_catalog::great_project_conditional c;
+					for(auto q = document.nodes[part].first_child; q; q = document.nodes[q].next_sibling) {
+						if(!document.nodes[q].block) continue;
+						if(document.nodes[q].key == "trigger") c.trigger = q;
+						else if(document.nodes[q].key == "modifier") c.modifiers = preview_modifiers_of(document, q);
+					}
+					if(!c.modifiers.empty()) def.conditional_modifiers[t].push_back(std::move(c));
+				}
+			}
+		}
+	}
+}
+// Great projects' modifiers (common/great_projects tier_N), as eu4.exe gathers them. FUN_1407d0b40 builds a project's
+// sets from its current tier; FUN_14095dff0, each province's pass, takes them from every project whose active check
+// holds (Mercator: can_use_modifiers_trigger in the project's province, the Forbidden City's owner = { has_reform =
+// celestial_empire }):
+//  - province_modifiers: the project's own province;
+//  - area_modifier: every province of the project's area with the project province's owner (province +0x468);
+//  - region_modifier: likewise every province of its region with that owner;
+//  - country_modifiers, and each conditional_modifier whose trigger holds (province scope, as in vanilla's owner = { }
+//    tests): the owner.
+// Changes go through the applied lists (profile / country monument_applied), so only differences are added or taken away.
 inline void preview_great_project_modifiers(preview_catalog& catalog, int year) {
 	if(catalog.great_project_defs.empty()) return;
-	std::vector<std::vector<std::pair<std::string, double>>> wanted(catalog.countries.size());
-	const auto add = [](std::vector<std::pair<std::string, double>>& into, std::vector<std::pair<std::string, double>> const& terms) {
-		for(auto const& [key, value] : terms) {
+	using terms = std::vector<std::pair<std::string, double>>;
+	std::vector<terms> wanted(catalog.countries.size());
+	std::unordered_map<uint16_t, terms> local;
+	const auto add = [](terms& into, terms const& more) {
+		for(auto const& [key, value] : more) {
 			const auto at = std::ranges::find(into, key, &std::pair<std::string, double>::first);
 			if(at != into.end()) at->second += value; else into.emplace_back(key, value);
 		}
 	};
 	// The change from one applied list to another: the new terms minus the old.
-	const auto diff = [](std::vector<std::pair<std::string, double>> const& now, std::vector<std::pair<std::string, double>> const& before) {
-		std::vector<std::pair<std::string, double>> change = now;
+	const auto diff = [](terms const& now, terms const& before) {
+		terms change = now;
 		for(auto const& [key, value] : before) {
 			const auto at = std::ranges::find(change, key, &std::pair<std::string, double>::first);
 			if(at != change.end()) at->second -= value; else change.emplace_back(key, -value);
 		}
 		return change;
 	};
-	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
-		auto& profile = catalog.province_profiles[p];
-		if(profile.great_projects.empty() && profile.monument_applied.empty()) continue;
-		std::vector<std::pair<std::string, double>> local;
+	const auto holds = [&](uint32_t document, uint32_t trigger, unsigned owner, uint16_t p) {
+		return !trigger || (document < catalog.event_documents.size() &&
+			preview_eval_trigger(*catalog.event_documents[document], trigger, {&catalog, owner, year, p}) == true);
+	};
+	// Area and region spreads, gathered first so the provinces are walked once: (area or region id, owner) -> terms.
+	struct spread { uint32_t place = 0; unsigned owner = 0; bool region = false; terms const* modifiers = nullptr; };
+	std::vector<spread> spreads;
+	const size_t provinces = std::min(catalog.province_profiles.size(), catalog.owners.size());
+	for(size_t p = 1; p < provinces; ++p) {
+		auto const& profile = catalog.province_profiles[p];
+		if(profile.great_projects.empty()) continue;
 		const unsigned owner = catalog.owners[p];
-		if(owner && owner < catalog.countries.size() && catalog.countries[owner].owned)
-			for(auto const& [key, tier] : profile.great_projects) {
-				const auto def = catalog.great_project_defs.find(key);
-				if(def == catalog.great_project_defs.end() || tier < 0 || tier > 3) continue;
-				if(def->second.can_use && def->second.document < catalog.event_documents.size() &&
-						preview_eval_trigger(*catalog.event_documents[def->second.document], def->second.can_use, {&catalog, owner, year, uint16_t(p)}) != true)
-					continue;
-				add(local, def->second.province_modifiers[size_t(tier)]);
-				add(wanted[owner], def->second.country_modifiers[size_t(tier)]);
-			}
-		if(local != profile.monument_applied) {
-			preview_apply_province_modifiers(catalog, uint16_t(p), diff(local, profile.monument_applied), 1.0);
-			profile.monument_applied = std::move(local);
+		if(!owner || owner >= catalog.countries.size() || !catalog.countries[owner].owned) continue;
+		for(auto const& [key, tier] : profile.great_projects) {
+			const auto def = catalog.great_project_defs.find(key);
+			if(def == catalog.great_project_defs.end() || tier < 0 || tier > 3) continue;
+			auto const& d = def->second;
+			const auto t = size_t(tier);
+			if(!holds(d.document, d.can_use, owner, uint16_t(p))) continue;
+			add(local[uint16_t(p)], d.province_modifiers[t]);
+			add(wanted[owner], d.country_modifiers[t]);
+			for(auto const& c : d.conditional_modifiers[t])
+				if(holds(d.document, c.trigger, owner, uint16_t(p))) add(wanted[owner], c.modifiers);
+			if(!d.area_modifiers[t].empty() && profile.area) spreads.push_back({profile.area, owner, false, &d.area_modifiers[t]});
+			if(!d.region_modifiers[t].empty() && profile.region) spreads.push_back({profile.region, owner, true, &d.region_modifiers[t]});
+		}
+	}
+	if(!spreads.empty())
+		for(size_t q = 1; q < provinces; ++q) {
+			auto const& profile = catalog.province_profiles[q];
+			for(auto const& s : spreads)
+				if(catalog.owners[q] == s.owner && (s.region ? profile.region : profile.area) == s.place) add(local[uint16_t(q)], *s.modifiers);
+		}
+	for(size_t p = 1; p < provinces; ++p) {
+		auto& profile = catalog.province_profiles[p];
+		const auto found = local.find(uint16_t(p));
+		if(found == local.end() && profile.monument_applied.empty()) continue;
+		terms now = found != local.end() ? std::move(found->second) : terms{};
+		if(now != profile.monument_applied) {
+			preview_apply_province_modifiers(catalog, uint16_t(p), diff(now, profile.monument_applied), 1.0);
+			profile.monument_applied = std::move(now);
 		}
 	}
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {

@@ -79,6 +79,18 @@ Questions the owner hasn't answered yet:
 ## 3. State now
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
+- **Great projects (2026-12-16)** (owner: "move on to great projects", mod compatible, vanilla included;
+  eu4_preview_great_projects.hpp, preview_read_great_project and preview_great_project_modifiers in events.hpp). Every
+  field comes from common/great_projects; nothing is keyed on a vanilla project. Traced:
+  - modifiers: FUN_14095dff0 (province, area and region provinces with the same owner, the owner) and FUN_1407d0b40
+    (conditional_modifier entries);
+  - price: FUN_1407d7430 and FUN_1407d3910 (factor x (1 + 0x1ab + 0x1ac));
+  - months: FUN_1407d6a50 (months x (1 + 0x1f2 + 0x1f3));
+  - tier change: FUN_1407d2cf0 (on_upgraded) and the add_great_project_tier effect FUN_14067efe0;
+  - the repair and degradation defines are never read.
+  Chosen, not traced: paid at the start, counts down whole months, ends if the province changes hands.
+  Not done: the province-window panel, the map mode, building and moving, AI upgrades, upgrades in saves. Test:
+  mercator_sim_overrides (a synthetic mod project).
 - **Local autonomy map mode (2026-12-16)** (button 24, case 0x18 of FUN_1412f0b40, body 0x1412fcf46, read whole): the
   player's own provinces by autonomy / 100, (2t, 1, 0) below 0.5 and (1, 1 - 2(t - 0.5), 0) above; all others 0x7f grey.
   ghidra_scripts/JumpTableScan.java dumps any case of that switch (table 0x1412fd6bc, case = button id).

@@ -751,11 +751,12 @@ struct preview_province_profile {
 	// The province's own cost modifiers from its buildings and province modifiers (local_build_cost, local_build_time,
 	// local_development_cost_modifier, local_core_creation).
 	double local_build_cost = 0, local_build_time = 0, local_development_cost_modifier = 0, local_core_creation = 0;
+	double local_great_project_upgrade_cost = 0, local_great_project_upgrade_time = 0; // modifier indexes 0x1ac, 0x1f3
 	std::vector<std::string> triggered_modifiers; // province triggered modifiers added (history, add_province_triggered_modifier)
 	std::map<std::string, int64_t, std::less<>> variables; // province script variables, as the country's
 	// Great projects here (common/great_projects) and their tier, placed at the start (eu4_preview_import.hpp).
 	std::vector<std::pair<std::string, int>> great_projects;
-	std::vector<std::pair<std::string, double>> monument_applied; // the great projects' province_modifiers now applied here
+	std::vector<std::pair<std::string, double>> monument_applied; // the great projects' province, area and region modifiers now applied here
 	std::vector<std::string> triggered_active; // those whose modifiers are applied now (preview_triggered_modifiers_month)
 	std::string culture_key; // the province's culture at the start (common/cultures key)
 	std::string goods_key; // the province's trade good (common/tradegoods key)
@@ -921,12 +922,26 @@ struct preview_catalog {
 	// The Celestial Empire (Mandate of Heaven): the Emperor of China (0: none; history/diplomacy/celestial_empire.txt's last
 	// celestial_emperor at the start), its Mandate (a new emperor's NDiplomacy.CELESTIAL_EMPIRE_DEFAULT_INFLUENCE, 80; the
 	// save's imperial_influence) and its active decree (empty: none). Not modelled: the yearly Mandate change and decrees.
-	// Great project definitions (common/great_projects) by key: can_use_modifiers_trigger (province scope, in
-	// event_documents[document]; 0: none) and each tier's province_modifiers and country_modifiers (tier_0 .. tier_3).
+	// Great project definitions (common/great_projects) by key, read as eu4.exe's tier parser FUN_1407d3bd0 does: the
+	// script blocks (province scope, in event_documents[document]; 0: none) and per tier (tier_0 .. tier_3, records of
+	// 0x690 bytes from the definition's +0x2e8) its upgrade_time months (+0x10), cost_to_upgrade factor (+0x48),
+	// province_modifiers (+0x80), area_modifier (+0x1f0), region_modifier (+0x360), country_modifiers (+0x4d0),
+	// conditional_modifier entries (+0x640: a trigger and a modifier, added to the country's set while it holds) and
+	// on_upgraded (+0x658).
+	struct great_project_conditional { uint32_t trigger = 0; std::vector<std::pair<std::string, double>> modifiers; };
 	struct great_project_def {
-		uint32_t document = 0, can_use = 0;
-		std::array<std::vector<std::pair<std::string, double>>, 4> province_modifiers, country_modifiers;
+		uint32_t document = 0, can_use = 0, can_upgrade = 0, keep = 0, build_trigger = 0, on_built = 0, on_destroyed = 0;
+		std::string type;              // monument, canal ...
+		double build_cost = 0, build_months = 0;
+		int starting_tier = 0;
+		std::array<std::vector<std::pair<std::string, double>>, 4> province_modifiers, area_modifiers, region_modifiers, country_modifiers;
+		std::array<std::vector<great_project_conditional>, 4> conditional_modifiers;
+		std::array<double, 4> upgrade_months{}, upgrade_cost{};
+		std::array<uint32_t, 4> on_upgraded{};
 	};
+	// A great project upgrade under way: started by its owner, it raises the tier when its months run out.
+	struct great_project_upgrade { uint16_t province = 0; std::string key; int to_tier = 0; uint16_t months_left = 0; unsigned country = 0; };
+	std::vector<great_project_upgrade> great_project_upgrades;
 	std::unordered_map<std::string, great_project_def> great_project_defs;
 	unsigned celestial_emperor = 0;
 	double celestial_mandate = 80;

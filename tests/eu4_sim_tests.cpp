@@ -52,6 +52,7 @@
 #include "eu4_preview_ai_rivals.hpp"
 #include "eu4_preview_alerts.hpp"
 #include "eu4_preview_disasters.hpp"
+#include "eu4_preview_great_projects.hpp"
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -2736,6 +2737,80 @@ int main(int argc, char** argv) {
 				preview_country_modifier(catalog.countries[1], "land_forcelimit") == 0.0 && preview_country_modifier(catalog.countries[1], "naval_forcelimit") == 2.0 &&
 				preview_country_modifier(made, "global_tariffs") == 0.0 && preview_country_modifier(made, "global_trade_power") == 0.2,
 				"changing the colonial type did not swap the subject and overlord modifiers");
+		}
+		// Great projects from a mod's definition (no vanilla key or number): the upgrade price and months scale with the
+		// owner's and the province's modifiers (FUN_1407d7430, FUN_1407d6a50); the finished upgrade raises the tier and
+		// runs on_upgraded; the area and region modifiers reach only the owner's provinces there (FUN_14095dff0);
+		// conditional modifiers follow their trigger; add_great_project_tier adds tiers.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.countries[1].owned = catalog.countries[2].owned = true;
+			catalog.countries[1].tag = "TST";
+			catalog.countries[2].tag = "OTH";
+			const size_t n = 6;
+			catalog.owners.assign(n, 1);
+			catalog.controllers.assign(n, 1);
+			catalog.owners[3] = catalog.controllers[3] = 2;
+			catalog.province_profiles.resize(n);
+			const uint32_t areas[n] = {0, 1, 1, 1, 2, 3}, regions[n] = {0, 1, 1, 1, 1, 2};
+			for(size_t p = 1; p < n; ++p) { catalog.province_profiles[p].area = areas[p]; catalog.province_profiles[p].region = regions[p]; }
+			catalog.event_documents.push_back(std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"modded_spire = { start = 1 date = 1.01.01 time = { months = 40 } build_cost = 700 starting_tier = 0 type = monument "
+				"can_use_modifiers_trigger = { always = yes } can_upgrade_trigger = { always = yes } "
+				"tier_0 = { upgrade_time = { months = 0 } cost_to_upgrade = { factor = 0 } } "
+				"tier_1 = { upgrade_time = { months = 6 } cost_to_upgrade = { factor = 300 } "
+				"province_modifiers = { local_great_project_upgrade_time = 0.25 } area_modifier = { local_build_cost = -0.1 } "
+				"region_modifier = { local_build_time = -0.2 } country_modifiers = { global_tax_modifier = 0.1 } "
+				"conditional_modifier = { trigger = { always = yes } modifier = { prestige = 1 } } "
+				"conditional_modifier = { trigger = { always = no } modifier = { legitimacy = 1 } } "
+				"on_upgraded = { set_province_flag = spire_raised } } "
+				"tier_2 = { upgrade_time = { months = 12 } cost_to_upgrade = { factor = 600 } } "
+				"tier_3 = { upgrade_time = { months = 24 } cost_to_upgrade = { factor = 1200 } } }")));
+			auto const& doc = *catalog.event_documents[0];
+			preview_catalog::great_project_def def;
+			preview_read_great_project(doc, doc.nodes[0].first_child, def);
+			expect(def.type == "monument" && def.build_cost == 700 && def.build_months == 40 && def.upgrade_cost[2] == 600 &&
+				def.upgrade_months[3] == 24 && def.area_modifiers[1].size() == 1 && def.region_modifiers[1].size() == 1 &&
+				def.conditional_modifiers[1].size() == 2 && def.on_upgraded[1] && def.can_upgrade, "a modded great project was not read whole");
+			catalog.great_project_defs["modded_spire"] = def;
+			catalog.province_profiles[1].great_projects = {{"modded_spire", 0}};
+			auto& owner = catalog.countries[1];
+			owner.military.treasury = 1000;
+			owner.start_modifiers["great_project_upgrade_cost"] = -0.25;
+			catalog.province_profiles[1].local_great_project_upgrade_cost = -0.25;
+			owner.start_modifiers["great_project_upgrade_time"] = 0.5;
+			expect(preview_great_project_upgrade_cost(catalog, 1, 1, "modded_spire", 1) == 150.0 &&
+				preview_great_project_upgrade_months(catalog, 1, 1, "modded_spire", 1) == 9, "the upgrade price or time ignores the modifiers");
+			expect(!preview_can_upgrade_great_project(catalog, 2, 1, "modded_spire"), "another country may upgrade the project");
+			expect(preview_start_great_project_upgrade(catalog, 1, 1, "modded_spire") && owner.military.treasury == 850.0 &&
+				!preview_can_upgrade_great_project(catalog, 1, 1, "modded_spire"), "starting the upgrade did not pay once");
+			for(int m = 0; m < 8; ++m) preview_advance_great_projects(catalog);
+			expect(preview_great_project_tier(catalog, 1, "modded_spire") == 0, "the upgrade finished early");
+			preview_advance_great_projects(catalog);
+			expect(preview_great_project_tier(catalog, 1, "modded_spire") == 1 && catalog.province_profiles[1].flags.contains("spire_raised"),
+				"the upgrade did not raise the tier and run on_upgraded");
+			preview_great_project_modifiers(catalog, 1450);
+			auto const& pp = catalog.province_profiles;
+			expect(pp[1].local_great_project_upgrade_time == 0.25 && pp[2].local_great_project_upgrade_time == 0.0, "the province modifier spread");
+			expect(pp[1].local_build_cost == -0.1 && pp[2].local_build_cost == -0.1 && pp[3].local_build_cost == 0.0 && pp[4].local_build_cost == 0.0,
+				"the area modifier did not reach exactly the owner's provinces of the area");
+			expect(pp[1].local_build_time == -0.2 && pp[4].local_build_time == -0.2 && pp[3].local_build_time == 0.0 && pp[5].local_build_time == 0.0,
+				"the region modifier did not reach exactly the owner's provinces of the region");
+			expect(preview_country_modifier(owner, "global_tax_modifier") == 0.1 && preview_country_modifier(owner, "prestige") == 1.0 &&
+				preview_country_modifier(owner, "legitimacy") == 0.0, "the country or conditional modifiers are wrong");
+			catalog.owners[2] = catalog.controllers[2] = 2;
+			preview_great_project_modifiers(catalog, 1450);
+			expect(pp[2].local_build_cost == 0.0 && pp[2].local_build_time == 0.0 && pp[1].local_build_cost == -0.1, "a lost province kept the area modifier");
+			auto effect = mercator::eu4::script::parse("add_great_project_tier = { type = modded_spire tier = 1 }");
+			preview_effect_context ctx;
+			ctx.catalog = &catalog;
+			ctx.country = 1;
+			ctx.province = 1;
+			preview_run_effects(effect, 0, ctx);
+			expect(preview_great_project_tier(catalog, 1, "modded_spire") == 2, "add_great_project_tier did not add a tier");
+			preview_great_project_modifiers(catalog, 1450);
+			expect(pp[1].local_build_cost == 0.0 && preview_country_modifier(owner, "prestige") == 0.0, "the tier 1 modifiers stayed at tier 2");
 		}
 		// Forming a nation (change_tag): the country takes the dormant tag's name, flag and national ideas (the old traditions
 		// and unlocked ideas come off its modifiers, the new ones go on, as many ideas unlocked), the dormant slot keeps the

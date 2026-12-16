@@ -31,7 +31,17 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
 - [x] Clicking off an army clears its ring
 - [x] Dynasty map mode names dynasties, spanning bordering countries of one dynasty
 - [x] Diplomacy map mode follows the clicked nation (its cores, claims and relations)
-- [ ] Great projects: investigate, then make them work (vanilla and mods, all from common/great_projects and defines)
+- [~] Great projects: investigate, then make them work (vanilla and mods, all from common/great_projects and defines)
+  - [x] The whole definition read from the files (every vanilla and mod project): tiers' costs, months, province / area /
+        region / country / conditional modifiers, triggers, on_upgraded
+  - [x] Area and region modifiers for the owner's provinces there; conditional modifiers (traced: FUN_14095dff0)
+  - [x] Upgrading: price and months with the upgrade modifiers, can_upgrade_trigger, tier rises, on_upgraded runs
+  - [x] add_great_project_tier effect (Chinese missions)
+  - [x] Synthetic mod project test (mercator_sim_overrides)
+  - [ ] Province window monument panel and its upgrade button
+  - [ ] Great projects map mode
+  - [ ] Building and moving projects (canals, moving monuments); AI upgrades
+  - [ ] Upgrades under way are not kept in saves yet (nor are building constructions)
 - [ ] Tiny trade ships face backwards and sit off the route line
 - [~] Armies fade when zoomed out: traced, EU4 removes unit counters past map-icon depth 0.995 (about 800 units from the eye; FUN_14132e300), models stay
 - [~] No toothed border on occupied provinces (border7 kind off; edges keep their ordinary kind)

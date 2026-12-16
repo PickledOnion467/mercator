@@ -13,6 +13,7 @@
 #include "eu4_preview_development.hpp"
 #include "eu4_preview_ideas.hpp"
 #include "eu4_preview_buildings.hpp"
+#include "eu4_preview_great_projects.hpp"
 #include "eu4_preview_advisors.hpp"
 #include "eu4_preview_colonies.hpp"
 #include <set>
