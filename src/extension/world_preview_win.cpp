@@ -4051,13 +4051,25 @@ struct preview {
 		}
 		return eu4_float_color(0.5f, 0.5f, 0.5f);
 	}
+	// EU4's local autonomy map mode (button GFX_mapmode_local_autonomy): case 0x18 of FUN_1412f0b40, body at 0x1412fcf46.
+	// A province whose owner (+0x468) is the player (FUN_140904a40; tags compared by FUN_1400985b0) is coloured by its
+	// autonomy (FUN_140a1a430) / 100 = t through FUN_141512de0 (r, g, b, a): (2t, 1, 0) below 0.5, (1, 1 - 2(t - 0.5), 0)
+	// from 0.5, green through yellow to red. Every other province is 0x7f grey.
+	uint32_t autonomy_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		const unsigned player = frontend.playing_country();
+		if(!player || id >= catalog.owners.size() || catalog.owners[id] != player) return eu4_float_color(127.f / 255.f, 127.f / 255.f, 127.f / 255.f);
+		const float t = float(preview_effective_autonomy(catalog, id) / 100.0);
+		return t < 0.5f ? eu4_float_color(t + t, 1.f, 0.f) : eu4_float_color(1.f, 1.f - (t - 0.5f) * 2.f, 0.f);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
 	bool relations_dirty = true;
 	void refresh_relations_map(bool force = false) {
 		if(data.synthetic || (map_mode != preview_map_mode::relations && map_mode != preview_map_mode::coalition &&
-			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty && map_mode != preview_map_mode::devastation)) return;
+			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty && map_mode != preview_map_mode::devastation &&
+			map_mode != preview_map_mode::local_autonomy)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4076,6 +4088,7 @@ struct preview {
 			}
 			if(map_mode == preview_map_mode::dynasty) { colors[id] = dynasty_color(id); continue; }
 			if(map_mode == preview_map_mode::devastation) { colors[id] = devastation_color(id); continue; }
+			if(map_mode == preview_map_mode::local_autonomy) { colors[id] = autonomy_color(id); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
 			if(focus && coalition && id < stripes.size()) stripes[id] = coalition_stripe(id, focus);
@@ -9930,6 +9943,19 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								require(devastation_palette[paris] == view.eu4_float_color(0.2f, 0.85f, 0.2f) &&
 									devastation_palette[*rouen] == view.eu4_float_color(0.75f, 0.2f, 0.2f), "The devastation map mode's colours are wrong");
 								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-devastation.bmp"));
+								// Local autonomy: the player's provinces green (0) to yellow (50) to red (100), others grey.
+								view.select_map_mode(preview_map_mode::local_autonomy);
+								view.draw();
+								{
+									auto const& autonomy_palette = cat.palettes[unsigned(preview_map_mode::local_autonomy) - 2];
+									const float t = float(preview_effective_autonomy(cat, paris) / 100.0);
+									const auto expected = t < 0.5f ? view.eu4_float_color(t + t, 1.f, 0.f) : view.eu4_float_color(1.f, 1.f - (t - 0.5f) * 2.f, 0.f);
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									require(autonomy_palette[paris] == expected && english < cat.owners.size() &&
+										autonomy_palette[english] == view.eu4_float_color(127.f / 255.f, 127.f / 255.f, 127.f / 255.f), "The local autonomy map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-autonomy.bmp"));
+								}
 								view.select_map_mode(preview_map_mode::political);
 								cat.province_devastation[*rouen] = saved_devastation;
 								cat.state_prosperity.erase(key);
