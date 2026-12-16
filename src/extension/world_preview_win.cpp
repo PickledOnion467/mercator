@@ -3162,7 +3162,13 @@ struct preview {
 		day_effects = {};
 		refresh_alerts();
 		refresh_state_sounds();
+		// A popup whose type pauses ("Popup and Pause", messagetypes.txt pausepopup) stops the clock.
+		if(data.catalog.pause_popups != seen_pause_popups) {
+			seen_pause_popups = data.catalog.pause_popups;
+			clock.pause(true);
+		}
 	}
+	uint32_t seen_pause_popups = 0;
 	// The sounds EU4 plays when the player's state changes (preview_state_sound, eu4_preview_events.hpp).
 	preview_state_sound_memory state_sounds;
 	std::string last_state_sound; // the last sound refresh_state_sounds chose (the declare study reports it)
@@ -9812,6 +9818,14 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							require(view.frontend.message_settings_type.empty() && !view.data.catalog.message_types.at("MILALLACCEPT").popup && view.frontend.message_popup_shown,
 								"Settings' OK did not turn MILALLACCEPT's popup off");
 							view.data.catalog.message_types.at("MILALLACCEPT").popup = true;
+							// "Popup and Pause": a pausing type's popup stops the running clock.
+							view.data.catalog.message_types.at("MILALLACCEPT").pause = true;
+							view.clock.pause(false);
+							preview_log_message(view.data.catalog, unsigned(france), "MILALLACCEPT", L"", 0, {{L"$RECIPIENT$", other.name}}, unsigned(england));
+							view.apply_day_effects();
+							require(!view.clock.running, "A Popup and Pause message did not pause the game");
+							view.data.catalog.message_types.at("MILALLACCEPT").pause = false;
+							popups.erase(popups.begin() + 1, popups.end());
 						}
 						SendMessageW(view.hwnd, WM_KEYDOWN, VK_RETURN, 0);
 						view.draw();

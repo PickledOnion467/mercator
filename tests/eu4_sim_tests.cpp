@@ -865,6 +865,11 @@ int main(int argc, char** argv) {
 			preview_log_result(catalog, "LANDBATTLEOVER", {1}, true, L"Battle of Here", 0, {{L"$USNUM$", L"9000"}}, 2);
 			expect(catalog.message_popups.size() == 2 && catalog.message_popups[1].other == 2 && catalog.message_popups[1].tokens.size() == 3 &&
 				catalog.message_popups[1].tokens[2].second == L"9000", "LANDBATTLEOVER's popup lacks the battle tokens or the other country");
+			// "Popup and Pause" pops up (even with the plain popup off) and counts a pause request.
+			catalog.message_types["MILALLACCEPT"] = {true, false, "cat_military", "combat", false, true, false};
+			const auto pauses = catalog.pause_popups;
+			preview_log_message(catalog, 1, "MILALLACCEPT", L"x", 0);
+			expect(catalog.message_popups.size() == 3 && catalog.pause_popups == pauses + 1, "A pausing message type did not pop up and request a pause");
 		}
 		{
 			// CalcNationalismTag (FUN_140a91470): among a culture's countries and the core holders in its group, a core on the

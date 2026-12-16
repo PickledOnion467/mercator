@@ -235,7 +235,8 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   WINNER and RESDESC (KILL after an assault, else LIVE; pairing Mercator's). Naval popups fill SHIPS/THEIRSHIP, CAPTURE (a number), WINNER (adjective), OTHER, OTHERRESULT.
   Header and footer decorations drawn (the footer's y = -280 read as 280).
   The Settings button opens messagesettings.gui (log, popup, on map, pause, icon per type; OK/Enter applies, Cancel/
-  Escape drops). Log and popup take effect; on map, pause and icon are kept only. Session-only (not saved). Not done: the
+  Escape drops). Log, popup and pause take effect (a pausing type pops up and stops the clock,
+  apply_day_effects); on map and icon are kept only. Session-only (not saved). Not done: the
   other messagetypes.txt types with log = yes. The filter checkboxes work: the five category buttons hide by
   messagetypes.txt msg_icontype (combat, diplo, gov, trade, event; inferred from the sprite names, EU4's mapping is
   not traced), logfilter_me hides the player's own lines; logfilter_interesting/other are drawn, with nothing behind

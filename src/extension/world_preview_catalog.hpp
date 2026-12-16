@@ -1008,6 +1008,7 @@ struct preview_catalog {
 	// Messages waiting as EU4's DefaultPopup (eu3dialog.gui) for a human: types with popup = yes in
 	// interface/messagetypes.txt and a <TYPE>_1 line. The oldest is shown; its OK removes it.
 	std::vector<log_message> message_popups;
+	uint32_t pause_popups = 0; // popups queued whose type pauses (pausepopup / "Popup and Pause"); the clock pauses when it grows
 	// interface/messagetypes.txt: per type, whether any of its blocks (to_me, from_me, ...) has log = yes, its category
 	// and icon type. Empty when the file is missing: every message is logged.
 	// log, popup, onmap, pausepopup and icon: any of the type's blocks (to_me, from_me...) set to yes. The player's
@@ -1704,8 +1705,11 @@ inline void preview_log_message(preview_catalog& catalog, unsigned country, std:
 		const auto found = catalog.message_types.find(type);
 		if(found != catalog.message_types.end()) {
 			log = found->second.log;
-			if(found->second.popup && !preview_localised(catalog, type + "_1").empty() && catalog.message_popups.size() < preview_message_popup_cap)
+			if((found->second.popup || found->second.pause) && !preview_localised(catalog, type + "_1").empty() && catalog.message_popups.size() < preview_message_popup_cap)
+			{
 				catalog.message_popups.push_back({int(catalog.today), country, type, text, province, tokens, other});
+				if(found->second.pause) ++catalog.pause_popups;
+			}
 		}
 	}
 	if(text.empty() || !log) return;
