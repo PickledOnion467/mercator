@@ -4739,6 +4739,30 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		else if(*amount) v = v * 1000 / *amount;
 		return;
 	}
+	// round_variable = { which = X value = M }: X to a whole number, M = 0 the nearest, 1 up, -1 down (towards zero). The
+	// modes are read from the scripts' own comments (Anbennar: "#round up", "#truncate decimal portion"); eu4.exe's effect
+	// is not traced. Other modes are left unhandled.
+	if(key == "round_variable"sv && node.block) {
+		std::string_view name;
+		std::optional<int> mode;
+		for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
+			auto const& n = doc.nodes[part];
+			if(n.block) continue;
+			if(n.key == "which"sv) name = n.value;
+			else if(n.key == "value"sv) mode = std::atoi(n.value.c_str());
+		}
+		auto* variables = ctx.province ? (ctx.province < catalog.province_profiles.size() ? &catalog.province_profiles[ctx.province].variables : nullptr)
+			: (ctx.country && ctx.country < catalog.countries.size() ? &c.variables : nullptr);
+		if(name.empty() || !mode || *mode < -1 || *mode > 1 || !variables) { ++ctx.unhandled; return; }
+		const auto found = variables->find(std::string(name));
+		if(found == variables->end()) return; // an unset variable is 0, which rounds to itself
+		auto& v = found->second;
+		const auto whole = v / 1000, part = v % 1000;
+		if(*mode == 0) v = (part >= 500 ? whole + 1 : part <= -500 ? whole - 1 : whole) * 1000;
+		else if(*mode == 1) v = (part > 0 ? whole + 1 : whole) * 1000;
+		else v = whole * 1000;
+		return;
+	}
 	// while = { limit = { ... } effects } / while = { count = N effects }: the effects again while the limit holds (or N
 	// times). An undecided limit ends the loop; at most 1000 rounds (a guard: the game's own cap is not traced).
 	if(key == "while"sv && node.block) {

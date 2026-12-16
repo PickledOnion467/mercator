@@ -981,6 +981,10 @@ int main(int argc, char** argv) {
 			expect(run(catalog, "multiply_variable = { which = a value = 1.5 }") == 0 && at("a") == 4500, "multiply_variable is not fixed point");
 			expect(run(catalog, "divide_variable = { which = a value = 2 }") == 0 && at("a") == 2250, "divide_variable is not fixed point");
 			expect(run(catalog, "divide_variable = { which = a value = 0 }") == 0 && at("a") == 2250, "division by zero must leave the variable");
+			// round_variable: value 0 the nearest whole number, 1 up, -1 down (Anbennar's Raj vizier term, Harbor #532).
+			run(catalog, "set_variable = { which = r value = 0.804 } set_variable = { which = u value = 2.1 } set_variable = { which = d value = 2.9 } set_variable = { which = n value = -1.5 }");
+			expect(run(catalog, "round_variable = { which = r value = 0 } round_variable = { which = u value = 1 } round_variable = { which = d value = -1 } round_variable = { which = n value = 0 }") == 0 &&
+				at("r") == 1000 && at("u") == 3000 && at("d") == 2000 && at("n") == -2000, "round_variable did not round to whole numbers by its mode");
 			run(catalog, "set_variable = { which = tenth value = 0 }");
 			for(int i = 0; i < 10; ++i) run(catalog, "change_variable = { which = tenth value = 0.1 }");
 			expect(at("tenth") == 1000, "ten changes of 0.1 must make exactly 1");
