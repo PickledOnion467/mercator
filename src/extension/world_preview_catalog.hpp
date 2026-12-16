@@ -1010,7 +1010,9 @@ struct preview_catalog {
 	std::vector<log_message> message_popups;
 	// interface/messagetypes.txt: per type, whether any of its blocks (to_me, from_me, ...) has log = yes, its category
 	// and icon type. Empty when the file is missing: every message is logged.
-	struct message_type { bool log = false, popup = false; std::string category, icon; };
+	// log, popup, onmap, pausepopup and icon: any of the type's blocks (to_me, from_me...) set to yes. The player's
+	// message settings window edits them; Mercator acts on log and popup only.
+	struct message_type { bool log = false, popup = false; std::string category, icon; bool onmap = false, pause = false, map_icon = false; };
 	std::unordered_map<std::string, message_type> message_types;
 	// What preview_log_state_messages saw for each human the day before: stability and the wars (name, the other side's
 	// leader). `known` is false until the first look.

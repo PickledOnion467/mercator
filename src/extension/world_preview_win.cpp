@@ -1488,8 +1488,42 @@ struct preview {
 			if(const auto seat = frontend.playing_country()) {
 				auto& waiting = data.catalog.message_popups;
 				if(const auto at = std::ranges::find(waiting, unsigned(seat), &preview_catalog::log_message::country); at != waiting.end()) waiting.erase(at);
+				frontend.message_settings_type.clear();
 				frontend.invalidate();
 			}
+			break;
+		case preview_ui_action::message_settings_open:
+			// The popup's Settings button: messagesettings.gui for the shown message's type, with its current settings.
+			if(const auto seat = frontend.playing_country()) {
+				auto const& waiting = data.catalog.message_popups;
+				if(const auto at = std::ranges::find(waiting, unsigned(seat), &preview_catalog::log_message::country); at != waiting.end()) {
+					const auto found = data.catalog.message_types.find(at->type);
+					if(found != data.catalog.message_types.end()) {
+						auto const& t = found->second;
+						frontend.message_settings_type = at->type;
+						frontend.message_settings_edit = {t.log, t.popup, t.onmap, t.pause, t.map_icon};
+					}
+				}
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::message_settings_toggle:
+			if(target.argument >= 1 && target.argument <= 5) frontend.message_settings_edit[target.argument - 1] = !frontend.message_settings_edit[target.argument - 1];
+			frontend.invalidate();
+			break;
+		case preview_ui_action::message_settings_ok:
+			// OK applies the edits to the type (log and popup take effect for later messages); Cancel drops them.
+			if(const auto found = data.catalog.message_types.find(frontend.message_settings_type); found != data.catalog.message_types.end()) {
+				auto& t = found->second;
+				const auto& e = frontend.message_settings_edit;
+				t.log = e[0]; t.popup = e[1]; t.onmap = e[2]; t.pause = e[3]; t.map_icon = e[4];
+			}
+			frontend.message_settings_type.clear();
+			frontend.invalidate();
+			break;
+		case preview_ui_action::message_settings_cancel:
+			frontend.message_settings_type.clear();
+			frontend.invalidate();
 			break;
 		case preview_ui_action::message_popup_goto:
 			// DefaultPopup's DeclineButton ("Go to", <TYPE>_BTN3): closes the message and centres the map on its province.
@@ -6301,7 +6335,11 @@ LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LP
 			else if(key == VK_RETURN || key == VK_ESCAPE) view->activate_ui({preview_ui_action::colonial_ok});
 			return 0;
 		}
-		// DefaultPopup's CenterOK answers RETURN.
+		// MessageSettingWindow's OK answers RETURN and its Cancel ESCAPE; DefaultPopup's CenterOK answers RETURN.
+		if(view->frontend.message_popup_shown && !view->frontend.message_settings_type.empty() && (key == VK_RETURN || key == VK_ESCAPE)) {
+			view->activate_ui({key == VK_RETURN ? preview_ui_action::message_settings_ok : preview_ui_action::message_settings_cancel});
+			return 0;
+		}
 		if(view->frontend.message_popup_shown && key == VK_RETURN) {
 			view->activate_ui({preview_ui_action::message_popup_ok});
 			return 0;
@@ -9756,6 +9794,25 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						require(popups.size() == 1, "A MILALLACCEPT popup was not queued");
 						require(view.frontend.message_popup_shown, "A MILALLACCEPT popup was not shown");
 						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-message-popup.bmp"));
+						// The Settings button opens MessageSettingWindow for MILALLACCEPT; unticking "Open popup window" and OK
+						// stops its popups; Escape would have dropped the edit.
+						if(catalog.interface_layouts.at("mercator_campaign").find(0, "message_settings_window")) {
+							const auto settings = view.frontend.point({preview_ui_action::message_settings_open});
+							require(settings.has_value(), "The message popup has no Settings button");
+							click(*settings);
+							view.draw();
+							require(view.frontend.message_settings_type == "MILALLACCEPT" && view.frontend.message_settings_edit[1], "Settings did not open for the popup's type");
+							const auto popup_box = view.frontend.point({preview_ui_action::message_settings_toggle, 2});
+							require(popup_box.has_value(), "The settings window has no popup checkbox");
+							click(*popup_box);
+							view.draw();
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-message-settings.bmp"));
+							SendMessageW(view.hwnd, WM_KEYDOWN, VK_RETURN, 0);
+							view.draw();
+							require(view.frontend.message_settings_type.empty() && !view.data.catalog.message_types.at("MILALLACCEPT").popup && view.frontend.message_popup_shown,
+								"Settings' OK did not turn MILALLACCEPT's popup off");
+							view.data.catalog.message_types.at("MILALLACCEPT").popup = true;
+						}
 						SendMessageW(view.hwnd, WM_KEYDOWN, VK_RETURN, 0);
 						view.draw();
 						require(popups.empty() && !view.frontend.message_popup_shown, "Enter did not close the message popup");

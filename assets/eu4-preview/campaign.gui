@@ -18483,8 +18483,8 @@ guiTypes = {
 		# EU4's DefaultPopup (interface/eu3dialog.gui, eu3dialogtype, CENTER at (-225, -160), 500 x 320): a message whose
 		# messagetypes.txt type has popup = yes, for the campaign country, oldest first. Header, Line1 .. Line6 and CenterOK
 		# from that file; Line6 wraps (its texts run past 460 px). LeftShield is the player's, RightShield the message's other
-		# country (Mercator's choice; none for messages without one). Not drawn: the
-		# Settings button. A message with a province shows AgreeButton (_BTN2) and DeclineButton (_BTN3, "Go to") in
+		# country (Mercator's choice; none for messages without one). The Settings button opens
+		# message_settings_window. A message with a province shows AgreeButton (_BTN2) and DeclineButton (_BTN3, "Go to") in
 		# place of CenterOK (eu4.exe FUN_1408c7790; its condition is taken to be the province).
 		containerWindowType = {
 			name = "message_popup"
@@ -18614,6 +18614,135 @@ guiTypes = {
 				mercator_binding = "message_popup_goto"
 				mercator_action = "message_popup_goto"
 				mercator_when = "message_popup_place"
+			}
+			guiButtonType = {
+				name = "message_popup_settings"
+				position = { x = 32 y = 32 }
+				quadTextureSprite = "MessageSettingsButton"
+				mercator_action = "message_settings_open"
+				mercator_tooltip = "Message settings"
+			}
+		}
+		# EU4's MessageSettingWindow (interface/messagesettings.gui, 400 x 300), opened by the popup's Settings button for the
+		# shown message's type: <TYPE>_TITLE and the five checkboxes (GFX_checkbox_gold_32) with their LOG_SETTING_* labels,
+		# OK applying and Cancel dropping the edits. Centred here (the file's position is 0, 0). Mercator acts on the log and
+		# popup settings; on map, pause and icon are kept but have no effect yet. The settings last for the session.
+		containerWindowType = {
+			name = "message_settings_window"
+			position = { x = -200 y = -150 }
+			size = { x = 400 y = 300 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_when = "message_settings_shown"
+			iconType = {
+				name = "message_settings_background"
+				position = { x = 0 y = 0 }
+				size = { x = 400 y = 300 }
+				spriteType = "SandboxFloaterBackground"
+			}
+			instantTextBoxType = {
+				name = "message_settings_title_text"
+				position = { x = 35 y = 25 }
+				size = { x = 330 y = 32 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "message_settings_title"
+			}
+			guiButtonType = {
+				name = "message_settings_log_button"
+				position = { x = 130 y = 68 }
+				quadTextureSprite = "GFX_checkbox_gold_32"
+				mercator_frame_binding = "message_settings_log_frame"
+				mercator_action = "message_settings_toggle"
+				mercator_argument = "1"
+			}
+			instantTextBoxType = {
+				name = "message_settings_log_text"
+				position = { x = 162 y = 74 }
+				size = { x = 228 y = 32 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "message_settings_log"
+			}
+			guiButtonType = {
+				name = "message_settings_popup_button"
+				position = { x = 130 y = 100 }
+				quadTextureSprite = "GFX_checkbox_gold_32"
+				mercator_frame_binding = "message_settings_popup_frame"
+				mercator_action = "message_settings_toggle"
+				mercator_argument = "2"
+			}
+			instantTextBoxType = {
+				name = "message_settings_popup_text"
+				position = { x = 162 y = 106 }
+				size = { x = 228 y = 32 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "message_settings_popup"
+			}
+			guiButtonType = {
+				name = "message_settings_onmap_button"
+				position = { x = 130 y = 132 }
+				quadTextureSprite = "GFX_checkbox_gold_32"
+				mercator_frame_binding = "message_settings_onmap_frame"
+				mercator_action = "message_settings_toggle"
+				mercator_argument = "3"
+			}
+			instantTextBoxType = {
+				name = "message_settings_onmap_text"
+				position = { x = 162 y = 138 }
+				size = { x = 228 y = 32 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "message_settings_onmap"
+			}
+			guiButtonType = {
+				name = "message_settings_pause_button"
+				position = { x = 130 y = 164 }
+				quadTextureSprite = "GFX_checkbox_gold_32"
+				mercator_frame_binding = "message_settings_pause_frame"
+				mercator_action = "message_settings_toggle"
+				mercator_argument = "4"
+			}
+			instantTextBoxType = {
+				name = "message_settings_pause_text"
+				position = { x = 162 y = 170 }
+				size = { x = 228 y = 32 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "message_settings_pause"
+			}
+			guiButtonType = {
+				name = "message_settings_icon_button"
+				position = { x = 130 y = 196 }
+				quadTextureSprite = "GFX_checkbox_gold_32"
+				mercator_frame_binding = "message_settings_icon_frame"
+				mercator_action = "message_settings_toggle"
+				mercator_argument = "5"
+			}
+			instantTextBoxType = {
+				name = "message_settings_icon_text"
+				position = { x = 162 y = 202 }
+				size = { x = 228 y = 32 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "message_settings_icon"
+			}
+			guiButtonType = {
+				name = "message_settings_ok_button"
+				position = { x = 205 y = 240 }
+				quadTextureSprite = "largefloaterbutton"
+				buttonFont = "vic_18"
+				buttonText = "OK"
+				mercator_action = "message_settings_ok"
+			}
+			guiButtonType = {
+				name = "message_settings_close_button"
+				position = { x = 55 y = 240 }
+				quadTextureSprite = "largefloaterbutton"
+				buttonFont = "vic_18"
+				mercator_binding = "message_settings_cancel"
+				mercator_action = "message_settings_cancel"
 			}
 		}
 		# EU4's NewColonialCountryPopup (new_colonial_country_message.gui, eu3dialogtype, CENTER at (-225, -160), 500 wide):

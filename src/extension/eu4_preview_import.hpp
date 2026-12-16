@@ -1968,6 +1968,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 									if(!doc.nodes[g].block && doc.nodes[g].value == "yes") {
 										if(doc.nodes[g].key == "log") type.log = true;
 										else if(doc.nodes[g].key == "popup") type.popup = true;
+										else if(doc.nodes[g].key == "onmap") type.onmap = true;
+										else if(doc.nodes[g].key == "pausepopup") type.pause = true;
+										else if(doc.nodes[g].key == "icon") type.map_icon = true;
 									}
 						}
 						catalog.message_types.insert_or_assign(doc.nodes[t].key, std::move(type));
@@ -2649,9 +2652,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.event_texts.try_emplace(key);
 		// The popups' texts (eu3dialog.gui DefaultPopup): <TYPE>_HEADER, _1 .. _6 and _BTN1, and "MY" for $MONARCHTITLE$.
 		catalog.event_texts.try_emplace("MY");
+		for(auto key : {"LOG_SETTING_LOG", "LOG_SETTING_POPUP", "LOG_SETTING_MAP", "LOG_SETTING_PAUSE", "LOG_SETTING_ICON", "CANCEL"}) catalog.event_texts.try_emplace(key);
 		for(auto const& [type, settings] : catalog.message_types)
 			if(settings.popup)
-				for(auto suffix : {"_HEADER", "_1", "_2", "_3", "_4", "_5", "_6", "_BTN1", "_BTN2", "_BTN3"}) catalog.event_texts.try_emplace(type + suffix);
+				for(auto suffix : {"_HEADER", "_1", "_2", "_3", "_4", "_5", "_6", "_BTN1", "_BTN2", "_BTN3", "_TITLE"}) catalog.event_texts.try_emplace(type + suffix);
 		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
 		for(size_t tree = 0; tree < technologies.size(); ++tree)
