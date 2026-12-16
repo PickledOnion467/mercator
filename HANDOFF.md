@@ -79,6 +79,15 @@ Questions the owner hasn't answered yet:
 ## 3. State now
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
+- **Open start-manpower misses (2026-12-15, asked Codex for EU4 tooltips).** Against England1444_11_13, 581 of 665
+  countries' max manpower is within 2%.
+  - Ming is 66330 vs 52973. Its save inputs reproduce the cap, so the gap is starting autonomy: the save holds
+    13.5 / 28.5 / 55, where Mercator's fitted model gives about 5. min_autonomy = 25 is not a manpower floor; tested,
+    it makes the cap worse.
+  - Bohemia is 16461 vs 12215. Its provinces compute to Mercator's value, so an unknown national term of about -26%
+    is missing.
+  - The Wild Hunt (I78) start pool, 8859 of 22751 in EU4, is also unexplained. Unit effects cost no manpower (Codex
+    #529).
 - **Start armies placed as EU4 does (2026-12-15).** generate_preview_armies follows FUN_1403763a0 (docs/EU4_DECOMPILED_RULES.md
   "Start army composition and placement"). Each controller area with more than 5 provinces, or a hostile border, gets
   armies at its best supply + fort province, and regiments are shared by base-tax weight. 1444 save army locations:
