@@ -7993,12 +7993,16 @@ void main() {
 	std::chrono::steady_clock::time_point message_log_tick{};
 	army_counter_texture message_log_texture;
 	RECT message_log_rect{};
+	int message_log_scroll = 0; // rows scrolled back from the newest (the wheel over the log, as EU4's listbox)
 	bool message_log_painted() const { return !IsRectEmpty(&message_log_rect); }
 	void draw_message_log(int viewport_width, int viewport_height, preview_catalog const& catalog, POINT cursor) {
 		if(!active || !program || !campaign_country) return;
 		std::vector<std::wstring const*> lines;
+		const int total = int(std::ranges::count(catalog.message_log, campaign_country, &preview_catalog::log_message::country));
+		message_log_scroll = std::clamp(message_log_scroll, 0, std::max(0, total - 4));
+		int skip = message_log_scroll;
 		for(auto at = catalog.message_log.rbegin(); at != catalog.message_log.rend() && lines.size() < 4; ++at)
-			if(at->country == campaign_country) lines.push_back(&at->text);
+			if(at->country == campaign_country && skip-- <= 0) lines.push_back(&at->text);
 		const float z = float(layout_dpi) / 96.f;
 		const auto u = [z](float v) { return long(std::lround(v * z)); };
 		const long left = viewport_width - u(1325.f), shown_top = viewport_height - u(100.f), hidden_top = viewport_height + u(10.f);
@@ -8790,6 +8794,10 @@ void main() {
 	}
 	void scroll(int delta, int x, int y) {
 		if(PtInRect(&clock_bounds, {x, y})) return;
+		if(campaign_country && PtInRect(&message_log_rect, {x, y})) { // wheel up: older messages
+			message_log_scroll += delta > 0 ? 1 : -1;
+			return;
+		}
 		if(mapmode_list && PtInRect(&mapmode_list_bounds, {x, y})) {
 			mapmode_list_scroll += delta > 0 ? -1 : 1;
 			mapmode_list_dirty = true;

@@ -9689,6 +9689,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.draw();
 					require(view.frontend.message_log_painted(), "The message log was not painted with a message for the player");
 					view.capture(capture.parent_path() / (capture.stem().wstring() + L"-messagelog.bmp"));
+					// The wheel over the log scrolls back through older lines and leaves the map's zoom alone.
+					for(int i = 0; i < 5; ++i) log.push_back({0, unsigned(france), "REVOLT", L"Older line " + std::to_wstring(i), 0});
+					view.draw();
+					const auto log_zoom = state.map_state.zoom;
+					POINT log_wheel{(view.frontend.message_log_rect.left + view.frontend.message_log_rect.right) / 2,
+						(view.frontend.message_log_rect.top + view.frontend.message_log_rect.bottom) / 2};
+					ClientToScreen(view.hwnd, &log_wheel);
+					SendMessageW(view.hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA), MAKELPARAM(log_wheel.x, log_wheel.y));
+					view.draw();
+					require(view.frontend.message_log_scroll == 1 && state.map_state.zoom == log_zoom, "The wheel did not scroll the message log");
+					view.frontend.message_log_scroll = 0;
 					log = saved;
 					view.draw();
 				}
