@@ -1103,6 +1103,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	// start has the start date, one that left wars before the start has its last rem_attacker/rem_defender date (102 of 102),
 	// and one with none has 1.1.1. Countries whose history only has later wars get dates after the start in the save by a
 	// rule not identified (121 of the 164 that exist); theirs stays unknown.
+	// The same walk gives the start's truces: a country leaving a history war on or before the start date
+	// (rem_attacker / rem_defender) takes a truce with each country then on the other side, dated that day, for
+	// NDiplomacy.TRUCE_YEARS; one still running at the start is kept. England1444_11_13 holds 54 such pairs (truce=yes,
+	// last_war the leaving date: Varna's at 1444.11.11, Karaman's 1444.8.1, Lombardy's 1441.11.20), all of them this rule's.
+	std::vector<std::tuple<std::string, std::string, int>> history_truces;
 	if(frontend_ui) {
 		std::unordered_map<std::string, int> ended;
 		std::unordered_set<std::string> fighting, later;
@@ -1110,7 +1115,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const auto path = files.resolve(entry);
 			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
 			if(document.nodes.empty()) continue;
-			struct step { int days; bool add; std::string tag; };
+			struct step { int days; bool add; bool attacker; std::string tag; };
 			std::vector<step> steps;
 			for(auto node = document.nodes[0].first_child; node; node = document.nodes[node].next_sibling) {
 				auto const& n = document.nodes[node];
@@ -1121,15 +1126,21 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					auto const& q = document.nodes[part];
 					if(q.block) continue;
 					const bool add = q.key == "add_attacker" || q.key == "add_defender";
-					if(add || q.key == "rem_attacker" || q.key == "rem_defender") steps.push_back({preview_calendar_days(date), add, q.value});
+					if(add || q.key == "rem_attacker" || q.key == "rem_defender")
+						steps.push_back({preview_calendar_days(date), add, q.key == "add_attacker" || q.key == "rem_attacker", q.value});
 				}
 			}
 			std::ranges::stable_sort(steps, {}, &step::days);
 			std::unordered_set<std::string> in;
+			std::unordered_map<std::string, bool> side; // attacker or not
 			for(auto const& st : steps) {
 				if(st.days > catalog.start_days) { later.insert(st.tag); continue; }
-				if(st.add) in.insert(st.tag);
-				else { in.erase(st.tag); auto& e = ended[st.tag]; e = std::max(e == 0 ? INT_MIN : e, st.days); }
+				if(st.add) { in.insert(st.tag); side[st.tag] = st.attacker; }
+				else if(in.erase(st.tag)) {
+					auto& e = ended[st.tag]; e = std::max(e == 0 ? INT_MIN : e, st.days);
+					for(auto const& other : in)
+						if(side[other] != st.attacker) history_truces.emplace_back(st.tag, other, st.days);
+				}
 			}
 			fighting.insert(in.begin(), in.end());
 		}
@@ -2068,7 +2079,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				"SPEND_MANPOWER_TO_BOOST_PROGRESS", "SHIFT_SPEND_MONEY_TO_BOOST_PROGRESS", "SHIFT_SPEND_MANPOWER_TO_BOOST_PROGRESS",
 				"CANNOT_SPEND_MONEY_TO_BOOST_PROGRESS_NOT_ENOUGH_CASH", "CANNOT_SPEND_MANPOWER_TO_BOOST_PROGRESS_NOT_ENOUGH_MANPOWER",
 				"CANNOT_BOOST_PROGRESS_NO_CONSTRUCTION", "CANNOT_BOOST_PROGRESS_FINISHED", "MOVE_GREAT_PROJECT", "GREAT_PROJECT_UPGRADE_CONSTRUCTION_DESC",
-				"CANCEL_GREAT_PROJECT_UPGRADE", "CANCEL_GREAT_PROJECT_UPGRADE_PROGRESS"})
+				"CANCEL_GREAT_PROJECT_UPGRADE", "CANCEL_GREAT_PROJECT_UPGRADE_PROGRESS", "WARTITLE", "PEACETITLE"})
 			catalog.event_texts.try_emplace(key);
 		catalog.event_texts.try_emplace("ARMY_LEADER_LABEL"); // the military view's "Army: $CURR$/$FREE$$MISSION$"
 		catalog.event_texts.try_emplace("NAVY_LEADER_LABEL");
@@ -3572,6 +3583,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		std::unordered_map<std::string, unsigned> by_tag;
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) by_tag.emplace(catalog.countries[i].tag, i);
 		catalog.tag_index = by_tag;
+		{
+			const int truce_days = int(catalog.defines.get("NDiplomacy.TRUCE_YEARS", 5.0) * 365.0);
+			for(auto const& [a, b, day] : history_truces) {
+				const auto first = by_tag.find(a), second = by_tag.find(b);
+				const int until = day + truce_days - catalog.start_days;
+				if(first == by_tag.end() || second == by_tag.end() || until <= 0) continue;
+				if(std::ranges::any_of(catalog.truces, [&](auto const& t) {
+					return (t.first == first->second && t.second == second->second) || (t.first == second->second && t.second == first->second); }))
+					continue;
+				catalog.truces.push_back({first->second, second->second, preview_day(until)});
+			}
+		}
 		for(auto const& tag : bookmark_tags)
 			if(const auto match = by_tag.find(tag); match != by_tag.end() && catalog.countries[match->second].owned)
 				catalog.bookmark_countries.push_back({match->second, std::ranges::find(bookmark_easy, tag) != bookmark_easy.end()});

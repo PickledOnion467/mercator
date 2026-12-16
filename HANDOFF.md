@@ -98,6 +98,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   rows, the upgrade button, -great-projects.bmp).
 - **Great projects map mode (2026-12-16):** button 70, case 70 of FUN_1412f0b40 (0x1412f60c0): a province with
   projects (0.2, min(1, 0.5 + sum(tier + 1) / 10), 0.2), any other grey 0.5. Test: -mapmode-great-projects.bmp.
+- **Diplomacy wars and truces (2026-12-16):** the relation list starts with GFX_diplomacy_war (ATWARWITH) and
+  GFX_diplomacy_truce (TRUCEWITH) rows, in FUN_140f01fb0's order. The first action reads Sue for Peace (PEACETITLE) at war,
+  else Declare War (WARTITLE), always drawn with frame 2 (the owner: the green frame is not used). Start truces come from
+  history/wars: leaving a war on or before the start gives a TRUCE_YEARS truce with each country then on the other side.
+  This gives 33 of England1444_11_13's 54 with no false ones. The other 21 are all dated 1444.11.11 (KNI-MAM, HUN-POL,
+  BRA-LUX, ARA-SIC, ...) and have no history war: their source is not found.
 - **Main menu launch view (2026-12-16):** open_main_menu now runs after the loading's fit (which had replaced the
   NFrontend camera with the whole flat map). MERCATOR_LAUNCH_CAPTURE=<file.bmp> (with MERCATOR_HIDDEN_WINDOW=1) saves a
   normal launch's first frame and exits.

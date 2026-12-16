@@ -54,6 +54,16 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
 - [x] Main menu on launch showed the whole flat political map: the menu opened before the loading's fit, which replaced
       its camera. It now opens after it, on EU4's NFrontend camera over Europe in the terrain mode (checked with a hidden launch capture)
 - [ ] Diplomacy screen does not show a country's wars although it is at war (Ottomans, July 1446)
-- [ ] Starting truces (history) are not modelled
+- [~] Starting truces: 33 of EU4's 54 (England1444_11_13) from history wars (leaving a war gives a truce with the other side,
+      TRUCE_YEARS); the other 21, all dated the start day, have no history war and their source is not found yet
 - [ ] The green Declare War button is never used in EU4 (diplomacy panel)
 - [ ] When at war with the country, the Declare War button becomes Sue for Peace
+- [ ] The player's war icons (enemy shield, war score %) at the bottom right, left of the minimap, beside the alert icons
+- [ ] Declare War screen before declaring: casus belli list, aggressive expansion, stability effects, war exhaustion,
+      enemy allies and call allies lists with strength totals, Cancel / Confirm
+- [ ] War overview window (from the war icon): name and start year, war goal, both sides' participants with their columns,
+      land and naval forces, war-score bar, losses, battles list, Close
+- [ ] Parliament window (England): Start Debate, seats list (Kent, London, Oxford, Lancashire, Bedfordshire), Reset / Close
+- [ ] Government reform view as in EU4 (owner screenshot, England): Kingdom header, Reforms available, Next Reform Tier date,
+      0/100 bar, tiers with reform pictures and Locked rows, Back; the top-right button opens the parliament window
+- [ ] Fleet counters on the map as in EU4 (owner screenshot: green bar with the ship count, the flag at its end, the ship model behind)

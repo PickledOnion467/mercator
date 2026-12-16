@@ -3391,7 +3391,7 @@ guiTypes = {
 							mercator_frame_binding = "diplomacy_declare_frame"
 							mercator_when = "row_heading&!row_category"
 							mercator_action = "declare_war"
-							mercator_tooltip = "Declare War: start a war with this country. Not in the first 30 days (DAYS_TO_DECLARE_WAR), nor on an ally or a subject. Casus belli, war goals and calls to arms (allies decide by the AI, which is not simulated) are not modelled: only the two countries fight."
+							mercator_tooltip = "{row_label}: at peace, start a war with this country (not in the first 30 days, DAYS_TO_DECLARE_WAR, nor on an ally or a subject); at war, open the peace offer. The Declare War screen (casus belli, calls to arms) is not done yet."
 						}
 						# Its label: centred on the 195 x 27 button, 1 px left of Mercator's centring (measured on 09_diplo_england_actions).
 						instantTextBoxType = {

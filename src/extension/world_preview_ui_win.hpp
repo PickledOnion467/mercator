@@ -3405,16 +3405,9 @@ private:
 			values.emplace_back("diplomacy_opinions_frame", tab == 1 ? std::wstring_view(L"2") : std::wstring_view(L"1"));
 			values.emplace_back("diplomacy_feedback_frame", tab == 2 ? std::wstring_view(L"2") : std::wstring_view(L"1"));
 			values.emplace_back("diplomacy_tab_actions", tab == 0 ? std::wstring_view(L"yes") : std::wstring_view{});
-			// GFX_diploaction_sub_buttons: frame 1 (green) when war can be declared on the viewed country, 2 (red) when not: in
-			// the first NDiplomacy.DAYS_TO_DECLARE_WAR days, at war already, or allied or in a subject relation with it.
-			{
-				const unsigned target = nation_country;
-				const bool early = double(catalog.today) < catalog.defines.get("NDiplomacy.DAYS_TO_DECLARE_WAR", 30.0);
-				const bool bound = target != country && (preview_at_war(catalog, country, target) || preview_allied(catalog, country, target) ||
-					std::ranges::any_of(catalog.countries[country].subjects, [&](auto const& s) { return s.first == target; }) ||
-					std::ranges::any_of(catalog.countries[target].subjects, [&](auto const& s) { return s.first == country; }));
-				values.emplace_back("diplomacy_declare_frame", early || bound || target == country ? std::wstring_view(L"2") : std::wstring_view(L"1"));
-			}
+			// GFX_diploaction_sub_buttons: EU4 draws the Declare War / Sue for Peace entry with frame 2 (red) whether or not war can
+			// be declared; frame 1 (green) is not used there (the owner's observation, and 09_diplo_england_actions).
+			values.emplace_back("diplomacy_declare_frame", std::wstring_view(L"2"));
 			values.emplace_back("diplomacy_tab_opinions", tab == 1 ? std::wstring_view(L"yes") : std::wstring_view{});
 			// Trust and favors: 50 and 0 for every pair (not simulated yet; EU4 shows England's trust in France as 40 on day zero).
 			values.emplace_back("diplomacy_trust_value", L"50");
@@ -3445,8 +3438,8 @@ private:
 		// The relation rows (eu4.exe FUN_140f01fb0), in its order: alliances; one row per subject sprite (the subject type's
 		// diplomacy_overlord_sprite, "LEADSUBJECTSLIST"); the overlord (diplomacy_subject_sprite, "WEAKSUBJECTSLIST"); royal
 		// marriages; casus belli held ("HASCBON"); guaranteed by; guaranteeing; military access given and held. Overlord and
-		// subject give each other access, as France's appanages fill both access rows on day zero (05_country_tab_2). War,
-		// truce, relation-improvement, trade, coalition and the later rows are not modelled.
+		// subject give each other access, as France's appanages fill both access rows on day zero (05_country_tab_2). The
+		// relation-improvement, trade, coalition and later rows are not modelled.
 		diplomacy_rows_live.clear();
 		// Only the diplomacy page lists these rows; its casus belli scan tests every CB type against every country, too
 		// slow for each repaint of the running game's top bar (about 90 ms a day at the 1444 start).
@@ -3468,6 +3461,13 @@ private:
 				const auto found = catalog.subject_diplomacy_sprites.find(type);
 				return found != catalog.subject_diplomacy_sprites.end() ? found->second : std::pair<std::string, std::string>{};
 			};
+			// First the wars (GFX_diplomacy_war, ATWARWITH: every country it fights), then the truces (GFX_diplomacy_truce,
+			// TRUCEWITH), as FUN_140f01fb0 adds them before the relation-improvement and alliance rows.
+			for(unsigned c = 1; c < catalog.countries.size(); ++c)
+				if(c != nation_country && preview_at_war(catalog, nation_country, c)) add("GFX_diplomacy_war", L"At war with", c);
+			for(auto const& t : catalog.truces)
+				if(t.until > catalog.today && (t.first == nation_country || t.second == nation_country))
+					add("GFX_diplomacy_truce", L"Truce with", t.first == nation_country ? t.second : t.first);
 			for(const auto ally : k.allies) add("GFX_diplomacy_alliances", L"Allies", ally);
 			std::vector<unsigned> subjects;
 			for(unsigned c = 1; c < catalog.countries.size(); ++c)
@@ -3551,9 +3551,14 @@ private:
 			}
 		} else diplomacy_opinion_rows.clear(), diplomacy_opinion_country = 0;
 		diplomacy_action_rows.clear();
-		// The first entry reads Declare War even at war (the capture of England's view, at war with France on day zero), drawn red
-		// when war cannot be declared (diplomacy_declare_frame); at war its click still opens Mercator's peace offer.
-		diplomacy_action_rows.push_back({-1, false, L"Declare War", "GFX_diplomacy_action_declarewar"});
+		// The first entry: Declare War (WARTITLE), or Sue for Peace (PEACETITLE) when the player is at war with the viewed country;
+		// at war its click opens the peace offer.
+		{
+			const bool fighting = country && nation_country && nation_country != country && preview_at_war(catalog, country, nation_country);
+			const auto title = catalog.event_texts.find(fighting ? "PEACETITLE" : "WARTITLE");
+			diplomacy_action_rows.push_back({-1, false, title != catalog.event_texts.end() && !title->second.empty() ? title->second :
+				std::wstring(fighting ? L"Sue for Peace" : L"Declare War"), "GFX_diplomacy_action_declarewar"});
+		}
 		for(unsigned c = 0; c < category_sprites.size(); ++c) {
 			diplomacy_action_rows.push_back({int(c), false, catalog.diplomatic_categories[c], std::string(category_sprites[c])});
 			if(!diplomacy_open_categories[c]) continue;

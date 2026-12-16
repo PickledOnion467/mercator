@@ -11272,6 +11272,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.draw();
 					require(view.frontend.widget_collapsed(menu) && view.frontend.playing_country() == france, "The in-game menu did not close");
 				}
+				// The start's truces from history wars (Varna's: the Ottomans with Hungary, Karaman's leaving 1444.8.1), as in
+				// England1444_11_13; none between two of Varna's attackers.
+				{
+					const auto truce_between = [&](char const* a, char const* b) {
+						const auto x = catalog.tag_index.find(a), y = catalog.tag_index.find(b);
+						return x != catalog.tag_index.end() && y != catalog.tag_index.end() && std::ranges::any_of(catalog.truces, [&](auto const& t) {
+							return ((t.first == x->second && t.second == y->second) || (t.first == y->second && t.second == x->second)) && t.until > catalog.today; });
+					};
+					require(truce_between("TUR", "HUN") && truce_between("TUR", "KAR") && truce_between("MLO", "VEN") && !truce_between("HUN", "SER"),
+						"The start's history-war truces are wrong");
+				}
 				// Right-clicking a foreign country's land opens its diplomacy view, as in EU4; the capture shows it.
 				{
 					auto const& english = catalog.countries[england];
