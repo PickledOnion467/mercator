@@ -226,7 +226,7 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   outcomes (MILALLACCEPT/REJECT, MILALLWEBAN, IMPROVERELATIONS, ROYMARACCEPT/REJECT, ROYMARWEBREAK).
   interface/messagetypes.txt decides which reach the log (any block with log = yes; ENDOFWARPOPUP is popup-only, not
   logged). Not done: the other messagetypes.txt types with log = yes, the category filter checkboxes,
-  scrolling and popups are not done. The interface GPU test captures <out>-messagelog.bmp.
+  scrolling and popups. The interface GPU test captures <out>-messagelog.bmp.
 - **Alert icons** (owner: "add the popups including sliding animations and dismissal", EU4's alert banners under the
   top bar). eu4_preview_alerts.hpp: the 114 alert ids of FUN_140df20f0 (id = GFX_alerticons frame), categories, banners
   and sounds from common/alerts.txt (mod overlay; unlisted alerts stay disabled). world_preview_ui_win.hpp
