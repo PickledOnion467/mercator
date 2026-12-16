@@ -7994,28 +7994,57 @@ void main() {
 	army_counter_texture message_log_texture;
 	RECT message_log_rect{};
 	int message_log_scroll = 0; // rows scrolled back from the newest (the wheel over the log, as EU4's listbox)
+	// messagelog_window's filter checkboxes (menubar.gui). The five category buttons hide messages whose
+	// messagetypes.txt msg_icontype is combat, diplo, gov, trade or event (inferred from their sprites' names,
+	// GFX_msg_log_<icontype>; EU4's own mapping is not traced); frame 0 shows, frame 1 (crossed out) hides.
+	// logfilter_me (frame 1 on) shows the player's own messages, the only ones Mercator logs; logfilter_interesting
+	// and logfilter_other are drawn off, with no messages behind them yet.
+	static constexpr std::array<char const*, 5> message_log_icons{"combat", "diplo", "gov", "trade", "event"};
+	std::array<bool, 5> message_log_hidden{};
+	bool message_log_me = true;
+	std::vector<std::pair<RECT, int>> message_log_boxes; // screen rect, 0..4 a category, 5 logfilter_me
+	bool message_log_click(int x, int y) {
+		for(auto const& [rect, which] : message_log_boxes)
+			if(PtInRect(&rect, {x, y})) {
+				if(which < 5) message_log_hidden[size_t(which)] = !message_log_hidden[size_t(which)];
+				else message_log_me = !message_log_me;
+				message_log_scroll = 0;
+				return true;
+			}
+		return false;
+	}
 	bool message_log_painted() const { return !IsRectEmpty(&message_log_rect); }
 	void draw_message_log(int viewport_width, int viewport_height, preview_catalog const& catalog, POINT cursor) {
 		if(!active || !program || !campaign_country) return;
 		std::vector<std::wstring const*> lines;
-		const int total = int(std::ranges::count(catalog.message_log, campaign_country, &preview_catalog::log_message::country));
+		const auto listed = [&](preview_catalog::log_message const& m) {
+			if(m.country != campaign_country || !message_log_me) return false;
+			const auto type = catalog.message_types.find(m.type);
+			if(type == catalog.message_types.end()) return true;
+			for(size_t i = 0; i < message_log_icons.size(); ++i)
+				if(message_log_hidden[i] && type->second.icon == message_log_icons[i]) return false;
+			return true;
+		};
+		const int total = int(std::ranges::count_if(catalog.message_log, listed));
 		message_log_scroll = std::clamp(message_log_scroll, 0, std::max(0, total - 4));
 		int skip = message_log_scroll;
 		for(auto at = catalog.message_log.rbegin(); at != catalog.message_log.rend() && lines.size() < 4; ++at)
-			if(at->country == campaign_country && skip-- <= 0) lines.push_back(&at->text);
+			if(listed(*at) && skip-- <= 0) lines.push_back(&at->text);
 		const float z = float(layout_dpi) / 96.f;
 		const auto u = [z](float v) { return long(std::lround(v * z)); };
 		const long left = viewport_width - u(1325.f), shown_top = viewport_height - u(100.f), hidden_top = viewport_height + u(10.f);
 		const RECT shown_rect{left, shown_top - u(10.f), left + u(770.f), viewport_height};
 		const RECT strip{left, viewport_height - u(12.f), left + u(770.f), viewport_height};
-		const bool want = PtInRect(&strip, cursor) || (message_log_shown > 0.5f && PtInRect(&shown_rect, cursor));
+		const bool want = PtInRect(&strip, cursor) || (message_log_shown > 0.5f && PtInRect(&shown_rect, cursor)) ||
+			(message_log_shown > 0.f && PtInRect(&message_log_rect, cursor));
 		const auto now = std::chrono::steady_clock::now();
 		const float dt = message_log_tick.time_since_epoch().count() ? std::chrono::duration<float>(now - message_log_tick).count() : 0.f;
 		message_log_tick = now;
 		message_log_shown = std::clamp(message_log_shown + (want ? dt : -dt) / 1.f, 0.f, 1.f);
 		static const bool settle = GetEnvironmentVariableW(L"MERCATOR_HIDDEN_WINDOW", nullptr, 0) > 1;
-		if(settle) message_log_shown = lines.empty() ? 0.f : 1.f;
+		if(settle) message_log_shown = std::ranges::find(catalog.message_log, campaign_country, &preview_catalog::log_message::country) == catalog.message_log.end() ? 0.f : 1.f;
 		message_log_rect = {};
+		message_log_boxes.clear();
 		if(message_log_shown <= 0.f) return;
 		const float eased = 1.f - (1.f - message_log_shown) * (1.f - message_log_shown); // decelerated
 		const long top = long(std::lround(float(hidden_top) + float(shown_top - hidden_top) * eased));
@@ -8023,7 +8052,18 @@ void main() {
 		const auto* font = installed_font("vic_18");
 		const int w = int(u(log_bg ? std::max(770.f, float(log_bg->frame_width())) : 770.f));
 		const int h = int(u(log_bg ? std::max(110.f, float(log_bg->height)) : 110.f));
-		std::wstring key = std::to_wstring(w) + L"|" + std::to_wstring(h);
+		std::wstring key = std::to_wstring(w) + L"|" + std::to_wstring(h) + L"|" + std::to_wstring(int(message_log_me));
+		for(const bool hidden : message_log_hidden) key += hidden ? L"1" : L"0";
+		// The checkboxes, in canvas coordinates (window y + 10): LOWER_LEFT positions from the window's bottom (100).
+		struct box { image const* art; long x, y; unsigned frame; int which; };
+		std::vector<box> boxes;
+		static constexpr std::array<char const*, 5> category_sprites{"GFX_msg_log_combat", "GFX_msg_log_diplo", "GFX_msg_log_gov", "GFX_msg_log_trade", "GFX_msg_log_event"};
+		static constexpr std::array<long, 5> category_x{225, 200, 175, 150, 125};
+		for(size_t i = 0; i < 5; ++i)
+			if(const auto* art = named_artwork(category_sprites[i])) boxes.push_back({art, category_x[i], 100 - 110 + 10, message_log_hidden[i] ? 1u : 0u, int(i)});
+		if(const auto* art = named_artwork("GFX_checkbox_logfilter_me")) boxes.push_back({art, 96, 100 - 101 + 10, message_log_me ? 1u : 0u, 5});
+		if(const auto* art = named_artwork("GFX_checkbox_logfilter_interesting")) boxes.push_back({art, 96, 100 - 68 + 10, 0u, -1});
+		if(const auto* art = named_artwork("GFX_checkbox_logfilter_other")) boxes.push_back({art, 96, 100 - 35 + 10, 0u, -1});
 		for(auto const* line : lines) key += L"|" + *line;
 		auto& entry = message_log_texture;
 		if(!entry.texture) {
@@ -8040,6 +8080,10 @@ void main() {
 			if(log_bg) {
 				const RECT r{0, 0, u(float(log_bg->frame_width())), u(float(log_bg->height))};
 				out.blit(*log_bg, r, 255, &r, 0);
+			}
+			for(auto const& b : boxes) {
+				const RECT r{u(float(b.x)), u(float(b.y)), u(float(b.x + b.art->frame_width())), u(float(b.y + b.art->height))};
+				out.blit(*b.art, r, 255, nullptr, b.frame);
 			}
 			// The canvas starts at the window's y - 10 (log_bg's offset), so window coordinates are y + 10.
 			for(size_t i = 0; i < lines.size(); ++i) {
@@ -8060,6 +8104,10 @@ void main() {
 		}
 		const long canvas_top = top - u(10.f);
 		message_log_rect = {left, canvas_top, left + w, canvas_top + h};
+		for(auto const& b : boxes)
+			if(b.which >= 0)
+				message_log_boxes.push_back({RECT{left + u(float(b.x)), canvas_top + u(float(b.y)), left + u(float(b.x + b.art->frame_width())),
+					canvas_top + u(float(b.y + b.art->height))}, b.which});
 		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
 		glDisable(GL_FRAMEBUFFER_SRGB);
 		glDisable(GL_DEPTH_TEST);

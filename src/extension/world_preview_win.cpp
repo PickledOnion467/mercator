@@ -6152,6 +6152,14 @@ LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LP
 		}
 		break;
 	case WM_LBUTTONUP:
+		// messagelog_window's filter checkboxes, under any other control at the point.
+		if(view->frontend.hit(x, y).action == preview_ui_action::none && view->frontend.message_log_click(x, y)) {
+			view->frontend.tracking_press = false;
+			view->frontend.pressed = {};
+			ReleaseCapture();
+			view->frontend.invalidate();
+			return 0;
+		}
 		if(preview_ui_trace()) {
 			const auto hit = view->frontend.hit(x, y);
 			std::fprintf(stderr, "ui release x=%d y=%d covered=%d hit=%u argument=%u\n", x, y, int(view->frontend.covers(x, y)),
@@ -9700,6 +9708,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.draw();
 					require(view.frontend.message_log_scroll == 1 && state.map_state.zoom == log_zoom, "The wheel did not scroll the message log");
 					view.frontend.message_log_scroll = 0;
+					// The combat filter (messagecat_combat, msg_icontype combat) hides REVOLT lines; clicking it again shows them.
+					require(view.frontend.message_log_boxes.size() == 6, "The message log's filter checkboxes were not drawn");
+					const auto combat = view.frontend.message_log_boxes.front().first;
+					const auto press = [&](RECT const& r) {
+						const LPARAM at = MAKELPARAM((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+						SendMessageW(view.hwnd, WM_LBUTTONDOWN, MK_LBUTTON, at);
+						SendMessageW(view.hwnd, WM_LBUTTONUP, 0, at);
+						view.draw();
+					};
+					press(combat);
+					require(view.frontend.message_log_hidden[0], "The combat filter did not toggle");
+					view.capture(capture.parent_path() / (capture.stem().wstring() + L"-messagelog-filtered.bmp"));
+					press(view.frontend.message_log_boxes.front().first);
+					require(!view.frontend.message_log_hidden[0], "The combat filter did not toggle back");
 					log = saved;
 					view.draw();
 				}

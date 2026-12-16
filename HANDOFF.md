@@ -227,7 +227,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   when a siege starts.
   interface/messagetypes.txt decides which reach the log (any block with log = yes; ENDOFWARPOPUP is popup-only, not
   logged). The wheel over the log scrolls back through older lines. Not done: the other messagetypes.txt types with
-  log = yes, the category filter checkboxes and popups. The interface GPU test captures <out>-messagelog.bmp.
+  log = yes, and popups. The filter checkboxes work: the five category buttons hide by
+  messagetypes.txt msg_icontype (combat, diplo, gov, trade, event; inferred from the sprite names, EU4's mapping is
+  not traced), logfilter_me hides the player's own lines; logfilter_interesting/other are drawn, with nothing behind
+  them (Mercator logs only the player's messages). The interface GPU test captures <out>-messagelog.bmp.
 - **Alert icons** (owner: "add the popups including sliding animations and dismissal", EU4's alert banners under the
   top bar). eu4_preview_alerts.hpp: the 114 alert ids of FUN_140df20f0 (id = GFX_alerticons frame), categories, banners
   and sounds from common/alerts.txt (mod overlay; unlisted alerts stay disabled). world_preview_ui_win.hpp
