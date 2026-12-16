@@ -2150,10 +2150,21 @@ struct preview {
 			}
 			break;
 		case preview_ui_action::war_icon:
-			// A war icon (argument: the enemy war leader): EU4's left click opens the War Overview, its right click Sue for Peace
-			// (WAR_PROGRESS_ICON_D). Mercator has no War Overview yet, so the click opens the enemy's diplomacy view with the
-			// peace offer, as Sue for Peace there does.
+			// A war icon (argument: the enemy war leader): EU4's left click opens the War Overview (WAR_PROGRESS_ICON_D), a
+			// second click on the same war closes it.
 			if(const auto enemy = target.argument; enemy && enemy < data.catalog.countries.size() && frontend.playing_country()) {
+				frontend.war_overview_enemy = frontend.war_overview_enemy == enemy ? 0u : enemy;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::war_overview_close:
+			frontend.war_overview_enemy = 0;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::war_overview_peace:
+			// goto_peace_view: the peace offer to the war's enemy leader, in its diplomacy view.
+			if(const auto enemy = frontend.war_overview_enemy; enemy && enemy < data.catalog.countries.size() && frontend.playing_country()) {
+				frontend.war_overview_enemy = 0;
 				frontend.open_diplomacy(enemy);
 				frontend.open_peace(enemy);
 				refresh_peace_map();
@@ -6982,6 +6993,11 @@ LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LP
 			else if(key == VK_RETURN || key == VK_ESCAPE) view->activate_ui({preview_ui_action::colonial_ok});
 			return 0;
 		}
+		// The war overview's close button answers ESCAPE.
+		if(view->frontend.war_overview_enemy && key == VK_ESCAPE) {
+			view->activate_ui({preview_ui_action::war_overview_close});
+			return 0;
+		}
 		// The great powers window's close_button answers ESCAPE.
 		if(view->frontend.great_powers_open && key == VK_ESCAPE) {
 			view->activate_ui({preview_ui_action::great_powers_close});
@@ -11307,6 +11323,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					require(icons.size() == 1 && icons[0].enemy == unsigned(england) && icons[0].enthusiasm.starts_with("GFX_war_enthusiasm_"),
 						"The war icon for a war with England is missing");
 					if(view.width == 2560) view.capture(capture.parent_path() / (capture.stem().wstring() + L"-war-icons.bmp"));
+					// Its click opens the war overview: France's side and England's, the war's name; Escape closes it.
+					view.activate_ui({preview_ui_action::war_icon, unsigned(england)});
+					view.draw();
+					require(view.frontend.war_overview_enemy == unsigned(england) && view.frontend.war_overview_rows[0].size() == 1 &&
+						view.frontend.war_overview_rows[0][0].country == unsigned(france) && view.frontend.war_overview_rows[1].size() == 1 &&
+						view.frontend.war_overview_rows[1][0].leader, "The war icon did not open the war overview");
+					if(view.width == 2560) view.capture(capture.parent_path() / (capture.stem().wstring() + L"-war-overview.bmp"));
+					SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
+					require(view.frontend.war_overview_enemy == 0, "Escape did not close the war overview");
 					data.catalog.wars.pop_back();
 					view.frontend.invalidate();
 					view.draw();

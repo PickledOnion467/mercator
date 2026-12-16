@@ -104,6 +104,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   history/wars: leaving a war on or before the start gives a TRUCE_YEARS truce with each country then on the other side.
   This gives 33 of England1444_11_13's 54 with no false ones. The other 21 are all dated 1444.11.11 (KNI-MAM, HUN-POL,
   BRA-LUX, ARA-SIC, ...) and have no history war: their source is not found.
+- **War overview (2026-12-16):** waroverview.gui in campaign.gui ("war_overview"), filled per FUN_141490320 and rows per
+  FUN_14148b710; a war icon opens it, Escape / Close shut it, goto_peace_view opens the peace offer. History wars take
+  their start year, casus belli and war goal from history/wars (catalog.history_wars, display only). Gaps: battle list,
+  participation ("-"), sorting, ticking war score, war goal progress, the economy column is the ledger balance.
 - **War icons (2026-12-16):** menubar.gui waroverview_shieldItem in WarOverviewButtonList, filled by FUN_1408137c0: one
   per enemy war leader, its shield, the war score %, and GFX_war_enthusiasm_high/_medium/_low by its desire for peace against
   NAI.WAR_ENTHUSIASM_HIGH/LOW_THRESHOLD (DAT_14233f1a0 / 19c). campaign.gui war_overview_buttons, with

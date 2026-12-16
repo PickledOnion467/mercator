@@ -18798,6 +18798,598 @@ guiTypes = {
 				mercator_action = "message_settings_cancel"
 			}
 		}
+		# EU4's waroverview window (waroverview.gui, CENTER at (-367, -332), 734 x 664), opened by a war icon (FUN_141490320
+		# fills it, FUN_14148b710 each country row). The waroverview_losses (0, 465) and waroverview_battles (0, 500) windows are
+		# flattened into it. Shown: the war's name and start year, the casus belli icon, the war goal, the war score marker,
+		# both sides' countries, forces and losses, Close and the peace button. Battles show NO_BATTLES_YET (no battle history
+		# is kept); sorting, the ticking war score, the war goal's progress, unconditional surrender and assume leadership are
+		# not done.
+		containerWindowType = {
+			name = "war_overview"
+			position = { x = -367 y = -332 }
+			size = { x = 734 y = 664 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_when = "war_overview_shown"
+			iconType = {
+				name = "waroverview_bg"
+				position = { x = 0 y = 0 }
+				spriteType = "GFX_war_overview_bg"
+			}
+			instantTextBoxType = {
+				name = "nameofwar"
+				position = { x = 202 y = 43 }
+				size = { x = 360 y = 20 }
+				font = "vic_18"
+				format = "centre"
+				mercator_binding = "wo_name"
+			}
+			instantTextBoxType = {
+				name = "startofwar"
+				position = { x = 202 y = 58 }
+				size = { x = 360 y = 20 }
+				font = "vic_18"
+				format = "centre"
+				mercator_binding = "wo_start"
+			}
+			iconType = {
+				name = "war_cb_icon"
+				position = { x = 90 y = 85 }
+				mercator_sprite_binding = "wo_cb_sprite"
+			}
+			iconType = {
+				name = "war_goal_progress_frame"
+				position = { x = 232 y = 87 }
+				spriteType = "GFX_war_overview_progress_frame"
+			}
+			instantTextBoxType = {
+				name = "war_goal_title"
+				position = { x = 160 y = 93 }
+				size = { x = 360 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "wo_goal_title"
+			}
+			instantTextBoxType = {
+				name = "war_goal"
+				position = { x = 250 y = 93 }
+				size = { x = 280 y = 20 }
+				font = "vic_18"
+				format = "centre"
+				mercator_binding = "wo_goal"
+			}
+			guiButtonType = {
+				name = "sort_us_name"
+				position = { x = 32 y = 119 }
+				quadTextureSprite = "GFX_sort_104"
+				buttonFont = "vic_18"
+				mercator_binding = "wo_name_header"
+			}
+			iconType = {
+				name = "sort_us_capacity"
+				position = { x = 158 y = 119 }
+				spriteType = "GFX_sort_capacity_icon"
+			}
+			iconType = {
+				name = "sort_us_exhaustion"
+				position = { x = 209 y = 119 }
+				spriteType = "GFX_sort_exhaustion_icon"
+			}
+			iconType = {
+				name = "sort_us_stability"
+				position = { x = 244 y = 119 }
+				spriteType = "GFX_sort_stability_icon"
+			}
+			iconType = {
+				name = "sort_us_blockade"
+				position = { x = 279 y = 119 }
+				spriteType = "GFX_sort_blockade_icon"
+			}
+			iconType = {
+				name = "sort_us_participation"
+				position = { x = 324 y = 119 }
+				spriteType = "GFX_sort_participation_icon"
+			}
+			guiButtonType = {
+				name = "sort_them_name"
+				position = { x = 392 y = 119 }
+				quadTextureSprite = "GFX_sort_104"
+				buttonFont = "vic_18"
+				mercator_binding = "wo_name_header"
+			}
+			iconType = {
+				name = "sort_them_capacity"
+				position = { x = 518 y = 119 }
+				spriteType = "GFX_sort_capacity_icon"
+			}
+			iconType = {
+				name = "sort_them_exhaustion"
+				position = { x = 569 y = 119 }
+				spriteType = "GFX_sort_exhaustion_icon"
+			}
+			iconType = {
+				name = "sort_them_stability"
+				position = { x = 604 y = 119 }
+				spriteType = "GFX_sort_stability_icon"
+			}
+			iconType = {
+				name = "sort_them_blockade"
+				position = { x = 639 y = 119 }
+				spriteType = "GFX_sort_blockade_icon"
+			}
+			iconType = {
+				name = "sort_them_participation"
+				position = { x = 684 y = 119 }
+				spriteType = "GFX_sort_participation_icon"
+			}
+			listBoxType = {
+				name = "us"
+				position = { x = 28 y = 141 }
+				size = { x = 338 y = 195 }
+				mercator_repeat = "war_overview_us"
+				scrollbartype = "standardlistbox_slider"
+				clipping = "yes"
+				containerWindowType = {
+					name = "waroverview_countryItem"
+					position = { x = 0 y = 0 }
+					size = { x = 338 y = 34 } # 32 + the list's spacing of 2
+					iconType = {
+						name = "shield"
+						position = { x = 0 y = 0 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "row_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+					}
+					iconType = {
+						name = "leader"
+						position = { x = 1 y = 15 }
+						spriteType = "GFX_war_leader"
+						mercator_when = "row_leader"
+					}
+					instantTextBoxType = {
+						name = "CountryName"
+						position = { x = 30 y = 8 }
+						size = { x = 94 y = 20 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_name"
+					}
+					instantTextBoxType = {
+						name = "warCapacityValue"
+						position = { x = 139 y = 8 }
+						size = { x = 30 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_enthusiasm"
+					}
+					instantTextBoxType = {
+						name = "warExhaustionValue"
+						position = { x = 180 y = 8 }
+						size = { x = 30 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_exhaustion"
+					}
+					instantTextBoxType = {
+						name = "StabilityValue"
+						position = { x = 216 y = 8 }
+						size = { x = 30 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_stability"
+					}
+					instantTextBoxType = {
+						name = "economyValue"
+						position = { x = 248 y = 8 }
+						size = { x = 48 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_economy"
+					}
+					instantTextBoxType = {
+						name = "participationValue"
+						position = { x = 296 y = 8 }
+						size = { x = 40 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_participation"
+					}
+				}
+			}
+			listBoxType = {
+				name = "them"
+				position = { x = 387 y = 141 }
+				size = { x = 338 y = 195 }
+				mercator_repeat = "war_overview_them"
+				scrollbartype = "standardlistbox_slider"
+				clipping = "yes"
+				containerWindowType = {
+					name = "waroverview_countryItem"
+					position = { x = 0 y = 0 }
+					size = { x = 338 y = 34 } # 32 + the list's spacing of 2
+					iconType = {
+						name = "shield"
+						position = { x = 0 y = 0 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "row_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+					}
+					iconType = {
+						name = "leader"
+						position = { x = 1 y = 15 }
+						spriteType = "GFX_war_leader"
+						mercator_when = "row_leader"
+					}
+					instantTextBoxType = {
+						name = "CountryName"
+						position = { x = 30 y = 8 }
+						size = { x = 94 y = 20 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_name"
+					}
+					instantTextBoxType = {
+						name = "warCapacityValue"
+						position = { x = 139 y = 8 }
+						size = { x = 30 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_enthusiasm"
+					}
+					instantTextBoxType = {
+						name = "warExhaustionValue"
+						position = { x = 180 y = 8 }
+						size = { x = 30 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_exhaustion"
+					}
+					instantTextBoxType = {
+						name = "StabilityValue"
+						position = { x = 216 y = 8 }
+						size = { x = 30 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_stability"
+					}
+					instantTextBoxType = {
+						name = "economyValue"
+						position = { x = 248 y = 8 }
+						size = { x = 48 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_economy"
+					}
+					instantTextBoxType = {
+						name = "participationValue"
+						position = { x = 296 y = 8 }
+						size = { x = 40 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_participation"
+					}
+				}
+			}
+			iconType = {
+				name = "ourinf_icon"
+				position = { x = 60 y = 341 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 1
+			}
+			iconType = {
+				name = "ourcav_icon"
+				position = { x = 169 y = 341 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 2
+			}
+			iconType = {
+				name = "ourart_icon"
+				position = { x = 280 y = 341 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 3
+			}
+			iconType = {
+				name = "ourbig_icon"
+				position = { x = 60 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 4
+			}
+			iconType = {
+				name = "ourtrans_icon"
+				position = { x = 142 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 5
+			}
+			iconType = {
+				name = "ourgal_icon"
+				position = { x = 223 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 6
+			}
+			iconType = {
+				name = "oursmall_icon"
+				position = { x = 304 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 7
+			}
+			iconType = {
+				name = "enemyinf_icon"
+				position = { x = 405 y = 341 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 1
+			}
+			iconType = {
+				name = "enemycav_icon"
+				position = { x = 515 y = 341 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 2
+			}
+			iconType = {
+				name = "enemyart_icon"
+				position = { x = 625 y = 341 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 3
+			}
+			iconType = {
+				name = "enemybig_icon"
+				position = { x = 405 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 4
+			}
+			iconType = {
+				name = "enemytrans_icon"
+				position = { x = 487 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 5
+			}
+			iconType = {
+				name = "enemygal_icon"
+				position = { x = 567 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 6
+			}
+			iconType = {
+				name = "enemysmall_icon"
+				position = { x = 649 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 7
+			}
+			instantTextBoxType = {
+				name = "ourinf"
+				position = { x = 110 y = 349 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_ourinf"
+			}
+			instantTextBoxType = {
+				name = "ourcav"
+				position = { x = 217 y = 349 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_ourcav"
+			}
+			instantTextBoxType = {
+				name = "ourart"
+				position = { x = 324 y = 349 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_ourart"
+			}
+			instantTextBoxType = {
+				name = "ourbig"
+				position = { x = 84 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_ourbig"
+			}
+			instantTextBoxType = {
+				name = "oursmall"
+				position = { x = 164 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_oursmall"
+			}
+			instantTextBoxType = {
+				name = "ourgal"
+				position = { x = 244 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_ourgal"
+			}
+			instantTextBoxType = {
+				name = "ourtrans"
+				position = { x = 326 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_ourtrans"
+			}
+			instantTextBoxType = {
+				name = "enemyinf"
+				position = { x = 453 y = 349 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemyinf"
+			}
+			instantTextBoxType = {
+				name = "enemycav"
+				position = { x = 562 y = 349 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemycav"
+			}
+			instantTextBoxType = {
+				name = "enemyart"
+				position = { x = 667 y = 349 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemyart"
+			}
+			instantTextBoxType = {
+				name = "enemybig"
+				position = { x = 427 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemybig"
+			}
+			instantTextBoxType = {
+				name = "enemysmall"
+				position = { x = 509 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemysmall"
+			}
+			instantTextBoxType = {
+				name = "enemygal"
+				position = { x = 590 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemygal"
+			}
+			instantTextBoxType = {
+				name = "enemytrans"
+				position = { x = 672 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemytrans"
+			}
+			iconType = {
+				name = "waroverview_icon"
+				position = { x = 136 y = 424 } # waroverview_icon_offset (112, 49) + (24, 375); moved right by the score
+				spriteType = "GFX_war_overview_indicator"
+				mercator_offset_binding = "wo_score_offset"
+			}
+			instantTextBoxType = {
+				name = "waroverview_value"
+				position = { x = 147 y = 429 } # waroverview_value_offset (123, 54) + (24, 375)
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "centre"
+				mercator_binding = "wo_score"
+				mercator_offset_binding = "wo_score_offset"
+			}
+			iconType = {
+				name = "ourtroops_lost_icon"
+				position = { x = 60 y = 465 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 1
+			}
+			iconType = {
+				name = "ourtroops_attrit_icon"
+				position = { x = 169 y = 465 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 9
+			}
+			iconType = {
+				name = "ourships_lost_icon"
+				position = { x = 280 y = 465 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 4
+			}
+			iconType = {
+				name = "enemytroops_lost_icon"
+				position = { x = 405 y = 465 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 1
+			}
+			iconType = {
+				name = "enemytroops_attrit_icon"
+				position = { x = 515 y = 465 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 9
+			}
+			iconType = {
+				name = "enemyships_lost_icon"
+				position = { x = 626 y = 465 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 4
+			}
+			instantTextBoxType = {
+				name = "ourtroops_lost"
+				position = { x = 110 y = 475 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_our_lost"
+			}
+			instantTextBoxType = {
+				name = "ourtroops_attrit"
+				position = { x = 217 y = 475 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_our_attrit"
+			}
+			instantTextBoxType = {
+				name = "ourships_lost"
+				position = { x = 324 y = 475 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_our_ships_lost"
+			}
+			instantTextBoxType = {
+				name = "enemytroops_lost"
+				position = { x = 453 y = 475 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemy_lost"
+			}
+			instantTextBoxType = {
+				name = "enemytroops_attrit"
+				position = { x = 562 y = 475 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemy_attrit"
+			}
+			instantTextBoxType = {
+				name = "enemyships_lost"
+				position = { x = 667 y = 475 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemy_ships_lost"
+			}
+			instantTextBoxType = {
+				name = "BattlesHeader"
+				position = { x = 135 y = 510 }
+				size = { x = 505 y = 24 }
+				font = "vic_22"
+				format = "centre"
+				mercator_binding = "wo_battles_header"
+			}
+			guiButtonType = {
+				name = "goto_peace_view"
+				position = { x = 685 y = 68 }
+				spriteType = "GFX_offer_peace_button"
+				mercator_action = "war_overview_peace"
+			}
+			guiButtonType = {
+				name = "close"
+				position = { x = 312 y = 680 }
+				quadTextureSprite = "button_type_1"
+				buttonFont = "vic_18"
+				mercator_binding = "wo_close"
+				mercator_action = "war_overview_close"
+			}
+		}
 		# EU4's great_powers window (great_powers.gui, CENTER at (-274, -340), 548 x 691), opened by the top bar's
 		# great_power_button. gp_list's rows are gp_entry (FUN_141152800, FUN_141153450): the great powers in rank order,
 		# then the player when not one. Not done: the hegemons strip (OverlappingElementsBox "hegemons", hegemony_entry),

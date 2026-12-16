@@ -1117,6 +1117,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			if(document.nodes.empty()) continue;
 			struct step { int days; bool add; bool attacker; std::string tag; };
 			std::vector<step> steps;
+			std::wstring war_name;
+			preview_catalog::history_war info{INT_MAX, {}, {}};
+			for(auto node = document.nodes[0].first_child; node; node = document.nodes[node].next_sibling) {
+				auto const& n = document.nodes[node];
+				if(!n.block && n.key == "name") war_name = preview_script_text(n.value);
+				if(n.block && n.key == "war_goal")
+					for(auto part = n.first_child; part; part = document.nodes[part].next_sibling) {
+						auto const& q = document.nodes[part];
+						if(q.key == "casus_belli") info.casus_belli = q.value;
+						else if(q.key == "type") info.war_goal = q.value;
+					}
+			}
 			for(auto node = document.nodes[0].first_child; node; node = document.nodes[node].next_sibling) {
 				auto const& n = document.nodes[node];
 				if(!n.block) continue;
@@ -1131,6 +1143,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 			}
 			std::ranges::stable_sort(steps, {}, &step::days);
+			for(auto const& st : steps) if(st.add) { info.start_days = std::min(info.start_days, st.days); break; }
+			if(!war_name.empty() && info.start_days != INT_MAX) catalog.history_wars.emplace(war_name, std::move(info));
 			std::unordered_set<std::string> in;
 			std::unordered_map<std::string, bool> side; // attacker or not
 			for(auto const& st : steps) {
@@ -2079,8 +2093,17 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				"SPEND_MANPOWER_TO_BOOST_PROGRESS", "SHIFT_SPEND_MONEY_TO_BOOST_PROGRESS", "SHIFT_SPEND_MANPOWER_TO_BOOST_PROGRESS",
 				"CANNOT_SPEND_MONEY_TO_BOOST_PROGRESS_NOT_ENOUGH_CASH", "CANNOT_SPEND_MANPOWER_TO_BOOST_PROGRESS_NOT_ENOUGH_MANPOWER",
 				"CANNOT_BOOST_PROGRESS_NO_CONSTRUCTION", "CANNOT_BOOST_PROGRESS_FINISHED", "MOVE_GREAT_PROJECT", "GREAT_PROJECT_UPGRADE_CONSTRUCTION_DESC",
-				"CANCEL_GREAT_PROJECT_UPGRADE", "CANCEL_GREAT_PROJECT_UPGRADE_PROGRESS", "WARTITLE", "PEACETITLE", "WAR_PROGRESS_ICON_D"})
+				"CANCEL_GREAT_PROJECT_UPGRADE", "CANCEL_GREAT_PROJECT_UPGRADE_PROGRESS", "WARTITLE", "PEACETITLE", "WAR_PROGRESS_ICON_D",
+				"STARTED", "WAR_GOAL", "nowargoal", "CLOSE", "NAME", "NO_BATTLES_YET", "WAR_ENTHUSIASM_HIGH", "WAR_ENTHUSIASM_MEDIUM",
+				"WAR_ENTHUSIASM_LOW"})
 			catalog.event_texts.try_emplace(key);
+		// The war overview's war goal: its type's name (common/wargoal_types).
+		for(auto const& entry : files.list("common/wargoal_types", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
+				if(document.nodes[top].block) catalog.event_texts.try_emplace(document.nodes[top].key);
+		}
 		catalog.event_texts.try_emplace("ARMY_LEADER_LABEL"); // the military view's "Army: $CURR$/$FREE$$MISSION$"
 		catalog.event_texts.try_emplace("NAVY_LEADER_LABEL");
 		catalog.event_texts.try_emplace("UNIT_TECH"); // the military view's "<group> Unit Tech"

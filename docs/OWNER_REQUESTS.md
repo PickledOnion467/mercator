@@ -57,13 +57,14 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
 - [~] Starting truces: 33 of EU4's 54 (England1444_11_13) from history wars (leaving a war gives a truce with the other side,
       TRUCE_YEARS); the other 21, all dated the start day, have no history war and their source is not found yet
 - [ ] The green Declare War button is never used in EU4 (diplomacy panel)
-- [ ] When at war with the country, the Declare War button becomes Sue for Peace
+- [x] When at war with the country, the Declare War button becomes Sue for Peace
 - [x] The player's war icons (enemy shield, war score %, war enthusiasm) at the bottom right (menubar.gui, FUN_1408137c0);
-      the click opens the peace offer until the war overview exists
+      the click opens the war overview
 - [ ] Declare War screen before declaring: casus belli list, aggressive expansion, stability effects, war exhaustion,
       enemy allies and call allies lists with strength totals, Cancel / Confirm
-- [ ] War overview window (from the war icon): name and start year, war goal, both sides' participants with their columns,
-      land and naval forces, war-score bar, losses, battles list, Close
+- [x] War overview window (from the war icon): name and start year, war goal, both sides' participants with their columns,
+      land and naval forces, war-score bar, losses, Close, the peace button. Still to do: the battles list (no battle
+      history is kept yet), participation, sorting, ticking war score, war goal progress bar
 - [ ] Parliament window (England): Start Debate, seats list (Kent, London, Oxford, Lancashire, Bedfordshire), Reset / Close
 - [ ] Government reform view as in EU4 (owner screenshot, England): Kingdom header, Reforms available, Next Reform Tier date,
       0/100 bar, tiers with reform pictures and Locked rows, Back; the top-right button opens the parliament window

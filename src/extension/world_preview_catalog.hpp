@@ -1409,6 +1409,10 @@ struct preview_catalog {
 		struct participant { unsigned country = 0; std::array<double, 21> losses{}; };
 		std::vector<participant> participants; };
 	std::vector<war> wars;
+	// The history wars' files (history/wars): by the war's name, the first day of its first add_attacker / add_defender
+	// (calendar days) and its war_goal's casus_belli and type, for the war overview of the wars running at the start.
+	struct history_war { int start_days = 0; std::string casus_belli, war_goal; };
+	std::unordered_map<std::wstring, history_war> history_wars;
 	preview_military_sim_rules sim_rules; // resolved from the defines at the import
 	// Provinces ceded by event effects (cede_province), applied after the day's events (the window redraws the owners).
 	std::vector<std::pair<uint16_t, unsigned>> pending_cessions;
