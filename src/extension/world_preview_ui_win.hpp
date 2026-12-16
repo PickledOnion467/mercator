@@ -419,7 +419,7 @@ public:
 		{35, "GFX_mapmode_states_territories", "MAPMODE_STATES_TERRITORIES", preview_map_mode::states},
 		{36, "GFX_mapmode_states_edicts", "MAPMODE_STATES_EDICTS", preview_map_mode::count},
 		{52, "GFX_mapmode_federations", "MAPMODE_FEDERATIONS", preview_map_mode::count},
-		{53, "GFX_mapmode_rival", "MAPMODE_RIVALS", preview_map_mode::count},
+		{53, "GFX_mapmode_rival", "MAPMODE_RIVALS", preview_map_mode::rivals},
 		{54, "GFX_mapmode_economical", "MAPMODE_ECONOMY", preview_map_mode::development},
 		{55, "GFX_mapmode_manpower", "MAPMODE_MANPOWER", preview_map_mode::manpower},
 		{56, "GFX_mapmode_tradevalue", "MAPMODE_TRADE_VALUE", preview_map_mode::trade_value},

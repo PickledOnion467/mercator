@@ -4142,6 +4142,21 @@ struct preview {
 		if(v < 10.0) return eu4_float_color(0.9f, 0.9f, 0.f);
 		return eu4_float_color(0.f, 0.24f + 0.75f * float(std::min(1.0, v / 100.0)), 0.f);
 	}
+	// EU4's rivals map mode (button GFX_mapmode_rivals): case 0x35 of FUN_1412f0b40, body 0x1412f7ac9. By the province
+	// owner against the player (FUN_140904a40): the player (0.1, 0.46, 0.1); one in the player's rivals (+0x2248,
+	// FUN_1403d2d00) that also has the player in its list +0x2218 (FUN_140385d00) (1, 0.5, 0), else (1, 0, 0); one only
+	// rivalling the player (1, 1, 0); others grey 0.5. Mercator reads +0x2218 as the owner rivalling the player (the
+	// rivals that name the player); the rule-side notes call it the second rival-candidate list.
+	uint32_t rival_color(unsigned owner) const {
+		auto const& catalog = data.catalog;
+		const unsigned player = frontend.playing_country();
+		if(!player || !owner || player >= catalog.countries.size() || owner >= catalog.countries.size()) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		if(owner == player) return eu4_float_color(0.1f, 0.46f, 0.1f);
+		const auto has = [](auto const& list, unsigned tag) { return std::ranges::any_of(list, [tag](auto const& r) { return r.first == tag; }); };
+		const bool mine = has(catalog.countries[player].rivals, owner), theirs = has(catalog.countries[owner].rivals, player);
+		if(mine) return theirs ? eu4_float_color(1.f, 0.5f, 0.f) : eu4_float_color(1.f, 0.f, 0.f);
+		return theirs ? eu4_float_color(1.f, 1.f, 0.f) : eu4_float_color(0.5f, 0.5f, 0.5f);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
@@ -4151,7 +4166,7 @@ struct preview {
 			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty && map_mode != preview_map_mode::devastation &&
 			map_mode != preview_map_mode::local_autonomy && map_mode != preview_map_mode::fort_level && map_mode != preview_map_mode::unrest &&
 			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states &&
-			map_mode != preview_map_mode::manpower && map_mode != preview_map_mode::trade_value)) return;
+			map_mode != preview_map_mode::manpower && map_mode != preview_map_mode::trade_value && map_mode != preview_map_mode::rivals)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4207,6 +4222,7 @@ struct preview {
 			if(map_mode == preview_map_mode::fort_level) { colors[id] = fort_color(id); continue; }
 			if(map_mode == preview_map_mode::unrest) { colors[id] = unrest_color(id); continue; }
 			if(map_mode == preview_map_mode::states) { colors[id] = state_color(id); continue; }
+			if(map_mode == preview_map_mode::rivals) { colors[id] = rival_color(catalog.owners[id]); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
 			if(focus && coalition && id < stripes.size()) stripes[id] = coalition_stripe(id, focus);
@@ -10140,6 +10156,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								require(cat.palettes[unsigned(preview_map_mode::trade_value) - 2][paris] == view.trade_value_color(cat.province_trade_value[paris]),
 									"The trade value map mode's colours are wrong");
 								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-tradevalue.bmp"));
+								// Rivals: France's own provinces green, England by whether either names the other a rival.
+								view.select_map_mode(preview_map_mode::rivals);
+								view.draw();
+								{
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									auto const& rival_palette = cat.palettes[unsigned(preview_map_mode::rivals) - 2];
+									require(rival_palette[paris] == view.eu4_float_color(0.1f, 0.46f, 0.1f) && rival_palette[english] == view.rival_color(unsigned(england)),
+										"The rivals map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-rivals.bmp"));
+								}
 								view.select_map_mode(preview_map_mode::political);
 								cat.province_devastation[*rouen] = saved_devastation;
 								cat.state_prosperity.erase(key);

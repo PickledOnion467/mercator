@@ -100,6 +100,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Trade value map mode (2026-12-16)** (button 56, case 0x38): land provinces by trade value: < 2.5 (0.9, 0, 0),
   < 5 (0.5, 0, 0), < 10 (0.9, 0.9, 0), else green 0.24 + 0.75 x min(1, v / 100). Not drawn: blue (0, 0, 0.85) for a
   trade good with the unidentified flag at +0x80.
+- **Rivals map mode (2026-12-16)** (button 53, case 0x35): the player (0.1, 0.46, 0.1); the player's rivals (+0x2248)
+  red, orange when they rival back; those only rivalling the player (+0x2218) yellow; others grey. Inference: +0x2218 is
+  the countries rivalling this one (the rival choice also draws candidates from it, as EU4 allows rivalling them).
 - **Prosperity (2026-12-16).** preview_prosperity_month, after devastation, from eu4.exe's state update FUN_140abbf00
   (states.cpp). Per state (catalog.states keys, the owner's provinces in the area), 0..100: with stability >= 1 and no
   devastation, a d20 under ADM + DIP + MIL adds PROSPERITY_INCREASE_SIZE + local_prosperity_growth (summed over the
