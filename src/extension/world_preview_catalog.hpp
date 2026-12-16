@@ -279,6 +279,7 @@ struct preview_country {
 	// Overextension as a fraction (0.496 = 49.6%), and the share of the over_extension static modifier now in
 	// start_modifiers (eu4_preview_economy.hpp, preview_update_overextension).
 	double overextension = 0, overextension_applied = 0;
+	std::vector<std::pair<std::string, double>> monument_applied; // the great projects' country_modifiers now in start_modifiers
 	struct coring_entry { uint16_t province = 0, months_left = 0; };
 	std::vector<coring_entry> coring; // provinces being made cores (eu4_preview_cores.hpp)
 	// The realm's standing at the start date, as in the 1444 save: stability 0 for every country (England's 1 comes from
@@ -753,6 +754,7 @@ struct preview_province_profile {
 	std::map<std::string, int64_t, std::less<>> variables; // province script variables, as the country's
 	// Great projects here (common/great_projects) and their tier, placed at the start (eu4_preview_import.hpp).
 	std::vector<std::pair<std::string, int>> great_projects;
+	std::vector<std::pair<std::string, double>> monument_applied; // the great projects' province_modifiers now applied here
 	std::vector<std::string> triggered_active; // those whose modifiers are applied now (preview_triggered_modifiers_month)
 	std::string culture_key; // the province's culture at the start (common/cultures key)
 	std::string goods_key; // the province's trade good (common/tradegoods key)
@@ -918,6 +920,13 @@ struct preview_catalog {
 	// The Celestial Empire (Mandate of Heaven): the Emperor of China (0: none; history/diplomacy/celestial_empire.txt's last
 	// celestial_emperor at the start), its Mandate (a new emperor's NDiplomacy.CELESTIAL_EMPIRE_DEFAULT_INFLUENCE, 80; the
 	// save's imperial_influence) and its active decree (empty: none). Not modelled: the yearly Mandate change and decrees.
+	// Great project definitions (common/great_projects) by key: can_use_modifiers_trigger (province scope, in
+	// event_documents[document]; 0: none) and each tier's province_modifiers and country_modifiers (tier_0 .. tier_3).
+	struct great_project_def {
+		uint32_t document = 0, can_use = 0;
+		std::array<std::vector<std::pair<std::string, double>>, 4> province_modifiers, country_modifiers;
+	};
+	std::unordered_map<std::string, great_project_def> great_project_defs;
 	unsigned celestial_emperor = 0;
 	double celestial_mandate = 80;
 	std::string celestial_decree;

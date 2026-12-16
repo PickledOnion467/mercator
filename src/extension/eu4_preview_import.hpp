@@ -2045,9 +2045,31 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		// handling of duplicate keys here is not traced).
 		for(auto const& entry : files.list("common/great_projects", ".txt")) {
 			const auto path = files.resolve(entry);
-			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
 			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
 				if(!document.nodes[top].block) continue;
+				{
+					// The tiers' modifiers and can_use_modifiers_trigger (applied by preview_great_project_modifiers).
+					preview_catalog::great_project_def def;
+					def.document = document_index;
+					for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
+						auto const& n = document.nodes[f];
+						if(!n.block) continue;
+						if(n.key == "can_use_modifiers_trigger") def.can_use = f;
+						else if(n.key.size() == 6 && n.key.starts_with("tier_") && n.key[5] >= '0' && n.key[5] <= '3') {
+							const size_t t = size_t(n.key[5] - '0');
+							for(auto part = n.first_child; part; part = document.nodes[part].next_sibling) {
+								if(!document.nodes[part].block) continue;
+								if(document.nodes[part].key == "province_modifiers") def.province_modifiers[t] = preview_modifiers_of(document, part);
+								else if(document.nodes[part].key == "country_modifiers") def.country_modifiers[t] = preview_modifiers_of(document, part);
+							}
+						}
+					}
+					catalog.great_project_defs.insert_or_assign(document.nodes[top].key, std::move(def));
+				}
 				unsigned start = 0;
 				uint32_t date = 0;
 				int tier = 0;

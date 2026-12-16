@@ -2314,6 +2314,34 @@ int main(int argc, char** argv) {
 			catalog.countries[1].overlord = 2; catalog.countries[1].subject_type = "tributary_state"; catalog.countries[1].total_development = 400;
 			preview_celestial_month(catalog);
 			expect(std::abs(catalog.celestial_mandate - (80.0 + 1.4 / 12.0)) < 1e-9, "the Mandate did not change by a twelfth of stability and tributary terms");
+			// A monument's tier gives its country_modifiers to the owner while can_use_modifiers_trigger holds (the Forbidden
+			// City: imperial_mandate +0.03, whole each month), its province_modifiers to the province, and both go when it fails.
+			catalog.province_profiles.resize(2);
+			catalog.owners.assign(2, 2);
+			catalog.province_profiles[1].great_projects.emplace_back("forbidden_city", 1);
+			catalog.event_documents.push_back(std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"t = { owner = { has_country_flag = celestial } }")));
+			preview_catalog::great_project_def def;
+			def.document = uint32_t(catalog.event_documents.size() - 1);
+			def.can_use = catalog.event_documents.back()->nodes[0].first_child;
+			def.country_modifiers[1] = {{"imperial_mandate", 0.03}};
+			def.province_modifiers[1] = {{"local_tax_modifier", 0.5}};
+			catalog.great_project_defs["forbidden_city"] = def;
+			catalog.province_local_tax.assign(2, 0.0);
+			preview_great_project_modifiers(catalog, 1444);
+			expect(preview_country_modifier(catalog.countries[2], "imperial_mandate") == 0.0 && catalog.province_local_tax[1] == 0.0,
+				"a monument's modifiers applied while can_use_modifiers_trigger failed");
+			catalog.countries[2].flags.push_back("celestial");
+			preview_great_project_modifiers(catalog, 1444);
+			const double before = catalog.celestial_mandate;
+			preview_celestial_month(catalog);
+			expect(std::abs(preview_country_modifier(catalog.countries[2], "imperial_mandate") - 0.03) < 1e-12 && catalog.province_local_tax[1] == 0.5 &&
+				std::abs(catalog.celestial_mandate - (before + 1.4 / 12.0 + 0.03)) < 1e-9,
+				"the monument's tier modifiers were not applied, or imperial_mandate was not counted whole in the month");
+			catalog.countries[2].flags.clear();
+			preview_great_project_modifiers(catalog, 1444);
+			expect(std::abs(preview_country_modifier(catalog.countries[2], "imperial_mandate")) < 1e-12 && std::abs(catalog.province_local_tax[1]) < 1e-12,
+				"the monument's modifiers were not taken away when can_use_modifiers_trigger failed");
 		}
 		// Colonial nations (preview_colonial_nations_month): more than MAX_CROWN_COLONIES (4) cored overseas cities in one
 		// colonial region make one in the first dormant slot, a subject of the colonizer; later cities there join it.

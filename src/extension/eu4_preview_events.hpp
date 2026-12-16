@@ -8958,16 +8958,67 @@ inline void preview_update_blockades(preview_catalog& catalog) {
 // by 0.3 in duchies, 0.375 in kingdoms and 0.45 in Ming: three months of -0.1, -0.125, -0.15. Not here: provinces'
 // local_autonomy modifiers and minimum autonomy (territories, colonies, corruption). Manpower and sailors, computed with
 // (1 - autonomy), are rescaled as add_local_autonomy does; tax and production follow in the next economy aggregation.
+// Great projects' modifiers (common/great_projects tier_N): a project's current tier gives its province_modifiers to its
+// province and its country_modifiers to the province's owner while can_use_modifiers_trigger holds there (province scope;
+// the Forbidden City's: owner = { has_reform = celestial_empire }). Kept as the applied lists, so only changes are added
+// or taken away. Not here: area_modifier (which provinces of the area it reaches is not traced) and building or
+// upgrading projects during play.
+inline void preview_great_project_modifiers(preview_catalog& catalog, int year) {
+	if(catalog.great_project_defs.empty()) return;
+	std::vector<std::vector<std::pair<std::string, double>>> wanted(catalog.countries.size());
+	const auto add = [](std::vector<std::pair<std::string, double>>& into, std::vector<std::pair<std::string, double>> const& terms) {
+		for(auto const& [key, value] : terms) {
+			const auto at = std::ranges::find(into, key, &std::pair<std::string, double>::first);
+			if(at != into.end()) at->second += value; else into.emplace_back(key, value);
+		}
+	};
+	// The change from one applied list to another: the new terms minus the old.
+	const auto diff = [](std::vector<std::pair<std::string, double>> const& now, std::vector<std::pair<std::string, double>> const& before) {
+		std::vector<std::pair<std::string, double>> change = now;
+		for(auto const& [key, value] : before) {
+			const auto at = std::ranges::find(change, key, &std::pair<std::string, double>::first);
+			if(at != change.end()) at->second -= value; else change.emplace_back(key, -value);
+		}
+		return change;
+	};
+	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
+		auto& profile = catalog.province_profiles[p];
+		if(profile.great_projects.empty() && profile.monument_applied.empty()) continue;
+		std::vector<std::pair<std::string, double>> local;
+		const unsigned owner = catalog.owners[p];
+		if(owner && owner < catalog.countries.size() && catalog.countries[owner].owned)
+			for(auto const& [key, tier] : profile.great_projects) {
+				const auto def = catalog.great_project_defs.find(key);
+				if(def == catalog.great_project_defs.end() || tier < 0 || tier > 3) continue;
+				if(def->second.can_use && def->second.document < catalog.event_documents.size() &&
+						preview_eval_trigger(*catalog.event_documents[def->second.document], def->second.can_use, {&catalog, owner, year, uint16_t(p)}) != true)
+					continue;
+				add(local, def->second.province_modifiers[size_t(tier)]);
+				add(wanted[owner], def->second.country_modifiers[size_t(tier)]);
+			}
+		if(local != profile.monument_applied) {
+			preview_apply_province_modifiers(catalog, uint16_t(p), diff(local, profile.monument_applied), 1.0);
+			profile.monument_applied = std::move(local);
+		}
+	}
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(wanted[id] == c.monument_applied) continue;
+		for(auto const& [key, value] : diff(wanted[id], c.monument_applied)) c.start_modifiers[key] += value;
+		c.monument_applied = std::move(wanted[id]);
+	}
+}
 // The Mandate's yearly change, a twelfth each month (Mandate of Heaven, the Emperor of China), from the NDiplomacy defines'
 // own descriptions (eu4.exe's update is not traced):
 // - CELESTIAL_EMPIRE_MANDATE_PER_STABILITY (0.4) for each point of positive stability;
 // - _PER_HUNDRED_TRIBUTARY_DEV (0.15) for each hundred development of the emperor's tributaries;
 // - _PER_HUNDRED_DEVASTATION (-12) for each hundred of the emperor's development, scaled by its devastation;
 // - _PER_5_LOANS (-0.6) for every 5 loans;
-// - the imperial_mandate modifier (corruption -1 a point, eunuch and church privileges).
+// - the imperial_mandate modifier, whole each month: EU4's monthly tooltip lists the Forbidden City's 0.03 as +0.03
+//   (Harbor #587), beside tributaries' +0.11 (corruption -1 a point, eunuch and church privileges likewise).
 // Not here: _PER_STATE_WITH_PROSPERITY (prosperity is not modelled) and _PER_HUNDRED_NONTRIBUTARY_DEV (0 in vanilla, the
-// neighbours not identified). Ming at the start: 907 tributary development gives +1.36 a year, where EU4 shows 80 ->
-// 80.14 -> 80.28 a month (+1.68; Harbor #565): 0.32 a year is unexplained.
+// neighbours not identified). Ming at the start: 907 tributary development (+0.113 a month) and the Forbidden City
+// (+0.03) give EU4's +0.14 a month (80 -> 80.14 -> 80.28; Harbor #565, #587).
 inline void preview_celestial_month(preview_catalog& catalog) {
 	const unsigned emperor = catalog.celestial_emperor;
 	if(!emperor || emperor >= catalog.countries.size() || !catalog.countries[emperor].owned) return;
@@ -8986,9 +9037,8 @@ inline void preview_celestial_month(preview_catalog& catalog) {
 	const double yearly = d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_STABILITY", 0.4) * std::max(0.0, e.stability) +
 		d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_HUNDRED_TRIBUTARY_DEV", 0.15) * tributary_dev / 100.0 +
 		d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_HUNDRED_DEVASTATION", -12.0) * devastated / 100.0 +
-		d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_5_LOANS", -0.6) * double(e.military.loans.size() / 5) +
-		preview_country_modifier(e, "imperial_mandate");
-	catalog.celestial_mandate = std::clamp(catalog.celestial_mandate + yearly / 12.0, 0.0, 100.0);
+		d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_5_LOANS", -0.6) * double(e.military.loans.size() / 5);
+	catalog.celestial_mandate = std::clamp(catalog.celestial_mandate + yearly / 12.0 + preview_country_modifier(e, "imperial_mandate"), 0.0, 100.0);
 }
 inline void preview_autonomy_month(preview_catalog& catalog) {
 	std::vector<double> change(catalog.countries.size(), 0.0);
