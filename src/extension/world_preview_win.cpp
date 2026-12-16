@@ -6504,6 +6504,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				out << "tag\tmax_manpower\tmax_sailors\n";
 				for(auto const& k : data.catalog.countries)
 					if(k.owned) out << k.tag << '\t' << k.economy.max_manpower << '\t' << k.economy.max_sailors << '\n';
+				// Then each owned province: "p <id> <owner> <men> <autonomy> <local_manpower_modifier> <culture> <cores>".
+				auto const& c = data.catalog;
+				for(size_t q = 1; q < c.owners.size() && q < c.province_profiles.size(); ++q) {
+					const unsigned owner = c.owners[q];
+					if(!owner || owner >= c.countries.size()) continue;
+					auto const& pr = c.province_profiles[q];
+					out << "p " << pr.original_id << ' ' << c.countries[owner].tag << ' ' << (q < c.province_manpower.size() ? c.province_manpower[q] : 0.0) << ' '
+						<< pr.local_autonomy << ' ' << (q < c.province_local_manpower.size() ? c.province_local_manpower[q] : 0.0) << ' ' << pr.culture_key << ' ';
+					for(const auto core : pr.core_countries) if(core < c.countries.size()) out << c.countries[core].tag << ',';
+					out << '\n';
+				}
 			}
 			std::vector<std::tuple<double, uint64_t, std::string>> keys;
 			for(auto const& [key, entry] : preview_trigger_profile) keys.emplace_back(entry.first, entry.second, key);
