@@ -4085,6 +4085,24 @@ struct preview {
 			catalog.countries[player].overlord == controller;
 		return access ? eu4_float_color(0.2f, f, 0.2f) : eu4_float_color(0.2f, 0.2f, f);
 	}
+	// EU4's unrest map mode (button GFX_mapmode_rebel): case 0xc of FUN_1412f0b40, body at 0x1412f7f03. A land province
+	// whose owner (+0x468) is the player, or whose owner's overlord (FUN_14009a3b0) is, takes its unrest (FUN_140a07480)
+	// u: above 0 the mix (FUN_141513b10) of 141fd55a8 (0.85, 0.85, 0.2) towards 141fd5538 (0.85, 0.2, 0.2) by
+	// min(1, u / 20), else (0.15, 0.9, 0.15); a province not the player's own (FUN_1400d00a0) is then mixed halfway to
+	// grey 141fd54c8. Others stay grey (0.5); impassable ones end 141fd5df8 (0.37). (Sea provinces take a colour of their
+	// own and a check FUN_140a1def0 not read; they keep Mercator's.)
+	uint32_t unrest_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
+		const unsigned player = frontend.playing_country();
+		const unsigned owner = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+		if(!player || !owner || owner >= catalog.countries.size() || (owner != player && catalog.countries[owner].overlord != player))
+			return eu4_float_color(0.5f, 0.5f, 0.5f);
+		const double u = preview_province_unrest(catalog, uint16_t(id)).total;
+		glm::vec3 c = u > 0.0 ? glm::mix(glm::vec3(0.85f, 0.85f, 0.2f), glm::vec3(0.85f, 0.2f, 0.2f), float(std::min(1.0, u / 20.0))) : glm::vec3(0.15f, 0.9f, 0.15f);
+		if(owner != player) c = glm::mix(c, glm::vec3(0.5f), 0.5f);
+		return eu4_float_color(c.r, c.g, c.b);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
@@ -4092,7 +4110,7 @@ struct preview {
 	void refresh_relations_map(bool force = false) {
 		if(data.synthetic || (map_mode != preview_map_mode::relations && map_mode != preview_map_mode::coalition &&
 			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty && map_mode != preview_map_mode::devastation &&
-			map_mode != preview_map_mode::local_autonomy && map_mode != preview_map_mode::fort_level)) return;
+			map_mode != preview_map_mode::local_autonomy && map_mode != preview_map_mode::fort_level && map_mode != preview_map_mode::unrest)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4113,6 +4131,7 @@ struct preview {
 			if(map_mode == preview_map_mode::devastation) { colors[id] = devastation_color(id); continue; }
 			if(map_mode == preview_map_mode::local_autonomy) { colors[id] = autonomy_color(id); continue; }
 			if(map_mode == preview_map_mode::fort_level) { colors[id] = fort_color(id); continue; }
+			if(map_mode == preview_map_mode::unrest) { colors[id] = unrest_color(id); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
 			if(focus && coalition && id < stripes.size()) stripes[id] = coalition_stripe(id, focus);
@@ -9994,6 +10013,19 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 											fort_palette[english_fort] == view.eu4_float_color(0.2f, 0.2f, float(cat.province_profiles[english_fort].fort_level / 9.0))),
 										"The fort level map mode's colours are wrong");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-fortlevel.bmp"));
+								}
+								// Unrest: Paris green or yellow-to-red by its unrest, England's provinces grey.
+								view.select_map_mode(preview_map_mode::unrest);
+								view.draw();
+								{
+									auto const& unrest_palette = cat.palettes[unsigned(preview_map_mode::unrest) - 2];
+									const double u = preview_province_unrest(cat, uint16_t(paris)).total;
+									const glm::vec3 c = u > 0.0 ? glm::mix(glm::vec3(0.85f, 0.85f, 0.2f), glm::vec3(0.85f, 0.2f, 0.2f), float(std::min(1.0, u / 20.0))) : glm::vec3(0.15f, 0.9f, 0.15f);
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									require(unrest_palette[paris] == view.eu4_float_color(c.r, c.g, c.b) && unrest_palette[english] == view.eu4_float_color(0.5f, 0.5f, 0.5f),
+										"The unrest map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-unrest.bmp"));
 								}
 								view.select_map_mode(preview_map_mode::political);
 								cat.province_devastation[*rouen] = saved_devastation;

@@ -394,7 +394,7 @@ public:
 		{9, "GFX_mapmode_truce", "MAPMODE_TRUCE", preview_map_mode::count},
 		{10, "GFX_mapmode_region", "MAPMODE_REGION", preview_map_mode::regions},
 		{11, "GFX_mapmode_culture", "MAPMODE_CULTURE", preview_map_mode::cultures},
-		{12, "GFX_mapmode_rebel", "MAPMODE_UNREST", preview_map_mode::count},
+		{12, "GFX_mapmode_rebel", "MAPMODE_UNREST", preview_map_mode::unrest},
 		{14, "GFX_mapmode_colonial", "MAPMODE_COLONIAL", preview_map_mode::count},
 		{15, "GFX_mapmode_tech", "MAPMODE_TECH_COST", preview_map_mode::count},
 		{16, "GFX_mapmode_supplylimit", "MAPMODE_SUPPLY_LIMIT", preview_map_mode::count},
