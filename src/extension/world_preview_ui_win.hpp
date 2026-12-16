@@ -400,7 +400,7 @@ public:
 		{16, "GFX_mapmode_supplylimit", "MAPMODE_SUPPLY_LIMIT", preview_map_mode::supply_limit},
 		{17, "GFX_mapmode_buildings", "MAPMODE_BUILDINGS", preview_map_mode::count},
 		{18, "GFX_mapmode_players_small", "MAPMODE_PLAYERS", preview_map_mode::count},
-		{19, "GFX_mapmode_acceptedculture", "MAPMODE_ACCEPTEDCULTURES", preview_map_mode::count},
+		{19, "GFX_mapmode_acceptedculture", "MAPMODE_ACCEPTEDCULTURES", preview_map_mode::accepted_cultures},
 		{20, "GFX_mapmode_weather", "MAPMODE_WEATHER", preview_map_mode::count},
 		{21, "GFX_mapmode_climate", "MAPMODE_CLIMATE", preview_map_mode::climate},
 		{22, "GFX_mapmode_colonial_regions", "MAPMODE_COLONIALANDTRADECOMPANYREGIONS", preview_map_mode::count},

@@ -125,6 +125,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   shield_frame.dds; the sprite loader now falls back from a missing .tga to the .dds (as EU4 does), so popups draw the gilt
   frame with the flag masked inside instead of a bare flag over the whole 92 px. header_decoration now precedes the
   shields as in eu3dialog.gui. (The parchment on the left shield is EU4's Settings button at 32, 32, drawn last there too.)
+- **Accepted cultures map mode (2026-12-16)** (button 19, case 0x13): the player's provinces by culture: primary
+  (42, 224, 12), accepted (25, 80, 16), same group (215, 215, 20), else (213, 17, 17); others 127 grey. Not drawn: orange
+  (213, 112, 6) for a province with a type-7 action in its list (+0x4d8), taken to be a culture conversion.
 - **Prosperity (2026-12-16).** preview_prosperity_month, after devastation, from eu4.exe's state update FUN_140abbf00
   (states.cpp). Per state (catalog.states keys, the owner's provinces in the area), 0..100: with stability >= 1 and no
   devastation, a d20 under ADM + DIP + MIL adds PROSPERITY_INCREASE_SIZE + local_prosperity_growth (summed over the

@@ -4223,6 +4223,24 @@ struct preview {
 		if(found == catalog.government_colors.end()) return eu4_float_color(0.5f, 0.5f, 0.5f);
 		return eu4_float_color(found->second[0] / 255.f, found->second[1] / 255.f, found->second[2] / 255.f);
 	}
+	// EU4's accepted cultures map mode (button GFX_mapmode_acceptedcultures): case 0x13 of FUN_1412f0b40, writing bytes. A
+	// province of the player (FUN_140763810): its culture (+0x440) the player's primary (+0x1228) (42, 224, 12); accepted
+	// (FUN_1402fc3e0) (25, 80, 16); of the primary's group (FUN_14009b320) (215, 215, 20); else (213, 17, 17), or
+	// (213, 112, 6) with a province action of type 7 in its list (+0x4d8, FUN_140a1b8d0; taken to be a culture
+	// conversion, which Mercator does not model). Others (127, 127, 127); impassable 0.37.
+	uint32_t accepted_culture_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		const auto rgb = [&](int r, int g, int b) { return eu4_float_color(r / 255.f, g / 255.f, b / 255.f); };
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
+		const unsigned player = frontend.playing_country();
+		if(!player || id >= catalog.owners.size() || catalog.owners[id] != player || id >= catalog.province_profiles.size()) return rgb(127, 127, 127);
+		auto const& c = catalog.countries[player];
+		auto const& culture = catalog.province_profiles[id].culture_key;
+		if(culture == c.culture_key) return rgb(42, 224, 12);
+		if(std::ranges::find(c.accepted_culture_keys, culture) != c.accepted_culture_keys.end()) return rgb(25, 80, 16);
+		if(!culture.empty() && catalog.culture_group_of(culture) == catalog.culture_group_of(c.culture_key)) return rgb(215, 215, 20);
+		return rgb(213, 17, 17);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
@@ -4234,7 +4252,7 @@ struct preview {
 			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states &&
 			map_mode != preview_map_mode::manpower && map_mode != preview_map_mode::trade_value && map_mode != preview_map_mode::rivals &&
 			map_mode != preview_map_mode::truce && map_mode != preview_map_mode::opinion &&
-			map_mode != preview_map_mode::great_powers && map_mode != preview_map_mode::government)) return;
+			map_mode != preview_map_mode::great_powers && map_mode != preview_map_mode::government && map_mode != preview_map_mode::accepted_cultures)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4306,6 +4324,7 @@ struct preview {
 			if(map_mode == preview_map_mode::rivals) { colors[id] = rival_color(catalog.owners[id]); continue; }
 			if(map_mode == preview_map_mode::great_powers) { colors[id] = great_power_color(id); continue; }
 			if(map_mode == preview_map_mode::government) { colors[id] = government_color(id); continue; }
+			if(map_mode == preview_map_mode::accepted_cultures) { colors[id] = accepted_culture_color(id); continue; }
 			if(map_mode == preview_map_mode::truce) { colors[id] = truce_color(catalog.owners[id]); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
@@ -10281,6 +10300,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									require(opinion_palette[paris] == view.eu4_float_color(0.f, 0.f, 1.f) && opinion_palette[english] == view.opinion_color(unsigned(england)),
 										"The opinion map mode's colours are wrong");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-opinion.bmp"));
+								}
+								// Accepted cultures: Paris (Francien, France's culture) bright green; England's provinces grey.
+								view.select_map_mode(preview_map_mode::accepted_cultures);
+								view.draw();
+								{
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									auto const& culture_palette = cat.palettes[unsigned(preview_map_mode::accepted_cultures) - 2];
+									require(culture_palette[paris] == view.eu4_float_color(42 / 255.f, 224 / 255.f, 12 / 255.f) && culture_palette[english] == view.eu4_float_color(127 / 255.f, 127 / 255.f, 127 / 255.f),
+										"The accepted cultures map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-cultures.bmp"));
 								}
 								// Great powers: a great power's province in its colour, one of a country outside them grey.
 								view.select_map_mode(preview_map_mode::great_powers);
