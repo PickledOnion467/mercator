@@ -3595,3 +3595,40 @@ instead of dividing by 12; that path is the tooltip's month line. Booking it dro
 (1000 - trunc(autonomy x 10 / 1000)) / 1000) / 1000, summed with the flat term, then trunc(/ 12)) gives 517 against
 floating point's 521. So floating point stays; the remaining tax misses have other causes (England 11.23 against 11.671,
 Castile 10.28 against 10.03).
+
+## Rebel factions: progress and uprisings (2026-12-16)
+
+Traced in eu4.exe (rebelfaction.cpp, revolts.cpp). Fixed point: 1000 = 1.0. A faction holds its country (+0x30), its
+provinces (+0x168, a list), its progress (+0x148, 0..100000 = 0..100%) and a supporting country (+0x10c, flag +0x113).
+A province's faction is province +0x138.
+
+- **Monthly chance** (`FUN_140aa6f60`): 0 for a country with no provinces (+0x1344). Otherwise
+  S = sum over the faction's provinces that the faction's country owns of UNREST_REVOLT_FACTOR x unrest, for positive
+  unrest (FUN_140a07320, the province unrest with its local_unrest +0x2de4);
+  g = S x max(0.5, 2 - S / 25);
+  if overextension (country +0xe48) > 1.0: g x= 1 + 2 x overextension;
+  g = max(0, g); a supported faction adds SUPPORT_REBELS_EFFECT x (1 + the supporter's rebel_support_efficiency,
+  modifier 0xa5);
+  chance = min(750, g / 100) per mille.
+- **Monthly step** (`FUN_140a9afa0`, from the country update `FUN_1402f36c0` for each faction in country +0xe68):
+  skipped on the start date (gamestate +0x1dd0 == +0x1df4). r = rand % 1000 (rebelfaction.cpp line 0x611). If chance > r
+  and the block below does not hold: progress += UPRISING_INCREASE (10%), at most 100%. Otherwise, if chance < 1:
+  progress -= UPRISING_INCREASE, at least 0. Block: a per-country list at gamestate +0x1d48 is non-empty, the
+  country's entry is 0, and the country's date +0xe00 + BANKRUPTCY_DURATION years is not past. The list is not
+  identified.
+- **Rise** (`FUN_140a86000`, from `FUN_1402ee280`; same body as `FUN_140a855b0`): for a country that exists, is not
+  REB or the two other special tags, and owns provinces, each faction with progress >= 100% and positive
+  `FUN_140aa7230` (the sum of its owned provinces' unrest / 100, positive parts) rises (`FUN_140a85650`).
+- **Uprising size** (`FUN_140a85120`): REVOLT_SIZE_BASE (whole part), plus for each province the country owns
+  (+0x1338 list) that is not under siege (+0x3f8 < 1, or flag +0x958 & 0x10) and whose faction is this one, with unrest
+  > 0 (or a supported faction): the province's rebel size (`FUN_140a86f50` with size 1 and as_if_faction, see
+  spawn_rebels). The sum x (1 + military tech x REVOLT_TECH_IMPACT) x (1 + an extra share, 0 here), rounded up, in
+  regiments. The provinces are kept sorted by unrest.
+- **Uprising** (`FUN_140a85650`): every province of the uprising gets the recent-uprising modifier for
+  RECENT_UPRISING_IN_MONTHS x 30 days (`FUN_1409f9de0`). Then until the regiments are spent: pick the province with
+  the highest development (base tax + production + manpower) + rand % (development / 2) (revolts.cpp line 0x95),
+  remove it from the list, raise an army there (`FUN_140a87300`) of the rebel size for size 3 (`FUN_140a86f50`,
+  rounded up), or all the rest when it is the last province or the rest would be below REVOLT_SIZE_BASE. Then the
+  player is told (REVOLT message, "revolt" sound) and progress drops by its own value, to 0.
+- **Open:** how a province picks its faction (province +0x138; `FUN_1414cf730` on province +0x81c gives it when
+  +0x138 is empty) and when factions are made or removed.
