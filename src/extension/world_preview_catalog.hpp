@@ -999,11 +999,17 @@ struct preview_catalog {
 	std::vector<uint32_t> uprisings; // per country: factions risen so far (the player hears "revolt", preview_state_sound)
 	// The players' message log (interface/messagetypes.txt types with log = yes; menubar.gui messagelog), oldest first, at
 	// most preview_message_log_cap entries. `country` is the human the message is for.
-	struct log_message { int day = 0; unsigned country = 0; std::string type; std::wstring text; uint16_t province = 0; };
+	struct log_message {
+		int day = 0; unsigned country = 0; std::string type; std::wstring text; uint16_t province = 0;
+		std::vector<std::pair<std::wstring, std::wstring>> tokens; // $TOKEN$ -> value, for the popup's lines
+	};
 	std::vector<log_message> message_log;
+	// Messages waiting as EU4's DefaultPopup (eu3dialog.gui) for a human: types with popup = yes in
+	// interface/messagetypes.txt and a <TYPE>_1 line. The oldest is shown; its OK removes it.
+	std::vector<log_message> message_popups;
 	// interface/messagetypes.txt: per type, whether any of its blocks (to_me, from_me, ...) has log = yes, its category
 	// and icon type. Empty when the file is missing: every message is logged.
-	struct message_type { bool log = false; std::string category, icon; };
+	struct message_type { bool log = false, popup = false; std::string category, icon; };
 	std::unordered_map<std::string, message_type> message_types;
 	// What preview_log_state_messages saw for each human the day before: stability and the wars (name, the other side's
 	// leader). `known` is false until the first look.
@@ -1686,13 +1692,21 @@ inline void preview_replace_token(std::wstring& text, std::wstring_view token, s
 	for(size_t at = text.find(token); at != std::wstring::npos; at = text.find(token, at + value.size())) text.replace(at, token.size(), value);
 }
 inline constexpr size_t preview_message_log_cap = 200;
-inline void preview_log_message(preview_catalog& catalog, unsigned country, std::string type, std::wstring text, uint16_t province) {
-	if(text.empty()) return;
-	if(!catalog.message_types.empty()) { // EU4's default settings: types with log = no do not reach the log (popups only)
+inline constexpr size_t preview_message_popup_cap = 20;
+inline void preview_log_message(preview_catalog& catalog, unsigned country, std::string type, std::wstring text, uint16_t province,
+		std::vector<std::pair<std::wstring, std::wstring>> tokens = {}) {
+	for(auto const& [token, value] : tokens) preview_replace_token(text, token, value);
+	bool log = true;
+	if(!catalog.message_types.empty()) { // EU4's default settings: log = no types stay out of the log; popup = yes ones pop up
 		const auto found = catalog.message_types.find(type);
-		if(found != catalog.message_types.end() && !found->second.log) return;
+		if(found != catalog.message_types.end()) {
+			log = found->second.log;
+			if(found->second.popup && !preview_localised(catalog, type + "_1").empty() && catalog.message_popups.size() < preview_message_popup_cap)
+				catalog.message_popups.push_back({int(catalog.today), country, type, text, province, tokens});
+		}
 	}
-	catalog.message_log.push_back({int(catalog.today), country, std::move(type), std::move(text), province});
+	if(text.empty() || !log) return;
+	catalog.message_log.push_back({int(catalog.today), country, std::move(type), std::move(text), province, std::move(tokens)});
 	if(catalog.message_log.size() > preview_message_log_cap) catalog.message_log.erase(catalog.message_log.begin());
 }
 // "We $RESULT$ the $NAME$." (LANDBATTLEOVER_LOG, NAVALBATTLEOVER_LOG, SIEGEOVER_LOG) for each human among `owners`:
@@ -1703,17 +1717,14 @@ inline void preview_log_result(preview_catalog& catalog, std::string const& type
 		if(!preview_human(catalog, id, catalog.player) || std::ranges::find(told, id) != told.end()) continue;
 		told.push_back(id);
 		std::wstring text = preview_localised(catalog, type + "_LOG");
-		preview_replace_token(text, L"$RESULT$", preview_localised(catalog, won ? "RESULT_WON" : "RESULT_LOSS"));
-		preview_replace_token(text, L"$NAME$", name);
-		preview_log_message(catalog, id, type, std::move(text), province);
+		preview_log_message(catalog, id, type, std::move(text), province, {{L"$RESULT$", preview_localised(catalog, won ? "RESULT_WON" : "RESULT_LOSS")}, {L"$NAME$", name}});
 	}
 }
 // A message about a province ($PROV$) for `country` when it is human: <type>_LOG.
 inline void preview_log_province(preview_catalog& catalog, std::string const& type, unsigned country, uint16_t province) {
 	if(!country || !preview_human(catalog, country, catalog.player)) return;
 	std::wstring text = preview_localised(catalog, type + "_LOG");
-	preview_replace_token(text, L"$PROV$", province < catalog.names.size() ? catalog.names[province] : std::wstring{});
-	preview_log_message(catalog, country, type, std::move(text), province);
+	preview_log_message(catalog, country, type, std::move(text), province, {{L"$PROV$", province < catalog.names.size() ? catalog.names[province] : std::wstring{}}});
 }
 // A country's states in areas where it no longer owns a province are dropped (inferred: EU4 saves' map_area_data lists a
 // state only with an owned province of its country; Harbor #266). Called for the countries that lose provinces.

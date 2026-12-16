@@ -794,8 +794,8 @@ int main(int argc, char** argv) {
 			preview_log_result(catalog, "LANDBATTLEOVER", {2, 3}, true, L"Battle of There", 0);
 			expect(catalog.message_log.size() == 9, "A battle result logged for AI countries");
 			// messagetypes.txt: a type whose blocks all have log = no (ENDOFWARPOPUP) stays out of the log.
-			catalog.message_types["ENDOFWARPOPUP"] = {false, "cat_military", "combat"};
-			catalog.message_types["STABDROP"] = {true, "cat_government", "gov"};
+			catalog.message_types["ENDOFWARPOPUP"] = {false, false, "cat_military", "combat"};
+			catalog.message_types["STABDROP"] = {true, false, "cat_government", "gov"};
 			preview_log_message(catalog, 1, "ENDOFWARPOPUP", L"peace", 0);
 			preview_log_message(catalog, 1, "STABDROP", L"drop", 0);
 			expect(catalog.message_log.size() == 10 && last() == L"drop", "messagetypes.txt's log = no was not honoured");
@@ -805,6 +805,15 @@ int main(int argc, char** argv) {
 			preview_log_province(catalog, "SIEGEUS", 1, 0);
 			preview_log_province(catalog, "SIEGEUS", 2, 0);
 			expect(catalog.message_log.size() == 11 && last() == L"Our fortress in Here is under siege.", "SIEGEUS not logged for the human only");
+			// popup = yes with a <TYPE>_1 line queues a DefaultPopup carrying the message's tokens; without _1 it does not.
+			catalog.message_types["MILALLACCEPT"] = {true, true, "cat_military", "combat"};
+			catalog.message_types["ENDOFWARPOPUP"] = {false, true, "cat_military", "combat"};
+			catalog.event_texts["MILALLACCEPT_LOG"] = L"$RECIPIENT$ entered our Military Alliance.";
+			catalog.event_texts["MILALLACCEPT_1"] = L"$RECIPIENT$";
+			preview_log_message(catalog, 1, "MILALLACCEPT", preview_localised(catalog, "MILALLACCEPT_LOG"), 0, {{L"$RECIPIENT$", L"Bland"}});
+			preview_log_message(catalog, 1, "ENDOFWARPOPUP", L"peace", 0);
+			expect(last() == L"Bland entered our Military Alliance." && catalog.message_popups.size() == 1 &&
+				catalog.message_popups[0].type == "MILALLACCEPT" && catalog.message_popups[0].tokens.size() == 1, "MILALLACCEPT did not queue one popup");
 		}
 		{
 			// CalcNationalismTag (FUN_140a91470): among a culture's countries and the core holders in its group, a core on the

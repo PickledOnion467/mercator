@@ -18480,6 +18480,94 @@ guiTypes = {
 				}
 			}
 		}
+		# EU4's DefaultPopup (interface/eu3dialog.gui, eu3dialogtype, CENTER at (-225, -160), 500 x 320): a message whose
+		# messagetypes.txt type has popup = yes, for the campaign country, oldest first. Header, Line1 .. Line6 and CenterOK
+		# from that file; Line6 wraps (its texts run past 460 px). Not drawn: the shields, the header and footer decorations
+		# and the Settings button. The Agree/Decline pair (EU4's "Go to") is not offered.
+		containerWindowType = {
+			name = "message_popup"
+			position = { x = -225 y = -160 }
+			size = { x = 500 y = 320 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_when = "message_popup_shown"
+			iconType = {
+				name = "message_popup_background"
+				position = { x = 0 y = 0 }
+				size = { x = 500 y = 320 }
+				spriteType = "SandboxFloaterBackground"
+			}
+			iconType = {
+				name = "message_popup_band"
+				position = { x = -15 y = 23 }
+				spriteType = "GFX_message_band"
+			}
+			instantTextBoxType = {
+				name = "message_popup_header"
+				position = { x = 59 y = 19 }
+				size = { x = 380 y = 20 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "message_popup_header"
+			}
+			instantTextBoxType = {
+				name = "message_popup_line1"
+				position = { x = 59 y = 41 }
+				size = { x = 380 y = 24 }
+				font = "vic_22"
+				format = "center"
+				mercator_binding = "message_popup_line1"
+			}
+			instantTextBoxType = {
+				name = "message_popup_line2"
+				position = { x = 75 y = 60 }
+				size = { x = 348 y = 20 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "message_popup_line2"
+			}
+			instantTextBoxType = {
+				name = "message_popup_line3"
+				position = { x = 79 y = 85 }
+				size = { x = 340 y = 20 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "message_popup_line3"
+			}
+			instantTextBoxType = {
+				name = "message_popup_line4"
+				position = { x = 19 y = 110 }
+				size = { x = 460 y = 20 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "message_popup_line4"
+			}
+			instantTextBoxType = {
+				name = "message_popup_line5"
+				position = { x = 19 y = 135 }
+				size = { x = 460 y = 20 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "message_popup_line5"
+			}
+			instantTextBoxType = {
+				name = "message_popup_line6"
+				position = { x = 19 y = 160 }
+				size = { x = 460 y = 60 }
+				font = "vic_18"
+				format = "center"
+				mercator_style = "body"
+				mercator_binding = "message_popup_line6"
+			}
+			guiButtonType = {
+				name = "message_popup_center_ok"
+				position = { x = 175 y = 270 }
+				quadTextureSprite = "largefloaterbutton"
+				buttonFont = "vic_18"
+				mercator_binding = "message_popup_ok"
+				mercator_action = "message_popup_ok"
+			}
+		}
 		# EU4's NewColonialCountryPopup (new_colonial_country_message.gui, eu3dialogtype, CENTER at (-225, -160), 500 wide):
 		# shown when a colonial nation forms for the player. Line2 is the name, editable by typing (Backspace deletes,
 		# Enter or OK confirms), filled with the region's suggested name; subject_types lists the colonial subject types

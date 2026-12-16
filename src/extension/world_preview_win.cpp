@@ -1483,6 +1483,14 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::message_popup_ok:
+			// DefaultPopup's OK (CenterOK): the campaign country's oldest waiting message is closed.
+			if(const auto seat = frontend.playing_country()) {
+				auto& waiting = data.catalog.message_popups;
+				if(const auto at = std::ranges::find(waiting, unsigned(seat), &preview_catalog::log_message::country); at != waiting.end()) waiting.erase(at);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::colonial_ok:
 			// NewColonialCountryPopup's OK: the typed name (the suggested one when left as it was) is the nation's.
 			if(const auto nation = frontend.colonial_popup_nation; nation && nation < data.catalog.countries.size()) {
@@ -6284,6 +6292,11 @@ LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LP
 			else if(key == VK_RETURN || key == VK_ESCAPE) view->activate_ui({preview_ui_action::colonial_ok});
 			return 0;
 		}
+		// DefaultPopup's CenterOK answers RETURN.
+		if(view->frontend.message_popup_shown && key == VK_RETURN) {
+			view->activate_ui({preview_ui_action::message_popup_ok});
+			return 0;
+		}
 		// EU4's main menu answers only its own buttons: no panning, zooming, map modes or debug keys.
 		if(view->frontend.in_main_menu() && key != VK_ESCAPE && key != VK_TAB && key != VK_RETURN && key != VK_F11) return 0;
 		switch(key) {
@@ -9723,6 +9736,23 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					press(view.frontend.message_log_boxes.front().first);
 					require(!view.frontend.message_log_hidden[0], "The combat filter did not toggle back");
 					log = saved;
+					// A popup = yes message opens EU4's DefaultPopup; Enter (CenterOK's RETURN) closes it.
+					{
+						auto& popups = view.data.catalog.message_popups;
+						const auto saved_popups = popups;
+						popups.clear();
+						preview_log_message(view.data.catalog, unsigned(france), "MILALLACCEPT", L"", 0, {{L"$RECIPIENT$", other.name}});
+						view.frontend.invalidate();
+						view.draw();
+						require(popups.size() == 1, "A MILALLACCEPT popup was not queued");
+						require(view.frontend.message_popup_shown, "A MILALLACCEPT popup was not shown");
+						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-message-popup.bmp"));
+						SendMessageW(view.hwnd, WM_KEYDOWN, VK_RETURN, 0);
+						view.draw();
+						require(popups.empty() && !view.frontend.message_popup_shown, "Enter did not close the message popup");
+						popups = saved_popups;
+						log = saved;
+					}
 					view.draw();
 				}
 				// The treasury tooltip (the 02_tooltip_treasury reference): hover the top bar's gold icon.

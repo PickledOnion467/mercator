@@ -593,27 +593,19 @@ inline void preview_log_state_messages(preview_catalog& catalog) {
 					for(const auto joined : side)
 						if(joined != id && std::ranges::find(before->side, joined) == before->side.end()) {
 							std::wstring text = preview_localised(catalog, "MILALLHONOUR_LOG");
-							preview_replace_token(text, L"$RECIPIENT$", name(joined));
-							preview_replace_token(text, L"$TARGETLIST$", name(enemy));
-							preview_log_message(catalog, id, "MILALLHONOUR", std::move(text), 0);
+							preview_log_message(catalog, id, "MILALLHONOUR", std::move(text), 0, {{L"$RECIPIENT$", name(joined)}, {L"$TARGETLIST$", name(enemy)}, {L"$VERSUS$", name(enemy)}});
 						}
 				continue;
 			}
 			if(!side.empty() && side.front() != id) {
 				std::wstring text = preview_localised(catalog, "WEMILALLHONOUR_LOG");
-				preview_replace_token(text, L"$ACTOR$", name(side.front()));
-				preview_replace_token(text, L"$TARGETLIST$", name(enemy));
-				preview_log_message(catalog, id, "WEMILALLHONOUR", std::move(text), 0);
+				preview_log_message(catalog, id, "WEMILALLHONOUR", std::move(text), 0, {{L"$ACTOR$", name(side.front())}, {L"$TARGETLIST$", name(enemy)}, {L"$VERSUS$", name(enemy)}});
 			} else if(!war.attackers.empty() && war.attackers.front() == id) {
 				std::wstring text = preview_localised(catalog, "WEDECLWAR_LOG");
-				preview_replace_token(text, L"$WAR$", war.name);
-				preview_replace_token(text, L"$DEFENDER$", name(war.defenders.empty() ? 0u : war.defenders.front()));
-				preview_log_message(catalog, id, "WEDECLWAR", std::move(text), 0);
+				preview_log_message(catalog, id, "WEDECLWAR", std::move(text), 0, {{L"$WAR$", war.name}, {L"$DEFENDER$", name(war.defenders.empty() ? 0u : war.defenders.front())}});
 			} else if(!war.defenders.empty() && war.defenders.front() == id) {
 				std::wstring text = preview_localised(catalog, "DECLWAR_LOG");
-				preview_replace_token(text, L"$WAR$", war.name);
-				preview_replace_token(text, L"$AGRESSOR$", name(war.attackers.empty() ? 0u : war.attackers.front()));
-				preview_log_message(catalog, id, "DECLWAR", std::move(text), 0);
+				preview_log_message(catalog, id, "DECLWAR", std::move(text), 0, {{L"$WAR$", war.name}, {L"$AGRESSOR$", name(war.attackers.empty() ? 0u : war.attackers.front())}});
 			}
 		}
 		const double stability = catalog.countries[id].stability;
@@ -621,9 +613,7 @@ inline void preview_log_state_messages(preview_catalog& catalog) {
 			for(auto const& war : memory.wars)
 				if(std::ranges::find(wars, war.name, &preview_catalog::log_war::name) == wars.end()) {
 					std::wstring text = preview_localised(catalog, "ENDOFWARPOPUP_LOG");
-					preview_replace_token(text, L"$RECIPIENT$", name(id));
-					preview_replace_token(text, L"$ACTOR$", name(war.other));
-					preview_log_message(catalog, id, "ENDOFWARPOPUP", std::move(text), 0);
+					preview_log_message(catalog, id, "ENDOFWARPOPUP", std::move(text), 0, {{L"$RECIPIENT$", name(id)}, {L"$ACTOR$", name(war.other)}});
 				}
 			if(stability > memory.stability) preview_log_message(catalog, id, "STABINCREASE", preview_localised(catalog, "STABINCREASE_LOG"), 0);
 			else if(stability < memory.stability) preview_log_message(catalog, id, "STABDROP", preview_localised(catalog, "STABDROP_LOG"), 0);
@@ -705,9 +695,7 @@ inline void preview_uprising(preview_catalog& catalog, size_t faction, std::mt19
 	if(preview_human(catalog, f.country, catalog.player)) {
 		const uint16_t at = first_province;
 		std::wstring text = preview_localised(catalog, "REVOLT_LOG");
-		preview_replace_token(text, L"$REBELS$", preview_rebel_faction_name(catalog, f.type, f.country, f.key));
-		preview_replace_token(text, L"$PROV$", at < catalog.province_labels.size() ? catalog.province_labels[at] : std::wstring{});
-		preview_log_message(catalog, f.country, "REVOLT", std::move(text), at);
+		preview_log_message(catalog, f.country, "REVOLT", std::move(text), at, {{L"$REBELS$", preview_rebel_faction_name(catalog, f.type, f.country, f.key)}, {L"$PROV$", at < catalog.province_labels.size() ? catalog.province_labels[at] : std::wstring{}}});
 	}
 }
 
