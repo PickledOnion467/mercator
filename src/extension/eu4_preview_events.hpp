@@ -4646,6 +4646,8 @@ inline void preview_estate_agendas_day(preview_catalog& catalog, int year, std::
 	}
 }
 inline void preview_spawn_rebels(preview_effect_context& ctx, mercator::eu4::script::Document const& doc, uint32_t node); // eu4_preview_rebels.hpp
+inline std::vector<std::pair<std::string, double>> preview_devastation_terms(preview_catalog const& catalog);
+inline void preview_devastation_apply(preview_catalog& catalog, uint16_t p, std::vector<std::pair<std::string, double>> const& terms);
 inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint32_t index, preview_effect_context& ctx, bool& previous_branch_taken) {
 	auto const& node = doc.nodes[index];
 	auto& catalog = *ctx.catalog;
@@ -5177,6 +5179,9 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		if(key == "add_devastation"sv) {
 			catalog.province_devastation.resize(std::max(catalog.province_devastation.size(), size_t(ctx.province) + 1), 0.0);
 			catalog.province_devastation[ctx.province] = std::clamp(catalog.province_devastation[ctx.province] + number, 0.0, 100.0);
+			// Its modifiers hold at once (Bohemia's Hussite devastation, flavor_boh.15's immediate: EU4 shows the 12,215 max
+			// manpower before an option is chosen, Harbor #558), not from the next month.
+			preview_devastation_apply(catalog, ctx.province, preview_devastation_terms(catalog));
 			return;
 		}
 		// add / remove_province_triggered_modifier = X: the province's list (its modifiers themselves are not applied).
@@ -8628,20 +8633,31 @@ inline void preview_corruption_month(preview_catalog& catalog) {
 		c.corruption_applied = share;
 	}
 }
+// The devastation static's terms that Mercator applies, scaled by devastation / 100.
+inline std::vector<std::pair<std::string, double>> preview_devastation_terms(preview_catalog const& catalog) {
+	std::vector<std::pair<std::string, double>> terms;
+	for(auto const& [key, value] : catalog.devastation_modifiers)
+		if(key == "trade_goods_size_modifier"sv || key == "local_manpower_modifier"sv || key == "local_development_cost"sv) terms.emplace_back(key, value);
+	return terms;
+}
+// Brings a province's applied devastation terms up to its devastation now.
+inline void preview_devastation_apply(preview_catalog& catalog, uint16_t p, std::vector<std::pair<std::string, double>> const& terms) {
+	if(p >= catalog.province_devastation.size()) return;
+	if(catalog.devastation_applied.size() <= p) catalog.devastation_applied.resize(size_t(p) + 1, 0.0);
+	const double share = catalog.province_devastation[p] / 100.0, delta = share - catalog.devastation_applied[p];
+	if(delta == 0 || terms.empty()) return;
+	preview_apply_province_modifiers(catalog, p, terms, delta);
+	catalog.devastation_applied[p] = share;
+}
 inline void preview_devastation_month(preview_catalog& catalog) {
 	const size_t provinces = std::min(catalog.owners.size(), catalog.province_profiles.size());
 	catalog.province_devastation.resize(provinces, 0.0);
 	catalog.devastation_applied.resize(provinces, 0.0);
-	std::vector<std::pair<std::string, double>> terms;
-	for(auto const& [key, value] : catalog.devastation_modifiers)
-		if(key == "trade_goods_size_modifier"sv || key == "local_manpower_modifier"sv || key == "local_development_cost"sv) terms.emplace_back(key, value);
+	const auto terms = preview_devastation_terms(catalog);
 	for(size_t p = 1; p < provinces; ++p) {
 		auto& d = catalog.province_devastation[p];
 		d = std::clamp(d + preview_devastation_change(catalog, uint16_t(p)), 0.0, 100.0);
-		const double share = d / 100.0, delta = share - catalog.devastation_applied[p];
-		if(delta == 0 || terms.empty()) continue;
-		preview_apply_province_modifiers(catalog, uint16_t(p), terms, delta);
-		catalog.devastation_applied[p] = share;
+		preview_devastation_apply(catalog, uint16_t(p), terms);
 	}
 }
 // Looting, monthly (the province update FUN_1409f35c0 runs FUN_1409f7a80):
