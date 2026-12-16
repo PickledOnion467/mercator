@@ -1003,7 +1003,8 @@ struct preview_catalog {
 	std::vector<log_message> message_log;
 	// What preview_log_state_messages saw for each human the day before: stability and the wars (name, the other side's
 	// leader). `known` is false until the first look.
-	struct log_memory { bool known = false; double stability = 0; std::vector<std::pair<std::wstring, unsigned>> wars; };
+	struct log_war { std::wstring name; unsigned other = 0; std::vector<unsigned> side; }; // other: the other side's leader
+	struct log_memory { bool known = false; double stability = 0; std::vector<log_war> wars; };
 	std::unordered_map<unsigned, log_memory> message_memory;
 	unsigned rebel_country = 0; // the REB country (controller of rebel-held provinces, owner of rebel armies); 0 when missing
 	// Per country, 1 while rebels rise in it (a rebel army of its faction, or a province of its held by REB): its armies

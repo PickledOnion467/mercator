@@ -561,11 +561,14 @@ inline int preview_uprising_size(preview_catalog const& catalog, size_t faction,
 // The humans' messages from changes in their state (interface/messagetypes.txt, localisation <TYPE>_LOG):
 // - DECLWAR "$AGRESSOR$ started the $WAR$ against us!" for a new war the human defends as its leader;
 // - WEDECLWAR "We started the $WAR$ against $DEFENDER$." for one it leads as attacker;
+// - WEMILALLHONOUR "We joined $ACTOR$ in a war against $TARGETLIST$." for a war it joins not as a leader (ACTOR its
+//   side's leader, TARGETLIST the other side's); MILALLHONOUR "$RECIPIENT$ joined our war against $TARGETLIST$." for a
+//   country joining its side of a war it leads;
 // - ENDOFWARPOPUP "$RECIPIENT$ is now at peace with $ACTOR$." when a war it was in has ended (RECIPIENT the human,
 //   ACTOR the other side's leader);
 // - STABINCREASE / STABDROP when its stability rises or falls.
 // EU4 writes these where each change happens; Mercator compares each day with the day before, so a change undone the
-// same day is not logged. Wars a human is called into are not logged here.
+// same day is not logged.
 inline void preview_log_state_messages(preview_catalog& catalog) {
 	const auto name = [&](unsigned id) { return id && id < catalog.countries.size() ? catalog.countries[id].name : std::wstring{}; };
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
@@ -574,14 +577,34 @@ inline void preview_log_state_messages(preview_catalog& catalog) {
 			continue;
 		}
 		auto& memory = catalog.message_memory[id];
-		std::vector<std::pair<std::wstring, unsigned>> wars;
+		std::vector<preview_catalog::log_war> wars;
 		for(auto const& war : catalog.wars) {
 			const bool attacker = std::ranges::find(war.attackers, id) != war.attackers.end();
 			if(!attacker && std::ranges::find(war.defenders, id) == war.defenders.end()) continue;
 			auto const& other = attacker ? war.defenders : war.attackers;
-			wars.emplace_back(war.name, other.empty() ? 0u : other.front());
-			if(!memory.known || std::ranges::find(memory.wars, war.name, &std::pair<std::wstring, unsigned>::first) != memory.wars.end()) continue;
-			if(!war.attackers.empty() && war.attackers.front() == id) {
+			auto const& side = attacker ? war.attackers : war.defenders;
+			const unsigned enemy = other.empty() ? 0u : other.front();
+			wars.push_back({war.name, enemy, side});
+			if(!memory.known) continue;
+			const auto before = std::ranges::find(memory.wars, war.name, &preview_catalog::log_war::name);
+			if(before != memory.wars.end()) {
+				// Joiners on the side the human leads.
+				if(!side.empty() && side.front() == id)
+					for(const auto joined : side)
+						if(joined != id && std::ranges::find(before->side, joined) == before->side.end()) {
+							std::wstring text = preview_localised(catalog, "MILALLHONOUR_LOG");
+							preview_replace_token(text, L"$RECIPIENT$", name(joined));
+							preview_replace_token(text, L"$TARGETLIST$", name(enemy));
+							preview_log_message(catalog, id, "MILALLHONOUR", std::move(text), 0);
+						}
+				continue;
+			}
+			if(!side.empty() && side.front() != id) {
+				std::wstring text = preview_localised(catalog, "WEMILALLHONOUR_LOG");
+				preview_replace_token(text, L"$ACTOR$", name(side.front()));
+				preview_replace_token(text, L"$TARGETLIST$", name(enemy));
+				preview_log_message(catalog, id, "WEMILALLHONOUR", std::move(text), 0);
+			} else if(!war.attackers.empty() && war.attackers.front() == id) {
 				std::wstring text = preview_localised(catalog, "WEDECLWAR_LOG");
 				preview_replace_token(text, L"$WAR$", war.name);
 				preview_replace_token(text, L"$DEFENDER$", name(war.defenders.empty() ? 0u : war.defenders.front()));
@@ -595,11 +618,11 @@ inline void preview_log_state_messages(preview_catalog& catalog) {
 		}
 		const double stability = catalog.countries[id].stability;
 		if(memory.known) {
-			for(auto const& [war, other] : memory.wars)
-				if(std::ranges::find(wars, war, &std::pair<std::wstring, unsigned>::first) == wars.end()) {
+			for(auto const& war : memory.wars)
+				if(std::ranges::find(wars, war.name, &preview_catalog::log_war::name) == wars.end()) {
 					std::wstring text = preview_localised(catalog, "ENDOFWARPOPUP_LOG");
 					preview_replace_token(text, L"$RECIPIENT$", name(id));
-					preview_replace_token(text, L"$ACTOR$", name(other));
+					preview_replace_token(text, L"$ACTOR$", name(war.other));
 					preview_log_message(catalog, id, "ENDOFWARPOPUP", std::move(text), 0);
 				}
 			if(stability > memory.stability) preview_log_message(catalog, id, "STABINCREASE", preview_localised(catalog, "STABINCREASE_LOG"), 0);

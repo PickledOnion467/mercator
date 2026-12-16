@@ -897,6 +897,13 @@ inline std::wstring preview_player_diplomatic_action(preview_catalog& catalog, u
 		cached ? &cache.befriend : &fallback_befriend, &owned_today, &navy, &used};
 	const bool envoy = preview_free_diplomats(catalog, player, player) >= 1;
 	const bool b_subject = b.overlord != 0;
+	// The outcome also goes to the player's message log (localisation <TYPE>_LOG; $RECIPIENT$ the target, $WHO$ the player).
+	const auto log = [&](char const* type) {
+		std::wstring text = preview_localised(catalog, std::string(type) + "_LOG");
+		preview_replace_token(text, L"$RECIPIENT$", name);
+		preview_replace_token(text, L"$WHO$", a.name);
+		preview_log_message(catalog, player, type, std::move(text), 0);
+	};
 	if(key == "ALLIANCETITLE"sv) {
 		if(allied) return L"You are already allied with " + name + L".";
 		if(b_subject) return name + L" is a subject and cannot ally.";
@@ -904,22 +911,27 @@ inline std::wstring preview_player_diplomatic_action(preview_catalog& catalog, u
 		if(!envoy) return L"No diplomat is free.";
 		if(cooling()) return L"A diplomat was sent to " + name + L" too recently.";
 		cool_down();
-		if(const int accept = preview_ai_alliance_acceptance(catalog, x, target, player); accept <= 0)
+		if(const int accept = preview_ai_alliance_acceptance(catalog, x, target, player); accept <= 0) {
+			log("MILALLREJECT");
 			return name + L" refuses the alliance (" + std::to_wstring(accept) + L").";
+		}
 		a.allies.push_back(target);
 		b.allies.push_back(player);
+		log("MILALLACCEPT");
 		return name + L" accepts the alliance.";
 	}
 	if(key == "BREAKALLIANCETITLE"sv) {
 		if(!allied) return L"You are not allied with " + name + L".";
 		std::erase(a.allies, target);
 		std::erase(b.allies, player);
+		log("MILALLWEBAN");
 		return L"The alliance with " + name + L" is broken.";
 	}
 	if(key == "HINT_IMPROVERELATIONS_TITLE"sv) {
 		if(std::ranges::find(a.improving, target) != a.improving.end()) return L"A diplomat is already improving relations with " + name + L".";
 		if(!envoy) return L"No diplomat is free.";
 		preview_improve_relation_start(catalog, player, target);
+		log("IMPROVERELATIONS");
 		return L"A diplomat goes to improve relations with " + name + L".";
 	}
 	if(key == "ROYALMARRIAGETITLE"sv) {
@@ -927,15 +939,19 @@ inline std::wstring preview_player_diplomatic_action(preview_catalog& catalog, u
 		if(!envoy) return L"No diplomat is free.";
 		if(cooling()) return L"A diplomat was sent to " + name + L" too recently.";
 		cool_down();
-		if(const int accept = preview_ai_marriage_acceptance(catalog, x, target, player); accept <= 0)
+		if(const int accept = preview_ai_marriage_acceptance(catalog, x, target, player); accept <= 0) {
+			log("ROYMARREJECT");
 			return name + L" refuses the royal marriage (" + std::to_wstring(accept) + L").";
+		}
 		preview_form_royal_marriage(catalog, player, target);
+		log("ROYMARACCEPT");
 		return name + L" accepts the royal marriage.";
 	}
 	if(key == "BREAKRMTITLE"sv) {
 		if(!married) return L"You have no royal marriage with " + name + L".";
 		std::erase(a.royal_marriages, target);
 		std::erase(b.royal_marriages, player);
+		log("ROYMARWEBREAK");
 		return L"The royal marriage with " + name + L" is broken.";
 	}
 	if(key == "BUILDSPYNETWORKTITLE"sv) {

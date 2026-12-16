@@ -767,12 +767,21 @@ int main(int argc, char** argv) {
 			catalog.wars.push_back({{1}, {3}, L"War C"});
 			preview_log_state_messages(catalog);
 			expect(last() == L"We started the War C against Cland.", "No WEDECLWAR for the player's war");
+			catalog.event_texts["WEMILALLHONOUR_LOG"] = L"We joined $ACTOR$ in a war against $TARGETLIST$.";
+			catalog.event_texts["MILALLHONOUR_LOG"] = L"$RECIPIENT$ joined our war against $TARGETLIST$.";
+			catalog.wars[1].attackers.push_back(1); // the player joins Bland's war on Cland
+			catalog.wars[2].attackers.push_back(2); // Bland joins the player's war on Cland
+			preview_log_state_messages(catalog);
+			expect(catalog.message_log.size() == 4 && catalog.message_log[2].text == L"We joined Bland in a war against Cland." &&
+				last() == L"Bland joined our war against Cland.", "No WEMILALLHONOUR / MILALLHONOUR");
+			catalog.wars[1].attackers.pop_back();
 			catalog.wars.erase(catalog.wars.begin());
 			preview_log_state_messages(catalog);
-			expect(last() == L"Aland is now at peace with Bland.", "No ENDOFWARPOPUP for the player's ended war");
+			expect(catalog.message_log[catalog.message_log.size() - 2].text == L"Aland is now at peace with Bland." &&
+				last() == L"Aland is now at peace with Cland.", "No ENDOFWARPOPUP for the player's ended wars");
 			catalog.countries[1].stability = 1;
 			preview_log_state_messages(catalog);
-			expect(last() == L"Our stability has increased." && catalog.message_log.size() == 4, "No STABINCREASE");
+			expect(last() == L"Our stability has increased." && catalog.message_log.size() == 7, "No STABINCREASE");
 			catalog.countries[1].stability = 0;
 			preview_log_state_messages(catalog);
 			expect(last() == L"Our stability has dropped." && catalog.message_log.back().type == "STABDROP", "No STABDROP");
@@ -781,9 +790,9 @@ int main(int argc, char** argv) {
 			catalog.event_texts["RESULT_WON"] = L"won";
 			catalog.event_texts["RESULT_LOSS"] = L"lost";
 			preview_log_result(catalog, "LANDBATTLEOVER", {1, 1, 2}, false, L"Battle of Here", 0);
-			expect(last() == L"We lost the Battle of Here." && catalog.message_log.size() == 6, "LANDBATTLEOVER not logged once for the human");
+			expect(last() == L"We lost the Battle of Here." && catalog.message_log.size() == 9, "LANDBATTLEOVER not logged once for the human");
 			preview_log_result(catalog, "LANDBATTLEOVER", {2, 3}, true, L"Battle of There", 0);
-			expect(catalog.message_log.size() == 6, "A battle result logged for AI countries");
+			expect(catalog.message_log.size() == 9, "A battle result logged for AI countries");
 		}
 		{
 			// CalcNationalismTag (FUN_140a91470): among a culture's countries and the core holders in its group, a core on the
@@ -1087,8 +1096,12 @@ int main(int argc, char** argv) {
 					"a second offer within the diplomat cooldown is held back");
 				d.countries[1].allies = {2}; d.countries[2].allies = {1};
 				expect(send(2, "ALLIANCETITLE").find(L"already allied") != std::wstring::npos, "no offer to an ally");
+				d.event_texts["MILALLWEBAN_LOG"] = L"We have broken our Alliance with $RECIPIENT$.";
+				d.message_log.clear();
 				send(2, "BREAKALLIANCETITLE");
 				expect(d.countries[1].allies.empty() && d.countries[2].allies.empty(), "breaking an alliance removes it on both sides");
+				expect(d.message_log.size() == 1 && d.message_log[0].text == L"We have broken our Alliance with C2." && d.message_log[0].country == 1,
+					"breaking an alliance did not log MILALLWEBAN");
 				d.countries[1].royal_marriages = {2}; d.countries[2].royal_marriages = {1};
 				send(2, "BREAKRMTITLE");
 				expect(d.countries[1].royal_marriages.empty() && d.countries[2].royal_marriages.empty(), "breaking a royal marriage removes it on both sides");
