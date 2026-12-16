@@ -311,7 +311,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - Selecting an army plays army_click, and a fleet boat_click. Neither restarts while it still plays (FUN_140d41b60).
   - A right-click move order plays army_move / navy_move when a path is found, else illegal_moveorder (FUN_140d429e0).
     When several units are ordered, the last unit's sound is heard.
-  Not wired: mergearmynavy and split_army_fleet (callers FUN_141470b20, FUN_14144f720 and others, not read). No music.
+  - The merge button plays mergearmynavy (FUN_141470b20) and split-in-half plays split_army_fleet (FUN_14146a200). Both
+    play unconditionally in the button handler, before the command. A MERCATOR_FRAME_PROFILE_MERGE run logs both.
+  The other split_army_fleet callers (FUN_14144f720 and four more; probably detach siege or damaged) are not read, so
+  those buttons keep their GUI click sound. No music.
 - `MERCATOR_SOUND_LOG=<file>` logs every sound asked for, also in silent hidden-window runs. The army study
   (`MERCATOR_ARMY_STUDY=236 MERCATOR_ARMY_PANEL=1 MERCATOR_DECLARE_STUDY=1 MERCATOR_DIPLO_STUDY=1`) logs new_alert,
   army_click x2, declarewar and peace_accepted. That study then stops at "No reachable enemy army for the army study"

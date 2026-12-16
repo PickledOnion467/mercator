@@ -1733,6 +1733,7 @@ struct preview {
 			// The selection bar's merge: the kept unit becomes the selection.
 			if(const auto player = frontend.playing_country(); player && selected_armies.size() >= 2 && std::ranges::all_of(selected_armies, [&](int u) {
 					return u >= 0 && size_t(u) < data.catalog.armies.size() && data.catalog.armies[size_t(u)].owner == unsigned(player); })) {
+				play_unit_sound("mergearmynavy"); // the merge button's handler plays it before its command (FUN_141470b20)
 				if(const auto kept = preview_merge_armies(data.catalog, selected_armies); kept != SIZE_MAX) {
 					selected_army = int(kept);
 					selected_armies.assign(1, int(kept));
@@ -1798,6 +1799,7 @@ struct preview {
 			// army panel after a split.
 			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
 					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				play_unit_sound("split_army_fleet"); // the split button's handler plays it before its command (FUN_14146a200)
 				if(const auto half = preview_split_army(data.catalog, size_t(selected_army)); half != SIZE_MAX) {
 					selected_army = int(half);
 					selected_armies.assign(1, int(half));
