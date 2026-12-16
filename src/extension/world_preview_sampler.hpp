@@ -169,17 +169,30 @@ struct preview_sampler {
 		SymSetOptions(SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME);
 		SymInitialize(process, nullptr, TRUE);
 		std::unordered_map<DWORD64, std::vector<std::string>> resolved;
-		std::map<std::string, uint64_t> self, inclusive;
+		std::map<std::string, uint64_t> self, inclusive, focus_callers;
+		// MERCATOR_SAMPLE_FOCUS=<text>: for each sample with a frame whose name holds the text, the nearest project function
+		// (extension::) outside it, to find who calls a library function such as an allocator or a hash.
+		std::string focus;
+		if(auto const* f = std::getenv("MERCATOR_SAMPLE_FOCUS"); f) focus = f;
 		for(auto const& stack : stacks) {
 			std::set<std::string> seen;
+			std::vector<std::string const*> names; // innermost first
 			for(size_t i = 0; i < stack.size(); ++i) {
 				// A return address points after the call: look one byte back for the calling line.
 				const DWORD64 address = i ? stack[i] - 1 : stack[i];
 				auto it = resolved.find(address);
 				if(it == resolved.end()) it = resolved.emplace(address, names_at(process, address)).first;
 				if(i == 0 && !it->second.empty()) ++self[it->second.front()];
-				for(auto const& name : it->second)
+				for(auto const& name : it->second) {
 					if(seen.insert(name).second) ++inclusive[name];
+					names.push_back(&name);
+				}
+			}
+			if(!focus.empty()) {
+				size_t at = 0;
+				while(at < names.size() && names[at]->find(focus) == std::string::npos) ++at;
+				while(at < names.size() && (names[at]->find(focus) != std::string::npos || !names[at]->starts_with("extension::"))) ++at;
+				if(at < names.size()) ++focus_callers[*names[at]];
 			}
 		}
 		SymCleanup(process);
@@ -196,6 +209,7 @@ struct preview_sampler {
 		out << "# samples " << stacks.size() << " missed " << missed << '\n';
 		write("self", self, 150);
 		write("inclusive", inclusive, 400);
+		if(!focus.empty()) write(("callers of " + focus).c_str(), focus_callers, 60);
 	}
 };
 
