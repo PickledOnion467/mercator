@@ -941,7 +941,7 @@ struct preview_catalog {
 	};
 	// A great project upgrade under way (an EU4 construction of kind 1, constructioncommands.cpp): started by its owner on
 	// `start`, it raises the tier on `end`, which the boosts bring forward.
-	struct great_project_upgrade { uint16_t province = 0; std::string key; int to_tier = 0; int start = 0, end = 0; unsigned country = 0; }; // days from the start date; a boost can move them before it
+	struct great_project_upgrade { uint16_t province = 0; std::string key; int to_tier = 0; int start = 0, end = 0; unsigned country = 0; double paid = 0; }; // days from the start date; a boost can move them before it
 	std::vector<great_project_upgrade> great_project_upgrades;
 	std::unordered_map<std::string, great_project_def> great_project_defs;
 	unsigned celestial_emperor = 0;

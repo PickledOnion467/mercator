@@ -84,8 +84,31 @@ inline bool preview_start_great_project_upgrade(preview_catalog& catalog, unsign
 	c.military.expense_book[35] += cost; // 0x23, EXPENSEGREATPROJECTS
 	const int today = int(catalog.today);
 	catalog.great_project_upgrades.push_back({p, std::string(key), to_tier, today,
-		today + int(preview_great_project_upgrade_days(catalog, country, p, key, to_tier)), country});
+		today + int(preview_great_project_upgrade_days(catalog, country, p, key, to_tier)), country, cost});
 	return true;
+}
+// Cancelling an upgrade (the progress bar's cancel button; confirm dialog FUN_141398460, CANCEL_GREAT_PROJECT_UPGRADE):
+// the share of the price returned is 1000 thousandths while the construction's progress (its vtable +0xb8) is at most
+// NEconomy.REGAIN_COST_BEFORE_PROGRESS (DAT_14233da5c, loaded at 0x1404b18c7), 500 past it ("$PERCENTAGE_RETURNED$ of
+// the investment will be returned"). Progress here is the share of the upgrade's days gone (start and end, which boosts
+// move). Only the owner's own upgrade can be cancelled (CANT_CANCEL_CONSTRUCTION_BECAUSE_OTHERS). Not traced: where the
+// refund is booked (Mercator adds it to the treasury and takes it off the month's great project expense).
+inline double preview_great_project_cancel_share(preview_catalog const& catalog, preview_catalog::great_project_upgrade const& u) {
+	const double progress = u.end > u.start ? double(int(catalog.today) - u.start) / double(u.end - u.start) : 1.0;
+	return progress <= catalog.defines.get("NEconomy.REGAIN_COST_BEFORE_PROGRESS", 0.1) ? 1.0 : 0.5;
+}
+inline bool preview_cancel_great_project_upgrade(preview_catalog& catalog, unsigned country, uint16_t p, std::string_view key) {
+	for(size_t i = 0; i < catalog.great_project_upgrades.size(); ++i) {
+		auto const& u = catalog.great_project_upgrades[i];
+		if(u.province != p || u.key != key || u.country != country) continue;
+		const double refund = u.paid * preview_great_project_cancel_share(catalog, u);
+		auto& c = catalog.countries[country];
+		c.military.treasury += refund;
+		c.military.expense_book[35] -= refund;
+		catalog.great_project_upgrades.erase(catalog.great_project_upgrades.begin() + std::ptrdiff_t(i));
+		return true;
+	}
+	return false;
 }
 // The boosts: what one costs and how many days it gains, from the defines.
 struct preview_great_project_boost { double cost = 0; int days = 0; };

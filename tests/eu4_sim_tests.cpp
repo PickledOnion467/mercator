@@ -2826,6 +2826,18 @@ int main(int argc, char** argv) {
 			// Tier 3: 24 months = 720 days, x 1.5 = 1080. Shift-boosting stops after two: the end has passed.
 			owner.military.treasury = 600 + 2 * 250 + 100; // the price 1200 x 0.5
 			expect(preview_start_great_project_upgrade(catalog, 1, 1, "modded_spire"), "the tier 3 upgrade did not start");
+			// Cancelling (FUN_141398460): all 600 back at no progress; half once past REGAIN_COST_BEFORE_PROGRESS (0.1 of 1080
+			// days); only the builder may cancel.
+			expect(!preview_cancel_great_project_upgrade(catalog, 2, 1, "modded_spire"), "another country cancelled the upgrade");
+			expect(preview_cancel_great_project_upgrade(catalog, 1, 1, "modded_spire") && owner.military.treasury == 1200.0 &&
+				!preview_great_project_upgrading(catalog, 1, "modded_spire"), "an early cancel did not return the whole price");
+			expect(preview_start_great_project_upgrade(catalog, 1, 1, "modded_spire"), "the tier 3 upgrade did not restart");
+			catalog.today += 200;
+			expect(preview_cancel_great_project_upgrade(catalog, 1, 1, "modded_spire") && owner.military.treasury == 900.0,
+				"a late cancel did not return half the price");
+			catalog.today -= 200;
+			owner.military.treasury = 1200.0;
+			expect(preview_start_great_project_upgrade(catalog, 1, 1, "modded_spire"), "the tier 3 upgrade did not start again");
 			const auto* up = preview_great_project_upgrading(catalog, 1, "modded_spire");
 			expect(up && up->end == int(catalog.today) + 1080, "the tier 3 upgrade does not end 1080 days on");
 			expect(preview_boost_great_project(catalog, 1, 1, "modded_spire", false, 5) == 2 && owner.military.treasury == 100.0 &&

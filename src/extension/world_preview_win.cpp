@@ -1511,6 +1511,7 @@ struct preview {
 			}
 			break;
 		case preview_ui_action::great_project_upgrade:
+		case preview_ui_action::great_project_cancel:
 		case preview_ui_action::great_project_boost:
 			// A great project row's build_upgrade_button (preview_start_great_project_upgrade), use_money_to_boost_button
 			// (argument: the row) or use_manpower_to_boost_button (the row + 100); shift repeats a boost up to 5 times
@@ -1521,7 +1522,8 @@ struct preview {
 				const size_t row = size_t(target.argument % 100);
 				if(row >= 1 && row <= projects.size()) {
 					const std::string key = projects[row - 1].first;
-					if(target.action == preview_ui_action::great_project_upgrade) preview_start_great_project_upgrade(data.catalog, unsigned(player), uint16_t(selected), key);
+					if(target.action == preview_ui_action::great_project_cancel) preview_cancel_great_project_upgrade(data.catalog, unsigned(player), uint16_t(selected), key);
+					else if(target.action == preview_ui_action::great_project_upgrade) preview_start_great_project_upgrade(data.catalog, unsigned(player), uint16_t(selected), key);
 					else preview_boost_great_project(data.catalog, unsigned(player), uint16_t(selected), key, manpower, GetKeyState(VK_SHIFT) < 0 ? 5 : 1);
 				}
 				frontend.invalidate();

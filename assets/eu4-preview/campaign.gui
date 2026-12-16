@@ -20904,6 +20904,8 @@ guiTypes = {
 								mercator_when = "row_gp_upgrading"
 								mercator_enabled_when = "row_gp_cancel_ok"
 								mercator_tooltip = "{row_gp_cancel_tip}"
+								mercator_action = "great_project_cancel"
+								mercator_argument = "row"
 							}
 						}
 					}

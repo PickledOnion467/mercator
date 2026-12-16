@@ -40,7 +40,8 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
   - [x] Synthetic mod project test (mercator_sim_overrides)
   - [x] Province window monument panel: every project in the province, picture, tiers, upgrade and money / manpower
         boost buttons with EU4's tooltips, progress bar (upgrades now run in days, as eu4.exe dates them)
-  - [ ] Boost confirmation dialog, cancelling an upgrade, overlords upgrading in subjects
+  - [x] Cancelling an upgrade: full refund up to NEconomy.REGAIN_COST_BEFORE_PROGRESS of progress, half after
+  - [ ] Boost and cancel confirmation dialogs, overlords upgrading in subjects
   - [x] Great projects map mode (case 70: green 0.5 + sum of tier + 1 over the province's projects / 10, else grey)
   - [ ] Building and moving projects (canals, moving monuments); AI upgrades
   - [ ] Upgrades under way are not kept in saves yet (nor are building constructions)
@@ -52,3 +53,7 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
 - [~] Arrow centre fill glides through each day (clock share of the day) instead of jumping daily
 - [x] Main menu on launch showed the whole flat political map: the menu opened before the loading's fit, which replaced
       its camera. It now opens after it, on EU4's NFrontend camera over Europe in the terrain mode (checked with a hidden launch capture)
+- [ ] Diplomacy screen does not show a country's wars although it is at war (Ottomans, July 1446)
+- [ ] Starting truces (history) are not modelled
+- [ ] The green Declare War button is never used in EU4 (diplomacy panel)
+- [ ] When at war with the country, the Declare War button becomes Sue for Peace
