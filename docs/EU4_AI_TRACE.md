@@ -224,6 +224,16 @@ The functions:
 ## Estate privileges (ai.cpp `FUN_1400a00e0`)
 
 **When it runs.** On the country's day of a 64-day cycle (days since year 0 mod 64 = country id mod 64), and on the days after while its flag (+0x3a) is set. Only countries with provinces.
+- Days since year 0: the date's hours less 43800000, / 24 (FUN_1400cfd70 year x 365 + FUN_1400cfe10 day of year).
+- The cycle day sets the flag. A pass that grants nothing, revokes nothing and finds no interaction above
+  ESTATE_INTERACTION_THRESHOLD (DAT_14233db24) clears it. One that does leaves it set, so the country runs again the
+  next day. Each pass makes at most one grant and one revoke.
+- The flag is taken to start set (inferred, not traced). By 1444.11.15 nearly every AI in the saves holds three
+  privileges granted on consecutive days, which a pass every 64 days could not give.
+- Mercator (`preview_ai_estate_pass`, daily, 2026-12-15) replaces the monthly six-round privilege pass and the daily
+  interactions. Against France1445_02_02 at 83 days, privileges and land seizures are unchanged (1682 privileges
+  matched; seizures 493 of 495). Countries close to the save: stability 503 -> 517, legitimacy 586 -> 588, treasury
+  363 -> 356, prestige 554 -> 545. 1100 days took 84.7 s before and 71.1 s after.
 
 **Granting.**
 - For each estate (country +0x21b0, stride 0xa8) and each privilege of its type (estate type +0x528), the privilege's conditions are tested (+0x590, vtable +0x30).

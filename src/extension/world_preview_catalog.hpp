@@ -299,6 +299,10 @@ struct preview_country {
 	std::vector<std::string> privilege_keys; // estate privileges held (the history's set_estate_privilege)
 	std::unordered_map<std::string, int> privilege_granted; // privilege -> the day it was granted (absent: at the start)
 	std::unordered_map<std::string, int> interaction_ready; // crown land interactions: the day each may be used again
+	// The AI's estate pass flag (AI object +0x3a, FUN_1400a00e0): set on the country's day of the 64-day cycle, kept while
+	// a pass grants, revokes or finds an interaction. Taken to start set: by 1444.11.15 nearly every AI in the saves has
+	// granted three privileges, one a day, which a pass only every 64 days could not do.
+	bool estate_pass_active = true;
 	// Estate agendas (common/estate_agendas): the agenda generate_estate_agenda drew for each estate (index into
 	// preview_catalog::estate_agendas), the active one (-1: none) and the agendas completed per estate.
 	std::unordered_map<std::string, int> agenda_cache;

@@ -2265,7 +2265,7 @@ struct preview {
 			sim.estate_start_day_done = true;
 			preview_estate_loyalty_month(sim, int(ymd.day) - 1);
 		}
-		{ const preview_clock_profile _p("ai_crown_land_interactions"); preview_ai_crown_land_interactions(sim, day_player); }
+		{ const preview_clock_profile _p("ai_estate_pass"); preview_ai_estate_pass(sim, day_player); } // privileges, then crown land interactions
 		{ const preview_clock_profile _p("estate_agendas_day"); preview_estate_agendas_day(sim, int(sim_date.to_ymd(state.start_date).year), event_dice); }
 		// on_heir_needed_theocracy ("country : no heir in theocracy", common/on_actions): a theocracy without an heir. Fired
 		// daily here (its cadence in eu4.exe is not traced); theocracy.1's own trigger (in_theocracy_heir_selection, the

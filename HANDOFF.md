@@ -79,6 +79,10 @@ Questions the owner hasn't answered yet:
 ## 3. State now
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
+- **AI estate pass on EU4's cadence (2026-12-15).** `preview_ai_estate_pass` (FUN_1400a00e0): the country's day of a
+  64-day cycle, then daily while the last pass acted. Each pass makes one grant, one revoke, then the best interaction.
+  It replaces the monthly six-round privileges and the daily interactions (docs/EU4_AI_TRACE.md "Estate privileges").
+  1100 days now take 71 s, down from 85. The flag (`estate_pass_active`) is not saved.
 - **History event targets; parallel missions; start-army placement trace (2026-12-15).**
   - `save_event_target_as` / `save_global_event_target_as` in country history run with the start effects. Province
     history ones go into `catalog.event_targets` at import. Both happen before on_startup. Anbennar has 24 such

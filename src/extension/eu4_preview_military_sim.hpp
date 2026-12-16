@@ -2768,7 +2768,6 @@ inline void preview_ai_maintenance(preview_catalog& catalog, unsigned player) {
 		k.naval_maintenance = naval;
 	}
 }
-inline void preview_ai_privileges(preview_catalog& catalog, unsigned player); // eu4_preview_events.hpp
 inline void preview_ai_advisors(preview_catalog& catalog, unsigned player); // eu4_preview_advisors.hpp
 inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool start); // eu4_preview_trade.hpp
 inline void preview_ai_faction_boost(preview_catalog& catalog, unsigned player); // eu4_preview_events.hpp
@@ -2789,7 +2788,6 @@ inline void preview_advance_ai(preview_catalog& catalog, unsigned player, glm::v
 	{ const preview_clock_profile _p("advance_ai: protect_trade"); preview_ai_protect_trade(catalog, player); }
 	{ const preview_clock_profile _p("advance_ai: faction_boost"); preview_ai_faction_boost(catalog, player); }
 	{ const preview_clock_profile _p("advance_ai: maintenance"); preview_ai_maintenance(catalog, player); }
-	{ const preview_clock_profile _p("advance_ai: privileges"); preview_ai_privileges(catalog, player); }
 	{ const preview_clock_profile _p("advance_ai: advisors"); preview_ai_advisors(catalog, player); }
 	{ const preview_clock_profile _p("advance_ai: merchants"); preview_ai_merchants(catalog, player, false); }
 	const auto men = [&](preview_army const& army) {

@@ -7628,28 +7628,6 @@ inline preview_catalog::crown_land_interaction const* preview_ai_pick_crown_land
 	}
 	return best;
 }
-inline void preview_ai_crown_land_interactions(preview_catalog& catalog, unsigned player) {
-	const int year = int((catalog.start_days + catalog.today) / 365);
-	const int today = int(catalog.today);
-	std::vector<unsigned> ids;
-	for(unsigned id = 1; id < catalog.countries.size(); ++id)
-		if(!preview_human(catalog, id, player) && catalog.countries[id].owned && !catalog.countries[id].estate_keys.empty()) ids.push_back(id);
-	using pick_t = preview_catalog::crown_land_interaction const*;
-	preview_parallel_picks<pick_t>(ids,
-		[&](unsigned id) { return preview_ai_pick_crown_land_interaction(catalog, id, player, year, today); },
-		[&](unsigned id, pick_t best) {
-			// cooldown_months x (1 + estate_interaction_cooldown_modifier, modifier 0x206).
-			const double cooldown = 30.0 * best->cooldown_months * std::max(0.0, 1.0 + preview_country_modifier(catalog.countries[id], "estate_interaction_cooldown_modifier"));
-			catalog.countries[id].interaction_ready[best->key] = today + int(cooldown);
-			if(best->effect) {
-				// The day and a dice for the effect (summon_the_diet's random_list: 9 in 10 AIs auto-complete the agenda).
-				std::mt19937 random(uint32_t(today) * 7919u + id + preview_seed_salt);
-				preview_effect_context ctx{&catalog, id, preview_day(today), year, &catalog.pending_events};
-				ctx.random = &random;
-				preview_run_effects(*catalog.event_documents[best->document], best->effect, ctx);
-			}
-		});
-}
 // One round of a country's privilege pass (below): the privilege it grants and the one it revokes, either may be none.
 // Only reads the catalog.
 inline std::pair<preview_catalog::privilege_def const*, preview_catalog::privilege_def const*> preview_ai_privilege_round(
@@ -7707,6 +7685,62 @@ inline std::pair<preview_catalog::privilege_def const*, preview_catalog::privile
 		if(score < worst_score && preview_can_revoke_privilege(catalog, id, def)) { worst_score = score; worst = &def; }
 	}
 	return {best, worst};
+}
+// The AI's daily estate pass (eu4.exe ai.cpp FUN_1400a00e0), for countries with provinces that the AI runs:
+// - it runs when (days since year 0) mod 64 equals the country's index mod 64 (that sets the AI's flag +0x3a), and on
+//   every later day while the flag is set (the save index is Mercator's id - 1);
+// - one privilege round: the best grant above the threshold, and the lowest-scoring revoke (preview_ai_privilege_round);
+// - then the crown land interaction with the highest ai_will_do above ESTATE_INTERACTION_THRESHOLD
+//   (preview_ai_pick_crown_land_interaction), carried out;
+// - a pass that grants, revokes and finds no interaction clears the flag.
+// The passes are picked on all cores (preview_parallel_picks) and applied in country order.
+inline void preview_ai_estate_pass(preview_catalog& catalog, unsigned player) {
+	const int days = catalog.start_days + int(catalog.today);
+	const int year = days / 365;
+	const int today = int(catalog.today);
+	using def_ptr = preview_catalog::privilege_def const*;
+	using interaction_ptr = preview_catalog::crown_land_interaction const*;
+	struct pick {
+		def_ptr best = nullptr, worst = nullptr;
+		interaction_ptr interaction = nullptr;
+		explicit operator bool() const { return best || worst || interaction; }
+	};
+	std::vector<unsigned> ids;
+	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
+		auto& c = catalog.countries[id];
+		if(preview_human(catalog, id, player) || id == catalog.rolled_player || !c.owned || c.estate_keys.empty()) continue;
+		if(int((id - 1) % 64) == days % 64) c.estate_pass_active = true;
+		if(c.estate_pass_active) ids.push_back(id);
+	}
+	std::vector<char> acted(catalog.countries.size());
+	const auto interaction_apply = [&](unsigned id, interaction_ptr best) {
+		// cooldown_months x (1 + estate_interaction_cooldown_modifier, modifier 0x206).
+		const double cooldown = 30.0 * best->cooldown_months * std::max(0.0, 1.0 + preview_country_modifier(catalog.countries[id], "estate_interaction_cooldown_modifier"));
+		catalog.countries[id].interaction_ready[best->key] = today + int(cooldown);
+		if(best->effect) {
+			// The day and a dice for the effect (summon_the_diet's random_list: 9 in 10 AIs auto-complete the agenda).
+			std::mt19937 random(uint32_t(today) * 7919u + id + preview_seed_salt);
+			preview_effect_context ctx{&catalog, id, preview_day(today), year, &catalog.pending_events};
+			ctx.random = &random;
+			preview_run_effects(*catalog.event_documents[best->document], best->effect, ctx);
+		}
+	};
+	preview_parallel_picks<pick>(ids,
+		[&](unsigned id) {
+			pick r;
+			std::tie(r.best, r.worst) = preview_ai_privilege_round(catalog, id, preview_ai_power_needs(catalog, id), year);
+			if(!r.best && !r.worst) r.interaction = preview_ai_pick_crown_land_interaction(catalog, id, player, year, today);
+			return r;
+		},
+		[&](unsigned id, pick r) {
+			acted[id] = 1;
+			if(r.best) preview_grant_privilege(catalog, id, *r.best);
+			if(r.worst) preview_revoke_privilege(catalog, id, *r.worst);
+			// The interaction is chosen after the grant and the revoke, from the state they leave.
+			if(r.best || r.worst) r.interaction = preview_ai_pick_crown_land_interaction(catalog, id, player, year, today);
+			if(r.interaction) interaction_apply(id, r.interaction);
+		});
+	for(const auto id : ids) if(!acted[id]) catalog.countries[id].estate_pass_active = false;
 }
 inline void preview_ai_privileges(preview_catalog& catalog, unsigned player) {
 	// The interactions run in the same daily pass as the grants (FUN_1400a00e0), so a land seizure on the first day comes
