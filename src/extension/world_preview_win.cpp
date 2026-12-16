@@ -8399,22 +8399,37 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						break;
 					}
 				}
-				// A war with England (France when the owner is England), then march on the nearest of its armies.
+				// A war with England (France when the owner is England), then march on the nearest of its armies. When none can
+				// be reached by land (England's 1444 armies stand in England, as in the 1444 save), the war is on the owner of
+				// the nearest land army the study army can reach whose owner holds two forts or more instead.
 				const auto tag = catalog.countries[owner].tag;
-				const auto enemy_tag = tag == "ENG" ? std::string("FRA") : std::string("ENG");
-				const auto enemy = unsigned(std::ranges::find(catalog.countries, enemy_tag, &preview_country::tag) - catalog.countries.begin());
-				data.catalog.wars.push_back({{owner}, {enemy}, L"Army study war"});
+				auto enemy_tag = tag == "ENG" ? std::string("FRA") : std::string("ENG");
+				auto enemy = unsigned(std::ranges::find(catalog.countries, enemy_tag, &preview_country::tag) - catalog.countries.begin());
 				const auto map_size = view.map_size_texels();
 				int target = -1;
 				size_t best = SIZE_MAX;
 				auto const& here = catalog.armies[size_t(own_army)];
-				for(size_t i = 0; i < catalog.armies.size(); ++i) {
-					auto const& other = catalog.armies[i];
-					if(other.owner != enemy || other.navy || other.units.empty()) continue;
-					const auto path = preview_find_path(catalog, here.location, other.location, false, map_size);
-					if(!path.empty() && path.size() < best) { best = path.size(); target = int(i); }
+				const auto nearest_army = [&](auto&& wanted) {
+					for(size_t i = 0; i < catalog.armies.size(); ++i) {
+						auto const& other = catalog.armies[i];
+						if(!wanted(other.owner) || other.navy || other.units.empty()) continue;
+						const auto path = preview_find_path(catalog, here.location, other.location, false, map_size);
+						if(!path.empty() && path.size() < best) { best = path.size(); target = int(i); }
+					}
+				};
+				nearest_army([&](unsigned who) { return who == enemy; });
+				if(target < 0) {
+					// A country with at least two forts, so one is left for the assault after the siege.
+					std::vector<int> forts(catalog.countries.size());
+					for(size_t p = 1; p < catalog.controllers.size() && p < catalog.fort_levels.size(); ++p)
+						if(catalog.fort_levels[p] && catalog.controllers[p] < forts.size()) ++forts[catalog.controllers[p]];
+					nearest_army([&](unsigned who) { return who && who != owner && who != catalog.rebel_country && who < forts.size() && forts[who] >= 2; });
+					if(target < 0) throw std::runtime_error("No land army reachable for the army study");
+					enemy = catalog.armies[size_t(target)].owner;
+					enemy_tag = catalog.countries[enemy].tag;
 				}
-				if(target < 0) throw std::runtime_error("No reachable enemy army for the army study");
+				data.catalog.wars.push_back({{owner}, {enemy}, L"Army study war"});
+				study_report << "study_enemy=" << enemy_tag << "\n";
 				// The enemy stands still: it should not walk away while we march on it.
 				preview_order_move(data.catalog, unsigned(own_army), catalog.armies[size_t(target)].location, map_size);
 				study_report << "march_from=" << here.location << " to=" << catalog.armies[size_t(target)].location << " steps=" << best << "\n";

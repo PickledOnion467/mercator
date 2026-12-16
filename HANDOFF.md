@@ -317,8 +317,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   those buttons keep their GUI click sound. No music.
 - `MERCATOR_SOUND_LOG=<file>` logs every sound asked for, also in silent hidden-window runs. The army study
   (`MERCATOR_ARMY_STUDY=236 MERCATOR_ARMY_PANEL=1 MERCATOR_DECLARE_STUDY=1 MERCATOR_DIPLO_STUDY=1`) logs new_alert,
-  army_click x2, declarewar and peace_accepted. That study then stops at "No reachable enemy army for the army study"
-  (183 the same, 87 at the selection check); on failure the report holds only the error. Not investigated.
+  army_click x2, declarewar and peace_accepted. On failure the study's report holds only the error.
+- The army study's march (MERCATOR_ARMY_PANEL=1) wanted an English army reachable by land from Paris. England's 1444
+  land armies stand in England (236 and 238; the England1444 save's are at 236 and 4374), so it failed. It now falls
+  back to the nearest reachable land army whose owner holds two or more forts (Burgundy from 183), and runs to the end.
 - **Recruit General** (military view `military_button_recruit_general`, `preview_recruit_general` in
   eu4_preview_events.hpp). From eu4.exe:
   - Cost: PS_BUY_GENERAL x (1 + leader_cost + general_cost), finished with all_power_cost (FUN_140951980 type 3).
