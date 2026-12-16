@@ -106,6 +106,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Truce map mode (2026-12-16)** (button 9, case 9): the player blue; countries in truce with it from
   NGraphics TRUCE_LENGTH_MIN (1, 0.75, 0) towards TRUCE_LENGTH_MAX (1, 0, 0) by days left / MAX_NUM_YEAR_OF_TRUCE_FOR_MAPMODE
   (15) years (globals 14233e924-940 traced to those defines); others grey.
+- **Opinion map mode (2026-12-16)** (button 7, case 7): the player blue; others by their opinion of the player o
+  (middle of preview_opinion_range), k = 1 - |o| x 0.005: o > 0 (k, 1, 0), else (1, k, 0). Not done: EU4's toggle to
+  the player's opinion of them. 1 ms for all countries. The interface GPU test's timeout is now 120 s: its map-mode
+  captures had taken it to 49-56 s against 60.
 - **Prosperity (2026-12-16).** preview_prosperity_month, after devastation, from eu4.exe's state update FUN_140abbf00
   (states.cpp). Per state (catalog.states keys, the owner's provinces in the area), 0..100: with stability >= 1 and no
   devastation, a d20 under ADM + DIP + MIL adds PROSPERITY_INCREASE_SIZE + local_prosperity_growth (summed over the

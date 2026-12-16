@@ -4177,6 +4177,20 @@ struct preview {
 		return eu4_float_color(lerp("NGraphics.TRUCE_LENGTH_MIN_R", "NGraphics.TRUCE_LENGTH_MAX_R", 1.0, 1.0),
 			lerp("NGraphics.TRUCE_LENGTH_MIN_G", "NGraphics.TRUCE_LENGTH_MAX_G", 0.75, 0.0), lerp("NGraphics.TRUCE_LENGTH_MIN_B", "NGraphics.TRUCE_LENGTH_MAX_B", 0.0, 0.0));
 	}
+	// EU4's opinion map mode (button GFX_mapmode_opinion): case 7 of FUN_1412f0b40, body 0x1412f6f68. The player (0, 0, 1);
+	// another owner by o, its opinion of the player (the owner's cached opinions, country +0x2380, at the player's index;
+	// a UI toggle, the vtable +0x40 check on 0x1423494e8, swaps in the player's opinion of the owner: not done): k = 1 -
+	// |o| x 0.005 (141dc14e8); o > 0 (k, 1, 0), else (1, k, 0). Mercator takes the middle of preview_opinion_range.
+	uint32_t opinion_color(unsigned owner, std::vector<std::vector<uint16_t>> const* owned = nullptr) const {
+		auto const& catalog = data.catalog;
+		const unsigned player = frontend.playing_country();
+		if(!player || !owner) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		if(owner == player) return eu4_float_color(0.f, 0.f, 1.f);
+		const auto range = preview_opinion_range(catalog, owner, player, owned);
+		const float o = range ? float(int((range->first + range->second) / 2.0)) : 0.f;
+		const float k = 1.f - std::abs(o) * 0.005f;
+		return o > 0.f ? eu4_float_color(k, 1.f, 0.f) : eu4_float_color(1.f, k, 0.f);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
@@ -4187,7 +4201,7 @@ struct preview {
 			map_mode != preview_map_mode::local_autonomy && map_mode != preview_map_mode::fort_level && map_mode != preview_map_mode::unrest &&
 			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states &&
 			map_mode != preview_map_mode::manpower && map_mode != preview_map_mode::trade_value && map_mode != preview_map_mode::rivals &&
-			map_mode != preview_map_mode::truce)) return;
+			map_mode != preview_map_mode::truce && map_mode != preview_map_mode::opinion)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4209,7 +4223,20 @@ struct preview {
 				supply_high = std::max(supply_high, supply[id]);
 			}
 		}
+		// The opinion mode's colour per owner, computed once.
+		std::vector<uint32_t> opinion_colors;
+		if(map_mode == preview_map_mode::opinion) {
+			std::vector<std::vector<uint16_t>> owned(catalog.countries.size());
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+				if(catalog.owners[p] && catalog.owners[p] < owned.size()) owned[catalog.owners[p]].push_back(uint16_t(p));
+			opinion_colors.assign(catalog.countries.size(), eu4_float_color(0.5f, 0.5f, 0.5f));
+			for(unsigned c = 1; c < catalog.countries.size(); ++c) if(!owned[c].empty()) opinion_colors[c] = opinion_color(c, &owned);
+		}
 		for(size_t id = 1; id < catalog.owners.size() && id < colors.size(); ++id) {
+			if(map_mode == preview_map_mode::opinion) {
+				if(catalog.owners[id] && catalog.owners[id] < opinion_colors.size()) colors[id] = opinion_colors[catalog.owners[id]];
+				continue;
+			}
 			// EU4's manpower map mode (button GFX_mapmode_manpower): case 0x37 of FUN_1412f0b40, body 0x1412f8ca0. A land
 			// province's manpower (FUN_140a0b740, thousands) / 5 (141dc17f4) on FUN_141513bf0's red-yellow-green ramp;
 			// impassable 0.37. Not done: with a selection of kind 2 the mode keeps only that selection's owner's provinces.
@@ -10203,6 +10230,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										"The truce map mode's colours are wrong");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-truce.bmp"));
 									cat.truces = saved_truces;
+								}
+								// Opinion: France blue, England by its opinion of France.
+								view.select_map_mode(preview_map_mode::opinion);
+								view.draw();
+								{
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									auto const& opinion_palette = cat.palettes[unsigned(preview_map_mode::opinion) - 2];
+									require(opinion_palette[paris] == view.eu4_float_color(0.f, 0.f, 1.f) && opinion_palette[english] == view.opinion_color(unsigned(england)),
+										"The opinion map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-opinion.bmp"));
 								}
 								view.select_map_mode(preview_map_mode::political);
 								cat.province_devastation[*rouen] = saved_devastation;
