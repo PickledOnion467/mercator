@@ -2272,6 +2272,13 @@ int main(int argc, char** argv) {
 			auto const& pool = catalog.countries[1].advisor_pool;
 			expect(pool.size() == 1 && pool[0].religion == "sunni" && pool[0].culture == "french",
 				"define_advisor did not resolve event_target:wrong_religion_province to the province's religion");
+			// has_saved_global_event_target (Anbennar's Raj vizier cohesion gate), in country and province scopes.
+			const auto targets = mercator::eu4::script::parse(
+				"a = { has_saved_global_event_target = wrong_religion_province } b = { has_saved_global_event_target = missing_target }");
+			const auto first = targets.nodes[0].first_child, second = targets.nodes[first].next_sibling;
+			expect(preview_eval_trigger(targets, first, {&catalog, 1, 1444}) == true && preview_eval_trigger(targets, second, {&catalog, 1, 1444}) == false &&
+				preview_eval_trigger(targets, first, {&catalog, 1, 1444, 2}) == true,
+				"has_saved_global_event_target did not read the saved targets");
 		}
 		// Colonial nations (preview_colonial_nations_month): more than MAX_CROWN_COLONIES (4) cored overseas cities in one
 		// colonial region make one in the first dormant slot, a subject of the colonizer; later cities there join it.

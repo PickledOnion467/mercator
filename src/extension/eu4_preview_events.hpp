@@ -2198,6 +2198,9 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		if(node.key == "has_dlc"sv) return std::ranges::find(catalog.active_dlcs, value) != catalog.active_dlcs.end();
 		if(node.key == "is_year"sv) return scope.year >= int(number());
 		if(node.key == "has_global_flag"sv) return catalog.global_flags.contains(value);
+		// has_saved_global_event_target = name: a global target under that name exists (Anbennar's Raj vizier cohesion). Mercator
+		// keeps chain-local targets in the same map, so has_saved_event_target is left undecided.
+		if(node.key == "has_saved_global_event_target"sv) return catalog.event_targets.contains(value);
 		if(node.key == "current_age"sv) return !catalog.current_age_key.empty() ? std::optional<bool>(catalog.current_age_key == value) : std::nullopt;
 		return std::nullopt;
 	}
@@ -2364,6 +2367,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		return count >= number();
 	}
 	if(node.key == "has_global_flag"sv) return catalog.global_flags.contains(value);
+	if(node.key == "has_saved_global_event_target"sv) return catalog.event_targets.contains(value); // see the province branch
 	// Relations: allies, marriages, wars, subjects (scope words or tags).
 	if(node.key == "alliance_with"sv || node.key == "marriage_with"sv || node.key == "war_with"sv || node.key == "is_subject_of"sv || node.key == "overlord_of"sv ||
 			node.key == "guaranteed_by"sv) {
