@@ -233,7 +233,7 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   province). Shields: the player left, the message's other country right (Mercator's choice). Land battle popups fill USNUM/USLOSS/THEIRNUM/THEIRLOST/OTHER/OTHERRESULT (men left plus
   losses). Siege popups fill TIME (days since the siege began), REASON (SIEGE_ASSAULT if stormed, else SIEGE_DEFEAT),
   WINNER and RESDESC (KILL after an assault, else LIVE; pairing Mercator's). Naval popups fill SHIPS/THEIRSHIP, CAPTURE (a number), WINNER (adjective), OTHER, OTHERRESULT.
-  No decorations yet. Not done: the
+  Header and footer decorations drawn (the footer's y = -280 read as 280). Not done: the
   other messagetypes.txt types with log = yes. The filter checkboxes work: the five category buttons hide by
   messagetypes.txt msg_icontype (combat, diplo, gov, trade, event; inferred from the sprite names, EU4's mapping is
   not traced), logfilter_me hides the player's own lines; logfilter_interesting/other are drawn, with nothing behind

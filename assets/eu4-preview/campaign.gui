@@ -18483,8 +18483,8 @@ guiTypes = {
 		# EU4's DefaultPopup (interface/eu3dialog.gui, eu3dialogtype, CENTER at (-225, -160), 500 x 320): a message whose
 		# messagetypes.txt type has popup = yes, for the campaign country, oldest first. Header, Line1 .. Line6 and CenterOK
 		# from that file; Line6 wraps (its texts run past 460 px). LeftShield is the player's, RightShield the message's other
-		# country (Mercator's choice; none for messages without one). Not drawn: the header and footer decorations
-		# and the Settings button. A message with a province shows AgreeButton (_BTN2) and DeclineButton (_BTN3, "Go to") in
+		# country (Mercator's choice; none for messages without one). Not drawn: the
+		# Settings button. A message with a province shows AgreeButton (_BTN2) and DeclineButton (_BTN3, "Go to") in
 		# place of CenterOK (eu4.exe FUN_1408c7790; its condition is taken to be the province).
 		containerWindowType = {
 			name = "message_popup"
@@ -18498,6 +18498,11 @@ guiTypes = {
 				position = { x = 0 y = 0 }
 				size = { x = 500 y = 320 }
 				spriteType = "SandboxFloaterBackground"
+			}
+			iconType = {
+				name = "message_popup_footer_decoration"
+				position = { x = -3 y = 280 } # eu3dialog.gui gives y = -280; read as 280, the 37 px frame closing the 320 px window
+				spriteType = "gfx_footer_decoration"
 			}
 			iconType = {
 				name = "message_popup_band"
@@ -18520,6 +18525,11 @@ guiTypes = {
 				mercator_style = "masked_shield"
 				mercator_shield = "standarddialogshield"
 				mercator_when = "message_popup_right_tag"
+			}
+			iconType = {
+				name = "message_popup_header_decoration"
+				position = { x = -16 y = -60 }
+				spriteType = "gfx_header_decoration"
 			}
 			instantTextBoxType = {
 				name = "message_popup_header"
