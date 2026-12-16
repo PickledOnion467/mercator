@@ -2061,6 +2061,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			"DETSIEG_NOTENOUGH", "EStopMissionReason_Retreating", "RECRUIT_GENERAL_IRO", "RECRUIT_GENERAL_DRO", "LEADER", "LEADER_ASSIGNED_TO_UNIT", "SELECT_LEADER", "SELECT_LEADER_IN_COMBAT", "NO_SELECT_LEADER_SHIP", "SELECT_LEADER_IN_HOSTILE_TERRITORY", "NO_LEADER", "BACK", "DISMISS", "CV_MILITARY_DISMISS_LEADER_NOTCOMM", "CV_MILITARY_DETACH", "CV_MILITARY_DETACH_LEADER_NOATTACHED"})
 			catalog.event_texts.try_emplace(key);
 		catalog.event_texts.try_emplace("HEADER_DECISIONS"); // the decisions page title ("Decisions and Policies")
+		// The province window's great project entries (eu4_preview_great_projects.hpp, FUN_141399a20 / FUN_14139ac40 / FUN_14139a460).
+		for(const char* key : {"LEDGER_GREAT_PROJECTS", "MONUMENT_TYPE_NAME", "CANAL_TYPE_NAME", "TIER_0_DESCRIPTION", "TIER_1_DESCRIPTION",
+				"TIER_2_DESCRIPTION", "TIER_3_DESCRIPTION", "WORSE_TIER_DESCRIPTION", "MATCHING_TIER_DESCRIPTION", "BETTER_TIER_DESCRIPTION",
+				"DOESNT_EXIST_TIER_DESCRIPTION", "UPGRADE_GREAT_PROJECT_COST", "CANNOT_UPGRADE_GREAT_PROJECT_ALREADY_AT_MAX", "SPEND_MONEY_TO_BOOST_PROGRESS",
+				"SPEND_MANPOWER_TO_BOOST_PROGRESS", "SHIFT_SPEND_MONEY_TO_BOOST_PROGRESS", "SHIFT_SPEND_MANPOWER_TO_BOOST_PROGRESS",
+				"CANNOT_SPEND_MONEY_TO_BOOST_PROGRESS_NOT_ENOUGH_CASH", "CANNOT_SPEND_MANPOWER_TO_BOOST_PROGRESS_NOT_ENOUGH_MANPOWER",
+				"CANNOT_BOOST_PROGRESS_NO_CONSTRUCTION", "CANNOT_BOOST_PROGRESS_FINISHED", "MOVE_GREAT_PROJECT", "GREAT_PROJECT_UPGRADE_CONSTRUCTION_DESC",
+				"CANCEL_GREAT_PROJECT_UPGRADE"})
+			catalog.event_texts.try_emplace(key);
 		catalog.event_texts.try_emplace("ARMY_LEADER_LABEL"); // the military view's "Army: $CURR$/$FREE$$MISSION$"
 		catalog.event_texts.try_emplace("NAVY_LEADER_LABEL");
 		catalog.event_texts.try_emplace("UNIT_TECH"); // the military view's "<group> Unit Tech"
@@ -2152,6 +2161,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					preview_catalog::great_project_def def;
 					def.document = document_index;
 					preview_read_great_project(document, top, def);
+					catalog.event_texts.try_emplace(document.nodes[top].key); // its name, for the province window
 					catalog.great_project_defs.insert_or_assign(document.nodes[top].key, std::move(def));
 				}
 				unsigned start = 0;

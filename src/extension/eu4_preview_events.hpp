@@ -9595,14 +9595,15 @@ inline std::string preview_state_sound(preview_catalog const& catalog, unsigned 
 // One common/great_projects entry into its definition (eu4.exe's parser FUN_1407d3bd0 for the tiers): every field is
 // read from the file, so a mod's projects and changed vanilla ones load as vanilla's.
 inline void preview_read_great_project(mercator::eu4::script::Document const& document, uint32_t top, preview_catalog::great_project_def& def) {
-	// A script value's base (`months = N` / `factor = N` directly in the block). Its conditional entries
-	// (FUN_1407d6a50 / FUN_1407d7430 scale the base by each entry whose triggers hold) are not read: vanilla
-	// has none.
+	// A script value's base, as its reader FUN_1408be8c0 stores it: `factor = N` as is; `days = N`, `months = N` as
+	// 30 days, `years = N` as 365 days. Its `modifier = { factor triggers }` entries (FUN_1407d6a50 / FUN_1407d7430
+	// scale the base by each whose triggers hold) are not read: vanilla has none.
 	const auto base_of = [&](uint32_t block, std::string_view field) {
 		for(auto c = document.nodes[block].first_child; c; c = document.nodes[c].next_sibling)
 			if(!document.nodes[c].block && document.nodes[c].key == field) return std::atof(document.nodes[c].value.c_str());
 		return 0.0;
 	};
+	const auto days_of = [&](uint32_t block) { return base_of(block, "days") + 30.0 * base_of(block, "months") + 365.0 * base_of(block, "years"); };
 	for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
 		auto const& n = document.nodes[f];
 		if(!n.block) {
@@ -9617,7 +9618,7 @@ inline void preview_read_great_project(mercator::eu4::script::Document const& do
 		else if(n.key == "build_trigger") def.build_trigger = f;
 		else if(n.key == "on_built") def.on_built = f;
 		else if(n.key == "on_destroyed") def.on_destroyed = f;
-		else if(n.key == "time") def.build_months = base_of(f, "months");
+		else if(n.key == "time") def.build_days = days_of(f);
 		else if(n.key.size() == 6 && n.key.starts_with("tier_") && n.key[5] >= '0' && n.key[5] <= '3') {
 			const size_t t = size_t(n.key[5] - '0');
 			for(auto part = n.first_child; part; part = document.nodes[part].next_sibling) {
@@ -9627,7 +9628,7 @@ inline void preview_read_great_project(mercator::eu4::script::Document const& do
 				else if(k == "area_modifier") def.area_modifiers[t] = preview_modifiers_of(document, part);
 				else if(k == "region_modifier") def.region_modifiers[t] = preview_modifiers_of(document, part);
 				else if(k == "country_modifiers") def.country_modifiers[t] = preview_modifiers_of(document, part);
-				else if(k == "upgrade_time") def.upgrade_months[t] = base_of(part, "months");
+				else if(k == "upgrade_time") def.upgrade_days[t] = days_of(part);
 				else if(k == "cost_to_upgrade") def.upgrade_cost[t] = base_of(part, "factor");
 				else if(k == "on_upgraded") def.on_upgraded[t] = part;
 				else if(k == "conditional_modifier") {

@@ -1510,6 +1510,23 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::great_project_upgrade:
+		case preview_ui_action::great_project_boost:
+			// A great project row's build_upgrade_button (preview_start_great_project_upgrade), use_money_to_boost_button
+			// (argument: the row) or use_manpower_to_boost_button (the row + 100); shift repeats a boost up to 5 times
+			// (FUN_14026b8e0). Rows count the province's projects from 1.
+			if(const auto player = frontend.playing_country(); player && selected && selected < data.catalog.province_profiles.size()) {
+				auto const& projects = data.catalog.province_profiles[selected].great_projects;
+				const bool manpower = target.argument > 100;
+				const size_t row = size_t(target.argument % 100);
+				if(row >= 1 && row <= projects.size()) {
+					const std::string key = projects[row - 1].first;
+					if(target.action == preview_ui_action::great_project_upgrade) preview_start_great_project_upgrade(data.catalog, unsigned(player), uint16_t(selected), key);
+					else preview_boost_great_project(data.catalog, unsigned(player), uint16_t(selected), key, manpower, GetKeyState(VK_SHIFT) < 0 ? 5 : 1);
+				}
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::idea_abandon:
 			// EU4's abandon_idea_button on a chosen group (preview_abandon_idea_group).
 			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
@@ -2545,6 +2562,7 @@ struct preview {
 		{ const preview_clock_profile _p("expire_country_modifiers"); preview_expire_country_modifiers(sim, sim_date.value); } // timed country modifiers run out
 		{ const preview_clock_profile _p("great_project_modifiers"); preview_great_project_modifiers(sim, int(sim_date.to_ymd(state.start_date).year)); } // monuments' tier modifiers for their owners
 		sim.today = preview_day(sim_date.value);
+		preview_advance_great_projects(sim); // great project upgrades whose end date has come raise their tier
 		{ const preview_clock_profile _p("place_historical_advisors"); preview_place_historical_advisors(sim, int(sim_date.value)); } // history/advisors join pools
 		{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(sim, event_dice); } // natural deaths of rulers and heirs, heir births
 		{ const preview_clock_profile _p("advance_leaders"); preview_advance_leaders(sim); } // leader deaths (FUN_140868e80)
@@ -3221,7 +3239,6 @@ struct preview {
 			{ const preview_clock_profile _p("advance_loans"); preview_advance_loans(sim); } // interest, loans due, loans for a negative treasury
 			if(preview_advance_coring(sim)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); } // cores finished: less overextension
 			if(preview_advance_construction(sim)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); } // buildings finished
-			preview_advance_great_projects(sim); // great project upgrades count down; finished ones raise their tier
 			{ const preview_clock_profile _p("pay_advisors"); preview_pay_advisors(sim, sim_date.to_ymd(state.start_date).year); } // advisor salaries
 			{ const preview_clock_profile _p("advisors_month"); preview_advisors_month(sim, int(sim.today), event_dice); } // advisors die
 			{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(sim, int(sim.today), event_dice); } // new advisors appear
@@ -7385,8 +7402,6 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			return 0;
 		}
 #endif
-		// A launch with no capture opens on EU4's main menu; captures and tests start in the country selection.
-		if(frontend_ui && !verify) view.open_main_menu();
 		wchar_t refraction_setting[2]{};
 		if(eu4 && GetEnvironmentVariableW(L"MERCATOR_WATER_REFRACTION", refraction_setting, 2) == 1) {
 			view.refraction.source_shading = refraction_setting[0] == L'2';
@@ -7648,7 +7663,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 #ifdef MERCATOR_EU4_PREVIEW
 		if(frontend_ui) {
 			campaign_start_setup();
+			// A launch with no capture opens on EU4's main menu; captures and tests start in the country selection. It opens
+			// after the loading's fit and view setup above, which would otherwise replace the menu camera (NFrontend) with the
+			// whole flat map, and after the terrain has loaded, so the menu shows the terrain map mode.
+			if(!verify) view.open_main_menu();
 			start_tag_campaign(true);
+			// MERCATOR_LAUNCH_CAPTURE=<file.bmp>: the first frame of a normal launch (the main menu, or the MERCATOR_START_TAG
+			// campaign), saved, then exit: checks what a player sees on launch without a desktop (with MERCATOR_HIDDEN_WINDOW).
+			if(wchar_t launch_capture[512] = {}; !verify && GetEnvironmentVariableW(L"MERCATOR_LAUNCH_CAPTURE", launch_capture, DWORD(std::size(launch_capture)))) {
+				view.draw();
+				view.draw();
+				glFinish();
+				view.capture(launch_capture);
+				return 0;
+			}
 			// MERCATOR_CLOCK_PROFILE=<days>: run that many days through update_calendar at full speed and write the time each step
 			// took (milliseconds, totals) to stderr.
 			if(char days_text[16] = {}; GetEnvironmentVariableA("MERCATOR_CLOCK_PROFILE", days_text, sizeof(days_text))) run_clock_days(days_text);
@@ -10499,6 +10527,32 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								view.draw();
 								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-area-prosperity.bmp"));
 								view.activate_ui({preview_ui_action::area_view, 0});
+								// The province window's great projects (provinceview.gui great_projects_window): one row per project in
+								// Paris, the upgrade started from the first row's button with its price paid, its progress bar shown.
+								{
+									auto const& paris_projects = cat.province_profiles[paris].great_projects;
+									view.draw();
+									require(view.frontend.great_project_rows.size() == paris_projects.size(), "The province window does not list each great project");
+									if(!paris_projects.empty() && paris_projects.front().second < 3) {
+										auto& treasury = cat.countries[france].military.treasury;
+										const double saved_treasury = treasury;
+										treasury = 100000.0;
+										const auto first = paris_projects.front().first;
+										const double price = preview_great_project_upgrade_cost(cat, unsigned(france), uint16_t(paris), first, paris_projects.front().second + 1);
+										view.activate_ui({preview_ui_action::great_project_upgrade, 1});
+										require(preview_great_project_upgrading(cat, uint16_t(paris), first) && treasury == 100000.0 - price,
+											"The great project upgrade button did not start a paid upgrade");
+										view.activate_ui({preview_ui_action::great_project_boost, 1});
+										view.draw();
+										auto const& gp_row = view.frontend.great_project_rows.front();
+										require(std::ranges::any_of(gp_row, [](auto const& f) { return f.first == "row_gp_upgrading"; }),
+											"The great project row does not show the upgrade under way");
+										std::fprintf(stderr, "great projects paris=%zu first=%s price=%.3f treasury=%.3f\n", paris_projects.size(), first.c_str(), price, treasury);
+										view.capture(capture.parent_path() / (capture.stem().wstring() + L"-great-projects.bmp"));
+										std::erase_if(cat.great_project_upgrades, [&](auto const& u) { return u.province == paris; });
+										treasury = saved_treasury;
+									}
+								}
 								// The devastation map mode: Paris's prosperous state green, a devastated province red, others grey.
 								cat.state_prosperity[key] = 100.0;
 								size_t rouen_id = 1;

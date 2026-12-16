@@ -20769,6 +20769,145 @@ guiTypes = {
 					mercator_when = "province_trade_node"
 					mercator_tooltip = "Trade node: {province_trade_node}"
 				}
+				# EU4 provinceview.gui great_projects_window at (15, -105) in buildings_window, whose general_buildings_window
+				# (1, 115) is the buildings pane here at (477, 248), its art 4 px further left: so (487, 28). The list
+				# (great_projects_list at (7, 55), 300 x 180) holds a great_project_entry per project; FUN_141399a20 fills them.
+				containerWindowType = {
+					name = "great_projects_pane"
+					position = { x = 487 y = 28 }
+					size = { x = 320 y = 240 }
+					mercator_when = "gp_shown"
+					mercator_min_viewport = { x = 1280 y = 0 }
+					iconType = {
+						name = "great_projects_window_bg"
+						position = { x = -14 y = 0 }
+						spriteType = "GFX_provinceview_great_projects_bg"
+					}
+					instantTextBoxType = {
+						name = "header_label"
+						position = { x = 16 y = 29 }
+						size = { x = 256 y = 26 }
+						font = "vic_22"
+						mercator_binding = "gp_header"
+						mercator_shadow = "yes"
+					}
+					listBoxType = {
+						name = "great_projects_list"
+						position = { x = 7 y = 55 }
+						size = { x = 300 y = 180 }
+						mercator_repeat = "great_projects"
+						clipping = "yes"
+						containerWindowType = {
+							# great_project_entry (300 x 150, the list's spacing 2)
+							name = "great_project_row"
+							position = { x = 0 y = 0 }
+							size = { x = 300 y = 152 }
+							iconType = {
+								name = "great_project_pic"
+								position = { x = 0 y = 0 }
+								mercator_sprite_binding = "row_gp_picture"
+							}
+							instantTextBoxType = {
+								name = "name_label"
+								position = { x = 17 y = 11 }
+								size = { x = 200 y = 20 }
+								font = "standard_font"
+								mercator_binding = "row_gp_name"
+								mercator_shadow = "yes"
+							}
+							guiButtonType = {
+								name = "move_button"
+								position = { x = 9 y = 28 }
+								quadTextureSprite = "GFX_great_project_level_icon_move"
+								mercator_when = "row_gp_move_shown"
+								mercator_enabled_when = "row_gp_move_ok"
+								mercator_tooltip = "{row_gp_move_tip}"
+							}
+							guiButtonType = {
+								name = "build_upgrade_button"
+								position = { x = 221 y = 7 }
+								quadTextureSprite = "GFX_great_project_level_icon_upgrade_build"
+								mercator_when = "row_gp_ours"
+								mercator_enabled_when = "row_gp_upgrade_ok"
+								mercator_action = "great_project_upgrade"
+								mercator_argument = "row"
+								mercator_tooltip = "{row_gp_upgrade_tip}"
+							}
+							guiButtonType = {
+								name = "use_money_to_boost_button"
+								position = { x = 221 y = 42 }
+								quadTextureSprite = "GFX_great_project_level_icon_upgrade_money"
+								mercator_when = "row_gp_ours"
+								mercator_enabled_when = "row_gp_money_ok"
+								mercator_action = "great_project_boost"
+								mercator_argument = "row"
+								mercator_tooltip = "{row_gp_money_tip}"
+							}
+							guiButtonType = {
+								name = "use_manpower_to_boost_button"
+								position = { x = 221 y = 77 }
+								quadTextureSprite = "GFX_great_project_level_icon_upgrade_manpower"
+								mercator_when = "row_gp_ours"
+								mercator_enabled_when = "row_gp_manpower_ok"
+								mercator_action = "great_project_boost"
+								mercator_argument = "row+100"
+								mercator_tooltip = "{row_gp_manpower_tip}"
+							}
+							iconType = {
+								name = "tier_0_icon"
+								position = { x = 5 y = 104 }
+								spriteType = "GFX_great_project_level_icon_tier_0"
+								mercator_tooltip = "{row_gp_tier0_tip}"
+							}
+							iconType = {
+								name = "tier_1_icon"
+								position = { x = 42 y = 104 }
+								spriteType = "GFX_great_project_level_icon_tier_1"
+								mercator_when = "row_gp_tier1"
+								mercator_tooltip = "{row_gp_tier1_tip}"
+							}
+							iconType = {
+								name = "tier_2_icon"
+								position = { x = 82 y = 104 }
+								spriteType = "GFX_great_project_level_icon_tier_2"
+								mercator_when = "row_gp_tier2"
+								mercator_tooltip = "{row_gp_tier2_tip}"
+							}
+							iconType = {
+								name = "tier_3_icon"
+								position = { x = 122 y = 104 }
+								spriteType = "GFX_great_project_level_icon_tier_3"
+								mercator_when = "row_gp_tier3"
+								mercator_tooltip = "{row_gp_tier3_tip}"
+							}
+							# progress_bar_window at (155, 104): the bar at (10, 19), its frame at (0, 15), the cancel button at (110, 11).
+							iconType = {
+								name = "great_project_progress"
+								position = { x = 165 y = 123 }
+								size = { x = 92 y = 9 }
+								mercator_sprite_binding = "row_gp_progress_texture"
+								mercator_progress = "row_gp_progress_fill"
+								mercator_when = "row_gp_upgrading"
+								mercator_tooltip = "{row_gp_progress_tip}"
+							}
+							iconType = {
+								name = "great_project_progress_frame"
+								position = { x = 155 y = 119 }
+								spriteType = "GFX_provinceView_morale_frame_long"
+								mercator_when = "row_gp_upgrading"
+								mercator_tooltip = "{row_gp_progress_tip}"
+							}
+							guiButtonType = {
+								name = "great_project_cancel"
+								position = { x = 265 y = 115 }
+								quadTextureSprite = "GFX_alerticon_dismiss_always"
+								mercator_when = "row_gp_upgrading"
+								mercator_enabled_when = "row_gp_cancel_ok"
+								mercator_tooltip = "{row_gp_cancel_tip}"
+							}
+						}
+					}
+				}
 				containerWindowType = {
 					name = "buildings_pane"
 					position = { x = 477 y = 248 }

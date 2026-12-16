@@ -924,7 +924,7 @@ struct preview_catalog {
 	// save's imperial_influence) and its active decree (empty: none). Not modelled: the yearly Mandate change and decrees.
 	// Great project definitions (common/great_projects) by key, read as eu4.exe's tier parser FUN_1407d3bd0 does: the
 	// script blocks (province scope, in event_documents[document]; 0: none) and per tier (tier_0 .. tier_3, records of
-	// 0x690 bytes from the definition's +0x2e8) its upgrade_time months (+0x10), cost_to_upgrade factor (+0x48),
+	// 0x690 bytes from the definition's +0x2e8) its upgrade_time in days (+0x10), cost_to_upgrade factor (+0x48),
 	// province_modifiers (+0x80), area_modifier (+0x1f0), region_modifier (+0x360), country_modifiers (+0x4d0),
 	// conditional_modifier entries (+0x640: a trigger and a modifier, added to the country's set while it holds) and
 	// on_upgraded (+0x658).
@@ -932,15 +932,16 @@ struct preview_catalog {
 	struct great_project_def {
 		uint32_t document = 0, can_use = 0, can_upgrade = 0, keep = 0, build_trigger = 0, on_built = 0, on_destroyed = 0;
 		std::string type;              // monument, canal ...
-		double build_cost = 0, build_months = 0;
+		double build_cost = 0, build_days = 0;
 		int starting_tier = 0;
 		std::array<std::vector<std::pair<std::string, double>>, 4> province_modifiers, area_modifiers, region_modifiers, country_modifiers;
 		std::array<std::vector<great_project_conditional>, 4> conditional_modifiers;
-		std::array<double, 4> upgrade_months{}, upgrade_cost{};
+		std::array<double, 4> upgrade_days{}, upgrade_cost{};
 		std::array<uint32_t, 4> on_upgraded{};
 	};
-	// A great project upgrade under way: started by its owner, it raises the tier when its months run out.
-	struct great_project_upgrade { uint16_t province = 0; std::string key; int to_tier = 0; uint16_t months_left = 0; unsigned country = 0; };
+	// A great project upgrade under way (an EU4 construction of kind 1, constructioncommands.cpp): started by its owner on
+	// `start`, it raises the tier on `end`, which the boosts bring forward.
+	struct great_project_upgrade { uint16_t province = 0; std::string key; int to_tier = 0; int start = 0, end = 0; unsigned country = 0; }; // days from the start date; a boost can move them before it
 	std::vector<great_project_upgrade> great_project_upgrades;
 	std::unordered_map<std::string, great_project_def> great_project_defs;
 	unsigned celestial_emperor = 0;

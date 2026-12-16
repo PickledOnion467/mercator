@@ -88,9 +88,17 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - months: FUN_1407d6a50 (months x (1 + 0x1f2 + 0x1f3));
   - tier change: FUN_1407d2cf0 (on_upgraded) and the add_great_project_tier effect FUN_14067efe0;
   - the repair and degradation defines are never read.
-  Chosen, not traced: paid at the start, counts down whole months, ends if the province changes hands.
-  Not done: the province-window panel, the map mode, building and moving, AI upgrades, upgrades in saves. Test:
-  mercator_sim_overrides (a synthetic mod project).
+  Upgrades are EU4 constructions (constructioncommands.cpp): an end date today + days (months stored as 30 days,
+  FUN_1408be8c0), price booked as expense 0x23 (EXPENSEGREATPROJECTS); money / manpower boosts (FUN_14026b8e0) spend
+  the NCountry.GREAT_PROJECT_*_REQUIRED_FOR_CONSTRUCTION_BOOST defines (manpower an integer define, money fixed point)
+  for *_BOOST_AMOUNT_IN_DAYS, shift up to 5. Province window: a great_projects list row per project
+  (FUN_141399a20's rules). Chosen, not traced: an upgrade ends if the province changes hands.
+  Not done: boost confirmation, cancelling, overlord upgrades in subjects, the map mode, building and moving, AI
+  upgrades, upgrades in saves. Tests: mercator_sim_overrides (a synthetic mod project), mercator_gpu_eu4_interface (Paris
+  rows, the upgrade button, -great-projects.bmp).
+- **Main menu launch view (2026-12-16):** open_main_menu now runs after the loading's fit (which had replaced the
+  NFrontend camera with the whole flat map). MERCATOR_LAUNCH_CAPTURE=<file.bmp> (with MERCATOR_HIDDEN_WINDOW=1) saves a
+  normal launch's first frame and exits.
 - **Local autonomy map mode (2026-12-16)** (button 24, case 0x18 of FUN_1412f0b40, body 0x1412fcf46, read whole): the
   player's own provinces by autonomy / 100, (2t, 1, 0) below 0.5 and (1, 1 - 2(t - 0.5), 0) above; all others 0x7f grey.
   ghidra_scripts/JumpTableScan.java dumps any case of that switch (table 0x1412fd6bc, case = button id).

@@ -38,7 +38,9 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
   - [x] Upgrading: price and months with the upgrade modifiers, can_upgrade_trigger, tier rises, on_upgraded runs
   - [x] add_great_project_tier effect (Chinese missions)
   - [x] Synthetic mod project test (mercator_sim_overrides)
-  - [ ] Province window monument panel and its upgrade button
+  - [x] Province window monument panel: every project in the province, picture, tiers, upgrade and money / manpower
+        boost buttons with EU4's tooltips, progress bar (upgrades now run in days, as eu4.exe dates them)
+  - [ ] Boost confirmation dialog, cancelling an upgrade, overlords upgrading in subjects
   - [ ] Great projects map mode
   - [ ] Building and moving projects (canals, moving monuments); AI upgrades
   - [ ] Upgrades under way are not kept in saves yet (nor are building constructions)
@@ -48,3 +50,5 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
 - [~] Rebel-held provinces show occupation stripes (REB colour 30 30 30; test added)
 - [~] Navies sail backwards (half turn now applied to ships as to land units)
 - [~] Arrow centre fill glides through each day (clock share of the day) instead of jumping daily
+- [x] Main menu on launch showed the whole flat political map: the menu opened before the loading's fit, which replaced
+      its camera. It now opens after it, on EU4's NFrontend camera over Europe in the terrain mode (checked with a hidden launch capture)

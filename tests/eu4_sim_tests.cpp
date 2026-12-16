@@ -2770,8 +2770,8 @@ int main(int argc, char** argv) {
 			auto const& doc = *catalog.event_documents[0];
 			preview_catalog::great_project_def def;
 			preview_read_great_project(doc, doc.nodes[0].first_child, def);
-			expect(def.type == "monument" && def.build_cost == 700 && def.build_months == 40 && def.upgrade_cost[2] == 600 &&
-				def.upgrade_months[3] == 24 && def.area_modifiers[1].size() == 1 && def.region_modifiers[1].size() == 1 &&
+			expect(def.type == "monument" && def.build_cost == 700 && def.build_days == 1200 && def.upgrade_cost[2] == 600 &&
+				def.upgrade_days[3] == 720 && def.area_modifiers[1].size() == 1 && def.region_modifiers[1].size() == 1 &&
 				def.conditional_modifiers[1].size() == 2 && def.on_upgraded[1] && def.can_upgrade, "a modded great project was not read whole");
 			catalog.great_project_defs["modded_spire"] = def;
 			catalog.province_profiles[1].great_projects = {{"modded_spire", 0}};
@@ -2781,12 +2781,24 @@ int main(int argc, char** argv) {
 			catalog.province_profiles[1].local_great_project_upgrade_cost = -0.25;
 			owner.start_modifiers["great_project_upgrade_time"] = 0.5;
 			expect(preview_great_project_upgrade_cost(catalog, 1, 1, "modded_spire", 1) == 150.0 &&
-				preview_great_project_upgrade_months(catalog, 1, 1, "modded_spire", 1) == 9, "the upgrade price or time ignores the modifiers");
+				preview_great_project_upgrade_days(catalog, 1, 1, "modded_spire", 1) == 270, "the upgrade price or days ignore the modifiers (6 months = 180 days)");
 			expect(!preview_can_upgrade_great_project(catalog, 2, 1, "modded_spire"), "another country may upgrade the project");
 			expect(preview_start_great_project_upgrade(catalog, 1, 1, "modded_spire") && owner.military.treasury == 850.0 &&
 				!preview_can_upgrade_great_project(catalog, 1, 1, "modded_spire"), "starting the upgrade did not pay once");
-			for(int m = 0; m < 8; ++m) preview_advance_great_projects(catalog);
+			expect(owner.military.expense_book[35] == 150.0, "the upgrade was not booked as great project spending");
+			// Boosts (defines through the overlay in a mod; here the fallbacks): 250 ducats or 10,000 men for 730 days, at most
+			// 5 with shift, refused without the means. 270 days minus one boost leaves the end before today: finished.
+			owner.military.manpower = 5000;
+			expect(preview_great_project_boost_refusal(catalog, 1, 1, "modded_spire", true) == "CANNOT_SPEND_MANPOWER_TO_BOOST_PROGRESS_NOT_ENOUGH_MANPOWER" &&
+				preview_great_project_boost_refusal(catalog, 2, 1, "modded_spire", false) == "CANNOT_BOOST_PROGRESS_NO_CONSTRUCTION",
+				"a boost was allowed without manpower or without a construction");
+			catalog.today = 10;
+			for(int d = 0; d < 259; ++d) preview_advance_great_projects(catalog);
 			expect(preview_great_project_tier(catalog, 1, "modded_spire") == 0, "the upgrade finished early");
+			catalog.today = 269;
+			preview_advance_great_projects(catalog);
+			expect(preview_great_project_tier(catalog, 1, "modded_spire") == 0, "the upgrade finished a day early");
+			catalog.today = 270;
 			preview_advance_great_projects(catalog);
 			expect(preview_great_project_tier(catalog, 1, "modded_spire") == 1 && catalog.province_profiles[1].flags.contains("spire_raised"),
 				"the upgrade did not raise the tier and run on_upgraded");
@@ -2811,6 +2823,17 @@ int main(int argc, char** argv) {
 			expect(preview_great_project_tier(catalog, 1, "modded_spire") == 2, "add_great_project_tier did not add a tier");
 			preview_great_project_modifiers(catalog, 1450);
 			expect(pp[1].local_build_cost == 0.0 && preview_country_modifier(owner, "prestige") == 0.0, "the tier 1 modifiers stayed at tier 2");
+			// Tier 3: 24 months = 720 days, x 1.5 = 1080. Shift-boosting stops after two: the end has passed.
+			owner.military.treasury = 600 + 2 * 250 + 100; // the price 1200 x 0.5
+			expect(preview_start_great_project_upgrade(catalog, 1, 1, "modded_spire"), "the tier 3 upgrade did not start");
+			const auto* up = preview_great_project_upgrading(catalog, 1, "modded_spire");
+			expect(up && up->end == int(catalog.today) + 1080, "the tier 3 upgrade does not end 1080 days on");
+			expect(preview_boost_great_project(catalog, 1, 1, "modded_spire", false, 5) == 2 && owner.military.treasury == 100.0 &&
+				up->end <= int(catalog.today), "shift-boosting did not spend twice and bring the end 1460 days forward");
+			expect(preview_great_project_boost_refusal(catalog, 1, 1, "modded_spire", false) == "CANNOT_SPEND_MONEY_TO_BOOST_PROGRESS_NOT_ENOUGH_CASH",
+				"a boost was allowed without cash");
+			preview_advance_great_projects(catalog);
+			expect(preview_great_project_tier(catalog, 1, "modded_spire") == 3, "the boosted upgrade did not finish");
 		}
 		// Forming a nation (change_tag): the country takes the dormant tag's name, flag and national ideas (the old traditions
 		// and unlocked ideas come off its modifiers, the new ones go on, as many ideas unlocked), the dormant slot keeps the
