@@ -979,6 +979,14 @@ Earlier decompiles are in `C:\Users\user\Tools\ghidra_work`, and modifier index 
 - A `preview_script_number(string_view, double)` already exists (eu4_preview_definitions.hpp); the variable code's check
   is `preview_is_script_number`.
 - `exact_check.sh` opens a visible window unless `MERCATOR_HIDDEN_WINDOW=1` is set.
+- Performance dead ends (2026-12-15), each A/B identical with no gain:
+  - parallel fabricate scoring;
+  - a discovered_by bitset index (`has_discovered`).
+  MERCATOR_TRIGGER_PROFILE inflates cheap triggers several-fold, so confirm with a plain 1100-day A/B before optimising.
+- The real trigger cost is structural. preview_eval_trigger (eu4_preview_events.hpp) tests `node.key` against a chain of
+  hundreds of string comparisons, so a key near the end (`is_revolutionary` at about line 2454) pays for every earlier
+  one. A key-to-handler dispatch, resolved once per node, would speed up events, decisions and AI checks alike. It is a
+  large refactor that needs planning, not yet done.
 
 ## 10. Mod compatibility requirements
 
