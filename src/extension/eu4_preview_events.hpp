@@ -8958,6 +8958,45 @@ inline void preview_update_blockades(preview_catalog& catalog) {
 // by 0.3 in duchies, 0.375 in kingdoms and 0.45 in Ming: three months of -0.1, -0.125, -0.15. Not here: provinces'
 // local_autonomy modifiers and minimum autonomy (territories, colonies, corruption). Manpower and sailors, computed with
 // (1 - autonomy), are rescaled as add_local_autonomy does; tax and production follow in the next economy aggregation.
+// The sound EU4 plays when the player's state changes, or "" for none. EU4's gamestate +0x7484 gates them; it is set in
+// the in-game view.
+// - stabilityup / stabilitydown when the player's stability rises or falls (FUN_140337d20).
+// - declarewar when the player declares a war, declarewar_onus when a war is declared on the player. These come from the
+//   declaration (FUN_140501290) and cover only the declarer and its target, not allies called in.
+// - peace_accepted when a peace is made (FUN_140598ed0). It plays when the peace's party at param_1[3] is the player.
+//   Which party that field holds is not traced, so Mercator plays it whenever the player leaves a war.
+// EU4 skips each sound while it still plays (FUN_1405c3070); one sound a call here, the first of the list above that
+// applies in the order war, peace, stability. `memory` holds the previous call's state; a new player only resets it.
+struct preview_state_sound_memory {
+	unsigned player = 0;
+	double stability = 0;
+	std::vector<std::wstring> wars; // names of the wars the player is in
+};
+inline std::string preview_state_sound(preview_catalog const& catalog, unsigned player, preview_state_sound_memory& memory) {
+	std::vector<std::wstring> wars;
+	std::string sound;
+	if(player && player < catalog.countries.size()) {
+		const bool known = player == memory.player;
+		for(auto const& war : catalog.wars) {
+			const bool attacker = std::ranges::find(war.attackers, player) != war.attackers.end();
+			if(!attacker && std::ranges::find(war.defenders, player) == war.defenders.end()) continue;
+			wars.push_back(war.name);
+			if(!known || !sound.empty() || std::ranges::find(memory.wars, war.name) != memory.wars.end()) continue;
+			if(!war.attackers.empty() && war.attackers.front() == player) sound = "declarewar";
+			else if(!war.defenders.empty() && war.defenders.front() == player) sound = "declarewar_onus";
+		}
+		const double stability = catalog.countries[player].stability;
+		if(known && sound.empty()) {
+			if(std::ranges::any_of(memory.wars, [&](auto const& name) { return std::ranges::find(wars, name) == wars.end(); })) sound = "peace_accepted";
+			else if(stability > memory.stability) sound = "stabilityup";
+			else if(stability < memory.stability) sound = "stabilitydown";
+		}
+		memory.stability = stability;
+	}
+	memory.player = player;
+	memory.wars = std::move(wars);
+	return sound;
+}
 // Great projects' modifiers (common/great_projects tier_N): a project's current tier gives its province_modifiers to its
 // province and its country_modifiers to the province's owner while can_use_modifiers_trigger holds there (province scope;
 // the Forbidden City's: owner = { has_reform = celestial_empire }). Kept as the applied lists, so only changes are added

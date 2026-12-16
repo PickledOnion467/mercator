@@ -2342,6 +2342,27 @@ int main(int argc, char** argv) {
 			preview_great_project_modifiers(catalog, 1444);
 			expect(std::abs(preview_country_modifier(catalog.countries[2], "imperial_mandate")) < 1e-12 && std::abs(catalog.province_local_tax[1]) < 1e-12,
 				"the monument's modifiers were not taken away when can_use_modifiers_trigger failed");
+			// The player's state sounds: nothing on the first call, then a declaration by and on the player, peace, stability.
+			{
+				preview_state_sound_memory memory;
+				catalog.countries[2].stability = 0;
+				catalog.wars.clear();
+				expect(preview_state_sound(catalog, 2, memory).empty(), "a state sound played on the first look at the player");
+				catalog.wars.push_back({{2, 3}, {4}, L"A"});
+				expect(preview_state_sound(catalog, 2, memory) == "declarewar", "no declarewar when the player declared");
+				catalog.wars.push_back({{4}, {2}, L"B"});
+				expect(preview_state_sound(catalog, 2, memory) == "declarewar_onus", "no declarewar_onus when war was declared on the player");
+				catalog.wars.push_back({{4}, {5, 2}, L"C"});
+				expect(preview_state_sound(catalog, 2, memory).empty(), "a declaration sound played for a war the player was called into");
+				catalog.wars.erase(catalog.wars.begin());
+				expect(preview_state_sound(catalog, 2, memory) == "peace_accepted", "no peace_accepted when the player left a war");
+				catalog.countries[2].stability = 1;
+				expect(preview_state_sound(catalog, 2, memory) == "stabilityup", "no stabilityup when the player's stability rose");
+				catalog.countries[2].stability = -1;
+				expect(preview_state_sound(catalog, 2, memory) == "stabilitydown", "no stabilitydown when the player's stability fell");
+				expect(preview_state_sound(catalog, 2, memory).empty(), "a state sound played with nothing changed");
+				catalog.wars.clear();
+			}
 		}
 		// Colonial nations (preview_colonial_nations_month): more than MAX_CROWN_COLONIES (4) cored overseas cities in one
 		// colonial region make one in the first dormant slot, a subject of the colonizer; later cities there join it.

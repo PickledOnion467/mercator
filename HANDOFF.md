@@ -300,8 +300,14 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   above it (campaign.gui sets "click"); `no_clicksound = yes` silences it. The frontend records each painted button's
   sound by target (`click_sounds`, `click_sound_of`); `play_click` in `world_preview_win.cpp` plays it through Alice's
   DirectShow `sound::audio_instance` at asset volume x master x interface volume. Hidden-window runs are silent.
-  Open: eu4.exe's own `default_clicksound` (string 141ff5fac, no direct code reference found) is untraced; event,
-  war, peace, tab and unit sounds (declarewar, peace_accepted, tab_*, army_click...) are not wired yet; no music.
+  Open: eu4.exe's own `default_clicksound` (string 141ff5fac, no direct code reference found) is untraced.
+- **State sounds** (preview_state_sound, eu4_preview_events.hpp; played after each day by refresh_state_sounds):
+  - stabilityup / stabilitydown from FUN_140337d20;
+  - declarewar (the player declares) and declarewar_onus (declared on the player) from FUN_140501290;
+  - peace_accepted from FUN_140598ed0, played whenever the player leaves a war (which party EU4 checks is not traced).
+  The tab_* names in eu4.exe are the topbar's GUI element names (FUN_140b7caf0, FUN_140816680); no code that plays
+  them as sounds was found, so tab sounds stay off. Unit sounds (army_click, army_move, navy_move, illegal_moveorder,
+  mergearmynavy, split_army_fleet; callers in FUN_140d429e0, FUN_141470b20 and others) are not wired yet; no music.
 - **Recruit General** (military view `military_button_recruit_general`, `preview_recruit_general` in
   eu4_preview_events.hpp). From eu4.exe:
   - Cost: PS_BUY_GENERAL x (1 + leader_cost + general_cost), finished with all_power_cost (FUN_140951980 type 3).

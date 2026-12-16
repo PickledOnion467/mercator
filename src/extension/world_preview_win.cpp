@@ -2999,6 +2999,18 @@ struct preview {
 		if(day_effects.invalidate) frontend.invalidate();
 		day_effects = {};
 		refresh_alerts();
+		refresh_state_sounds();
+	}
+	// The sounds EU4 plays when the player's state changes (preview_state_sound, eu4_preview_events.hpp).
+	preview_state_sound_memory state_sounds;
+	std::string last_state_sound; // the last sound refresh_state_sounds chose (the declare study reports it)
+	void refresh_state_sounds() {
+		if(!frontend.active || data.synthetic) return;
+		const auto sound = preview_state_sound(data.catalog, unsigned(frontend.playing_country()), state_sounds);
+		if(sound.empty()) return;
+		last_state_sound = sound;
+		if(preview_ui_trace()) std::fprintf(stderr, "ui sound %s\n", sound.c_str());
+		play_named_sound(sound);
 	}
 	// The player's alerts (eu4_preview_alerts.hpp) from the published state: new ones drop in with the category's
 	// sound (common/alerts.txt, new_alert), lapsed ones leave and the rest slide along.
@@ -7642,11 +7654,16 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					const auto castile = unsigned(std::ranges::find(catalog.countries, std::string("CAS"), &preview_country::tag) - catalog.countries.begin());
 					view.frontend.open_diplomacy(castile);
 					const auto wars_before = catalog.wars.size();
+					view.refresh_state_sounds();
+					view.last_state_sound.clear();
 					view.activate_ui({preview_ui_action::declare_war, 0});
 					study_report << "declare_day0=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
 					view.state.current_date = sys::date(preview_day(view.state.current_date.value + 30));
 					view.activate_ui({preview_ui_action::declare_war, 0});
-					study_report << "declare_day31=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " wars=" << (catalog.wars.size() - wars_before) << "\n";
+					view.refresh_state_sounds();
+					study_report << "declare_day31=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " wars=" << (catalog.wars.size() - wars_before)
+						<< " sound=" << view.last_state_sound << "\n";
+					view.last_state_sound.clear();
 					view.activate_ui({preview_ui_action::declare_war, 0});
 					study_report << "declare_again=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
 					// Peace: the player's side holds all of Castile, so war score reaches 100 and the demands are enforced.
@@ -7701,7 +7718,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						study_report << "peace=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " castile_provinces=" << castile_before << "->" <<
 							castile_after << " player_provinces=" << player_before << "->" << player_after << " wars_left=" << (catalog.wars.size() - wars_before) << "\n";
 						view.activate_ui({preview_ui_action::declare_war, 0});
-						study_report << "after_peace=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
+						view.refresh_state_sounds();
+						study_report << "after_peace=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " sound=" << view.last_state_sound << "\n";
 						{ // Aggressive expansion toward the player after the peace (preview_observer_ae), the largest ten.
 							const unsigned ae_target = unsigned(view.frontend.playing_country());
 							std::vector<std::pair<double, std::string>> ae;
