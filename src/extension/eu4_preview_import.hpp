@@ -3377,6 +3377,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				preview_sort_modifiers(group.traditions, modifier_order);
 				for(auto& idea : group.ideas) preview_sort_modifiers(idea.second, modifier_order);
 				entry.national_ideas = term(group.key);
+				entry.national_ideas_key = group.key;
 				entry.traditions = effect_text(group.traditions);
 				entry.ambition = effect_text(group.ambition);
 				const auto summarize = [&](size_t slot, preview_modifier_list const& modifiers, size_t index) {

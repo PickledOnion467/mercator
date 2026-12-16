@@ -56,6 +56,9 @@ struct preview_country {
 	std::array<uint32_t, 3> province_name_sets{UINT32_MAX, UINT32_MAX, UINT32_MAX};
 	// Selected-nation facts for the country selection screen (history and installed definitions).
 	std::wstring government, religion, culture, technology_group, ruler, heir, national_ideas;
+	// The national idea group's script key (FRA_ideas, a generic group such as western_ideas, ...; empty when none): the
+	// save's active_idea_groups entry (Harbor #550).
+	std::string national_ideas_key;
 	std::wstring culture_group; // the primary culture's group, localised ("French")
 	std::wstring adjective; // <TAG>_ADJ ("French"), as EU4 titles the missions view
 	std::array<int, 3> ruler_skills{};
