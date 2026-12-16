@@ -491,9 +491,10 @@ void main() {
 				at.x += (attacker ? -1.4f : 1.4f) / view.size.x;
 				yaw = attacker ? 1.5707963f : -1.5707963f;
 			} else if(a < army_slots.size() && army_slots[a] && at.x >= 0.f) at.x += army_slots[a] * preview_army_slot_texels / view.size.x;
-			// The land unit meshes face down their -z axis, where the yaw above turns +z along the march: without the half
-			// turn they walked backwards (reported in the live game, 2026-12-16).
-			if(!army.navy) yaw += 3.14159265f;
+			// The unit meshes, land and naval, face down their -z axis, where the yaw above turns +z along the march: without
+			// the half turn armies walked and fleets sailed backwards (both reported in the live game, 2026-12-16). EU4's
+			// trade boats take the same half turn (FUN_1413f7ee0: atan2 of the step plus pi).
+			yaw += 3.14159265f;
 			if(at.x < 0.f) continue;
 			const auto point = place(at, 80);
 			if(!point) continue;

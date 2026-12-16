@@ -20,6 +20,10 @@ namespace {
 //    heightmap x 0.2, at least 19 (DAT_141dc1540, DAT_141dc1840). At t = 1 it moves to the next segment; past the last
 //    (idx > points - 3) or the first (idx < 2) it turns: half a turn (pi) over 1 / TRADE_GOODS_ROTATE_SPEED seconds, in
 //    place, then sails back. Its facing follows the direction of travel, blended 0.1 a frame (0x3dcccccd).
+//  - The model's yaw is atan2(dz, dx) + pi of the step's direction (FUN_141a78da8 is atan2f; DAT_141dc17a8 = pi), kept
+//    within a half turn of the last one (+-2 pi, DAT_141dc17fc / DAT_141dc1a50). Mercator's yaw runs the other way
+//    round from +z, so the half turn is added where the yaw is made (model_yaw): without it the boats sailed stern first
+//    (reported in the live game, 2026-12-16).
 //  - The model is a boat over water and a cart over land (FUN_1413f7780, the province under it, type 0 naval, 1 land),
 //    rebuilt with the flag's current owner when that changes. A boat is hidden where the player cannot see (the
 //    province's fog flag) or when its flag's province is undiscovered.
@@ -47,6 +51,9 @@ public:
 	static constexpr float step_scale = 400.f;    // DAT_141dc1910
 	static constexpr float facing_blend = .1f;    // 0x3dcccccd
 	static constexpr unsigned max_boats = 8;
+
+	// Mercator's model yaw for a facing (dx, dy in map rows): the travel direction plus EU4's half turn.
+	static float model_yaw(glm::vec2 facing) { return std::atan2(facing.x, -facing.y) + 3.1415927f; }
 
 	static int next(uint32_t& seed) {
 		const uint32_t a = seed * 0x343fdu + 0x269ec3u;
@@ -97,7 +104,7 @@ public:
 				const auto ahead = sample(r, b, std::min(1.f, b.t * 1.5f)); // FUN_1413f6bf0: the point at t x 1.5
 				const glm::vec2 d{ahead.x - b.position.x, ahead.z - b.position.z};
 				if(glm::dot(d, d) > 1e-12f) b.facing = glm::normalize(d);
-				b.yaw = std::atan2(b.facing.x, -b.facing.y);
+				b.yaw = model_yaw(b.facing);
 				r.boats.push_back(b);
 				++slot;
 			}
@@ -124,7 +131,7 @@ public:
 					if(b.t >= 1.f) {
 						b.turning = false;
 						b.yaw = std::fmod(b.yaw, 6.2831853f);
-						b.facing = {std::sin(b.yaw), -std::cos(b.yaw)};
+						b.facing = {std::sin(b.yaw - 3.1415927f), -std::cos(b.yaw - 3.1415927f)};
 						b.t = 0.f;
 					}
 					continue;
@@ -144,7 +151,7 @@ public:
 				const glm::vec2 d{p.x - old.x, p.z - old.z};
 				if(glm::dot(d, d) > 1e-12f) {
 					b.facing = glm::normalize(glm::mix(b.facing, glm::normalize(d), facing_blend));
-					b.yaw = std::atan2(b.facing.x, -b.facing.y);
+					b.yaw = model_yaw(b.facing);
 				}
 				if(b.t < 1.f) continue;
 				b.t = 0.f;

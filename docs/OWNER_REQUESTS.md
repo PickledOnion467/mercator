@@ -11,7 +11,7 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
 - [x] Remove the white capital dots from every map mode (574cf12)
 - [x] Rivers enter the ocean as EU4's do (fade under the water)
 - [ ] Lobby world view: unit counters everywhere when zoomed out, and political colours missing after changing the start date
-- [ ] Army/navy counters must not show at far zoom (the "icons distance": EU4 hides them when zoomed out)
+- [~] Army/navy counters in the lobby: armies and navies are no longer shown before a country is played ("should not be loaded in the country select lobby")
 - [x] Flag shadows off by default
 - [x] Gold selection ring spins
 - [x] Units walk facing the way they go
@@ -33,3 +33,8 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
 - [x] Diplomacy map mode follows the clicked nation (its cores, claims and relations)
 - [ ] Great projects: investigate, then make them work (vanilla and mods, all from common/great_projects and defines)
 - [ ] Tiny trade ships face backwards and sit off the route line
+- [~] Armies fade when zoomed out: traced, EU4 removes unit counters past map-icon depth 0.995 (about 800 units from the eye; FUN_14132e300), models stay
+- [~] No toothed border on occupied provinces (border7 kind off; edges keep their ordinary kind)
+- [~] Rebel-held provinces show occupation stripes (REB colour 30 30 30; test added)
+- [~] Navies sail backwards (half turn now applied to ships as to land units)
+- [~] Arrow centre fill glides through each day (clock share of the day) instead of jumping daily

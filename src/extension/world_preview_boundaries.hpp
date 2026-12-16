@@ -1038,10 +1038,18 @@ void main() {
 		return occupied(a) || occupied(b);
 	}
 	bool occupied_edge(segment const& edge, std::span<const unsigned> owners) const { return occupied_edge(edge, owners, province_controllers); }
+	// Whether occupied edges get their own kind (7, border7.dds: the toothed strip). Off: the owner reports base EU4 draws
+	// no teeth on occupied provinces (2026-12-16, Girona under occupation), so they keep their plain or country edge and
+	// the occupation shows by its stripes alone. Which texture eu4.exe binds for pass 7 (FUN_1412d9b70 builds the names
+	// from "map/terrain/border") is not traced.
+	bool toothed_occupation = false;
+	bool occupied_kind(segment const& edge, std::span<const unsigned> owners, std::span<const unsigned> controllers) const {
+		return toothed_occupation && occupied_edge(edge, owners, controllers);
+	}
 	bool state_edge(segment const& edge, std::span<const unsigned> owners, std::span<const unsigned> controllers) const {
 		const auto [a, b] = edge.attributes;
 		if(std::max(a, b) >= province_areas.size() || !owners[a] || owners[a] != owners[b]) return false;
-		if(occupied_edge(edge, owners, controllers)) return false;
+		if(occupied_kind(edge, owners, controllers)) return false;
 		return province_areas[a] && province_areas[b] && province_areas[a] != province_areas[b];
 	}
 	bool state_edge(segment const& edge, std::span<const unsigned> owners) const { return state_edge(edge, owners, province_controllers); }
@@ -1058,7 +1066,7 @@ void main() {
 		const auto edge_key = [](uint32_t a, uint32_t b) { return a < b ? (uint64_t(a) << 32) | b : (uint64_t(b) << 32) | a; };
 		const auto wanted = [&](segment const& edge) {
 			if(selection) return edge.attributes[0] == selection || edge.attributes[1] == selection;
-			return state ? state_edge(edge, owners, controllers) : international(edge, owners) && !occupied_edge(edge, owners, controllers);
+			return state ? state_edge(edge, owners, controllers) : international(edge, owners) && !occupied_kind(edge, owners, controllers);
 		};
 		for(auto const& edge : selection ? std::span(shore_segments) : std::span<const segment>()) {
 			if(!wanted(edge) || key(edge.a) == key(edge.b)) continue;
@@ -1075,9 +1083,9 @@ void main() {
 		}
 		for(auto const& edge : sea_zones ? std::span(sea_segments) : std::span(land_segments)) {
 			if(eu4_set == plain_strips) {
-				if(international(edge, owners) || state_edge(edge, owners, controllers) || occupied_edge(edge, owners, controllers)) continue;
+				if(international(edge, owners) || state_edge(edge, owners, controllers) || occupied_kind(edge, owners, controllers)) continue;
 			} else if(eu4_set == occupied_strips) {
-				if(!occupied_edge(edge, owners, controllers)) continue;
+				if(!occupied_kind(edge, owners, controllers)) continue;
 			} else if(eu4_set == state_strips) {
 				if(!state_edge(edge, owners, controllers)) continue;
 			} else if(!sea_zones && !wanted(edge)) continue;

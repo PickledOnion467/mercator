@@ -303,6 +303,9 @@ struct preview {
 		labels.rename_countries(cat, names);
 	}
 	std::unordered_map<int, float> arrow_growth; // army -> the arrow's grown length this frame (map units)
+	// army -> its progress at the last change and the day's gain then: the arrow's filled part glides through each day by the
+	// clock's share of the day (Mercator's smoothing; EU4's vProgress_MoveArmy.y is not traced between days).
+	std::unordered_map<int, std::pair<float, float>> arrow_progress;
 	std::optional<std::chrono::steady_clock::time_point> arrow_clock;
 	bool instant_arrows = false; // captures draw the arrow at full length
 	// FUN_141447cf0: a unit's model stands at its province's position; when the unit enters the next province the model walks
@@ -4879,7 +4882,10 @@ struct preview {
 	// day-zero map-mode captures (D:/eu4_ui_runs/mm_*.png) the stacks are gone in exactly those two modes and stay in the
 	// political, diplomatic, dynasty, religion, coalition, empire, culture and institution modes.
 	bool units_hidden_by_map_mode() const {
-		return map_mode == preview_map_mode::trade || map_mode == preview_map_mode::goods || frontend.in_main_menu();
+		// No armies or fleets in the main menu or the country selection lobby (the owner's observation of EU4): only a
+		// campaign shows them.
+		return map_mode == preview_map_mode::trade || map_mode == preview_map_mode::goods || frontend.in_main_menu() ||
+			(frontend.active && !frontend.playing_country());
 	}
 	// The trade node markers (FUN_14132b650): in the province that is its node's location (node +0xdc), at that
 	// province's trade position (+0x414, map/positions.txt's fifth pair), unrotated; the buoy over water ("tradenode") and
@@ -5721,8 +5727,17 @@ struct preview {
 					if(at.x < 0.f || first.x < 0.f) continue;
 					// arrow.shader: the arrow starts at the model; vProgress_MoveArmy.y, the day-by-day progress toward the next
 					// province, shows the "passed" (filled) half of the texture, .w the divider at that province.
+					float progress = army.progress;
+					if(army.state == preview_army::activity::moving) {
+						auto& [seen, gain] = arrow_progress.try_emplace(a, army.progress, 0.f).first->second;
+						if(army.progress != seen) { gain = army.progress > seen ? army.progress - seen : 0.f; seen = army.progress; }
+						if(clock.running && clock.speed >= 1 && clock.speed <= preview_clock::periods.size()) {
+							const float share = std::clamp(float(clock.elapsed.count()) / float(preview_clock::periods[clock.speed - 1]), 0.f, 1.f);
+							progress += share * gain;
+						}
+					} else arrow_progress.erase(a);
 					const float walked = army.state == preview_army::activity::moving && army.travel_days > 0.f ?
-						std::clamp(army.progress / army.travel_days, 0.f, 1.f) : 0.f;
+						std::clamp(progress / army.travel_days, 0.f, 1.f) : 0.f;
 					points.push_back(at * pose.size);
 					for(const auto p : army.path) {
 						const auto q = preview_army_anchor(cat, army, p);
@@ -5916,6 +5931,7 @@ struct preview {
 				auto const& b = data.catalog.battles[i];
 				if(b.over || b.attacker.armies.empty() || b.defender.armies.empty()) continue;
 				if(visibility.active() && visibility.unseen(b.province)) continue;
+				if(!counter_in_depth(army_visual_at(data.catalog.armies[b.attacker.armies.front()]), pose)) continue;
 				const auto attacker_at = army_screen_point(data.catalog.armies[b.attacker.armies.front()]);
 				const auto defender_at = army_screen_point(data.catalog.armies[b.defender.armies.front()]);
 				if(attacker_at && defender_at) battles_placed.emplace_back(unsigned(i), POINT{(attacker_at->x + defender_at->x) / 2, (attacker_at->y + defender_at->y) / 2});
@@ -5925,6 +5941,7 @@ struct preview {
 				if(army.units.empty()) continue;
 				if(army.battle < data.catalog.battles.size() && !data.catalog.battles[army.battle].over) continue;
 				if(visibility.active() && visibility.unseen(army.location)) continue;
+				if(!counter_in_depth(army_visual_at(army), pose)) continue;
 				if(auto point = army_screen_point(army)) {
 					point->y += long(slots[i]) * controls.scale(22);
 					placed.emplace_back(unsigned(i), *point);
@@ -6315,6 +6332,21 @@ struct preview {
 		return {LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))};
 	}
 	POINT screen(float x, float y) const { return screen(x, y, camera_pose()); }
+	// Whether a unit counter at this map point shows under the camera. EU4 places map icons through FUN_14132e300, which
+	// projects the point (FUN_14132e210) and drops the icon when its depth leaves the window it is given: for the unit
+	// counters (FUN_1413320a0) [0, DAT_141dc15f4 = 0.995]. With EU4's camera planes (near 5, far 4000, Direct3D's 0..1
+	// depth) that is about 800 map units from the eye along the view, so zooming out removes the counters (not a fade:
+	// the window is destroyed). The unit models have no such cut (FUN_141326fd0). Mercator's own camera keeps them.
+	bool counter_in_depth(glm::vec2 uv, preview_camera const& pose) const {
+		if(!eu4_camera_height() || !pose.perspective) return true;
+		static constexpr float counter_depth_limit = .995f; // DAT_141dc15f4
+		const float amount = terrain_amount();
+		const float rise = amount > 0.f ? amount * relief.at(glm::mod(uv.x, 1.f), uv.y) : 0.f;
+		const float w = pose.view_depth(glm::vec3(map_displacement(uv, pose), rise));
+		const float n = pose.near_plane, f = pose.far_plane;
+		if(w <= n || f <= n) return false;
+		return f / (f - n) * (1.f - n / w) <= counter_depth_limit;
+	}
 	void check(float x, float y, uint16_t expected, std::source_location where = std::source_location::current()) {
 		const auto p = screen(x, y);
 		if(const auto picked = pick(p.x, p.y); picked != expected)
@@ -6605,6 +6637,14 @@ void verify_vanilla_ownership(preview& view, imported_eu4 const& imported, std::
 	if(control.tiles || catalog.occupation_colors[troyes] != catalog.countries[burgundy].color ||
 			sample_occupation() == plain)
 		throw std::runtime_error("A controller change failed to draw occupation without rebuilding borders");
+	// Rebels hold a province as the REB country (common/countries/Rebels.txt, colour 30 30 30): its stripes too.
+	if(catalog.rebel_country && catalog.rebel_country < catalog.countries.size()) {
+		view.set_province_ownership(troyes, france, catalog.rebel_country);
+		view.draw();
+		if(!catalog.occupation_colors[troyes] || catalog.occupation_colors[troyes] != catalog.countries[catalog.rebel_country].color ||
+				sample_occupation() == plain)
+			throw std::runtime_error("A rebel-held province drew no occupation stripes");
+	}
 	view.set_province_ownership(troyes, france, france);
 	view.set_province_ownership(troyes, 0, 0);
 	view.draw();
@@ -10244,6 +10284,40 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					// Drawn from the start where the player sees (France: a few at the start camera).
 					view.draw();
 					require(view.trade_boat_probe.boats > 0 && view.trade_boat_probe.routes, "No trade boat is in the player's sight");
+					// Every boat sits on its route's drawn curve (the ribbon samples the same Catmull-Rom segments, 1 .. n-3).
+					{
+						float worst = 0.f;
+						for(auto const& r : view.trade_boats.routes) {
+							const int n = int(r.points.size());
+							for(auto const& b : r.boats) {
+								float best = std::numeric_limits<float>::max();
+								for(int i = 1; i + 2 < n; ++i)
+									for(int k = 0; k <= 512; ++k) {
+										const auto c = preview_trade_routes::catmull_rom(r.points[i - 1], r.points[i], r.points[i + 1], r.points[i + 2], float(k) / 512.f);
+										best = std::min(best, glm::length(glm::vec2(c.x - b.position.x, c.z - b.position.z)));
+									}
+								worst = std::max(worst, best);
+							}
+						}
+						require(worst < 2.f, "A trade boat left its route's curve");
+					}
+					// Unit counters leave past EU4's map icon depth (FUN_14132e300, 0.995): France's start army keeps its
+					// counter at the start camera and loses it at the camera's ceiling (CAMERA_MAX_HEIGHT).
+					if(view.eu4_camera_height()) {
+						const auto own = std::ranges::find_if(view.data.catalog.armies, [&](auto const& a) {
+							return !a.navy && !a.units.empty() && a.owner == view.frontend.playing_country(); });
+						if(own != view.data.catalog.armies.end()) {
+							const float start_zoom = view.state.map_state.zoom;
+							const glm::vec2 start_pos = view.state.map_state.pos;
+							view.state.map_state.pos = view.army_visual_at(*own);
+							require(view.counter_in_depth(view.army_visual_at(*own), view.camera_pose()), "A unit counter was cut at the start camera");
+							const float ceiling = float(view.data.catalog.defines.get("NGraphics.CAMERA_MAX_HEIGHT", 3000.0));
+							view.state.map_state.zoom = float(view.state.map_state.map_data.size_y) / (2.f * preview_camera::eu4_tan_half_fov * ceiling);
+							require(!view.counter_in_depth(view.army_visual_at(*own), view.camera_pose()), "Unit counters stayed at the highest camera");
+							view.state.map_state.zoom = start_zoom;
+							view.state.map_state.pos = start_pos;
+						}
+					}
 					require(view.data.catalog.trade_boat_models[0] != UINT_MAX && view.data.catalog.trade_boat_models[1] != UINT_MAX,
 						"The trade boat and cart models did not resolve");
 					// The trade node markers: one per node (FUN_14132b650), the buoy at sea and the land marker inland.
