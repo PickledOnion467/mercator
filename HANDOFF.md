@@ -79,6 +79,14 @@ Questions the owner hasn't answered yet:
 ## 3. State now
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
+- **Prosperity (2026-12-16).** preview_prosperity_month, after devastation, from eu4.exe's state update FUN_140abbf00
+  (states.cpp). Per state (catalog.states keys, the owner's provinces in the area), 0..100: with stability >= 1 and no
+  devastation, a d20 under ADM + DIP + MIL adds PROSPERITY_INCREASE_SIZE + local_prosperity_growth (summed over the
+  provinces) + global_prosperity_growth; otherwise, with devastation or negative stability, PROSPERITY_MONTHLY_DECLINE.
+  At 100 the provinces carry the prosperity static modifier (catalog.prosperity_applied). The Celestial Mandate counts
+  prosperous states. Inferred, not read: the per-province growth callback (taken as "no devastation", the game's own
+  PROSPEROUS_HOW text) and dropping a lost state's prosperity. 1100 days: Turkey's states 24-28, none at 100; 53 ms.
+  Not yet: prosperity in the .eu4 save reader/writer (Codex), the province view's prosperity, the prosperity map mode.
 - **Start manpower (2026-12-15).** Province manpower now follows eu4.exe (FUN_140a0b740): 250 x base manpower x
   max(0, summed efficiency) x (1 - autonomy), where the efficiency has no implicit 1 and includes the owner's
   global_manpower_modifier and the manpower_in_* terms. It is recomputed each aggregation, and add_devastation applies at
@@ -94,7 +102,7 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     monthly from the CELESTIAL_EMPIRE_MANDATE_* defines, plus the imperial_mandate modifier counted whole each month. Ming
     is 80.143 / 80.287 against EU4's 80.14 / 80.28, with the Forbidden City's +0.03 included (Harbor #587). Monuments now
     give their tier province and country modifiers while can_use_modifiers_trigger holds (preview_great_project_modifiers).
-    Not modelled: area modifiers, building and upgrading monuments, decrees, prosperity.
+    Not modelled: area modifiers, building and upgrading monuments, decrees.
   - Restores must carry province_local_manpower, and devastation_applied with it (Harbor #581, #583).
   - The Wild Hunt (I78) start pool, 8,859 of 22,751 in EU4, is also unexplained. Unit effects cost no manpower (Codex
     #529).

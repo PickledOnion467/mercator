@@ -1898,6 +1898,38 @@ int main(int argc, char** argv) {
 			expect(preview_effective_autonomy(catalog, 1) == 10 && preview_effective_autonomy(catalog, 2) == 80 && preview_effective_autonomy(catalog, 3) == 70,
 				"territory autonomy is not max(local, min_local_autonomy of territory_core / territory_non_core)");
 		}
+		// Prosperity (FUN_140abbf00): a d20 under ADM + DIP + MIL grows a state with stability >= 1 and no devastation by
+		// PROSPERITY_INCREASE_SIZE plus growth modifiers; devastation declines it by 2; at 100 the prosperity terms apply.
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.owners = {0, 1, 1, 1};
+			catalog.province_profiles.resize(4);
+			for(int p = 1; p < 4; ++p) catalog.province_profiles[p].area_key = p < 3 ? "home" : "other";
+			catalog.states["home|1"] = true;
+			auto& k = catalog.countries[1];
+			k.ruler = L"r"; k.ruler_skills = {6, 6, 6}; k.stability = 1;
+			k.start_modifiers["global_prosperity_growth"] = 1; // 2 a success
+			catalog.prosperity_modifiers = {{"local_autonomy", -0.05}, {"local_development_cost", -0.1}};
+			catalog.province_profiles[1].local_autonomy = 10;
+			std::mt19937 dice(7);
+			int months = 0;
+			while(catalog.state_prosperity["home|1"] < 100.0 && months < 200) { preview_prosperity_month(catalog, dice); ++months; }
+			const double cost = catalog.province_profiles[1].local_development_cost;
+			expect(months >= 50 && months < 70 && !catalog.state_prosperity.contains("other|1") && catalog.prosperity_applied[1] && catalog.prosperity_applied[2] &&
+				!catalog.prosperity_applied[3] && std::abs(cost + 0.1) < 1e-9 && std::abs(catalog.province_profiles[1].local_autonomy - 9.95) < 1e-9,
+				"Prosperity did not grow at 18/20 x 2 a month to 100 and apply its terms to the state only");
+			catalog.province_devastation[2] = 5;
+			preview_prosperity_month(catalog, dice);
+			expect(catalog.state_prosperity["home|1"] == 98.0 && !catalog.prosperity_applied[1] && std::abs(catalog.province_profiles[1].local_development_cost) < 1e-9,
+				"Devastation did not decline prosperity by 2 and remove its terms");
+			catalog.province_devastation[2] = 0; k.stability = 0.5;
+			preview_prosperity_month(catalog, dice);
+			expect(catalog.state_prosperity["home|1"] == 98.0, "Prosperity changed with stability between 0 and 1 and no devastation");
+			catalog.states.erase("home|1");
+			preview_prosperity_month(catalog, dice);
+			expect(catalog.state_prosperity.empty(), "A lost state kept its prosperity");
+		}
 		// Mothball all / activate all forts: only the country's forts, and the counts follow.
 		{
 			preview_catalog catalog;

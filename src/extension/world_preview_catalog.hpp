@@ -1175,6 +1175,11 @@ struct preview_catalog {
 	bool startup_fired = false; // on_startup has fired for every country (the first day)
 	bool history_effects_run = false; // the country histories' effects have run (preview_run_history_effects)
 	std::unordered_map<std::string, bool> states; // area_key + "|" + owner index: the areas that are states
+	// Prosperity (preview_prosperity_month): per state (the same keys), 0..100; 100 is prosperous. prosperity_applied:
+	// per province, whether the prosperity static modifier's terms are applied to it.
+	std::unordered_map<std::string, double> state_prosperity;
+	std::vector<uint8_t> prosperity_applied;
+	std::vector<std::pair<std::string, double>> prosperity_modifiers;
 	std::unordered_map<std::string, preview_day> global_flags; // set_global_flag, with the day set
 	std::unordered_map<std::string, unsigned> tag_index; // country tag -> index
 	std::unordered_map<std::string, std::string> culture_groups, religion_groups; // culture -> group, religion -> group

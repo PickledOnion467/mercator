@@ -9146,6 +9146,69 @@ inline void preview_devastation_month(preview_catalog& catalog) {
 		preview_devastation_apply(catalog, uint16_t(p), terms);
 	}
 }
+// Prosperity, monthly per state (eu4.exe states.cpp, the state update FUN_140abbf00). Kept x1000 there, 0..100 here.
+// - It can grow (FUN_140abc470) when the owner's stability is at least 1 (NO_PROSP_NO_POSSTABI) and, per province of the
+//   state, a check run through FUN_140ac4ed0 holds: taken to be "no devastation" (PROSPEROUS_HOW: "if stability is
+//   positive and there is no devastation in the state"; the callback is not read).
+// - Then a d20 (rand % 20) below the ruler's ADM + DIP + MIL adds PROSPERITY_INCREASE_SIZE (1) + the state's provinces'
+//   local_prosperity_growth (modifier 0x1b3) + the owner's global_prosperity_growth (0x1b2) (FUN_140abbed0, clamped).
+// - Otherwise, when a province of the state has devastation or stability is negative (FUN_140abc610), it changes by
+//   PROSPERITY_MONTHLY_DECLINE (-2). With stability in 0..1 and no devastation it holds.
+// - Crossing 100 refreshes the state's provinces' modifiers: at 100 they carry the prosperity static modifier.
+// The state's provinces are the owner's in the area (the state's owner check at +0x1c). Mercator drops the prosperity of
+// areas that stop being states; EU4's behaviour there is not read.
+inline void preview_prosperity_month(preview_catalog& catalog, std::mt19937& dice) {
+	const size_t provinces = std::min(catalog.owners.size(), catalog.province_profiles.size());
+	catalog.prosperity_applied.resize(provinces, 0);
+	catalog.province_devastation.resize(provinces, 0.0);
+	std::map<std::string, std::vector<uint16_t>> members; // ordered, so the dice are drawn in a fixed order
+	for(size_t p = 1; p < provinces; ++p) {
+		const unsigned owner = catalog.owners[p];
+		auto const& area = catalog.province_profiles[p].area_key;
+		if(!owner || area.empty()) continue;
+		auto key = area + "|" + std::to_string(owner);
+		if(catalog.states.contains(key)) members[std::move(key)].push_back(uint16_t(p));
+	}
+	std::erase_if(catalog.state_prosperity, [&](auto const& s) { return !members.contains(s.first); });
+	const double decline = catalog.defines.get("NCountry.PROSPERITY_MONTHLY_DECLINE", -2.0), size = catalog.defines.get("NCountry.PROSPERITY_INCREASE_SIZE", 1.0);
+	const auto local_growth = [&](uint16_t p) {
+		double total = 0;
+		for(auto const& m : catalog.province_profiles[p].event_modifiers)
+			if(const auto found = catalog.named_modifiers.find(m.name); found != catalog.named_modifiers.end())
+				for(auto const& [name, amount] : found->second) if(name == "local_prosperity_growth"sv) total += amount;
+		return total;
+	};
+	std::vector<uint8_t> prosperous(provinces, 0);
+	for(auto const& [key, list] : members) {
+		const unsigned owner = catalog.owners[list.front()];
+		auto const& k = catalog.countries[owner];
+		const bool devastated = std::ranges::any_of(list, [&](uint16_t p) { return catalog.province_devastation[p] > 0.0; });
+		double& prosperity = catalog.state_prosperity[key];
+		if(k.stability >= 1.0 && !devastated) {
+			const int skills = k.ruler.empty() ? 0 : k.ruler_skills[0] + k.ruler_skills[1] + k.ruler_skills[2];
+			if(int(std::uniform_int_distribution<int>(0, INT_MAX)(dice) % 20) < skills) {
+				double gain = size + preview_country_modifier(k, "global_prosperity_growth");
+				for(const auto p : list) gain += local_growth(p);
+				prosperity = std::clamp(prosperity + gain, 0.0, 100.0);
+			}
+		} else if(devastated || k.stability < 0.0) {
+			prosperity = std::clamp(prosperity + decline, 0.0, 100.0);
+		}
+		if(prosperity >= 100.0) for(const auto p : list) prosperous[p] = 1;
+	}
+	for(size_t p = 1; p < provinces; ++p)
+		if(prosperous[p] != catalog.prosperity_applied[p]) {
+			preview_apply_province_modifiers(catalog, uint16_t(p), catalog.prosperity_modifiers, prosperous[p] ? 1.0 : -1.0);
+			catalog.prosperity_applied[p] = prosperous[p];
+		}
+}
+inline unsigned preview_prosperous_states(preview_catalog const& catalog, unsigned country) {
+	const auto suffix = "|" + std::to_string(country);
+	unsigned count = 0;
+	for(auto const& [key, value] : catalog.state_prosperity)
+		if(value >= 100.0 && key.ends_with(suffix)) ++count;
+	return count;
+}
 // Looting, monthly (the province update FUN_1409f35c0 runs FUN_1409f7a80):
 // - Looters (FUN_1409f7f40): armies in the province of countries at war with its owner, not fighting and not moving.
 //   Each loots (FUN_1401a38f0) its regiments' strength x INF_LOOT 0.1 / CAV_LOOT 0.3 / ART_LOOT 0.05 ducats x (1 +
@@ -9544,7 +9607,8 @@ inline void preview_great_project_modifiers(preview_catalog& catalog, int year) 
 // - _PER_5_LOANS (-0.6) for every 5 loans;
 // - the imperial_mandate modifier, whole each month: EU4's monthly tooltip lists the Forbidden City's 0.03 as +0.03
 //   (Harbor #587), beside tributaries' +0.11 (corruption -1 a point, eunuch and church privileges likewise).
-// Not here: _PER_STATE_WITH_PROSPERITY (prosperity is not modelled) and _PER_HUNDRED_NONTRIBUTARY_DEV (0 in vanilla, the
+// - _PER_STATE_WITH_PROSPERITY (0.04) for each prosperous state.
+// Not here: _PER_HUNDRED_NONTRIBUTARY_DEV (0 in vanilla, the
 // neighbours not identified). Ming at the start: 907 tributary development (+0.113 a month) and the Forbidden City
 // (+0.03) give EU4's +0.14 a month (80 -> 80.14 -> 80.28; Harbor #565, #587).
 inline void preview_celestial_month(preview_catalog& catalog) {
@@ -9565,7 +9629,8 @@ inline void preview_celestial_month(preview_catalog& catalog) {
 	const double yearly = d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_STABILITY", 0.4) * std::max(0.0, e.stability) +
 		d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_HUNDRED_TRIBUTARY_DEV", 0.15) * tributary_dev / 100.0 +
 		d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_HUNDRED_DEVASTATION", -12.0) * devastated / 100.0 +
-		d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_5_LOANS", -0.6) * double(e.military.loans.size() / 5);
+		d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_5_LOANS", -0.6) * double(e.military.loans.size() / 5) +
+		d.get("NDiplomacy.CELESTIAL_EMPIRE_MANDATE_PER_STATE_WITH_PROSPERITY", 0.04) * double(preview_prosperous_states(catalog, emperor));
 	catalog.celestial_mandate = std::clamp(catalog.celestial_mandate + yearly / 12.0 + preview_country_modifier(e, "imperial_mandate"), 0.0, 100.0);
 }
 inline void preview_autonomy_month(preview_catalog& catalog) {

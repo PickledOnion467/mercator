@@ -2254,6 +2254,18 @@ struct preview {
 			for(auto const& a : k.active_policies) dump << ' ' << data.catalog.policies[a.policy].key << '@' << a.day;
 			dump << '\n';
 		}
+		// States with prosperity, sorted: area|owner tag and the value.
+		{
+			std::vector<std::pair<std::string, double>> rows;
+			for(auto const& [key, value] : data.catalog.state_prosperity) {
+				if(value <= 0) continue;
+				const auto bar = key.rfind('|');
+				const auto owner = unsigned(std::stoul(key.substr(bar + 1)));
+				rows.emplace_back(key.substr(0, bar) + "|" + (owner < data.catalog.countries.size() ? data.catalog.countries[owner].tag : std::string("?")), value);
+			}
+			std::ranges::sort(rows);
+			for(auto const& [key, value] : rows) dump << "prosperity " << key << ' ' << value << '\n';
+		}
 		dump << "pending " << data.catalog.pending_events.size() << " wars " << data.catalog.wars.size() << '\n';
 		{
 			size_t claims = 0, own = 0, dead = 0;
@@ -3080,6 +3092,7 @@ struct preview {
 			{ const preview_clock_profile _p("ai_mothball"); preview_ai_mothball(sim, day_player); }
 			{ const preview_clock_profile _p("ai_missionaries"); preview_ai_missionaries(sim, day_player); }
 			{ const preview_clock_profile _p("devastation_month"); preview_devastation_month(sim); } // devastation from occupation, sieges and blockades
+			{ const preview_clock_profile _p("prosperity_month"); preview_prosperity_month(sim, event_dice); } // states' prosperity (FUN_140abbf00)
 			{ const preview_clock_profile _p("revanchism_month"); preview_revanchism_month(sim); }
 			{ const preview_clock_profile _p("neighbor_tech_month"); preview_neighbor_tech_month(sim); } // the neighbour technology bonus
 			{ const preview_clock_profile _p("corruption_month"); preview_corruption_month(sim); } // yearly_corruption / 12, its static modifier
