@@ -85,12 +85,13 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   once. Bohemia is now 12,308 against EU4's 12,215. Caps 3 days in: 597 of 665 within 2% of England1444_11_13.
   - Ming's start autonomy comes from its history's Domination block (+25 / +10 / +50 by region), run at load; it was
     never wrong after day 1. Its December drop needs the celestial empire state (Codex #560).
-  - Open, asked of Codex:
-    - Kazan (KHA) loses its cores outside its home provinces at the start, with +30 autonomy there (save: 37 vs 7).
-      No script found.
-    - 80 of 955 countries in the save lack a reform their history gave them (Shirvan's steppe_horde, Timur's,
-      Scotland's and Hungary's autocracy_reform, Sweden's feudalism_reform). Shirvan is +23% and Timur +11% in
-      Mercator for that reason.
+  - England1444_11_13 is not a reliable reference for some countries. Codex's fresh full-DLC starts (Harbor #572, #574,
+    #575) show Mercator is right: Kazan keeps its KHA cores at 7% / 12% autonomy, and Scotland, Sweden, Shaybanid,
+    Timur and Hungary keep the reforms that the save lacks. That save's settings or patch differ, so don't fit to its
+    Kazan, Shaybanid or Timur numbers.
+  - Ming: meritocracy (the DLC-conditional has_meritocracy, 367fff3) and the Celestial Empire state
+    (preview_catalog::celestial_emperor / celestial_mandate / celestial_decree, e9b82d5) are in. Not modelled: the yearly
+    Mandate change and decrees.
   - The Wild Hunt (I78) start pool, 8,859 of 22,751 in EU4, is also unexplained. Unit effects cost no manpower (Codex
     #529).
   - MERCATOR_MANPOWER_DUMP=<file> writes each country's caps and each province's men at the end of a run.
