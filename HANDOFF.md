@@ -1037,6 +1037,11 @@ Earlier decompiles are in `C:\Users\user\Tools\ghidra_work`, and modifier index 
   with a matching frame, the nearest extension:: function outside it. Allocations are spread thin (no caller above
   0.6%); memcmp mostly comes from preview_eval_trigger_node_impl (0.9%) and preview_defines::get (0.5%); FNV hashing
   from preview_string_hash (1.7%).
+- Country modifier lookups (dd28531, 2026-12-16): start_modifiers now uses preview_fast_hash. It is only looked up
+  (the province dump iterates it), and the lookups were about 5% of a sampled run. The A/B was identical. After it,
+  the suite's mercator_gpu_eu4_interface timed out at 60 s, while another program used about 11 of 16 cores; run by
+  hand it passes (exit 0) in 69 s. Re-run the suite on an idle machine. Other string-keyed hot maps:
+  static_scale_applied and level_static_modifiers are iterated where summation order matters, so leave them.
 
 ## 10. Mod compatibility requirements
 
