@@ -183,7 +183,8 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     key (nationalists' tag by the traced CalcNationalismTag scoring, religion for religious rebels). Progress +10% when
     rand%1000 < chance (FUN_140aa6f60), not on the start date, blocked for recently bankrupt AI countries while a human
     plays; at 100% with unrest the faction rises (FUN_140a85650: recent_uprising, armies by development). France
-    1445.2.2 save: 2,288 of 2,472 provinces in a faction of the same country and type. `<state dump>.revolts` lists them.
+    1445.2.2 save: 2,324 of 2,472 provinces in a faction of the same country and type; 66 of the rest are Ming ties
+    that EU4 breaks in a type order not yet traced (rules doc). `<state dump>.revolts` lists them.
   Not done: demands enforced, leaders, relocation, rebels breaking a country, support rebels, the player's REVOLT
   message and sound. Nationalist targets honour common/revolt_triggers (country +0x2190).
   1100 days from 1444: 14 risings, 10 ended; CAS infantes_of_aragon ends on day 476. The run took 122 s (87 s for

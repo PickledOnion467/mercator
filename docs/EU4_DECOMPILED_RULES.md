@@ -3638,8 +3638,9 @@ A province's faction is province +0x138.
   and key (mode +0x2cc: 0 one per type; 1 per target tag (nationalists) or culture; 2 per religion) or makes one.
   Empty factions are dropped.
 - **Nationalism tag** (`CalcNationalismTag`, `FUN_140a91470`): candidates are, when the province's culture is not the
-  owner's primary culture, the countries of that culture whose capital has it, plus every country with a core on the
-  province; never the owner, its overlord or the special tags. Each candidate whose primary culture is in the
+  owner's primary culture, the countries in the gamestate's per-culture list (+0x2628, indexed by the province's
+  culture; existing countries only, as the 1445 save's targets show) whose capital (+0x14bc, else +0x14d4, else
+  +0x14b8) is on the province's continent (+0x560), plus every country with a core on the province; never the owner, its overlord or the special tags. Each candidate whose primary culture is in the
   province culture's group scores 10,000, +50,000 when it is the culture's `primary` tag, +10,000 when it exists
   (+0x1344, or tag type 7), +100,000 for the province's culture (else +50,000 for its group), +100,000 for the
   province's religion (else +50,000 for its group), +200,000 for a core on the province and +99,000 when the province
@@ -3648,4 +3649,13 @@ A province's faction is province +0x138.
   tag is reported as "Duplicate revolt trigger"), evaluated with the province as scope.
 - **Compared with eu4.exe** (France 1445.2.2 save, Mercator from 1444.11.11 with the same DLCs): 2,288 of 2,472
   provinces in a faction of the same country and type (before the nationalism tag scoring above).
-- **Open:** nothing in this trace; demands, leaders and support rebels are not traced.
+- **The type order on ties is not the file order.** GetMostLikelyRebel keeps the earlier type on a tie (`iVar9 <= iVar8`)
+  in the order of the type database's vector (`FUN_140a929f0`: a 511-bucket hash table plus a vector at +0x10, filled
+  in insertion order). Ties in Mercator's 1445 run show EU4's choice (province counts): anti_tax over heretic 32 to 0,
+  anti_tax over noble 2 to 0, noble over nationalist 32 to 1 (Ming's Chinese-group provinces: nationalist 10 x 3 x 0.4
+  = noble 1 x 3 x 2 x 2 = 12). Alphabetical file order puts nationalist before noble, so the list is not in file order;
+  the loader was not traced (types named in common/ files loaded earlier do not explain it: heretic is named in
+  estate_agendas, anti_tax in no common/ file). Mercator keeps file order, so these 66 Ming provinces get nationalists.
+  The tie also supports the inferred empire rule (rank 3 accepts its culture group): without it Ming's nationalist
+  weight would be 30 and beat noble in any order.
+- **Open:** the type database's insertion order; demands, leaders and support rebels are not traced.

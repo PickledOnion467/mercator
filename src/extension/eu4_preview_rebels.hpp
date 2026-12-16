@@ -418,7 +418,8 @@ inline int64_t preview_unrest_milli(preview_catalog const& catalog, uint16_t p) 
 
 // CalcNationalismTag (FUN_140a91470): the country nationalists of province p fight for, 0 when none. The candidates,
 // never the owner, its overlord or REB:
-// - when the province's culture is not the owner's primary culture, the countries of that culture whose capital has it;
+// - when the province's culture is not the owner's primary culture, the existing countries of that culture (the
+//   gamestate's per-culture list +0x2628) whose capital is on the province's continent (+0x560);
 // - the countries with a core on the province.
 // Each must have a primary culture in the province culture's group: 10,000, +50,000 for the culture's own `primary` tag,
 // +10,000 when it exists, +100,000 for the province's culture (else +50,000 for its group), +100,000 for the province's
@@ -440,7 +441,8 @@ inline unsigned preview_nationalism_tag(preview_catalog const& catalog, uint16_t
 	if(culture != catalog.countries[owner].culture_key)
 		for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 			auto const& k = catalog.countries[id];
-			if(k.culture_key == culture && k.capital && k.capital < catalog.province_profiles.size() && catalog.province_profiles[k.capital].culture_key == culture) add(id);
+			if(k.owned && k.culture_key == culture && k.capital && k.capital < catalog.province_profiles.size() &&
+					catalog.province_profiles[k.capital].continent_key == profile.continent_key) add(id);
 		}
 	for(const auto id : profile.core_countries) add(id);
 	const auto group = catalog.culture_group_of(culture);
