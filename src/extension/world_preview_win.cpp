@@ -4241,6 +4241,19 @@ struct preview {
 		if(!culture.empty() && catalog.culture_group_of(culture) == catalog.culture_group_of(c.culture_key)) return rgb(215, 215, 20);
 		return rgb(213, 17, 17);
 	}
+	// EU4's overseas map mode (button 30, case 0x1e): every land province against the player (FUN_140904a40) by
+	// FUN_1409facc0(province, player, 1): overseas NMacroBuildColors CANNOT_BUILD (200, 25, 15), otherwise CAN_BUILD
+	// (65, 165, 65), divided by 255; impassable 0.37 (0x141fd5df8).
+	uint32_t overseas_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		auto const& d = catalog.defines;
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
+		const unsigned player = frontend.playing_country();
+		const bool distant = player && preview_province_far_overseas(catalog, uint16_t(id), player);
+		const char* group = distant ? "NMacroBuildColors.CANNOT_BUILD_" : "NMacroBuildColors.CAN_BUILD_";
+		const auto channel = [&](char const* c, double fallback) { return float(d.get(std::string(group) + c, fallback) / 255.0); };
+		return distant ? eu4_float_color(channel("R", 200), channel("G", 25), channel("B", 15)) : eu4_float_color(channel("R", 65), channel("G", 165), channel("B", 65));
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
@@ -4252,7 +4265,7 @@ struct preview {
 			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states &&
 			map_mode != preview_map_mode::manpower && map_mode != preview_map_mode::trade_value && map_mode != preview_map_mode::rivals &&
 			map_mode != preview_map_mode::truce && map_mode != preview_map_mode::opinion &&
-			map_mode != preview_map_mode::great_powers && map_mode != preview_map_mode::government && map_mode != preview_map_mode::accepted_cultures)) return;
+			map_mode != preview_map_mode::great_powers && map_mode != preview_map_mode::government && map_mode != preview_map_mode::accepted_cultures && map_mode != preview_map_mode::overseas)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4325,6 +4338,7 @@ struct preview {
 			if(map_mode == preview_map_mode::great_powers) { colors[id] = great_power_color(id); continue; }
 			if(map_mode == preview_map_mode::government) { colors[id] = government_color(id); continue; }
 			if(map_mode == preview_map_mode::accepted_cultures) { colors[id] = accepted_culture_color(id); continue; }
+			if(map_mode == preview_map_mode::overseas) { colors[id] = overseas_color(id); continue; }
 			if(map_mode == preview_map_mode::truce) { colors[id] = truce_color(catalog.owners[id]); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
@@ -10311,6 +10325,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									require(culture_palette[paris] == view.eu4_float_color(42 / 255.f, 224 / 255.f, 12 / 255.f) && culture_palette[english] == view.eu4_float_color(127 / 255.f, 127 / 255.f, 127 / 255.f),
 										"The accepted cultures map mode's colours are wrong");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-cultures.bmp"));
+								}
+								// Overseas: Paris near (green); a province on another continent beyond OVERSEAS_DISTANCE red.
+								view.select_map_mode(preview_map_mode::overseas);
+								view.draw();
+								{
+									size_t distant = 1;
+									while(distant < cat.province_profiles.size() && !preview_province_far_overseas(cat, uint16_t(distant), unsigned(france))) ++distant;
+									auto const& overseas_palette = cat.palettes[unsigned(preview_map_mode::overseas) - 2];
+									require(distant < cat.province_profiles.size() && overseas_palette[paris] == view.eu4_float_color(65 / 255.f, 165 / 255.f, 65 / 255.f) &&
+										overseas_palette[distant] == view.eu4_float_color(200 / 255.f, 25 / 255.f, 15 / 255.f), "The overseas map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-overseas.bmp"));
 								}
 								// Great powers: a great power's province in its colour, one of a country outside them grey.
 								view.select_map_mode(preview_map_mode::great_powers);

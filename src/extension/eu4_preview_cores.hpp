@@ -21,6 +21,21 @@ inline bool preview_province_overseas(preview_catalog const& catalog, uint16_t p
 	const auto a = catalog.province_profiles[p].continent, b = catalog.province_profiles[c.capital].continent;
 	return a && b && a != b;
 }
+// EU4's overseas test FUN_1409facc0(province, country, 1): false without a capital (+0x14b0), on the capital's continent
+// (+0x560) or, not modelled, its landmass (+0x340 and its linked list); otherwise true when the squared distance between the
+// provinces' map positions (FUN_140a14870 on the flat map: x wrapping at the map width) is at least OVERSEAS_DISTANCE (150)
+// squared. Mercator measures from province centroids, where EU4 uses a stored position (+0x7c of the map record).
+inline bool preview_province_far_overseas(preview_catalog const& catalog, uint16_t p, unsigned country) {
+	if(!preview_province_overseas(catalog, p, country)) return false;
+	const auto capital = catalog.countries[country].capital;
+	if(p >= catalog.province_centroids.size() || capital >= catalog.province_centroids.size()) return false;
+	const auto a = catalog.province_centroids[p], b = catalog.province_centroids[capital];
+	if(a.x < 0 || b.x < 0) return false;
+	double dx = std::abs(double(a.x) - double(b.x));
+	if(catalog.province_map_width && dx > catalog.province_map_width / 2.0) dx = catalog.province_map_width - dx;
+	const double dy = double(a.y) - double(b.y), limit = catalog.defines.get("NCountry.OVERSEAS_DISTANCE", 150.0);
+	return dx * dx + dy * dy >= limit * limit;
+}
 // Administrative power to core: PS_MAKE_PROVINCE_CORE (10) x min(development, AE_PROVINCE_CAP 30)
 // x (1 - administrative efficiency) x CORE_OVERSEAS (0.5) off the capital's continent
 // x (1 + core_creation (modifier 0x97) - CORE_HAD_CLAIM 0.1 with a claim), whole points, at least 1.

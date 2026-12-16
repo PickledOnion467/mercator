@@ -218,6 +218,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			++pixel_count[id];
 		}
 		catalog.province_centroids.assign(map.provinces.size(), glm::vec2(-1.f));
+		catalog.province_map_width = unsigned(map.width);
 		for(size_t id = 1; id < pixel_count.size(); ++id)
 			if(pixel_count[id])
 				catalog.province_centroids[id] = {float(sum_x[id] / pixel_count[id]), float(map.height) - float(sum_y[id] / pixel_count[id])};

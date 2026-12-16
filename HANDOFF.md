@@ -128,6 +128,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Accepted cultures map mode (2026-12-16)** (button 19, case 0x13): the player's provinces by culture: primary
   (42, 224, 12), accepted (25, 80, 16), same group (215, 215, 20), else (213, 17, 17); others 127 grey. Not drawn: orange
   (213, 112, 6) for a province with a type-7 action in its list (+0x4d8), taken to be a culture conversion.
+- **Overseas map mode (2026-12-16)** (button 30, case 0x1e): land provinces by FUN_1409facc0(province, player, 1),
+  now preview_province_far_overseas: overseas = off the capital's continent and at least OVERSEAS_DISTANCE (150) from the
+  capital (squared flat-map distance, wrapping east-west) -> NMacroBuildColors CANNOT_BUILD, else CAN_BUILD. Approximations:
+  the landmass exemption (+0x340) is not modelled, and distances use province centroids, not EU4's stored positions.
 - **Prosperity (2026-12-16).** preview_prosperity_month, after devastation, from eu4.exe's state update FUN_140abbf00
   (states.cpp). Per state (catalog.states keys, the owner's provinces in the area), 0..100: with stability >= 1 and no
   devastation, a d20 under ADM + DIP + MIL adds PROSPERITY_INCREASE_SIZE + local_prosperity_growth (summed over the
