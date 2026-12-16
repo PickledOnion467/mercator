@@ -2059,6 +2059,15 @@ struct preview {
 				}
 			}
 		}
+		// <path>.gov: each country's government values (meritocracy, devotion, horde unity, republican tradition) and
+		// whether its government has meritocracy / devotion.
+		{
+			std::ofstream gov(std::string(state_path) + ".gov");
+			for(auto const& k : data.catalog.countries)
+				if(k.owned)
+					gov << k.tag << " merit=" << k.meritocracy << (k.gov_meritocracy ? "*" : "") << " devotion=" << k.devotion << (k.gov_devotion ? "*" : "")
+						<< " horde_unity=" << k.horde_unity << " republican_tradition=" << k.republican_tradition << '\n';
+		}
 		std::ofstream dump(state_path);
 		dump.precision(17);
 		for(auto const& k : data.catalog.countries) {

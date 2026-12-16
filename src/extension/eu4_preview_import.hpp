@@ -1513,6 +1513,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					name + L": " + (value < 0 ? L"\u00a7R" : L"\u00a7G") + shown + L"\u00a7!"});
 			}
 		}
+		// Government flags inside a DLC conditional (celestial_empire's conditional = { allow = { has_dlc = "Mandate of Heaven" }
+		// has_meritocracy = yes }): with the DLC active they are the reform's own flags, as if written outside it. Ming had
+		// no meritocracy before (its monthly update zeroed it; EU4 starts 1444 at 99.7, Harbor #560).
+		{
+			static constexpr std::string_view flag_keys[] = {"heir", "monarchy", "is_elective", "has_harem", "religion", "republic", "dictatorship",
+				"has_meritocracy", "papacy", "maintain_dynasty", "has_term_election", "foreign_slave_rulers", "royal_marriage", "native_mechanic",
+				"allow_migration", "has_devotion", "lock_level_when_selected", "nomad"};
+			const auto active = [&](std::string const& dlc) { return std::ranges::find(installed_dlcs, dlc) != installed_dlcs.end(); };
+			for(auto& [key, reform] : government_reforms)
+				for(auto const& conditional : reform.dlc_attributes)
+					if(std::ranges::find(flag_keys, std::string_view(conditional.attribute)) != std::end(flag_keys) &&
+							std::ranges::all_of(conditional.required, active) && std::ranges::none_of(conditional.forbidden, active))
+						reform.flags.emplace_back(conditional.attribute, true);
+		}
 		// Government reforms for changes during play.
 		for(auto const& [key, reform] : government_reforms) {
 			auto& d = catalog.reform_data_by_key[key];
