@@ -4739,9 +4739,9 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		else if(*amount) v = v * 1000 / *amount;
 		return;
 	}
-	// round_variable = { which = X value = M }: X to a whole number, M = 0 the nearest, 1 up, -1 down (towards zero). The
-	// modes are read from the scripts' own comments (Anbennar: "#round up", "#truncate decimal portion"); eu4.exe's effect
-	// is not traced. Other modes are left unhandled.
+	// round_variable = { which = X value = M }: X to a whole number, M = 0 the nearest (ties away from zero), 1 up (ceiling),
+	// -1 down (floor: -1.25 -> -2). Measured in original EU4 (Harbor #551, 24 probes); eu4.exe's effect is not traced.
+	// Other modes are left unhandled.
 	if(key == "round_variable"sv && node.block) {
 		std::string_view name;
 		std::optional<int> mode;
@@ -4760,7 +4760,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		const auto whole = v / 1000, part = v % 1000;
 		if(*mode == 0) v = (part >= 500 ? whole + 1 : part <= -500 ? whole - 1 : whole) * 1000;
 		else if(*mode == 1) v = (part > 0 ? whole + 1 : whole) * 1000;
-		else v = whole * 1000;
+		else v = (part < 0 ? whole - 1 : whole) * 1000;
 		return;
 	}
 	// while = { limit = { ... } effects } / while = { count = N effects }: the effects again while the limit holds (or N
