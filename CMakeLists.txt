@@ -609,7 +609,13 @@ endif()
 # the Victoria II build it was copied from.
 set_target_properties(Alice PROPERTIES OUTPUT_NAME Mercator)
 if(WIN32)
-	target_sources(Alice PRIVATE src/extension/world_preview_win.cpp)
+	target_sources(Alice PRIVATE src/extension/world_preview_win.cpp src/extension/eu4_music_win.cpp)
+	# The music player compiles miniaudio and stb_vorbis (third-party, their own warnings off) in its own file.
+	set_source_files_properties(src/extension/eu4_music_win.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON SKIP_UNITY_BUILD_INCLUSION ON
+		INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/dependencies/miniaudio;${PROJECT_SOURCE_DIR}/dependencies/stb")
+	if(MSVC)
+		set_source_files_properties(src/extension/eu4_music_win.cpp PROPERTIES COMPILE_OPTIONS "/W0;/EHsc")
+	endif()
 	if(MSVC)
 		# Preview and SDK own exception-safe resource lifetimes unlike the unity simulation target.
 		set_source_files_properties(src/extension/world_preview_win.cpp PROPERTIES COMPILE_OPTIONS /EHsc SKIP_PRECOMPILE_HEADERS ON)

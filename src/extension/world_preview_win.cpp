@@ -73,6 +73,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_visibility.hpp"
 #include "world_preview_controls_win.hpp"
 #include "eu4_preview_military_sim.hpp"
+#include "eu4_music.hpp"
 #include "eu4_preview_graphics_settings.hpp"
 #include "world_preview_ui_win.hpp"
 #include "world_preview_labels_win.hpp"
@@ -979,18 +980,76 @@ struct preview {
 	// The button's sound (sound/*.asset through the file overlay), played by Alice's DirectShow player at the asset's
 	// volume times the user's master and interface volumes; one interface sound at a time, a new click cutting the last
 	// short. A test run with a hidden window stays silent.
+	// Music (preview_music_player). Outside a campaign (main menu, country selection) maintheme loops; songs.txt gives it
+	// factor 0 in play with the comment "only played in mainscreen". In play, when a song ends the next is drawn at
+	// random by its chance (songs.txt: modifier factors whose triggers hold for the player's country, base 1;
+	// preview_ai_will_do), leaving out the song just played while another has weight. eu4.exe's draw is not traced:
+	// the weighting follows the file's own form, and the repeat rule is a choice. Hidden-window runs stay silent.
+	// MERCATOR_SOUND_LOG=<file>: each sound asked for, one name a line ("music <song>" for music), also in silent
+	// hidden-window runs.
+	static void log_sound(std::string const& line) {
+		static std::ofstream sound_log = [] {
+			wchar_t path[MAX_PATH]{};
+			return GetEnvironmentVariableW(L"MERCATOR_SOUND_LOG", path, MAX_PATH) > 0 ? std::ofstream(std::filesystem::path(path)) : std::ofstream();
+		}();
+		if(sound_log.is_open()) sound_log << line << std::endl;
+	}
+	std::unique_ptr<preview_music_player> music;
+	std::string music_song; // the song playing or last played
+	std::mt19937 music_dice{std::random_device{}()}; // its own dice: music never moves the simulation's
+	void update_music() {
+		// A silent run opens no audio device: a chosen song counts as playing forever, so only the choices are logged.
+		static const bool silent = GetEnvironmentVariableW(L"MERCATOR_HIDDEN_WINDOW", nullptr, 0) > 1;
+		if(data.synthetic || data.catalog.songs.empty() || !hwnd) return;
+		if(!silent && !music) music = std::make_unique<preview_music_player>();
+		if(music && !music->ready()) return;
+		const float volume = state.user_settings.master_volume * state.user_settings.music_volume;
+		const auto player = unsigned(frontend.playing_country());
+		auto const& songs = data.catalog.songs;
+		const auto playing = [&] { return silent ? !music_song.empty() : music->playing(); };
+		const auto play = [&](preview_catalog::song const& s) {
+			music_song = s.name;
+			log_sound("music " + s.name);
+			if(music && !music->play(s.file, volume)) log_sound("music unreadable " + s.file.string());
+		};
+		if(!player) {
+			const auto theme = std::ranges::find(songs, std::string("maintheme"), &preview_catalog::song::name);
+			if(theme == songs.end()) return;
+			if(music_song != theme->name || !playing()) play(*theme);
+			else if(music) music->set_volume(volume);
+			return;
+		}
+		if(playing() && music_song != "maintheme") { if(music) music->set_volume(volume); return; }
+		auto const& catalog = data.catalog;
+		const preview_trigger_scope scope{&catalog, player, int((catalog.start_days + int(catalog.today)) / 365)};
+		std::vector<std::pair<double, size_t>> pool;
+		double total = 0;
+		for(size_t i = 0; i < songs.size(); ++i) {
+			const double weight = songs[i].chance ? preview_ai_will_do(*catalog.event_documents[songs[i].document], songs[i].chance, scope) : 1.0;
+			if(weight <= 0) continue;
+			pool.emplace_back(weight, i);
+			total += weight;
+		}
+		if(pool.size() > 1) {
+			std::erase_if(pool, [&](auto const& entry) { return songs[entry.second].name == music_song; });
+			total = 0;
+			for(auto const& entry : pool) total += entry.first;
+		}
+		if(pool.empty()) { if(music) music->stop(); return; }
+		double pick = std::uniform_real_distribution<double>(0.0, total)(music_dice);
+		for(auto const& [weight, i] : pool) {
+			if(pick < weight) { play(songs[i]); return; }
+			pick -= weight;
+		}
+		play(songs[pool.back().second]);
+	}
 	std::unordered_map<std::string, sound::audio_instance> click_players;
 	sound::audio_instance* playing_click = nullptr;
 	void play_click(preview_ui_target target) { play_named_sound(frontend.click_sound_of(target)); }
 	void play_named_sound(std::string const& name) {
 		static const bool silent = GetEnvironmentVariableW(L"MERCATOR_HIDDEN_WINDOW", nullptr, 0) > 1;
 		if(name.empty()) return;
-		// MERCATOR_SOUND_LOG=<file>: each sound asked for, one name a line, also in silent hidden-window runs.
-		static std::ofstream sound_log = [] {
-			wchar_t path[MAX_PATH]{};
-			return GetEnvironmentVariableW(L"MERCATOR_SOUND_LOG", path, MAX_PATH) > 0 ? std::ofstream(std::filesystem::path(path)) : std::ofstream();
-		}();
-		if(sound_log.is_open()) sound_log << name << std::endl;
+		log_sound(name);
 		if(silent) return;
 		const auto found = data.catalog.sounds.find(name);
 		if(found == data.catalog.sounds.end()) return;
@@ -11692,6 +11751,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				TranslateMessage(&message);
 				DispatchMessageW(&message);
 			}
+			view.update_music();
 			const auto now = std::chrono::steady_clock::now();
 			const auto ms_since = [](auto from) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count(); };
 			double calendar_ms = 0, visuals_ms = 0;

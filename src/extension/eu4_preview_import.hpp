@@ -2040,6 +2040,48 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				catalog.province_triggered_modifiers.insert_or_assign(document.nodes[top].key, def);
 			}
 		}
+		// Music: the files (music/*.asset) and the songs' chances (music/*.txt), through the mod overlay. A song whose name
+		// has no file is left out. DLC music packs (inside the dlc folders' archives) are not read.
+		{
+			std::unordered_map<std::string, std::filesystem::path> music_files;
+			const auto unquoted = [](std::string text) { std::erase(text, '"'); return text; };
+			for(auto const& entry : files.list("music", ".asset")) {
+				const auto path = files.resolve(entry);
+				const auto asset = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+				for(auto top = asset.nodes.empty() ? 0 : asset.nodes[0].first_child; top; top = asset.nodes[top].next_sibling) {
+					if(!asset.nodes[top].block || asset.nodes[top].key != "music") continue;
+					std::string name, file;
+					for(auto f = asset.nodes[top].first_child; f; f = asset.nodes[f].next_sibling) {
+						if(asset.nodes[f].key == "name") name = unquoted(asset.nodes[f].value);
+						else if(asset.nodes[f].key == "file") file = unquoted(asset.nodes[f].value);
+					}
+					const auto relative = std::filesystem::path(std::u8string(file.begin(), file.end())).lexically_normal();
+					if(name.empty() || file.empty() || relative.has_root_path() ||
+							std::find(relative.begin(), relative.end(), std::filesystem::path(L"..")) != relative.end()) continue;
+					music_files.insert_or_assign(name, files.resolve(std::filesystem::path(L"music") / relative));
+				}
+			}
+			for(auto const& entry : files.list("music", ".txt")) {
+				const auto path = files.resolve(entry);
+				auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+				auto const& doc = *shared;
+				const auto document_index = uint32_t(catalog.event_documents.size());
+				catalog.event_documents.push_back(shared);
+				for(auto top = doc.nodes.empty() ? 0 : doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+					if(!doc.nodes[top].block || doc.nodes[top].key != "song") continue;
+					preview_catalog::song s;
+					for(auto f = doc.nodes[top].first_child; f; f = doc.nodes[f].next_sibling) {
+						if(!doc.nodes[f].block && doc.nodes[f].key == "name") s.name = unquoted(doc.nodes[f].value);
+						else if(doc.nodes[f].block && doc.nodes[f].key == "chance") { s.document = document_index; s.chance = f; }
+					}
+					const auto found = music_files.find(s.name);
+					if(found == music_files.end()) continue;
+					s.file = found->second;
+					std::erase_if(catalog.songs, [&](auto const& other) { return other.name == s.name; }); // a later file redefines it
+					catalog.songs.push_back(std::move(s));
+				}
+			}
+		}
 		// Great projects (common/great_projects): each stands from the start in its `start` province at `starting_tier` when
 		// its `date` is on or before the start date (the files' own comment: "anything built during game time will be there
 		// if you start a game after that date"). A key defined again in a later file replaces the earlier one (a choice: EU4's

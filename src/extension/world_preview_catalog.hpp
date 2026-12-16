@@ -1275,6 +1275,10 @@ struct preview_catalog {
 	std::unordered_map<std::string, preview_ui_document> interface_layouts;
 	std::unordered_map<std::string, preview_sprite> interface_sprites;
 	std::unordered_map<std::string, preview_sound> sounds; // by name, later declarations winning (sound/*.asset)
+	// Music (music/*.asset: music = { name file }; music/*.txt: song = { name chance = { modifier = { factor ... } } }):
+	// each song with a file, its chance block in event_documents[document] (0: none, weight 1).
+	struct song { std::string name; std::filesystem::path file; uint32_t document = 0, chance = 0; };
+	std::vector<song> songs;
 	std::unordered_map<std::string, preview_masked_shield> interface_shields;
 	std::vector<std::string> interface_diagnostics;
 	std::vector<preview_country> countries{1};

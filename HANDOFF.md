@@ -315,11 +315,21 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     play unconditionally in the button handler, before the command. A MERCATOR_FRAME_PROFILE_MERGE run logs both.
   The other split_army_fleet callers (FUN_14144f720 and four more; probably detach siege or damaged) are not read, so
   those buttons keep their GUI click sound.
-- **Music: blocked on an Ogg decoder.** EU4's music is Ogg Vorbis (music/*.ogg named in music/music.asset; songs.txt
-  weights each song by triggers such as is_at_war; maintheme only on the main screen). Alice's DirectShow player cannot
-  decode Ogg. Media Foundation can't either on the dev machine (MFCreateSourceReaderFromURL: 0xc00d36c4, even with Web
-  Media Extensions installed). Nothing on disk provides one. stb_vorbis (a single public-domain file) would do, but
-  downloading it needs the owner's OK.
+- **Music** (owner approved the stb_vorbis download, 2026-12-15):
+  - Third-party code: dependencies/stb/stb_vorbis.c is v1.25 from github.com/nothings/stb, MIT or public domain,
+    sha256 97a8febc...b764.
+  - Player: src/extension/eu4_music_win.cpp compiles it with the repo's miniaudio 0.11.21 (WASAPI on Windows) in its
+    own file, with warnings off (third-party). preview_music_player (eu4_music.hpp) streams one track at a time.
+    DirectShow and Media Foundation have no Ogg decoder on a stock install (MF returned 0xc00d36c4 here).
+  - Songs: import reads music/*.asset (name -> file) and music/*.txt (song chances) through the overlay into
+    preview_catalog::songs. DLC music packs inside dlc archives are not read.
+  - Selection (preview::update_music, each frame): outside a campaign maintheme loops. In play, at a song's end the next
+    is drawn by its chance: modifier factors whose triggers hold for the player, base 1 (preview_ai_will_do). The song
+    just played is left out while another has weight. eu4.exe's draw is not traced; the repeat rule is a choice.
+    Volume is master x music.
+  - Checked: all 24 vanilla tracks decode through the same code (44.1 kHz stereo, 99-341 s, non-silent). A hidden run
+    logs "music theageofdiscovery" for France at peace (MERCATOR_SOUND_LOG; silent runs pick songs without a device).
+    Not yet heard in a visible window.
 - `MERCATOR_SOUND_LOG=<file>` logs every sound asked for, also in silent hidden-window runs. The army study
   (`MERCATOR_ARMY_STUDY=236 MERCATOR_ARMY_PANEL=1 MERCATOR_DECLARE_STUDY=1 MERCATOR_DIPLO_STUDY=1`) logs new_alert,
   army_click x2, declarewar and peace_accepted. On failure the study's report holds only the error.
