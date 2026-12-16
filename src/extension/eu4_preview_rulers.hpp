@@ -192,5 +192,64 @@ inline void preview_advance_rulers(preview_catalog& catalog, std::mt19937& dice)
 		if(c.owned && c.subject_type == "personal_union" && c.overlord && c.overlord < catalog.countries.size() && catalog.countries[c.overlord].owned)
 			preview_copy_ruler(catalog.countries[c.overlord], c);
 }
+// Leader death, rolled every day for every leader by the country day update (eu4.exe FUN_1402ee280 "Updating leaders",
+// the roll FUN_140868e80):
+//  - working years = this year - the activation year (roster recruited); under 5 there is no roll;
+//  - the chance is max(0, (years - 20) / NMilitary.LEADER_WORK_YEARS_DEATH_FACTOR) + 1, plus 1 while leading a unit or
+//    6 instead while that unit is in battle;
+//  - the leader dies when random % 18250 < chance (18250 = 365 x 50, per day). The dead leader is removed
+//    (FUN_1402f0e30): its army loses its general, and its registry entry keeps today as its death.
+// Not ported: a ruler, heir or consort leader's age term (LEADER_AGE_DEATH_FACTOR) and flags (Mercator has none),
+// and the exe's exemption list (+0x80 of the country's list, which skips the +1).
+// The roll's number is Mercator's (a hash of the day, country, leader and seed), not the exe's global dice, so the
+// other streams are untouched.
+// History leaders also die on their recorded death_date. EU4 keeps it on each leader in saves (death_date beside
+// activation); the exe's check is not located.
+inline uint64_t preview_leader_hash(uint64_t x) {
+	x += 0x9e3779b97f4a7c15ull;
+	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
+	x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
+	return x ^ (x >> 31);
+}
+inline void preview_advance_leaders(preview_catalog& catalog) {
+	const int now = catalog.start_days + int(catalog.today);
+	const int year = now >= 0 ? now / 365 : -((-now + 364) / 365);
+	const int factor = std::max(1, int(catalog.defines.get("NMilitary.LEADER_WORK_YEARS_DEATH_FACTOR", 2.0)));
+	const auto retire = [&](size_t country, size_t index) {
+		const uint8_t person = catalog.management[country].roster[index].person;
+		catalog.management[country].roster[index].death = now;
+		for(auto& army : catalog.armies)
+			if(army.owner == country && army.leader == int(index)) { army.general.clear(); army.general_pips = {}; army.leader = -1; }
+		// A ruler or heir leading as general dies with the general (preview_convert_monarch_to_general): the ruler's death
+		// succeeds as a natural one (with dice from the leader hash), the heir is gone.
+		if(person == 1) {
+			std::mt19937 succession(uint32_t(preview_leader_hash(uint64_t(uint32_t(now)) << 32 ^ uint64_t(country) << 8 ^ 0x5eu) + preview_seed_salt));
+			preview_kill_ruler(catalog, unsigned(country), &succession);
+		} else if(person == 2) {
+			auto& c = catalog.countries[country];
+			catalog.management[country].roster[index].person = 0;
+			c.heir.clear(); c.heir_birth = INT_MIN; c.heir_claim = 0; c.heir_personalities.clear();
+		}
+	};
+	for(size_t id = 1; id < catalog.countries.size() && id < catalog.management.size(); ++id) {
+		if(!catalog.countries[id].owned) continue;
+		auto& roster = catalog.management[id].roster;
+		for(size_t l = 0; l < roster.size(); ++l) {
+			auto const& entry = roster[l];
+			if(entry.death < now) continue;
+			if(entry.death == now) { retire(id, l); continue; } // the recorded death date
+			const int since = entry.recruited >= 0 ? entry.recruited / 365 : -((-entry.recruited + 364) / 365);
+			const int years = year - since;
+			if(years < 5) continue;
+			const int base = std::max(0, (years - 20) / factor) + 1;
+			const int roll = int(preview_leader_hash((uint64_t(uint32_t(now)) << 32 ^ uint64_t(id) << 16 ^ l) + preview_seed_salt) % 0x7fffffffu) % 18250;
+			if(roll >= base + 6) continue; // leading a unit in battle adds at most 6
+			int chance = base;
+			if(const size_t army = preview_leader_army(catalog, unsigned(id), int(l)); army != SIZE_MAX)
+				chance += catalog.armies[army].battle != UINT_MAX || catalog.armies[army].state == preview_army::activity::fighting ? 6 : 1;
+			if(roll < chance) retire(id, l);
+		}
+	}
+}
 }
 }

@@ -135,7 +135,7 @@ inline void preview_institutions_month(preview_catalog& catalog) {
 inline double preview_embrace_development(preview_catalog const& catalog, size_t p) {
 	auto const& profile = catalog.province_profiles[p];
 	const double development = profile.development[0] + profile.development[1] + profile.development[2];
-	return development * (1.0 - std::clamp(profile.local_autonomy, 0.0, 100.0) / 100.0);
+	return development * (1.0 - preview_effective_autonomy(catalog, p) / 100.0);
 }
 // The share of a country's development (autonomy taken off) in provinces where the institution is at 100 (FUN_1403f5510).
 inline double preview_institution_share(preview_catalog const& catalog, unsigned country, size_t k) {
@@ -161,13 +161,14 @@ inline double preview_embrace_cost(preview_catalog const& catalog, unsigned coun
 	return std::max(1.0, cost);
 }
 // Whether a country can embrace (FUN_1403f6340): the institution has spawned (INSTI_NOT_ACTIVE), at least 10% of its
-// development has it at 100 (INSTI_NOT_ENOUGH_HOLD), and the treasury covers the cost (EMBRACE_INSTI_COST).
-inline bool preview_can_embrace(preview_catalog const& catalog, unsigned country, size_t k) {
+// development has it at 100 (INSTI_NOT_ENOUGH_HOLD), and the treasury covers the cost (EMBRACE_INSTI_COST). The AI's
+// embrace decision (FUN_14009d370) calls it with the treasury test off, since it may borrow the difference.
+inline bool preview_can_embrace(preview_catalog const& catalog, unsigned country, size_t k, bool treasury = true) {
 	if(!catalog.institutions_started || k >= catalog.institutions.size() || !catalog.institution_spawned[k]) return false;
 	auto const& c = catalog.countries[country];
 	if(std::ranges::find(c.institutions, catalog.institution_keys[k]) != c.institutions.end()) return false;
 	if(preview_institution_share(catalog, country, k) < 0.1) return false;
-	return preview_embrace_cost(catalog, country, k) <= c.military.treasury;
+	return !treasury || preview_embrace_cost(catalog, country, k) <= c.military.treasury;
 }
 // Embracing: the cost is paid, the institution joins the country's, its bonus modifiers apply and its `effect` runs.
 inline bool preview_embrace_institution(preview_catalog& catalog, unsigned country, size_t k, std::mt19937* dice) {

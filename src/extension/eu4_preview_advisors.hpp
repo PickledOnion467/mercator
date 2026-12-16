@@ -196,7 +196,7 @@ inline void preview_ai_advisors(preview_catalog& catalog, unsigned player) {
 	const auto years_since = [&](int since) { return since == INT_MIN ? 0 : year - int((catalog.start_days + std::max(-int(catalog.start_days), since)) / 365); };
 	for(unsigned id = 1; id < catalog.countries.size(); ++id) {
 		auto& c = catalog.countries[id];
-		if(id == player || !c.owned || !c.economy.known) continue;
+		if(preview_human(catalog, id, player) || !c.owned || !c.economy.known) continue;
 		// eu4.exe runs the hire on 9 days in 10 (FUN_14011b2e0); a month here allows up to three changes.
 		for(int round = 0; round < 3; ++round) {
 		const double trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;

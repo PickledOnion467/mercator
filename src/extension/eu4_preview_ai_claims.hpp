@@ -80,7 +80,27 @@ inline bool preview_ai_plus18_attitude(preview_catalog const& catalog, unsigned 
 	if(std::ranges::find(ca.ai_hostile, b) != ca.ai_hostile.end() || std::ranges::find(ca.ai_domineering, b) != ca.ai_domineering.end()) return true;
 	return preview_ai_outraged(catalog, a, b, nullptr);
 }
-inline int preview_fabricate_score(preview_catalog const& catalog, unsigned actor, uint16_t p, int value) {
+// What preview_fabricate_score asks about the actor and a province's owner, the same for every province of that owner
+// (worked out once per owner when a whole list is scored).
+// any_cb (whether the actor has any casus belli on the owner) is costly (it evaluates the CB triggers) and is read only
+// after the score's cheaper checks, so it is worked out on first use: -1 until then.
+struct preview_fabricate_owner_facts { bool attitude = false, domineering = false, domineering_claimed = false; mutable int8_t any_cb = -1; };
+inline preview_fabricate_owner_facts preview_fabricate_owner(preview_catalog const& catalog, unsigned actor, unsigned owner) {
+	auto const& a = catalog.countries[actor];
+	preview_fabricate_owner_facts f;
+	f.attitude = preview_ai_plus18_attitude(catalog, actor, owner);
+	if(!f.attitude) return f;
+	f.domineering = std::ranges::find(a.ai_domineering, owner) != a.ai_domineering.end();
+	if(f.domineering)
+		for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
+			if(catalog.owners[q] == owner && std::ranges::find(catalog.province_profiles[q].claim_countries, actor) != catalog.province_profiles[q].claim_countries.end()) {
+				f.domineering_claimed = true;
+				break;
+			}
+	return f;
+}
+inline int preview_fabricate_score(preview_catalog const& catalog, unsigned actor, uint16_t p, int value,
+		preview_fabricate_owner_facts const* known = nullptr, preview_cb_self_cache* cb_cache = nullptr) {
 	if(p >= catalog.owners.size() || p >= catalog.province_profiles.size()) return 0;
 	const unsigned owner = catalog.owners[p];
 	if(!owner || owner == actor || owner >= catalog.countries.size()) return 0;
@@ -90,10 +110,12 @@ inline int preview_fabricate_score(preview_catalog const& catalog, unsigned acto
 	if(std::ranges::find(prof.core_countries, actor) != prof.core_countries.end()) return 0;
 	if(a.overlord == owner || catalog.countries[owner].overlord == actor) return 0;
 	if(std::ranges::find(a.allies, owner) != a.allies.end()) return 0;
-	if(!preview_ai_plus18_attitude(catalog, actor, owner)) return 0;
-	if(std::ranges::find(a.ai_domineering, owner) != a.ai_domineering.end()) {
-		for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
-			if(catalog.owners[q] == owner && std::ranges::find(catalog.province_profiles[q].claim_countries, actor) != catalog.province_profiles[q].claim_countries.end()) return 0;
+	preview_fabricate_owner_facts own_facts;
+	if(!known) own_facts = preview_fabricate_owner(catalog, actor, owner);
+	auto const& facts = known ? *known : own_facts;
+	if(!facts.attitude) return 0;
+	if(facts.domineering) {
+		if(facts.domineering_claimed) return 0;
 		value = 400;
 	}
 	auto const& d = catalog.defines;
@@ -103,7 +125,8 @@ inline int preview_fabricate_score(preview_catalog const& catalog, unsigned acto
 	int antagonism = 0;
 	for(auto const& [t, v] : a.ai_antagonism) if(t == owner) { antagonism = v; break; }
 	score = int(int64_t(score) * ((int64_t(antagonism) + 100) * 10) / 1000);
-	if(preview_any_casus_belli(catalog, actor, owner)) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_OTHER_CB_FACTOR", 0.0) / 1000);
+	if(facts.any_cb < 0) facts.any_cb = preview_any_casus_belli(catalog, actor, owner, cb_cache) ? 1 : 0;
+	if(facts.any_cb) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_OTHER_CB_FACTOR", 0.0) / 1000);
 	if(score <= 0) return 0;
 	if(!preview_borders_country(catalog, p, actor)) score = int(int64_t(score) * permille("NAI.DIPLOMATIC_ACTION_FABRICATE_CLAIM_NOT_ADJACENT_FACTOR", 0.5) / 1000);
 	const auto cap = a.capital;
@@ -153,10 +176,14 @@ inline std::vector<std::pair<uint16_t, int>> preview_ai_fabricate_scores(preview
 		for(size_t q = 1; q < catalog.owners.size(); ++q)
 			if(std::ranges::find(k.ai_domineering, catalog.owners[q]) != k.ai_domineering.end()) value.try_emplace(uint16_t(q), 0);
 	std::vector<std::pair<uint16_t, int>> out;
+	std::unordered_map<unsigned, preview_fabricate_owner_facts> owners;
+	preview_cb_self_cache cb_cache; // the actor's prerequisites_self, unchanged while this list is scored
 	for(auto const& [q, v] : value) {
 		const unsigned owner = q < catalog.owners.size() ? catalog.owners[q] : 0u;
-		if(!owner || preview_at_war(catalog, c, owner)) continue;
-		if(const int s = preview_fabricate_score(catalog, c, q, v); s > 0) out.emplace_back(q, s);
+		if(!owner || owner == c || owner >= catalog.countries.size() || preview_at_war(catalog, c, owner)) continue;
+		auto facts = owners.find(owner);
+		if(facts == owners.end()) facts = owners.emplace(owner, preview_fabricate_owner(catalog, c, owner)).first;
+		if(const int s = preview_fabricate_score(catalog, c, q, v, &facts->second, &cb_cache); s > 0) out.emplace_back(q, s);
 	}
 	std::ranges::sort(out);
 	return out;

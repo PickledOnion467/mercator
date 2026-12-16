@@ -1,7 +1,9 @@
 #pragma once
+#include <string_view>
 #include "eu4_preview_definitions.hpp"
 
 namespace extension {
+using namespace std::string_view_literals;
 
 inline void read_preview_management(preview_catalog& catalog, mercator::eu4::Scenario const& snapshot,
 		std::unordered_map<std::string_view, unsigned> const& tags, auto const& local_name) {
@@ -30,9 +32,11 @@ inline void read_preview_management(preview_catalog& catalog, mercator::eu4::Sce
 			auto title = local_name(leader.type, false);
 			if(!title.empty()) title += L" · ";
 			panel.leaders.push_back(title + preview_script_text(leader.name));
-			const uint8_t type = leader.type == "admiral" ? 2 : leader.type == "conquistador" ? 3 : leader.type == "explorer" ? 4 : 1;
+			const uint8_t type = leader.type == "admiral"sv ? 2 : leader.type == "conquistador"sv ? 3 : leader.type == "explorer"sv ? 4 : 1;
 			const auto pip = [&](size_t i) { return uint8_t(std::clamp(leader.pips[i], 0, 12) + 1); };
 			panel.leader_frames.push_back({type, pip(0), pip(1), pip(2), pip(3)});
+			panel.roster.push_back({catalog.next_leader_id++, type, preview_script_text(leader.name), leader.pips,
+				preview_calendar_days(leader.from), leader.death ? preview_calendar_days(leader.death) : INT_MAX});
 		}
 	}
 	for(size_t id = 1; id < snapshot.provinces.size(); ++id) {
@@ -74,20 +78,20 @@ inline void read_preview_management(preview_catalog& catalog, mercator::eu4::Sce
 	};
 	for(auto const& relation : snapshot.international.active_relations) {
 		const auto first = country_id(relation.first), second = country_id(relation.second);
-		if(relation.kind == "alliance") { link(first, second, "allies"); link(second, first, "allies"); }
-		else if(relation.kind == "royal_marriage") { link(first, second, "marriages"); link(second, first, "marriages"); }
-		else if(relation.kind == "union") { link(first, second, "juniors"); link(second, first, "senior"); }
-		else if(relation.kind == "march") { link(first, second, "marches"); link(second, first, "overlord"); }
-		else if(relation.kind == "vassal" || relation.kind == "dependency") { link(first, second, "subjects"); link(second, first, "overlord"); }
-		else if(relation.kind == "guarantee") { link(first, second, "guaranteeing"); link(second, first, "guaranteed"); }
+		if(relation.kind == "alliance"sv) { link(first, second, "allies"); link(second, first, "allies"); }
+		else if(relation.kind == "royal_marriage"sv) { link(first, second, "marriages"); link(second, first, "marriages"); }
+		else if(relation.kind == "union"sv) { link(first, second, "juniors"); link(second, first, "senior"); }
+		else if(relation.kind == "march"sv) { link(first, second, "marches"); link(second, first, "overlord"); }
+		else if(relation.kind == "vassal"sv || relation.kind == "dependency"sv) { link(first, second, "subjects"); link(second, first, "overlord"); }
+		else if(relation.kind == "guarantee"sv) { link(first, second, "guaranteeing"); link(second, first, "guaranteed"); }
 	}
 	for(auto const& relation : snapshot.international.active_relations) {
 		const auto first = country_id(relation.first), second = country_id(relation.second);
 		const auto type = [&](bool first_party) -> std::wstring {
-			if(relation.kind == "dependency") return first_party ? L"Subject" : L"Overlord";
-			if(relation.kind == "union") return first_party ? L"Junior union partner" : L"Senior union partner";
-			if(relation.kind == "alliance") return L"Ally";
-			if(relation.kind == "guarantee") return first_party ? L"Guarantees" : L"Guaranteed by";
+			if(relation.kind == "dependency"sv) return first_party ? L"Subject" : L"Overlord";
+			if(relation.kind == "union"sv) return first_party ? L"Junior union partner" : L"Senior union partner";
+			if(relation.kind == "alliance"sv) return L"Ally";
+			if(relation.kind == "guarantee"sv) return first_party ? L"Guarantees" : L"Guaranteed by";
 			return local_name(relation.kind, false);
 		};
 		const auto add = [&](unsigned subject, unsigned other, std::string_view other_tag, bool forward) {
@@ -114,7 +118,10 @@ inline void read_preview_management(preview_catalog& catalog, mercator::eu4::Sce
 		active.name = war.name.empty() ? L"Unnamed war" : preview_script_text(war.name);
 		for(auto const& tag : war.attackers) if(const auto id = country_id(tag)) active.attackers.push_back(id);
 		for(auto const& tag : war.defenders) if(const auto id = country_id(tag)) active.defenders.push_back(id);
-		if(!active.attackers.empty() && !active.defenders.empty()) catalog.wars.push_back(std::move(active));
+		if(!active.attackers.empty() && !active.defenders.empty()) {
+			preview_war_sync_participants(active);
+			catalog.wars.push_back(std::move(active));
+		}
 		for(auto const& attacker : war.attackers)
 			for(auto const& defender : war.defenders) {
 				const auto a = country_id(attacker), d = country_id(defender);

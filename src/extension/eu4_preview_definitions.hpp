@@ -303,6 +303,9 @@ inline preview_modifier_list preview_modifiers_of(mercator::eu4::script::Documen
 		const char c = node.value.front();
 		// may_explore = yes (Exploration's first idea and a few national ideas) is kept as 1: colonisation reads it.
 		if(node.key == "may_explore" && node.value == "yes") { modifiers.emplace_back(node.key, 1.0); continue; }
+		// enable_forced_march and force_march_free = yes (policies, ages, mission modifiers) are kept as 1: forced march
+		// reads them (eu4_preview_military_sim.hpp).
+		if((node.key == "enable_forced_march" || node.key == "force_march_free") && node.value == "yes") { modifiers.emplace_back(node.key, 1.0); continue; }
 		if(c != '-' && c != '+' && c != '.' && !std::isdigit(static_cast<unsigned char>(c))) continue; // yes/no unlocks
 		modifiers.emplace_back(node.key, preview_script_number(node.value));
 	}
@@ -429,6 +432,7 @@ struct preview_government_reform {
 	// Top-level succession attributes (heir, monarchy, is_elective, has_harem = yes/no), in file order.
 	std::vector<std::pair<std::string, bool>> flags;
 	int duration = -1; // the term in years (duration), -1 when the reform does not set it
+	int fixed_rank = 0; // fixed_rank: the government rank the reform holds (0: none)
 };
 inline void read_preview_government_reforms(mercator::eu4::script::Document const& doc,
 		std::unordered_map<std::string, preview_government_reform>& reforms) {
@@ -449,6 +453,7 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 					field.key == "royal_marriage" || field.key == "native_mechanic" || field.key == "allow_migration" || field.key == "has_devotion" || field.key == "lock_level_when_selected"))
 				reform.flags.emplace_back(field.key, field.value == "yes");
 			else if(!field.block && field.key == "duration") reform.duration = std::atoi(field.value.c_str());
+			else if(!field.block && field.key == "fixed_rank") reform.fixed_rank = std::atoi(field.value.c_str());
 			else if(field.block && field.key == "modifiers") reform.modifiers = preview_modifiers_of(doc, child);
 			else if(field.block && field.key == "factions") {
 				for(auto a = field.first_child; a; a = doc.nodes[a].next_sibling)
@@ -468,7 +473,7 @@ inline void read_preview_government_reforms(mercator::eu4::script::Document cons
 					for(auto test = doc.nodes[part].first_child; test; test = doc.nodes[test].next_sibling) {
 						auto const& t = doc.nodes[test];
 						if(!t.block && t.key == "has_dlc") required.push_back(t.value); // as installed_dlcs holds it
-						else if(t.block && t.key == "NOT" && t.first_child && !doc.nodes[t.first_child].next_sibling &&
+						else if(t.block && preview_logic_key(t.key, "NOT") && t.first_child && !doc.nodes[t.first_child].next_sibling &&
 								!doc.nodes[t.first_child].block && doc.nodes[t.first_child].key == "has_dlc")
 							forbidden.push_back(doc.nodes[t.first_child].value);
 						else readable = false;
@@ -505,6 +510,19 @@ inline void read_preview_culture_groups(mercator::eu4::script::Document const& d
 			if(!node.block || node.key == "male_names" || node.key == "female_names" || node.key == "dynasty_names" ||
 					node.key == "country" || node.key == "province") continue;
 			groups.insert_or_assign(node.key, doc.nodes[group].key);
+		}
+	}
+}
+// Culture -> its `primary = TAG` (common/cultures), the culture's own nation (CalcNationalismTag FUN_140a91470).
+inline void read_preview_culture_primaries(mercator::eu4::script::Document const& doc, std::unordered_map<std::string, std::string>& primaries) {
+	if(doc.nodes.empty()) return;
+	for(auto group = doc.nodes[0].first_child; group; group = doc.nodes[group].next_sibling) {
+		if(!doc.nodes[group].block) continue;
+		for(auto child = doc.nodes[group].first_child; child; child = doc.nodes[child].next_sibling) {
+			auto const& node = doc.nodes[child];
+			if(!node.block) continue;
+			for(auto f = node.first_child; f; f = doc.nodes[f].next_sibling)
+				if(!doc.nodes[f].block && doc.nodes[f].key == "primary") primaries.insert_or_assign(node.key, doc.nodes[f].value);
 		}
 	}
 }
@@ -549,7 +567,7 @@ inline double preview_modifier_sum(preview_modifier_list const& modifiers, std::
 // `unknown`, so callers can refuse to guess.
 struct preview_start_condition {
 	enum class kind : uint8_t { all, any, none, tag, dlc, constant, fact, capital, reform, attribute, nomad, estate, conditional, capital_id,
-		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, owns, owned_terrain, owned_any, accepted_culture, num_of_cities, owner, year, scripted,
+		owned_development, owned_center_of_trade, ruler_skill, ruler_modifier, country_flag, country_modifier, owns, owned_terrain, owned_any, accepted_culture, num_of_cities, owner, year, scripted,
 		unknown } type = kind::all;
 	std::string value, key; // fact: key = value; capital: children tested against the capital's location
 	bool constant = false;
@@ -573,6 +591,11 @@ struct preview_start_context {
 	std::optional<std::array<int, 3>> ruler_skills; // adm, dip, mil of the ruler at the start date
 	std::vector<std::pair<int, int>> const* owned_provinces = nullptr;
 	std::vector<std::string> const* ruler_modifiers = nullptr; // add_ruler_modifier names of the start-date ruler
+	// The country history's set_country_flag / add_country_modifier up to the start date (less clr_country_flag /
+	// remove_country_modifier). Without them a flag counts as absent (a historical start sets none elsewhere) and a
+	// modifier stays undecided.
+	std::vector<std::string> const* country_flags = nullptr;
+	std::vector<std::string> const* country_modifiers = nullptr;
 	std::vector<unsigned> const* owned_ids = nullptr;          // original ids of the owned provinces
 	std::vector<std::string> const* owned_terrains = nullptr;  // map/terrain.txt terrain of each owned province
 	// religion, religion_group, culture and culture_group of each owned province (any_owned_province)
@@ -597,7 +620,7 @@ inline bool preview_province_facts_only(mercator::eu4::script::Document const& d
 	for(auto part = doc.nodes[block].first_child; part; part = doc.nodes[part].next_sibling) {
 		auto const& node = doc.nodes[part];
 		if(node.block) {
-			if((node.key != "AND" && node.key != "OR" && node.key != "NOT") || !preview_province_facts_only(doc, part)) return false;
+			if((!preview_logic_key(node.key, "AND") && !preview_logic_key(node.key, "OR") && !preview_logic_key(node.key, "NOT")) || !preview_province_facts_only(doc, part)) return false;
 		} else if(node.key != "religion" && node.key != "religion_group" && node.key != "culture" && node.key != "culture_group") return false;
 	}
 	return doc.nodes[block].first_child != 0;
@@ -609,9 +632,9 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 	for(auto child = doc.nodes[block].first_child; child; child = doc.nodes[child].next_sibling) {
 		auto const& node = doc.nodes[child];
 		if(node.block) {
-			if(node.key == "AND") condition.children.push_back(read_preview_start_condition(doc, child, kind::all, in_capital));
-			else if(node.key == "OR") condition.children.push_back(read_preview_start_condition(doc, child, kind::any, in_capital));
-			else if(node.key == "NOT") condition.children.push_back(read_preview_start_condition(doc, child, kind::none, in_capital));
+			if(preview_logic_key(node.key, "AND")) condition.children.push_back(read_preview_start_condition(doc, child, kind::all, in_capital));
+			else if(preview_logic_key(node.key, "OR")) condition.children.push_back(read_preview_start_condition(doc, child, kind::any, in_capital));
+			else if(preview_logic_key(node.key, "NOT")) condition.children.push_back(read_preview_start_condition(doc, child, kind::none, in_capital));
 			else if(node.key == "capital_scope" && !in_capital) {
 				auto scope = read_preview_start_condition(doc, child, kind::all, true);
 				scope.type = kind::capital;
@@ -678,7 +701,9 @@ inline preview_start_condition read_preview_start_condition(mercator::eu4::scrip
 		// A historical start: no random map or New World, no country flags, no revolution and no tag changes yet.
 		else if(node.key == "map_setup") condition.children.push_back({kind::constant, {}, {}, node.value != "map_setup_random"});
 		else if(node.key == "is_random_new_world" && (yes || node.value == "no")) condition.children.push_back({kind::constant, {}, {}, !yes});
-		else if(node.key == "has_country_flag" || node.key == "was_tag") condition.children.push_back({kind::constant, {}, {}, false});
+		else if(node.key == "has_country_flag") condition.children.push_back({kind::country_flag, node.value});
+		else if(node.key == "has_country_modifier") condition.children.push_back({kind::country_modifier, node.value});
+		else if(node.key == "was_tag") condition.children.push_back({kind::constant, {}, {}, false});
 		// At the start date: no estate disaster runs, no global flag is set, trade has brought no income yet (so
 		// trade_income_percentage = X is false for any X > 0), stability is 0 and the year is 1444.
 		else if(node.key == "has_any_estate_disaster_active" && (yes || node.value == "no")) condition.children.push_back({kind::constant, {}, {}, !yes});
@@ -784,6 +809,12 @@ inline std::optional<bool> preview_evaluate_start_condition(preview_start_condit
 		if(limit) return rest;
 		return rest && *rest ? std::optional<bool>(true) : std::nullopt;
 	}
+	case kind::country_flag:
+		if(!context.country_flags) return false;
+		return std::ranges::find(*context.country_flags, condition.value) != context.country_flags->end();
+	case kind::country_modifier:
+		if(!context.country_modifiers) return std::nullopt;
+		return std::ranges::find(*context.country_modifiers, condition.value) != context.country_modifiers->end();
 	case kind::ruler_modifier:
 		if(!context.ruler_modifiers) return std::nullopt;
 		return std::ranges::find(*context.ruler_modifiers, condition.value) != context.ruler_modifiers->end();

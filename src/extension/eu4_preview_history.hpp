@@ -47,13 +47,18 @@ struct preview_country_record {
 	std::string secondary_religion; // secondary_religion (Tengri syncretism)
 	std::string national_focus; // national_focus = ADM / DIP / MIL (ten 1444 histories: France DIP, Castile MIL, ...)
 	std::vector<std::string> ruler_modifiers; // add_ruler_modifier names since the last `monarch`
+	// set_country_flag / add_country_modifier up to the date, less clr_country_flag / remove_country_modifier (also run
+	// as effects at load, through `effects`).
+	std::vector<std::string> country_flags, country_modifiers;
 	bool ruler_female = false; // the last `monarch` has female = yes
 	// The last `monarch`'s adm / dip / mil read without regard to case (-1 when not given): 900 histories write ADM = / MIL =,
 	// which the SDK's record misses (Orissa's MIL = 6 gave army tradition 5 instead of the save's 17).
 	std::array<int, 3> ruler_skills_any_case{-1, -1, -1};
 	std::string ruler_culture; // the last `monarch`'s culture = X (empty: the country's primary culture)
+	std::string ruler_religion, heir_culture, heir_religion; // the last monarch's religion, the last heir's culture and religion
 	std::vector<std::string> ruler_personalities; // add_ruler_personality since the last `monarch`
 	std::vector<std::string> ruler_flags; // set_ruler_flag since the last `monarch`
+	std::vector<uint32_t> ruler_flag_dates; // each one's date (YYYYMMDD; 0 unknown)
 	// set_heir_flag with its date: the heir of the start has them unless a later-dated `heir` replaced it (the 1444 save
 	// gives Aragon's heir Joan joan_trastamara_flag, set on the same date just before her heir block).
 	std::vector<std::pair<std::string, uint32_t>> heir_flags;
@@ -64,6 +69,9 @@ struct preview_country_record {
 	// The last heir block (female, claim) and the consort (queen block) since the last monarch.
 	bool heir_female = false;
 	double heir_claim = 0;
+	// The last heir block's death_date is on or before the start: no heir (the 1444 save has none for 14 of the 16
+	// histories like this, Granada's Muhammad of 1411 among them; Brabant and Holland have one).
+	bool heir_dead = false;
 	struct person { std::string name, dynasty, birth, country; std::array<int, 3> skills{}; bool female = true; bool present = false; };
 	person consort;
 	std::string heir_birth; // the last heir's birth_date (any case: some files write birth_Date)
@@ -82,7 +90,19 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 			if(const auto when = mercator::eu4::script::date_key(document.nodes[child].key); when && document.nodes[child].block)
 				for(auto inner = document.nodes[child].first_child; inner; inner = document.nodes[inner].next_sibling) entry_dates[inner] = when;
 	replay_province_history(document, date, [&](mercator::eu4::script::Node const& node, uint32_t index) {
+		if(node.key == "set_country_flag" && !node.value.empty()) { if(std::ranges::find(record.country_flags, node.value) == record.country_flags.end()) record.country_flags.push_back(node.value); }
+		else if(node.key == "clr_country_flag") std::erase(record.country_flags, node.value);
+		else if(node.key == "remove_country_modifier") std::erase(record.country_modifiers, node.value);
+		else if(node.key == "add_country_modifier" && node.block)
+			for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)
+				if(!document.nodes[child].block && document.nodes[child].key == "name" &&
+						std::ranges::find(record.country_modifiers, document.nodes[child].value) == record.country_modifiers.end())
+					record.country_modifiers.push_back(document.nodes[child].value);
 		if(node.key == "add_prestige" || node.key == "add_army_tradition" || node.key == "change_estate_land_share" || node.key == "add_truce_with" ||
+				node.key == "set_country_flag" || node.key == "clr_country_flag" || node.key == "add_country_modifier" || node.key == "remove_country_modifier" ||
+				// Event targets (Anbennar's R51 raj_raja_global_target, R52 raj_vizier_global_target, P22 mangrove_leader):
+				// on_startup and the missions read them (Harbor #505).
+				node.key == "save_event_target_as" || node.key == "save_global_event_target_as" ||
 				(node.key == "if" && node.block) || (node.block && node.key.ends_with("_land_share_effect")) ||
 				// Area and region scopes (Aragon's 1443 catalonia_area = { add_local_autonomy = 90 }: the 1444 save has 91-92
 				// in Girona, Barcelona, Urgell, Rosello and Tarragona).
@@ -93,10 +113,12 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 				record.ruler_modifiers.clear();
 				record.ruler_personalities.clear();
 				record.ruler_flags.clear();
+				record.ruler_flag_dates.clear();
 				record.ruler_female = false;
 				record.ruler_regent = false;
 				record.ruler_leader = false;
 				record.ruler_culture.clear();
+				record.ruler_religion.clear();
 				record.ruler_skills_any_case = {-1, -1, -1};
 				record.consort = {};
 				if(const auto when = entry_dates.find(index); when != entry_dates.end()) record.ruler_inauguration = when->second; else record.ruler_inauguration = 0;
@@ -114,6 +136,7 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling)
 					if(document.nodes[child].key == "female") record.ruler_female = document.nodes[child].value == "yes";
 					else if(document.nodes[child].key == "culture") record.ruler_culture = document.nodes[child].value;
+					else if(document.nodes[child].key == "religion") record.ruler_religion = document.nodes[child].value;
 					else if(document.nodes[child].key == "regent") record.ruler_regent = document.nodes[child].value == "yes";
 					else if(document.nodes[child].key == "leader" && document.nodes[child].block) record.ruler_leader = true;
 					else if(!document.nodes[child].block) {
@@ -127,6 +150,7 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 			else if(node.key == "heir" || node.key == "queen") {
 				preview_country_record::person p;
 				p.present = true;
+				std::string person_culture, person_religion;
 				p.female = node.key == "queen";
 				for(auto child = node.first_child; child; child = document.nodes[child].next_sibling) {
 					auto const& f = document.nodes[child];
@@ -137,6 +161,8 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 					else if(f.key == "dynasty") p.dynasty = f.value;
 					else if(key == "birth_date") p.birth = f.value;
 					else if(f.key == "country_of_origin") p.country = f.value;
+					else if(f.key == "culture") person_culture = f.value;
+					else if(f.key == "religion") person_religion = f.value;
 					else if(f.key == "female") p.female = f.value == "yes";
 					else if(key == "adm") p.skills[0] = std::atoi(f.value.c_str());
 					else if(key == "dip") p.skills[1] = std::atoi(f.value.c_str());
@@ -146,6 +172,8 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 				}
 				if(node.key == "heir") {
 					record.heir_female = p.female; record.heir_birth = p.birth;
+					record.heir_dead = !p.present;
+					record.heir_culture = person_culture; record.heir_religion = person_religion;
 					const auto when = entry_dates.find(index);
 					const uint32_t at = when == entry_dates.end() ? 0 : when->second;
 					std::erase_if(record.heir_flags, [&](auto const& f) { return f.second < at; });
@@ -158,7 +186,11 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 			return;
 		}
 		if(node.key == "add_ruler_personality" && !node.value.empty()) record.ruler_personalities.push_back(node.value);
-		else if(node.key == "set_ruler_flag" && !node.value.empty()) record.ruler_flags.push_back(node.value);
+		else if(node.key == "set_ruler_flag" && !node.value.empty()) { // repeats kept, as before (Anbennar's I29 starts with one)
+			const auto when = entry_dates.find(index);
+			record.ruler_flags.push_back(node.value);
+			record.ruler_flag_dates.push_back(when == entry_dates.end() ? 0u : when->second);
+		}
 		else if(node.key == "set_heir_flag" && !node.value.empty()) {
 			const auto when = entry_dates.find(index);
 			record.heir_flags.emplace_back(node.value, when == entry_dates.end() ? 0u : when->second);
@@ -168,7 +200,12 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 		else if(node.key == "mercantilism") record.mercantilism = std::atof(node.value.c_str());
 		else if(node.key == "add_piety") record.piety += std::atof(node.value.c_str());
 		else if(node.key == "add_army_professionalism") record.army_professionalism += std::atof(node.value.c_str());
-		else if(node.key == "clr_ruler_flag") std::erase(record.ruler_flags, node.value);
+		else if(node.key == "clr_ruler_flag") {
+			if(const auto at = std::ranges::find(record.ruler_flags, node.value); at != record.ruler_flags.end()) {
+				record.ruler_flag_dates.erase(record.ruler_flag_dates.begin() + (at - record.ruler_flags.begin()));
+				record.ruler_flags.erase(at);
+			}
+		}
 		else if(node.key == "remove_ruler_personality") std::erase(record.ruler_personalities, node.value);
 		else if(node.key == "clear_scripted_personalities") record.ruler_personalities.clear();
 		else if(node.key == "government") record.reforms.clear();
@@ -218,6 +255,9 @@ struct preview_province_record {
 	bool parliament = false, city = false, hre = false;
 	std::vector<std::string> discovered_by; // technology groups or tags (`discovered_by`) up to the start date
 	int native_size = 0, native_ferocity = 0, native_hostileness = 0; // natives of an uncolonised province (history)
+	// save_event_target_as / save_global_event_target_as names up to the start date, in history order (Anbennar's 20
+	// holohana_target_* provinces; set at import, before on_startup reads them).
+	std::vector<std::string> event_targets;
 };
 
 inline preview_province_record historical_province_record(mercator::eu4::script::Document const& document, uint32_t date,
@@ -269,6 +309,8 @@ inline preview_province_record historical_province_record(mercator::eu4::script:
 			record.native_ferocity = std::atoi(node.value.c_str());
 		} else if(node.key == "native_hostileness") {
 			record.native_hostileness = std::atoi(node.value.c_str());
+		} else if((node.key == "save_event_target_as" || node.key == "save_global_event_target_as") && !node.value.empty()) {
+			record.event_targets.push_back(node.value);
 		} else if(node.key == "seat_in_parliament" && (yes || no)) {
 			record.parliament = yes;
 		} else if(yes || no) {

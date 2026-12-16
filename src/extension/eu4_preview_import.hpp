@@ -9,10 +9,13 @@
 #include "eu4_preview_definitions.hpp"
 #include "eu4_preview_sprites.hpp"
 #include "eu4_preview_icons.hpp"
+#include "eu4_preview_events.hpp"
 #include "eu4_preview_model_definitions.hpp"
 #include "eu4_preview_economy.hpp"
 #include "eu4_preview_military.hpp"
 #include "eu4_preview_trade.hpp"
+#include "eu4_preview_alerts.hpp"
+#include "eu4_preview_disasters.hpp"
 #include "eu4_preview_ambient.hpp"
 #include "eu4_preview_seasons.hpp"
 #include "eu4_preview_climate.hpp"
@@ -50,7 +53,7 @@ inline std::string preview_history_emperor(Files const& files, Date date) {
 // whose control list is not empty; the control list is "x y" pairs in map texels from the bottom. Later files replace
 // earlier nodes of the same name, as the mod overlay lists them.
 inline void read_preview_trade_route_curves(mercator::eu4::DataFiles const& files, preview_catalog& catalog, float map_height) {
-	struct node { uint32_t location = 0; std::vector<std::pair<std::string, std::vector<glm::vec2>>> links; };
+	struct node { uint32_t location = 0; std::vector<std::pair<std::string, std::vector<glm::vec2>>> links; std::vector<uint32_t> members; };
 	std::vector<std::pair<std::string, node>> nodes;
 	const auto number = [](std::string_view token, float& value) {
 		const auto [after, ec] = std::from_chars(token.data(), token.data() + token.size(), value);
@@ -84,6 +87,11 @@ inline void read_preview_trade_route_curves(mercator::eu4::DataFiles const& file
 						for(size_t i = 0; i + 1 < values.size(); i += 2) control.emplace_back(values[i], map_height - values[i + 1]);
 					}
 					if(!name.empty()) result.links.emplace_back(std::move(name), std::move(control));
+				} else if(key == "members") {
+					for(uint32_t v = document.nodes[field].first_child; v; v = document.nodes[v].next_sibling) {
+						float value = 0.f;
+						if(number(document.nodes[v].value, value) && value > 0.f) result.members.push_back(uint32_t(value));
+					}
 				}
 			}
 			const auto& name = document.nodes[id].key;
@@ -121,7 +129,15 @@ inline void read_preview_trade_route_curves(mercator::eu4::DataFiles const& file
 		for(auto const& [target, control] : from.links) {
 			const auto to = std::find_if(nodes.begin(), nodes.end(), [&](auto const& n) { return n.first == target; });
 			if(control.empty() || to == nodes.end() || !from.location || !to->second.location) continue;
-			catalog.trade_route_curves.push_back({from.location, to->second.location, control});
+			preview_catalog::trade_route_curve curve{from.location, to->second.location, control, unsigned(from.links.size()), {}};
+			// FUN_1413f6bf0 weighs the source node's members by own / (own + upstream members) x 100 in integers, which is
+			// 0 whenever any node flows in: then only the upstream nodes (node +0x80) give flags, else each own member.
+			for(auto const& [other_name, other] : nodes)
+				if(std::ranges::any_of(other.links, [&](auto const& link) { return link.first == name; }) && !other.members.empty())
+					curve.flag_sources.push_back(other.members);
+			if(curve.flag_sources.empty())
+				for(const auto member : from.members) curve.flag_sources.push_back({member});
+			catalog.trade_route_curves.push_back(std::move(curve));
 		}
 }
 
@@ -202,6 +218,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			++pixel_count[id];
 		}
 		catalog.province_centroids.assign(map.provinces.size(), glm::vec2(-1.f));
+		catalog.province_map_width = unsigned(map.width);
 		for(size_t id = 1; id < pixel_count.size(); ++id)
 			if(pixel_count[id])
 				catalog.province_centroids[id] = {float(sum_x[id] / pixel_count[id]), float(map.height) - float(sum_y[id] / pixel_count[id])};
@@ -307,6 +324,57 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				ages.push_back(std::move(age));
 		}
 	for(auto const& age : ages) extra_terms.push_back(age.key);
+	// common/bookmarks: the bookmark at the scenario's date names the start and gives the country selection its
+	// description (frontend.gui lobby/bottom scenario_description); a `default = yes` bookmark wins a shared date.
+	std::string bookmark_name, bookmark_desc;
+	std::vector<std::string> bookmark_tags, bookmark_easy;
+	unsigned bookmark_center = 0;
+	// Every bookmark for the country selection's list (frontend.gui bookmark_entry): by date, a default first on its date,
+	// then in file order, as EU4 lists them (fe_lobby.png).
+	struct listed_bookmark { std::string name; uint32_t date = 0; bool is_default = false; size_t order = 0; };
+	std::vector<listed_bookmark> listed_bookmarks;
+	if(frontend_ui) {
+		bool bookmark_default = false;
+		for(auto const& entry : files.list("common/bookmarks", ".txt")) {
+			const auto path = files.resolve(entry);
+			const auto doc = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			if(doc.nodes.empty()) continue;
+			for(auto top = doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+				if(!doc.nodes[top].block || doc.nodes[top].key != "bookmark") continue;
+				std::string name, desc;
+				std::vector<std::string> tags_of, easy_of;
+				unsigned center = 0;
+				uint32_t date = 0;
+				bool is_default = false;
+				for(auto field = doc.nodes[top].first_child; field; field = doc.nodes[field].next_sibling) {
+					auto const& f = doc.nodes[field];
+					if(f.block) continue;
+					if(f.key == "name") name = f.value;
+					else if(f.key == "desc") desc = f.value;
+					else if(f.key == "date") date = preview_history_date(f.value);
+					else if(f.key == "default") is_default = f.value == "yes";
+					else if(f.key == "country") tags_of.push_back(f.value);
+					else if(f.key == "easy_country") easy_of.push_back(f.value);
+					else if(f.key == "center") center = unsigned(std::max(0, std::atoi(f.value.c_str())));
+				}
+				if(!name.empty() && date) {
+					listed_bookmarks.push_back({name, date, is_default, listed_bookmarks.size()});
+					extra_terms.push_back(name);
+				}
+				if(date != uint32_t(sdk.date) || (!bookmark_name.empty() && (bookmark_default || !is_default))) continue;
+				bookmark_name = name;
+				bookmark_desc = desc;
+				bookmark_default = is_default;
+				bookmark_tags = std::move(tags_of);
+				bookmark_easy = std::move(easy_of);
+				bookmark_center = center;
+			}
+		}
+		for(auto month : {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+				"November", "December"}) extra_terms.push_back(month);
+		if(!bookmark_name.empty()) extra_terms.push_back(bookmark_name);
+		if(!bookmark_desc.empty()) extra_terms.push_back(bookmark_desc);
+	}
 	// National idea groups (e.g. ENG_ideas -> "English Ideas", its traditions, ideas and ambition) and the
 	// three technology trees, with the localisation keys of their names and modifiers.
 	std::unordered_map<std::string, preview_idea_group> idea_groups;
@@ -540,7 +608,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(doc.nodes[top].block) {
 					unsigned rank = 0;
 					std::from_chars(doc.nodes[top].key.data(), doc.nodes[top].key.data() + doc.nodes[top].key.size(), rank);
-					if(rank) rank_modifiers[rank] = preview_modifiers_of(doc, top);
+					if(rank) catalog.rank_modifiers[rank] = rank_modifiers[rank] = preview_modifiers_of(doc, top);
 				}
 		}
 		for(auto const& entry : files.list("common/government_reforms", ".txt")) {
@@ -600,6 +668,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					const size_t end = text.find_first_of(" \t\r\n#}", q);
 					if(!current.empty() && q != std::string::npos) basic_reforms[current] = text.substr(q, end - q);
 					i = end == std::string::npos ? text.size() : end - 1;
+				} else if(depth == 1 && text.compare(i, 5, "color") == 0 && (i == 0 || std::isspace(static_cast<unsigned char>(text[i - 1]))) &&
+						i + 5 < text.size() && (std::isspace(static_cast<unsigned char>(text[i + 5])) || text[i + 5] == '=')) {
+					// The government's map colour (`color = { r g b }`), read by the government map mode.
+					const size_t open = text.find('{', i), close = open == std::string::npos ? open : text.find('}', open);
+					if(open == std::string::npos || close == std::string::npos) break;
+					std::array<int, 3> rgb{};
+					std::istringstream in(text.substr(open + 1, close - open - 1));
+					if(!current.empty() && in >> rgb[0] >> rgb[1] >> rgb[2]) catalog.government_colors[current] = rgb;
+					i = close; // past the colour's braces, which the depth count never saw
 				}
 			}
 		}
@@ -617,6 +694,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const auto path = files.resolve(entry);
 			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
 			read_preview_culture_groups(document, culture_groups);
+			read_preview_culture_primaries(document, catalog.culture_primary_tags);
 			read_preview_culture_names(document, culture_names, culture_group_names);
 		}
 		for(auto const& [culture, group] : culture_groups) extra_terms.push_back(culture);
@@ -627,12 +705,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			if(document.nodes.empty()) continue;
 			for(auto top = document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
 				if(!document.nodes[top].block || !document.nodes[top].first_child) continue;
+				catalog.event_texts.try_emplace(document.nodes[top].key); // the type's name (SUBJECT_OF's $SUBJECTTYPE$)
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling)
 					if(!document.nodes[field].block && document.nodes[field].key == "sprite")
 						subject_type_sprites.insert_or_assign(document.nodes[top].key, document.nodes[field].value);
+					else if(!document.nodes[field].block && document.nodes[field].key == "is_colony_subtype" && document.nodes[field].value == "yes" &&
+							std::ranges::find(catalog.colonial_subject_types, document.nodes[top].key) == catalog.colonial_subject_types.end())
+						catalog.colonial_subject_types.push_back(document.nodes[top].key);
+				std::vector<std::string> overlord_modifiers;
 				std::vector<std::string> modifiers;
 				std::pair<bool, bool> transfer{false, false};
 				double forcelimit_share = 0, pays = 0, trust_on_start = 0;
+				int max_rank = 0;
 				bool joins_wars = false, military_focus = false;
 				bool takes_slot = true; // takes_diplo_slot (the default type's "yes"; the march says "no")
 				std::pair<std::string, std::string> diplomacy_sprites;
@@ -641,6 +725,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				for(auto field = document.nodes[top].first_child; field; field = document.nodes[field].next_sibling) {
 					auto const& f = document.nodes[field];
 					if(!f.block && f.key == "forcelimit_to_overlord") forcelimit_share = std::atof(f.value.c_str());
+					if(!f.block && f.key == "max_government_rank") max_rank = std::atoi(f.value.c_str());
+					if(!f.block && f.key == "copy_from")
+						if(const auto base = catalog.subject_max_rank.find(f.value); base != catalog.subject_max_rank.end()) max_rank = base->second;
 					if(!f.block && f.key == "pays_overlord") pays = std::atof(f.value.c_str());
 					if(!f.block && f.key == "trust_on_start") trust_on_start = std::atof(f.value.c_str());
 					if(!f.block && f.key == "joins_overlords_wars") joins_wars = f.value == "yes";
@@ -663,8 +750,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!f.block && f.key == "liberty_desire_same_dynasty") liberty.same_dynasty = std::atof(f.value.c_str());
 					if(!f.block && f.key == "liberty_desire_negative_prestige") liberty.negative_prestige = std::atof(f.value.c_str());
 					if(!f.block && f.key == "relative_power_class") liberty.power_class = std::atoi(f.value.c_str());
-					if(!f.block && f.key == "copy_from")
+					if(!f.block && f.key == "copy_from") {
+						catalog.subject_copy_from.insert_or_assign(document.nodes[top].key, f.value);
 						if(const auto base = catalog.subject_liberty.find(f.value); base != catalog.subject_liberty.end()) liberty = base->second;
+					}
 					if(!f.block && f.key == "copy_from")
 						if(const auto base = catalog.subject_pays_overlord.find(f.value); base != catalog.subject_pays_overlord.end()) pays = base->second;
 					if(!f.block && f.key == "copy_from")
@@ -680,6 +769,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 				catalog.subject_trade_transfer.insert_or_assign(document.nodes[top].key, transfer);
 				catalog.subject_forcelimit_share.insert_or_assign(document.nodes[top].key, forcelimit_share);
+				catalog.subject_max_rank.insert_or_assign(document.nodes[top].key, max_rank);
 				catalog.subject_pays_overlord.insert_or_assign(document.nodes[top].key, pays);
 				catalog.subject_trust_on_start.insert_or_assign(document.nodes[top].key, trust_on_start);
 				catalog.subject_joins_overlord_wars.insert_or_assign(document.nodes[top].key, joins_wars);
@@ -692,6 +782,16 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					auto const& f = document.nodes[field];
 					if(!f.block && f.key == "copy_from") {
 						if(const auto base = subject_type_modifiers.find(f.value); base != subject_type_modifiers.end()) modifiers = base->second;
+						if(const auto base = catalog.subject_overlord_modifiers.find(f.value); base != catalog.subject_overlord_modifiers.end()) overlord_modifiers = base->second;
+					} else if(!f.block && f.key == "modifier_overlord" && f.value == "clear") overlord_modifiers.clear();
+					else if(f.block && f.key == "modifier_overlord") {
+						bool conditional = false;
+						std::string name;
+						for(auto part = f.first_child; part; part = document.nodes[part].next_sibling) {
+							if(document.nodes[part].key == "trigger") conditional = true;
+							else if(!document.nodes[part].block && document.nodes[part].key == "modifier") name = document.nodes[part].value;
+						}
+						if(!conditional && !name.empty()) overlord_modifiers.push_back(name);
 					} else if(!f.block && f.key == "modifier_subject" && f.value == "clear") modifiers.clear();
 					else if(f.block && f.key == "modifier_subject") {
 						bool conditional = false;
@@ -704,6 +804,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					}
 				}
 				subject_type_modifiers.insert_or_assign(document.nodes[top].key, std::move(modifiers));
+				catalog.subject_overlord_modifiers.insert_or_assign(document.nodes[top].key, std::move(overlord_modifiers));
 			}
 		}
 		for(auto const& entry : files.list("history/diplomacy", ".txt")) {
@@ -768,16 +869,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		std::error_code dlc_error;
 		// DataFiles resolves files only; the install root is the folder holding launcher-settings.json.
 		const auto install_root = files.resolve("launcher-settings.json").parent_path();
+		// In sorted folder and file order, so the list (and the campaign content key it feeds) does not depend on the
+		// filesystem's enumeration order (Harbor #416).
+		std::vector<std::filesystem::path> dlc_files;
 		if(!install_root.empty()) for(auto const& folder : std::filesystem::directory_iterator(install_root / "dlc", dlc_error)) {
 			if(!folder.is_directory()) continue;
-			for(auto const& file : std::filesystem::directory_iterator(folder.path(), dlc_error)) {
-				if(file.path().extension() != ".dlc") continue;
-				const auto text = read_pdx_asset(file.path());
-				const auto document = mercator::eu4::script::parse(text, mercator::eu4::display_path(file.path()));
-				if(document.nodes.empty()) continue;
-				for(auto field = document.nodes[0].first_child; field; field = document.nodes[field].next_sibling)
-					if(!document.nodes[field].block && document.nodes[field].key == "name") installed_dlcs.push_back(document.nodes[field].value);
-			}
+			for(auto const& file : std::filesystem::directory_iterator(folder.path(), dlc_error))
+				if(file.path().extension() == ".dlc") dlc_files.push_back(file.path());
+		}
+		std::ranges::sort(dlc_files);
+		for(auto const& path : dlc_files) {
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			if(document.nodes.empty()) continue;
+			for(auto field = document.nodes[0].first_child; field; field = document.nodes[field].next_sibling)
+				if(!document.nodes[field].block && document.nodes[field].key == "name") installed_dlcs.push_back(document.nodes[field].value);
 		}
 		// EU4 writes the DLCs it set up to <Documents>/Paradox Interactive/Europa Universalis IV/logs/game.log
 		// ("Setting up DLC <name> : Enabled"); the names there extend the installed list.
@@ -787,7 +892,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				const auto log = std::filesystem::path(documents) / L"Paradox Interactive" / L"Europa Universalis IV" / L"logs" / L"game.log";
 				CoTaskMemFree(documents);
 				std::ifstream stream(log, std::ios::binary);
-				std::unordered_map<std::string, bool> logged;
+				std::vector<std::string> logged; // in log order (an unordered map's order varied with the log's contents, #416)
 				for(std::string line; std::getline(stream, line);) {
 					constexpr std::string_view marker = "Setting up DLC ";
 					const auto at = line.find(marker);
@@ -797,12 +902,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(split == std::string_view::npos) continue;
 					auto dlc_state = rest.substr(split + 3);
 					while(!dlc_state.empty() && (dlc_state.back() == '\r' || dlc_state.back() == ' ')) dlc_state.remove_suffix(1);
-					logged[std::string(rest.substr(0, split))] = dlc_state == "Enabled";
+					if(std::string name(rest.substr(0, split)); std::ranges::find(logged, name) == logged.end()) logged.push_back(std::move(name));
 				}
 				// Mercator runs with every DLC: a DLC the log names counts whether that launch enabled it or not, and also when
 				// no dlc/<folder>/*.dlc names it (Common Sense, Art of War, Rights of Man and others ship without one here).
 				// MERCATOR_DLCS below still narrows the list for studies of saves made under other DLCs.
-				for(auto const& [name, enabled] : logged)
+				for(auto const& name : logged)
 					if(std::ranges::find(installed_dlcs, name) == installed_dlcs.end()) installed_dlcs.push_back(name);
 			}
 		}
@@ -899,6 +1004,19 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		return label;
 	};
 	read_preview_sites(files, sdk, catalog);
+	if(!bookmark_name.empty()) catalog.bookmark_name = term(bookmark_name);
+	if(!bookmark_desc.empty()) catalog.bookmark_description = term(bookmark_desc);
+	std::ranges::sort(listed_bookmarks, [](auto const& a, auto const& b) {
+		return a.date != b.date ? a.date < b.date : a.is_default != b.is_default ? a.is_default : a.order < b.order; });
+	for(auto const& mark : listed_bookmarks) {
+		// FE_BOOKMARK_DATE's text: the day with two digits, the month's name and the year ("01 January 1492").
+		static constexpr std::array<char const*, 12> months{"January", "February", "March", "April", "May", "June", "July",
+			"August", "September", "October", "November", "December"};
+		const unsigned month = mark.date / 100 % 100, day = mark.date % 100;
+		std::wstring date = (day < 10 ? L"0" : L"") + std::to_wstring(day) + L" " +
+			(month >= 1 && month <= 12 ? term(months[month - 1]) : std::wstring{}) + L" " + std::to_wstring(mark.date / 10000);
+		catalog.bookmarks.push_back({term(mark.name), std::move(date), mark.date == uint32_t(sdk.date)});
+	}
 	catalog.start_days = preview_calendar_days(uint32_t(sdk.date));
 	catalog.start_year = int(sdk.date / 10000);
 	catalog.defines = read_preview_defines(files);
@@ -953,6 +1071,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		if(!definition.ruler.name.empty()) entry.profile += L"\r\nRuler " + wide(definition.ruler.name);
 		if(!definition.heir.name.empty()) entry.profile += L" | Heir " + wide(definition.heir.name);
 		entry.tag = definition.tag;
+		entry.start_tag = definition.tag;
+		entry.mission_start_tag = definition.tag;
 		tags.emplace(definition.tag, unsigned(i));
 		entry.flag = definition.flag;
 		const auto& color = sdk.countries[i].color;
@@ -1174,6 +1294,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(id < province_records.size()) {
 					auto const& record = province_records[id];
 					profile.capital_name = intern_province_label(wide(record.capital));
+					profile.start_capital_name = profile.capital_name;
 					profile.center_of_trade = record.center_of_trade;
 					profile.latent_goods = record.latent_goods;
 					profile.local_autonomy = record.local_autonomy;
@@ -1303,8 +1424,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		catalog.source_ids = new_to_old;
 	}
 
+	if(bookmark_center && bookmark_center < count) {
+		const auto place = geography.city(bookmark_center);
+		const float y = place.image_y(map.height);
+		if(place.defined() && place.x >= 0.f && place.x < map.width && y >= 0.f && y < map.height)
+			catalog.bookmark_center = glm::vec2{place.x / map.width, y / map.height};
+	}
 	for(size_t i = 1; i < countries.size(); ++i) {
-		const auto capital = sdk.countries[i].capital;
+		auto capital = sdk.countries[i].capital;
+		// A history capital the country does not own (WAI's 1106, TTT's) is replaced by a province it owns, as EU4's start
+		// save has WAI at 2738, its only province (Harbor #340). Which province EU4 picks among several is not traced:
+		// the first owned land province by id.
+		if(capital && capital < count && sdk.owner[capital] != i)
+			for(size_t p = 1; p < count; ++p)
+				if(sdk.owner[p] == i && old_to_new[p] && !water(p)) { capital = decltype(capital)(p); break; }
 		if(!capital || capital >= count || !old_to_new[capital]) continue;
 		state.world.nation_set_capital(countries[i], province::from_map_id(old_to_new[capital]));
 		// Place locators only on land actually owned by the country.
@@ -1345,7 +1478,10 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				profile.development[0] + profile.development[1] + profile.development[2], profile.city, profile.buildings, profile.modifiers);
 			profile.building_slots = slots.allowed;
 			profile.next_slot_development = slots.next_development;
-			if(owner && profile.fort_level > 0) ++catalog.countries.at(owner).forts;
+			if(owner && profile.fort_level > 0) {
+				++catalog.countries.at(owner).forts;
+				catalog.countries.at(owner).fort_level_total += profile.fort_level;
+			}
 		}
 		// Selected-nation facts for the country selection screen.
 		const auto technology_path = files.resolve("common/technology.txt");
@@ -1388,12 +1524,27 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					name + L": " + (value < 0 ? L"\u00a7R" : L"\u00a7G") + shown + L"\u00a7!"});
 			}
 		}
+		// Government flags inside a DLC conditional (celestial_empire's conditional = { allow = { has_dlc = "Mandate of Heaven" }
+		// has_meritocracy = yes }): with the DLC active they are the reform's own flags, as if written outside it. Ming had
+		// no meritocracy before (its monthly update zeroed it; EU4 starts 1444 at 99.7, Harbor #560).
+		{
+			static constexpr std::string_view flag_keys[] = {"heir", "monarchy", "is_elective", "has_harem", "religion", "republic", "dictatorship",
+				"has_meritocracy", "papacy", "maintain_dynasty", "has_term_election", "foreign_slave_rulers", "royal_marriage", "native_mechanic",
+				"allow_migration", "has_devotion", "lock_level_when_selected", "nomad"};
+			const auto active = [&](std::string const& dlc) { return std::ranges::find(installed_dlcs, dlc) != installed_dlcs.end(); };
+			for(auto& [key, reform] : government_reforms)
+				for(auto const& conditional : reform.dlc_attributes)
+					if(std::ranges::find(flag_keys, std::string_view(conditional.attribute)) != std::end(flag_keys) &&
+							std::ranges::all_of(conditional.required, active) && std::ranges::none_of(conditional.forbidden, active))
+						reform.flags.emplace_back(conditional.attribute, true);
+		}
 		// Government reforms for changes during play.
 		for(auto const& [key, reform] : government_reforms) {
 			auto& d = catalog.reform_data_by_key[key];
 			d.modifiers.assign(reform.modifiers.begin(), reform.modifiers.end());
 			d.flags = reform.flags;
 			d.duration = reform.duration;
+			d.fixed_rank = reform.fixed_rank;
 			d.attributes = reform.attributes;
 			for(auto const& conditional : reform.dlc_attributes) {
 				const auto active = [&](std::string const& dlc) { return std::ranges::find(installed_dlcs, dlc) != installed_dlcs.end(); };
@@ -1677,6 +1828,35 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(document->nodes[top].block) catalog.scripted_effects.insert_or_assign(document->nodes[top].key, std::pair{index, top});
 			catalog.event_documents.push_back(std::move(document));
 		}
+		// Policies (common/policies/*.txt, key = { monarch_power potential allow <modifiers> effect removed_effect ai_will_do }).
+		for(auto const& entry : files.list("common/policies", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling) {
+				if(!document->nodes[top].block) continue;
+				preview_catalog::policy_entry policy;
+				policy.key = document->nodes[top].key;
+				policy.document = index;
+				policy.title = term(policy.key);
+				for(auto f = document->nodes[top].first_child; f; f = document->nodes[f].next_sibling) {
+					auto const& n = document->nodes[f];
+					if(n.block) {
+						if(n.key == "potential") policy.potential = f;
+						else if(n.key == "allow") policy.allow = f;
+						else if(n.key == "effect") policy.effect = f;
+						else if(n.key == "removed_effect") policy.removed_effect = f;
+						else if(n.key == "ai_will_do") policy.ai_will_do = f;
+					} else if(n.key == "monarch_power") policy.category = n.value == "DIP" ? 1 : n.value == "MIL" ? 2 : 0;
+					else policy.modifiers.emplace_back(n.key, preview_script_number(n.value));
+				}
+				policy.effect_text = effect_text(policy.modifiers);
+				catalog.policies.push_back(std::move(policy));
+			}
+			catalog.event_documents.push_back(std::move(document));
+		}
 		// Decisions (decisions/*.txt, country_decisions = { key = { potential allow effect ai_will_do } }), for the AI's
 		// monthly pass (preview_ai_decisions).
 		for(auto const& entry : files.list("decisions", ".txt")) {
@@ -1755,13 +1935,68 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto d = document->nodes[0].first_child; d; d = document->nodes[d].next_sibling) {
 				if(!document->nodes[d].block) continue;
 				preview_catalog::disaster_entry disaster{document->nodes[d].key, index};
-				for(auto f = document->nodes[d].first_child; f; f = document->nodes[f].next_sibling) {
-					if(!document->nodes[f].block) continue;
-					if(document->nodes[f].key == "potential") disaster.potential = f;
-					else if(document->nodes[f].key == "can_start") disaster.can_start = f;
-				}
+				preview_read_disaster(*document, d, disaster);
 				catalog.disasters.push_back(std::move(disaster));
 			}
+			catalog.event_documents.push_back(std::move(document));
+		}
+		// Rebel types (common/rebel_types/*.txt; eu4_preview_rebels.hpp), and their army names for the units.
+		for(auto const& entry : files.list("common/rebel_types", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto t = document->nodes[0].first_child; t; t = document->nodes[t].next_sibling) {
+				if(!document->nodes[t].block) continue;
+				preview_catalog::rebel_type_entry type{document->nodes[t].key, index};
+				preview_read_rebel_type(*document, t, type);
+				catalog.event_texts.try_emplace(type.key + "_army");
+				catalog.event_texts.try_emplace(type.key + "_title");
+				catalog.event_texts.try_emplace(type.key + "_name");
+				catalog.rebel_types.push_back(std::move(type));
+			}
+			catalog.event_documents.push_back(std::move(document));
+		}
+		// Message types (interface/messagetypes.txt): which go to the log, and their category and icon type.
+		try {
+			const auto path = files.resolve(std::filesystem::path("interface") / "messagetypes.txt");
+			if(!path.empty() && std::filesystem::exists(path)) {
+				const auto doc = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+				if(!doc.nodes.empty())
+					for(auto t = doc.nodes[0].first_child; t; t = doc.nodes[t].next_sibling) {
+						if(!doc.nodes[t].block) continue;
+						preview_catalog::message_type type;
+						for(auto f = doc.nodes[t].first_child; f; f = doc.nodes[f].next_sibling) {
+							auto const& n = doc.nodes[f];
+							std::string v = n.value;
+							std::erase(v, '"');
+							if(!n.block && n.key == "category") type.category = v;
+							else if(!n.block && n.key == "msg_icontype") type.icon = v;
+							else if(n.block)
+								for(auto g = n.first_child; g; g = doc.nodes[g].next_sibling)
+									if(!doc.nodes[g].block && doc.nodes[g].value == "yes") {
+										if(doc.nodes[g].key == "log") type.log = true;
+										else if(doc.nodes[g].key == "popup") type.popup = true;
+										else if(doc.nodes[g].key == "onmap") type.onmap = true;
+										else if(doc.nodes[g].key == "pausepopup") type.pause = true;
+										else if(doc.nodes[g].key == "icon") type.map_icon = true;
+									}
+						}
+						catalog.message_types.insert_or_assign(doc.nodes[t].key, std::move(type));
+					}
+			}
+		} catch(std::exception const&) {
+		}
+		// Revolt triggers (common/revolt_triggers; FUN_140285220 reports "Duplicate revolt trigger" and keeps the first).
+		for(auto const& entry : files.list("common/revolt_triggers", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto t = document->nodes[0].first_child; t; t = document->nodes[t].next_sibling)
+				if(document->nodes[t].block) catalog.revolt_triggers.try_emplace(document->nodes[t].key, index, t);
 			catalog.event_documents.push_back(std::move(document));
 		}
 		// Country events (events/*.txt) for the event engine (eu4_preview_events.hpp).
@@ -1780,6 +2015,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					auto const& f = document->nodes[field];
 					if(!f.block && f.key == "id") event.id = f.value;
 					else if(!f.block && f.key == "is_triggered_only") event.triggered_only = f.value == "yes";
+					else if(!f.block && f.key == "fire_only_once") event.once = f.value == "yes";
+					else if(!f.block && f.key == "hidden") event.hidden = f.value == "yes";
 					else if(f.block && f.key == "trigger") event.trigger = field;
 					else if(f.block && f.key == "mean_time_to_happen")
 						for(auto part = f.first_child; part; part = document->nodes[part].next_sibling) {
@@ -1799,6 +2036,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						if(document->nodes[field].block && document->nodes[field].key == "mean_time_to_happen") has_mtth = true;
 					if(!has_mtth) event.mtth_months = 1.0;
 				}
+				if(event.once) catalog.once_only_events.insert(event.id);
+				catalog.country_event_index.try_emplace(event.id, uint32_t(catalog.country_events.size()));
 				catalog.country_events.push_back(std::move(event));
 				// custom_tooltip keys anywhere in the event, for the option tooltips.
 				for(uint32_t at = top, end = node.next_sibling ? node.next_sibling : uint32_t(document->nodes.size()); at < end; ++at)
@@ -1816,6 +2055,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			catalog.event_documents.push_back(std::move(document));
 		}
+		// The troop panel's disband button: its title, description and preview_disband_refusal's reasons.
+		for(const char* key : {"DISBAND_UNIT", "DISBAND_UNIT_DRO", "DISBAND_NAVY_DRO", "DISBAND_UNIT_CANT", "IN_ENEMY_TERRITORY", "EStopMissionReason_InCombat", "UNIT_SPLIT_HALF", "NO_REORGANISE_UNIT_IN_COMBAT",
+			"NO_REORGANISE_UNIT_RETREATING", "NO_REORGANISE_UNIT_EMBARKED", "UNIT_DETACH_SIEGE", "DETSIEG_EXPL", "FORCE_MARCH_IRO", "DISABLE_FORCE_MARCH", "CONSOLIDATE_BUTTON", "CONSOLIDATE_BUTTON2", "DIPLO_STABILITY", "SCORCH_EARTH_TITLE", "MERGE_UNITS", "MERGE_UNITS_DRO", "PROMOTE_MERCANTILISM", "PROMOTE_MERC_IRO", "ALREADY_MAX_MERC", "SEND_COLONIST", "COLONIZE_PROVINCE", "NOCOLONISTS", "UPGRADE_GOV_RANK", "CANNOT_UPGRADE_RANK_SUBJECT", "CANNOT_UPGRADE_RANK_MAX_RANK", "CANNOT_UPGRADE_RANK_FIXED_RANK_GENERIC", "CANNOT_UPGRADE_RANK_NEED_DEVELOPMENT", "CANNOT_UPGRADE_RANK_NEED_PRESTIGE", "CANNOT_UPGRADE_RANK_HRE", "CANNOT_UPGRADE_RANK_HRE_ELECTOR", "CANNOT_UPGRADE_RANK_JUNIOR_PARTNER", "STRENGTHEN_GOVERNMENT", "STR_GOV_DO_IT", "STR_GOV_NO_POINTS", "STR_HORDE_UNITY", "STR_LEGITIMACY", "STR_REPUBLIC", "STR_DEVOITION", "STR_MERITOCRACY", "STR_GOV_ALREADY_MAX_HORDE_UNIT", "STR_GOV_ALREADY_MAX_LEGITIMACY", "STR_GOV_ALREADY_MAX_REP_TRAD", "STR_GOV_ALREADY_MAX_DEVOTION", "STR_GOV_ALREADY_MAX_MERITOCRACY", "NO_PROMOTE_MERC_NO_POINTS", "MOTHBALL_ALL", "ACTIVATE_ALL", "ALL_MOTHBALLED", "ALL_ACTIVATED", "NO_FORTS", "OPEN_SIEGE_VIEW_UNIT", "DOMESTIC_GO_BANKRUPT", "VOLUNTEER_BANKRUPT", "VOLUNTEER_BANKRUPT_NO_LOANS", "VOLUNTEER_BANKRUPT_IN_BANKRUPT", "DOMESTIC_DEBASE_CURRENCY", "CAN_DEBASE_EARLIEST", "NO_MORE_DEBASING", "DEBASE_CURRENCY", "DEBASE_CURRENCY_MORE", "DEBASE_CURRENCY_EXPLAIN", "DOMESTIC_WAR_TAXES", "WAR_TAXES_TOOLTIP_START", "WAR_TAXES_TOOLTIP_COST", "CONVERT_RULER_IRO", "CONVERT_RULER_DRO", "CONVERT_RULER_NOT_POSSIBLE_IRO", "CONVERT_RULER_NOT_POSSIBLE_DRO", "CONVERT_RULER_NOT_POSSIBLE_2_IRO", "CONVERT_RULER_NOT_POSSIBLE_2_DRO", "CONVERT_RULER_NOT_POSSIBLE_3_IRO", "CONVERT_RULER_NOT_POSSIBLE_3_DRO", "CONVHEIR_IRO", "CONVERT_HEIR_DRO", "CONVHEIR_NO_HEIR", "CONVHEIR_ELECTIVE", "CONVHEIR_ALREADY", "CONVHEIR_FEMALE", "CONVHEIR_FEMALE_DESC", "CONVHEIR_AGE", "CONVHEIR_AGE_DESC", "NO_MIL_COST_MAINT", "CONVERT_RULER_TO_GENERAL_EFFECT", "CONVERT_HEIR_TO_GENERAL_EFFECT", "GENERAL", "HINT_LEADERFIRE_TITLE", "HINT_LEADERFIRE_TEXT", "HINT_LEADERSHOCK_TITLE", "HINT_LEADERSHOCK_TEXT", "HINT_LEADERMANEUVER_TITLE", "HINT_LEADERMANEUVER_TEXT", "HINT_LEADERSIEGE_TITLE", "HINT_LEADERSIEGE_TEXT", "UNIT_DETACH_DAMAGED", "CANT_DETACH_IN_COMBAT", "REORGANIZE_UNITS", "REORGANISE_UNITS", "REORGANISE_UNITS_DRO", "REORGANIZE_WRONG_NUMBER_OF_UNITS", "NO_REORGANISE_SINGLE_UNIT", "NO_MERGE_UNITS_OF_DIFFERENT_COUNTRIES", "NO_REORGANISE_UNITS_DIFFERENT_LOCATION", "NO_REORGANISE_UNIT_IN_COMBAT", "NO_REORGANISE_UNIT_RETREATING", "UNIT_ATTACH", "UNIT_ATTACH_DESC", "UW_ATTACH_TO", "NO_TARGETS_TO_ATTACH_TO", "ALLOWATTACH", "TOOLTIP_TOGGLE_ALLOW_ATTACH_ARMY", "TOOLTIP_TOGGLE_ALLOW_ATTACH_NAVY", "SET_PRIMARY_CULTURE_COST", "SET_PRIMARY_CULTURE_WRONG_TYPE", "SET_PRIMARY_CULTURE_TOO_WEAK", "SET_PRIMARY_CULTURE_NO_POINTS", "PROMOTE_CULTURE", "DEMOTE_CULTURE", "ADD_ACCEPTED_CULTURE_COST", "REM_ACCEPTED_CULTURE_COST", "REM_ACC_CUL_UNREST_HIT", "REM_ACC_CULT_UNREST_DECAY_TIME", "ADD_ACC_CULTURE_TOO_WEAK", "ADD_ACC_CULTURE_TOO_MANY", "ADD_ACCEPTED_CULTURE_NO_POINTS", "REM_ACCEPTED_CULTURE_NO_POINTS", "GENERAL", "ADMIRAL", "CONQUISTADOR", "EXPLORER", "RECRUIT_ADMIRAL_IRO", "RECRUIT_ADMIRAL_DRO", "RECRUIT_CONQUISTADOR_IRO", "RECRUIT_CONQUISTADOR_DRO", "RECRUIT_EXPLORER_IRO", "RECRUIT_EXPLORER_DRO", "UNIT_SCORCH_PROVINCE_IRO", "NO_SCORCH_COLONY", "NO_SCORCH_HI_DEVASTATION", "NO_SCORCH_ALREADY", "NO_SCORCH_OTHER", "NO_SCORCH_AT_WAR", "NO_SCORCH_RETREATING", "NOSE_NO_POINTS", "scorched_earth", "MODIFIER_LOCAL_MONTHLY_DEVASTATION", "MODIFIER_LOCAL_HOSTILE_MOVEMENT_SPEED", "MODIFIER_LOCAL_FRIENDLY_MOVEMENT_SPEED", "CANNOT_CONSOLIDATE_FULL_STRENGTH", "EStopMissionReason_InCombat", "FORCED_MARCH_STATIONARY", "NOT_TECH_FOR_FORCE_MARCH", "NOT_AN_ARMY_FM", "ALREADY_ON_FM", "IS_MOVING_FM", "NOFM_NO_POINTS", "DETSIEG_NOSIEGE",
+			"DETSIEG_NOTENOUGH", "EStopMissionReason_Retreating", "RECRUIT_GENERAL_IRO", "RECRUIT_GENERAL_DRO", "LEADER", "LEADER_ASSIGNED_TO_UNIT", "SELECT_LEADER", "SELECT_LEADER_IN_COMBAT", "NO_SELECT_LEADER_SHIP", "SELECT_LEADER_IN_HOSTILE_TERRITORY", "NO_LEADER", "BACK", "DISMISS", "CV_MILITARY_DISMISS_LEADER_NOTCOMM", "CV_MILITARY_DETACH", "CV_MILITARY_DETACH_LEADER_NOATTACHED"})
+			catalog.event_texts.try_emplace(key);
 		catalog.event_texts.try_emplace("HEADER_DECISIONS"); // the decisions page title ("Decisions and Policies")
 		catalog.event_texts.try_emplace("ARMY_LEADER_LABEL"); // the military view's "Army: $CURR$/$FREE$$MISSION$"
 		catalog.event_texts.try_emplace("NAVY_LEADER_LABEL");
@@ -1847,6 +2091,84 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						def.modifiers.emplace_back(n.key, std::atof(n.value.c_str()));
 				}
 				catalog.province_triggered_modifiers.insert_or_assign(document.nodes[top].key, def);
+			}
+		}
+		// Music: the files (music/*.asset) and the songs' chances (music/*.txt), through the mod overlay. A song whose name
+		// has no file is left out. DLC music packs (inside the dlc folders' archives) are not read.
+		{
+			std::unordered_map<std::string, std::filesystem::path> music_files;
+			const auto unquoted = [](std::string text) { std::erase(text, '"'); return text; };
+			for(auto const& entry : files.list("music", ".asset")) {
+				const auto path = files.resolve(entry);
+				const auto asset = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+				for(auto top = asset.nodes.empty() ? 0 : asset.nodes[0].first_child; top; top = asset.nodes[top].next_sibling) {
+					if(!asset.nodes[top].block || asset.nodes[top].key != "music") continue;
+					std::string name, file;
+					for(auto f = asset.nodes[top].first_child; f; f = asset.nodes[f].next_sibling) {
+						if(asset.nodes[f].key == "name") name = unquoted(asset.nodes[f].value);
+						else if(asset.nodes[f].key == "file") file = unquoted(asset.nodes[f].value);
+					}
+					const auto relative = std::filesystem::path(std::u8string(file.begin(), file.end())).lexically_normal();
+					if(name.empty() || file.empty() || relative.has_root_path() ||
+							std::find(relative.begin(), relative.end(), std::filesystem::path(L"..")) != relative.end()) continue;
+					music_files.insert_or_assign(name, files.resolve(std::filesystem::path(L"music") / relative));
+				}
+			}
+			for(auto const& entry : files.list("music", ".txt")) {
+				const auto path = files.resolve(entry);
+				auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+				auto const& doc = *shared;
+				const auto document_index = uint32_t(catalog.event_documents.size());
+				catalog.event_documents.push_back(shared);
+				for(auto top = doc.nodes.empty() ? 0 : doc.nodes[0].first_child; top; top = doc.nodes[top].next_sibling) {
+					if(!doc.nodes[top].block || doc.nodes[top].key != "song") continue;
+					preview_catalog::song s;
+					for(auto f = doc.nodes[top].first_child; f; f = doc.nodes[f].next_sibling) {
+						if(!doc.nodes[f].block && doc.nodes[f].key == "name") s.name = unquoted(doc.nodes[f].value);
+						else if(doc.nodes[f].block && doc.nodes[f].key == "chance") { s.document = document_index; s.chance = f; }
+					}
+					const auto found = music_files.find(s.name);
+					if(found == music_files.end()) continue;
+					s.file = found->second;
+					std::erase_if(catalog.songs, [&](auto const& other) { return other.name == s.name; }); // a later file redefines it
+					catalog.songs.push_back(std::move(s));
+				}
+			}
+		}
+		// Great projects (common/great_projects): each stands from the start in its `start` province at `starting_tier` when
+		// its `date` is on or before the start date (the files' own comment: "anything built during game time will be there
+		// if you start a game after that date"). A key defined again in a later file replaces the earlier one (a choice: EU4's
+		// handling of duplicate keys here is not traced).
+		for(auto const& entry : files.list("common/great_projects", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto shared = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			auto const& document = *shared;
+			const auto document_index = uint32_t(catalog.event_documents.size());
+			catalog.event_documents.push_back(shared);
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+				if(!document.nodes[top].block) continue;
+				{
+					// The definition (preview_read_great_project; its modifiers apply in preview_great_project_modifiers).
+					preview_catalog::great_project_def def;
+					def.document = document_index;
+					preview_read_great_project(document, top, def);
+					catalog.great_project_defs.insert_or_assign(document.nodes[top].key, std::move(def));
+				}
+				unsigned start = 0;
+				uint32_t date = 0;
+				int tier = 0;
+				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
+					auto const& n = document.nodes[f];
+					if(n.block) continue;
+					if(n.key == "start") start = unsigned(std::atoi(n.value.c_str()));
+					else if(n.key == "date") date = preview_history_date(n.value);
+					else if(n.key == "starting_tier") tier = std::atoi(n.value.c_str());
+				}
+				for(auto& profile : catalog.province_profiles)
+					std::erase_if(profile.great_projects, [&](auto const& g) { return g.first == document.nodes[top].key; }); // a later file redefines it
+				if(!start || start >= old_to_new.size() || !old_to_new[start] || !date || date > uint32_t(sdk.date)) continue;
+				const auto p = old_to_new[start];
+				if(p < catalog.province_profiles.size()) catalog.province_profiles[p].great_projects.emplace_back(document.nodes[top].key, tier);
 			}
 		}
 		// Government mechanics' powers (common/government_mechanics).
@@ -2001,13 +2323,15 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						auto& bonus = catalog.goods_trading_bonus[std::string(document.nodes[top].key)];
 						for(auto const& [k, v] : preview_modifiers_of(document, part)) bonus.emplace_back(k, v);
 					}
-				if(!chance) continue;
 				preview_catalog::goods_chance g{document.nodes[top].key, document_index, chance};
 				if(const auto price = province_rules.base_prices.find(g.key); price != province_rules.base_prices.end()) g.price = price->second;
 				if(const auto goods = province_rules.goods_province.find(g.key); goods != province_rules.goods_province.end()) {
 					g.land_forcelimit = goods->second.value("land_forcelimit");
 					g.naval_forcelimit = goods->second.value("naval_forcelimit");
 				}
+				catalog.goods_defs.insert_or_assign(g.key, g); // every good, for change_trade_goods
+				catalog.goods_labels.insert_or_assign(g.key, term(g.key));
+				if(!chance) continue;
 				catalog.goods_chances.push_back(std::move(g));
 			}
 		}
@@ -2198,7 +2522,32 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.in_colonial_region.assign(catalog.province_profiles.size(), false);
 			catalog.colonial_region_key.assign(catalog.province_profiles.size(), {});
 			for(auto const& entry : files.list("common/colonial_regions", ".txt")) {
-				const auto document = mercator::eu4::script::parse(read_pdx_asset(files.resolve(entry)), mercator::eu4::display_path(files.resolve(entry)));
+				auto shared = std::make_shared<mercator::eu4::script::Document>(
+					mercator::eu4::script::parse(read_pdx_asset(files.resolve(entry)), mercator::eu4::display_path(files.resolve(entry))));
+				auto const& document = *shared;
+				const auto document_index = uint32_t(catalog.event_documents.size());
+				bool named = false;
+				for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling) {
+					if(document.nodes[top].block) {
+						catalog.event_texts.try_emplace(document.nodes[top].key); // the region's name ($REGION$)
+						catalog.colonial_region_names.erase(document.nodes[top].key); // a later file's region replaces it
+					}
+					for(auto part = document.nodes[top].block ? document.nodes[top].first_child : 0; part; part = document.nodes[part].next_sibling)
+						if(document.nodes[part].block && document.nodes[part].key == "names") {
+							preview_catalog::colonial_name entry_name;
+							entry_name.document = document_index;
+							for(auto field = document.nodes[part].first_child; field; field = document.nodes[field].next_sibling) {
+								if(document.nodes[field].block && document.nodes[field].key == "trigger") entry_name.trigger = field;
+								else if(!document.nodes[field].block && document.nodes[field].key == "name") entry_name.key = document.nodes[field].value;
+							}
+							std::erase(entry_name.key, '"');
+							if(entry_name.key.empty()) continue;
+							catalog.event_texts.try_emplace(entry_name.key);
+							catalog.colonial_region_names[document.nodes[top].key].push_back(std::move(entry_name));
+							named = true;
+						}
+				}
+				if(named) catalog.event_documents.push_back(shared);
 				for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
 					for(auto part = document.nodes[top].block ? document.nodes[top].first_child : 0; part; part = document.nodes[part].next_sibling)
 						if(document.nodes[part].block && document.nodes[part].key == "provinces")
@@ -2292,6 +2641,23 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				"EXPENSETARIFFS", "SUPPORT_LOYALISTS", "SEND_OFFICERS", "EXPENSE_SIPHON_INCOME", "EXPENSE_CORRUPTION", "EXPENSE_TECHNOLOGY",
 				"EXPENSE_GREAT_POWER", "TRADE_COMPANY_INVESTMENTS", "EXP_BLOCKADES", "EXP_LOOTING", "EXPENSEGREATPROJECTS",
 				"CENTRE_OF_TRADE_UPGRADE", "COLONY_CHANGES"}) catalog.event_texts.try_emplace(key);
+		// The main menu's and country selection's labels (interface/frontend.gui mainmenu_panel_bottom and lobby/left).
+		for(auto key : {"FE_SINGLE_PLAYER", "FE_MULTI_PLAYER", "FE_TUTORIAL", "FE_CREDITS", "FE_OPTIONS", "SM_SHADOWS", "NEWCOLONIALCOUNTRY_1", "NEWCOLONIALCOUNTRY_3", "NEWCOLONIALCOUNTRY_4", "NEWCOLONIALCOUNTRY_5", "NEWCOLONIALCOUNTRY_HEADER", "OK", "PP_TIME", "PP_NATIVES", "PP_AGGRESSIVE", "PP_FEROCITY", "NO_COLONY_PRESENT", "LEDGER_POPULATION", "CULTURE", "SEND", "TRADE_MISSION_OFFICE", "TRADE_MISSION_TRANSIT", "RECALL", "CANCEL", "FE_EXIT", "FE_BACK", "FE_SELECT_NATION", "WORLD_YEAR",
+				"REVOLT_LOG", "DECLWAR_LOG", "WEDECLWAR_LOG", "ENDOFWARPOPUP_LOG", "STABINCREASE_LOG", "STABDROP_LOG", "LANDBATTLEOVER_LOG", "NAVALBATTLEOVER_LOG", "SIEGEOVER_LOG", "RESULT_WON", "RESULT_LOSS", "MILALLACCEPT_LOG", "MILALLREJECT_LOG", "MILALLWEBAN_LOG",
+				"IMPROVERELATIONS_LOG", "ROYMARACCEPT_LOG", "ROYMARREJECT_LOG", "ROYMARWEBREAK_LOG", "WEMILALLHONOUR_LOG", "MILALLHONOUR_LOG", "SIEGEUS_LOG", "SIEGETHEM_LOG", "SIEGE_ASSAULT", "SIEGE_DEFEAT", "SIEGE_REASON_DESC_KILL", "SIEGE_REASON_DESC_LIVE", "FE_NO_COUNTRY_SELECTED", "PLAY", "RANDOM_WORLD_START", "CUSTOM_NATION", "RANDOM_COUNTRY", "FE_STARTING_DATE", "MENU_BAR_GAME_OPTIONS", "FIND", "Options", "INDEPENDANT", "SUBJECT_OF", "HEADER_DIPLOMACY",
+			"FRONTEND_COUNTRY_PROVINCES", "FRONTEND_COUNTRY_PROVINCES_DESC", "FRONTEND_COUNTRY_ECONOMY", "FRONTEND_COUNTRY_ECONOMY_DESC",
+			"FRONTEND_COUNTRY_FORTS", "FRONTEND_COUNTRY_FORTS_DESC"})
+			catalog.event_texts.try_emplace(key);
+		// The popups' texts (eu3dialog.gui DefaultPopup): <TYPE>_HEADER, _1 .. _6 and _BTN1, and "MY" for $MONARCHTITLE$.
+		catalog.event_texts.try_emplace("MY");
+		for(auto key : {"LOG_SETTING_LOG", "LOG_SETTING_POPUP", "LOG_SETTING_MAP", "LOG_SETTING_PAUSE", "LOG_SETTING_ICON", "CANCEL"}) catalog.event_texts.try_emplace(key);
+		// The great powers window: its title, headers, close text and the rank ordinals (FUN_14171f690).
+		for(auto key : {"GREATPOWERWIN_TITLE", "GREATPOWERWIN_NAME", "HEGEMONS_TITLE_WIN", "PAPACY_CLOSE", "ST", "ND", "RD", "TH"}) catalog.event_texts.try_emplace(key);
+		for(auto const& [type, settings] : catalog.message_types)
+			if(settings.popup)
+				for(auto suffix : {"_HEADER", "_1", "_2", "_3", "_4", "_5", "_6", "_BTN1", "_BTN2", "_BTN3", "_TITLE"}) catalog.event_texts.try_emplace(type + suffix);
+		for(auto const& [type, settings] : catalog.message_types)
+			if(settings.onmap) catalog.event_texts.try_emplace(type + "_MAP");
 		fill_preview_localisation(files, catalog.event_texts);
 		for(auto const& [name, effects] : province_rules.static_modifiers) catalog.named_modifiers.try_emplace(name, effects.modifiers);
 		for(size_t tree = 0; tree < technologies.size(); ++tree)
@@ -2301,11 +2667,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					technologies[tree][level].enables, technologies[tree][level].unlocks});
 		for(size_t c = 0; c < action_categories.size(); ++c)
 			catalog.diplomatic_categories[c] = term("DIPLOMACYACTION_CATEGORY_" + std::string(action_categories[c]));
-		for(auto const& action : builtin_actions) catalog.diplomatic_actions.push_back({action.category, term(std::string(action.key)), {}});
+		for(auto const& action : builtin_actions) catalog.diplomatic_actions.push_back({action.category, term(std::string(action.key)), {}, std::string(action.key)});
 		for(auto const& action : scripted_actions) {
 			const auto titled = ui_terms.find(action.key + "_title");
 			catalog.diplomatic_actions.push_back({action.category,
-				titled != ui_terms.end() && !titled->second.empty() ? titled->second : term(action.key), {}});
+				titled != ui_terms.end() && !titled->second.empty() ? titled->second : term(action.key), {}, action.key});
 		}
 		bool modifier_order_read = false;
 		std::unordered_map<std::string, size_t> modifier_order;
@@ -2376,6 +2742,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						else if(!p.block && p.key == "on_start") def.on_start = p.value;
 						else if(p.block && p.key == "bonus") def.bonus = preview_modifiers_of(document, part);
 						else if(p.block && p.key == "effect") def.effect = part;
+						else if(p.block && p.key == "ai_will_do") def.ai_will_do = part;
 						else if(!p.block && p.key == "historical_start_date") { if(const auto d = preview_history_date(p.value)) def.historical_start_days = preview_calendar_days(d); }
 						else if(!p.block && p.key == "historical_start_province") def.historical_start_province = std::atoi(p.value.c_str());
 						else if(p.block && p.key == "embracement_speed")
@@ -2414,6 +2781,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(!document.nodes[part].block && document.nodes[part].key == "celestial_emperor") { celestial_emperor = document.nodes[part].value; latest = when; }
 			}
 		}
+		catalog.celestial_emperor = 0;
+		catalog.celestial_decree.clear();
+		catalog.celestial_mandate = catalog.defines.get("NDiplomacy.CELESTIAL_EMPIRE_DEFAULT_INFLUENCE", 80.0);
+		if(!celestial_emperor.empty())
+			for(size_t i = 1; i < catalog.countries.size() && i < sdk.countries.size(); ++i)
+				if(sdk.countries[i].tag == celestial_emperor) catalog.celestial_emperor = unsigned(i);
 		// The Holy Roman Emperor at the start (mission potentials' is_emperor).
 		const std::string hre_emperor = preview_history_emperor(files, sdk.date);
 		for(size_t i = 1; i < catalog.countries.size() && i < sdk.countries.size(); ++i) {
@@ -2557,7 +2930,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			std::unordered_map<std::string_view, std::pair<unsigned, unsigned>> mission_places; // key -> (row, slot)
 			std::vector<std::pair<preview_mission const*, unsigned>> placed_missions;
 			// Starting reforms and accepted cultures from the dated country history.
-			std::vector<std::string> start_reforms, start_attributes, start_privileges, start_ruler_modifiers, start_accepted_cultures, start_dlc_dropped;
+			std::vector<std::string> start_reforms, start_attributes, start_privileges, start_ruler_modifiers, start_accepted_cultures, start_dlc_dropped,
+				start_country_flags, start_country_modifiers;
 			bool history_read = false;
 			bool reforms_known = false, nomad = false;
 			if(const auto history = country_history_paths.find(definition.tag); history != country_history_paths.end()) {
@@ -2619,20 +2993,37 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 				entry.privilege_keys = start_privileges;
 				start_ruler_modifiers = record.ruler_modifiers;
+				start_country_flags = record.country_flags;
+				start_country_modifiers = record.country_modifiers;
 				entry.ruler_female = record.ruler_female;
 				entry.ruler_culture_key = record.ruler_culture;
+				entry.ruler_religion_key = record.ruler_religion;
+				entry.heir_culture_key = record.heir_culture;
+				entry.heir_religion_key = record.heir_religion;
 				entry.ruler_personalities = record.ruler_personalities;
 				entry.ruler_flags = record.ruler_flags;
+				entry.ruler_flag_days.clear();
+				for(const auto d : record.ruler_flag_dates) entry.ruler_flag_days.push_back(d ? preview_calendar_days(d) - catalog.start_days : INT_MIN);
 				entry.is_elector = record.elector;
 				entry.regency = record.ruler_regent;
 				entry.heir_female = record.heir_female;
 				entry.heir_claim = record.heir_claim;
+				if(record.heir_dead && !entry.heir.empty()) {
+					entry.heir.clear();
+					entry.heir_dynasty.clear();
+					entry.heir_skills = {};
+					entry.heir_age = -1;
+					entry.heir_birth = INT_MIN;
+				}
 				// The SDK reads only birth_date; the history's birth_Date (126 heirs) comes from the record.
 				if(!entry.heir.empty() && entry.heir_birth == INT_MIN && !record.heir_birth.empty()) {
 					if(const auto date = preview_history_date(record.heir_birth)) entry.heir_birth = preview_calendar_days(date) - catalog.start_days;
 				}
 				if(!entry.heir.empty() && !record.heir_flags.empty()) {
-					for(auto const& f : record.heir_flags) entry.heir_flags.push_back(f.first);
+					for(auto const& f : record.heir_flags) {
+						entry.heir_flags.push_back(f.first);
+						entry.heir_flag_days.push_back(f.second ? preview_calendar_days(f.second) - catalog.start_days : INT_MIN);
+					}
 					entry.heir_flags_of = entry.heir;
 					entry.heir_flags_birth = entry.heir_birth;
 				}
@@ -2729,6 +3120,24 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						entry.ruler_birth = from - preview_monarch_age_years(entry, int(roll() >> 1)) * 365;
 						entry.ruler_age = (-entry.ruler_birth) / 365;
 					}
+					// A live country with no history monarch (Harbor #340: BLM, BNJ, MAA, TAN, TAK, TNK, TEA, TTT, WAI) gets
+					// one at the start, as EU4's start saves show (inauguration on the start date). EU4's draw is not
+					// reproducible; the tag seeds this one, through the same name, dynasty, skill and age rules as a new
+					// monarch (preview_new_monarch).
+					if(entry.ruler.empty() && !entry.regency) {
+						std::mt19937 roll(uint32_t(std::hash<std::string>{}(definition.tag)) ^ 0x6d6f6e61u);
+						std::wstring name = L"-";
+						bool female = false;
+						preview_draw_monarch_name(entry, roll, true, name, female);
+						entry.ruler = name;
+						entry.ruler_female = false;
+						if(entry.gov_monarchy && entry.ruler_dynasty.empty()) entry.ruler_dynasty = preview_draw_dynasty(catalog, entry, roll);
+						entry.ruler_skills = preview_generate_skills(catalog, entry, roll);
+						const int years = preview_monarch_age_years(entry, int(roll() >> 1));
+						entry.ruler_birth = -years * 365;
+						entry.ruler_age = years;
+						entry.ruler_inauguration = 0;
+					}
 				}
 				for(auto const& key : record.reforms) {
 					const auto reform = government_reforms.find(key);
@@ -2736,9 +3145,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						reform == government_reforms.end() || reform->second.icon.empty() ? std::wstring{} :
 							simple_fs::utf8_to_native("government_reform_" + reform->second.icon)}); // governmentreformicons.gfx sprite;
 				}
-				entry.accepted_cultures.push_back({term(definition.culture)});
+				entry.accepted_cultures.push_back({term(definition.culture), 0, 0, definition.culture});
 				for(auto const& key : record.accepted_cultures)
-					if(key != definition.culture) entry.accepted_cultures.push_back({term(key)});
+					if(key != definition.culture) entry.accepted_cultures.push_back({term(key), 0, 0, key});
 				start_accepted_cultures = record.accepted_cultures;
 				entry.accepted_culture_keys = record.accepted_cultures;
 				entry.history_accepted_cultures = unsigned(record.accepted_cultures.size());
@@ -2778,7 +3187,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				if(original < geography.terrain.size() && geography.terrain[original] < geography.terrains.size())
 					owned_terrains.push_back(geography.terrains[geography.terrain[original]]);
 			start.owned_terrains = &owned_terrains;
-			if(history_read) start.ruler_modifiers = &start_ruler_modifiers;
+			if(history_read) {
+				start.ruler_modifiers = &start_ruler_modifiers;
+				start.country_flags = &start_country_flags;
+				start.country_modifiers = &start_country_modifiers;
+			}
 			start.capital_id = definition.capital;
 			if(!entry.ruler.empty()) start.ruler_skills = entry.ruler_skills;
 			if(reforms_known) {
@@ -3097,9 +3510,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				}
 				auto group = *chosen_ideas;
 				for(auto const& [key, value] : group.traditions) entry.start_modifiers[key] += value; // no ideas unlocked at the start
+				entry.national_traditions = group.traditions;
 				preview_sort_modifiers(group.traditions, modifier_order);
 				for(auto& idea : group.ideas) preview_sort_modifiers(idea.second, modifier_order);
 				entry.national_ideas = term(group.key);
+				entry.national_ideas_key = group.key;
 				entry.traditions = effect_text(group.traditions);
 				entry.ambition = effect_text(group.ambition);
 				const auto summarize = [&](size_t slot, preview_modifier_list const& modifiers, size_t index) {
@@ -3136,7 +3551,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			auto* share = accepted != country.accepted_cultures.end() ? &*accepted : nullptr;
 			if(!share) {
 				auto other = std::ranges::find(country.other_cultures, culture, &preview_country::culture_share::name);
-				share = other != country.other_cultures.end() ? &*other : &country.other_cultures.emplace_back(preview_country::culture_share{culture});
+				share = other != country.other_cultures.end() ? &*other : &country.other_cultures.emplace_back(preview_country::culture_share{culture, 0, 0, profile.culture_key});
 			}
 			share->development += profile.development[0] + profile.development[1] + profile.development[2];
 			++share->provinces;
@@ -3147,7 +3562,13 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		std::unordered_map<std::string, unsigned> by_tag;
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) by_tag.emplace(catalog.countries[i].tag, i);
 		catalog.tag_index = by_tag;
+		for(auto const& tag : bookmark_tags)
+			if(const auto match = by_tag.find(tag); match != by_tag.end() && catalog.countries[match->second].owned)
+				catalog.bookmark_countries.push_back({match->second, std::ranges::find(bookmark_easy, tag) != bookmark_easy.end()});
 		catalog.culture_groups = culture_groups;
+		for(auto const& [culture, group] : culture_groups) catalog.culture_labels.insert_or_assign(culture, term(culture));
+		// The groups' names too (the government view's culture heading after a primary culture change).
+		for(auto const& [culture, group] : culture_groups) catalog.culture_labels.try_emplace(group, term(group));
 		catalog.culture_names = std::move(culture_names);
 		catalog.culture_group_names = std::move(culture_group_names);
 		catalog.religion_order.resize(religions.size());
@@ -3212,6 +3633,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			catalog.root_out_modifiers.assign(found->second.modifiers.begin(), found->second.modifiers.end());
 		if(const auto found = province_rules.static_modifiers.find("corruption"); found != province_rules.static_modifiers.end())
 			catalog.corruption_modifiers.assign(found->second.modifiers.begin(), found->second.modifiers.end());
+		if(const auto found = province_rules.static_modifiers.find("prosperity"); found != province_rules.static_modifiers.end())
+			catalog.prosperity_modifiers.assign(found->second.modifiers.begin(), found->second.modifiers.end());
 		if(const auto found = province_rules.static_modifiers.find("devastation"); found != province_rules.static_modifiers.end())
 			catalog.devastation_modifiers.assign(found->second.modifiers.begin(), found->second.modifiers.end());
 		for(auto [name, slot] : {std::pair{"occupied", &catalog.occupied_devastation}, std::pair{"under_siege", &catalog.siege_devastation}, std::pair{"blockaded", &catalog.blockade_devastation}})
@@ -3228,7 +3651,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		if(const auto found = province_rules.static_modifiers.find("trade_company_bonus"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.trade_company_bonus_modifiers.emplace_back(key, value);
 		if(const auto found = province_rules.static_modifiers.find("territory_core"); found != province_rules.static_modifiers.end())
-			for(auto const& [key, value] : found->second.modifiers) if(key == "local_governing_cost") catalog.territory_governing = value;
+			for(auto const& [key, value] : found->second.modifiers) {
+				if(key == "local_governing_cost") catalog.territory_governing = value;
+				else if(key == "min_local_autonomy") catalog.territory_core_min_autonomy = value;
+			}
+		if(const auto found = province_rules.static_modifiers.find("occupied"); found != province_rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) if(key == "province_trade_power_modifier") catalog.occupied_trade_power = value;
+		if(const auto found = province_rules.static_modifiers.find("under_siege"); found != province_rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) if(key == "province_trade_power_modifier") catalog.under_siege_trade_power = value;
+		if(const auto found = province_rules.static_modifiers.find("blockaded"); found != province_rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) if(key == "province_trade_power_modifier") catalog.blockaded_trade_power = value;
+		if(const auto found = province_rules.static_modifiers.find("territory_non_core"); found != province_rules.static_modifiers.end())
+			for(auto const& [key, value] : found->second.modifiers) if(key == "min_local_autonomy") catalog.territory_non_core_min_autonomy = value;
 		if(const auto found = province_rules.static_modifiers.find("in_capital_state"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) if(key == "local_governing_cost") catalog.in_capital_state_governing = value;
 		if(const auto found = province_rules.static_modifiers.find("over_governing_capacity_modifier"); found != province_rules.static_modifiers.end())
@@ -3237,7 +3671,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			for(auto const& [key, value] : found->second.modifiers) catalog.republican_tradition_modifiers.emplace_back(key, value);
 		if(const auto found = province_rules.static_modifiers.find("war_exhaustion"); found != province_rules.static_modifiers.end())
 			for(auto const& [key, value] : found->second.modifiers) catalog.war_exhaustion_modifiers.emplace_back(key, value);
-		for(char const* name : {"legitimacy", "horde_unity", "devotion", "meritocracy", "low_meritocracy", "army_tradition", "navy_tradition", "maintained_forts", "positive_piety", "inverse_religious_unity", "power_projection"})
+		for(char const* name : {"legitimacy", "horde_unity", "devotion", "meritocracy", "low_meritocracy", "army_tradition", "navy_tradition", "maintained_forts", "positive_piety", "inverse_religious_unity", "power_projection", "positive_mandate", "negative_mandate"})
 			if(const auto found = province_rules.static_modifiers.find(name); found != province_rules.static_modifiers.end())
 				catalog.level_static_modifiers[name].assign(found->second.modifiers.begin(), found->second.modifiers.end());
 		if(const auto found = province_rules.static_modifiers.find("prestige"); found != province_rules.static_modifiers.end())
@@ -3248,6 +3682,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		{
 			std::vector<std::string> types{"personal_union", "vassal", "march"};
 			for(auto const& relation : subject_relations) types.push_back(relation.type);
+			for(auto const& type : catalog.colonial_subject_types) types.push_back(type);
 			for(auto const& type : types) {
 				auto& info = catalog.subject_types[type];
 				info.title = term(type + "_title");
@@ -3346,6 +3781,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				};
 				const auto emperor_id = by_tag.contains(emperor) ? by_tag.at(emperor) : 0u;
 				if(emperor_id) catalog.countries[emperor_id].is_emperor = true;
+				// Event targets saved in province history (the province itself; country history's run with its effects).
+				for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+					const auto original = catalog.province_profiles[p].original_id;
+					if(original < province_records.size())
+						for(auto const& name : province_records[original].event_targets) catalog.event_targets[name] = {0u, uint16_t(p)};
+				}
 				double states = 0, free_cities = 0;
 				for(unsigned c = 1; c < catalog.countries.size(); ++c) {
 					auto const& country = catalog.countries[c];
@@ -3460,6 +3901,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		phase("site models");
 		collect_preview_models(files, sdk, entities, bindings, catalog, new_to_old, float(map.height));
 		read_preview_trade_route_curves(files, catalog, float(map.height));
+		if(const auto alerts = files.resolve("common/alerts.txt"); !alerts.empty())
+			preview_read_alerts(mercator::eu4::script::parse(read_pdx_asset(alerts), mercator::eu4::display_path(alerts)), catalog);
 		phase("ground decorations");
 		collect_preview_ground_objects(files, map, entities, bindings, catalog);
 	}
@@ -3614,6 +4057,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			std::snprintf(tag, sizeof tag, "C%02d", i);
 			preview_country slot;
 			slot.tag = tag;
+			slot.start_tag = tag;
+			slot.mission_start_tag = tag;
+			catalog.tag_index.emplace(tag, unsigned(catalog.countries.size())); // reachable by tag, as EU4's C00.. are
 			slot.label = slot.name = simple_fs::utf8_to_native(tag);
 			catalog.colonial_nation_slots.push_back(unsigned(catalog.countries.size()));
 			catalog.countries.push_back(std::move(slot));

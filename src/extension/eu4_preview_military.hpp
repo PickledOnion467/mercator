@@ -74,6 +74,7 @@ inline void compute_preview_military(preview_catalog& catalog, std::array<std::v
 	}
 }
 
+inline double preview_supply_limit(preview_catalog const& catalog, uint16_t province, unsigned owner); // eu4_preview_military_sim.hpp
 inline void generate_preview_armies(preview_catalog& catalog, preview_military_rules const& rules = {}) {
 	const double army_size = rules.starting_army_size >= 0 ? rules.starting_army_size : catalog.defines.get("NCountry.STARTING_ARMY_SIZE", 0.75);
 	const double fleet_size = rules.starting_fleet_size >= 0 ? rules.starting_fleet_size : catalog.defines.get("NCountry.STARTING_FLEET_SIZE", 0.9);
@@ -151,14 +152,17 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 		const double infantry_cost = 10.0 * std::max(.2, 1.0 + start_modifier("infantry_cost") + start_modifier("global_regiment_cost"));
 		const double cavalry_cost = 25.0 * std::max(.2, 1.0 + start_modifier("cavalry_cost") + start_modifier("global_regiment_cost"));
 		const long cavalry_share_milli = long(std::floor(infantry_cost * 1000.0 / (infantry_cost + cavalry_cost)));
-		const unsigned cavalry_total = cavalry >= 0 ? unsigned(cavalry_share_milli * regiments_milli / 1000 / 1000) : 0;
+		// Without an infantry type the infantry share goes to cavalry (FUN_1403771b0: the cavalry share plus the infantry
+		// one), so every start regiment is cavalry (Anbennar's centaurs, Harbor #463).
+		const unsigned cavalry_total = cavalry < 0 ? 0 : infantry < 0 ? regiments : unsigned(cavalry_share_milli * regiments_milli / 1000 / 1000);
+		const bool raises = infantry >= 0 || cavalry >= 0;
 		country.military.manpower = country.economy.max_manpower;
 		country.military.sailors = country.economy.max_sailors;
 		// The start draw (FUN_1402e8ed0, applied through SetManpower FUN_14034ce80): the pool loses min(count x 500 / 1000,
 		// manpower / 2), the count being FUN_1403771b0's 400 for each start regiment it creates, so 200 men a regiment.
 		// The setup (FUN_140773b20) then runs the monthly update FUN_14075d690 twice; each runs CalcManpowerIncrease
 		// (FUN_14032a2a0: + the monthly increase, at most up to the maximum).
-		if(infantry >= 0) country.military.manpower -= std::min(200.0 * regiments, country.military.manpower / 2.0);
+		if(raises) country.military.manpower -= std::min(200.0 * regiments, country.military.manpower / 2.0);
 		country.setup_manpower = country.military.manpower;
 		for(int month = 0; month < 2; ++month)
 			country.military.manpower = std::max(country.military.manpower, std::min(country.economy.max_manpower, country.military.manpower + country.economy.monthly_manpower));
@@ -176,7 +180,133 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 			return std::ranges::any_of(other.subjects, [&](auto const& s) { return s.first < catalog.countries.size() && &catalog.countries[s.first] == &country; });
 		});
 		country.prestige = subject ? -5.0 : 5.0;
-		if(infantry >= 0 && regiments) {
+		// EU4's grouping and placement (FUN_1403763a0; docs/EU4_DECOMPILED_RULES.md "Start army composition and placement"),
+		// once the province graph exists (the import-time call, before it, keeps the development order below).
+		const bool graph = catalog.neighbors.size() >= catalog.province_profiles.size() && catalog.neighbors.size() > 1;
+		if(raises && regiments && graph) {
+			std::unordered_set<uint16_t> mine(owned.begin(), owned.end());
+			auto ordered = owned;
+			std::ranges::sort(ordered);
+			// Controller areas: contiguous controlled provinces, taken in the order of their lowest province (the list's
+			// order in eu4.exe is not traced).
+			std::vector<std::vector<uint16_t>> areas;
+			std::unordered_map<uint16_t, size_t> area_of;
+			for(const auto start : ordered) {
+				if(area_of.contains(start)) continue;
+				std::vector<uint16_t> area{start};
+				area_of.emplace(start, areas.size());
+				for(size_t i = 0; i < area.size(); ++i)
+					for(const auto n : catalog.neighbors[area[i]])
+						if(mine.contains(n) && !area_of.contains(n)) { area_of.emplace(n, areas.size()); area.push_back(n); }
+				std::ranges::sort(area);
+				areas.push_back(std::move(area));
+			}
+			const auto owner_of = [&](uint16_t q) { return q < catalog.owners.size() ? catalog.owners[q] : 0u; };
+			// A hostile country: one at war with this one (taken for eu4.exe's +0x1548 list), or rebels, pirates, natives.
+			const auto hostile = [&](unsigned o) {
+				if(!o || o == unsigned(id) || o >= catalog.countries.size()) return false;
+				auto const& tag = catalog.countries[o].tag;
+				if(tag == "REB" || tag == "PIR" || tag == "NAT") return true;
+				return std::ranges::any_of(catalog.wars, [&](auto const& w) {
+					const auto in = [](auto const& side, unsigned x) { return std::ranges::find(side, x) != side.end(); };
+					return (in(w.attackers, unsigned(id)) && in(w.defenders, o)) || (in(w.defenders, unsigned(id)) && in(w.attackers, o));
+				});
+			};
+			const auto hostile_neighbours = [&](uint16_t q) {
+				int count = 0;
+				for(const auto n : catalog.neighbors[q]) if(hostile(owner_of(n))) ++count;
+				return count;
+			};
+			const auto supply_milli = [&](uint16_t q) { return long(std::floor(preview_supply_limit(catalog, q, unsigned(id)) * 1000.0)); };
+			const auto fort_level = [&](uint16_t q) { return (q < catalog.fort_levels.size() ? 2 * int(catalog.fort_levels[q]) : 0) + (q == country.capital ? 1 : 0); };
+			const auto in_state = [&](uint16_t q) {
+				return catalog.states.empty() || catalog.states.contains(catalog.province_profiles[q].area_key + "|" + std::to_string(id));
+			};
+			// FUN_140375de0: the best province of the area not yet used, and the army's weight.
+			const auto pick = [&](std::vector<uint16_t> const& area, std::vector<uint16_t> const& used) -> std::pair<uint16_t, long> {
+				uint16_t best = 0;
+				long best_score = 0, weight = 0;
+				bool hostile_border = false;
+				for(const auto q : area) {
+					if(std::ranges::find(used, q) != used.end()) continue;
+					weight += long(catalog.province_profiles[q].development[0]); // base tax (province +0x3e4)
+					const int foes = hostile_neighbours(q);
+					hostile_border = hostile_border || foes > 0;
+					const long score = supply_milli(q) + 2000L * fort_level(q) + 1000L + 10000L * foes;
+					if(best_score < score) { best_score = score; best = q; }
+				}
+				if(!best) return {0, 0};
+				if(hostile_border) weight += supply_milli(best) / 1000;
+				if(!in_state(best)) weight /= 10;
+				return {best, weight};
+			};
+			const uint16_t capital = mine.contains(country.capital) ? country.capital : ordered.front();
+			const auto capital_area = area_of.contains(capital) ? std::optional<size_t>(area_of.at(capital)) : std::nullopt;
+			const unsigned needed = (regiments + rules.army_split - 1) / rules.army_split;
+			struct slot { uint16_t province; long weight; };
+			std::vector<slot> slots{{capital, capital_area ? pick(areas[*capital_area], {}).second : long(catalog.province_profiles[capital].development[0])}};
+			long supply_sum = supply_milli(capital) / 1000 * 1000;
+			const auto done = [&] { return slots.size() >= needed && supply_sum >= long(regiments) * 1000; };
+			const bool one_per_area = long(regiments) * 1000 / long(areas.size()) < 10000;
+			for(size_t a = 0; a < areas.size() && !done(); ++a) {
+				auto const& area = areas[a];
+				const bool hostile_area = std::ranges::any_of(area, [&](uint16_t q) { return hostile_neighbours(q) > 0; });
+				if(!hostile_area && area.size() <= 5) continue;
+				const int quota = std::max(1, int(area.size()) / 8) - (capital_area && a == *capital_area ? 1 : 0);
+				std::vector<uint16_t> used{capital};
+				for(int k = 0; k < quota && !done(); ++k) {
+					const auto [q, weight] = pick(area, used);
+					if(!q) break;
+					used.push_back(q);
+					slots.push_back({q, weight});
+					supply_sum += supply_milli(q) / 1000 * 1000;
+					if(one_per_area) break;
+				}
+			}
+			if(capital_area) {
+				std::vector<uint16_t> used;
+				for(auto const& s : slots) used.push_back(s.province);
+				while(!done()) {
+					const auto [q, weight] = pick(areas[*capital_area], used);
+					if(!q) break;
+					used.push_back(q);
+					slots.push_back({q, weight});
+					supply_sum += supply_milli(q) / 1000 * 1000;
+				}
+			}
+			// The regiments shared out: each army in turn takes weight x regiments / total weight (at most its location's
+			// supply limit, at least one), cavalry while under the cavalry share, then infantry; with both lists empty a new
+			// regiment of the first type the country has. What is left goes to the first army.
+			long total = 0;
+			for(auto const& s : slots) total += s.weight;
+			unsigned horses = cavalry_total, foot = regiments - cavalry_total;
+			const auto add = [&](preview_army& army, int type) {
+				// Each regiment's home: the owner's provinces in turn, most manpower first (in the 1445 save France's Armée
+				// royale lists Paris, Reims, Chartres, Haut-Poitou ...; EU4's own assignment is compiled in).
+				const auto home = by_manpower[raised++ % by_manpower.size()];
+				army.units.push_back({uint16_t(type), 1.f, float(country.military.land_morale), home, uint8_t(std::min(255u, ++raised_in[home]))});
+			};
+			const size_t first_army = catalog.armies.size();
+			for(auto const& s : slots) {
+				preview_army army;
+				army.owner = unsigned(id);
+				army.location = s.province;
+				army.name = next_name(country.army_names, L"Army");
+				long share = total ? s.weight * long(regiments) * 1000 / total : -1;
+				share = std::min(share, supply_milli(s.province));
+				const long count = std::max(1L, share / 1000);
+				const long horse_bound = int64_t(cavalry_share_milli) * share / 1000 / 1000;
+				for(long r = 0; r < count; ++r) {
+					if(r < horse_bound && horses) { --horses; add(army, cavalry); }
+					else if(!foot && horses) { --horses; add(army, cavalry); }
+					else if(foot) { --foot; add(army, infantry); }
+					else add(army, infantry >= 0 ? infantry : cavalry);
+				}
+				catalog.armies.push_back(std::move(army));
+			}
+			for(; foot; --foot) add(catalog.armies[first_army], infantry);
+			for(; horses; --horses) add(catalog.armies[first_army], cavalry);
+		} else if(raises && regiments) {
 			const unsigned armies = (regiments + rules.army_split - 1) / rules.army_split;
 			unsigned placed = 0;
 			for(unsigned a = 0, left = regiments; a < armies; ++a) {
@@ -288,6 +418,7 @@ inline void generate_preview_armies(preview_catalog& catalog, preview_military_r
 			auto name = record.leaders[size_t(leader)];
 			if(const auto dot = name.find(L" · "); dot != std::wstring::npos) name = name.substr(dot + 3);
 			army.general = name;
+			army.leader = leader;
 			for(size_t i = 0; i < 4; ++i) army.general_pips[i] = record.leader_frames[size_t(leader)][i + 1] - 1;
 		}
 	}

@@ -1,5 +1,6 @@
 #pragma once
 #include "../gui/gui_layout_runtime.hpp"
+#include <filesystem>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -21,10 +22,18 @@ struct preview_resolution_variant {
 	std::optional<std::pair<int, int>> position, size;
 	std::string sprite;
 };
+// A sound effect from sound/*.asset (sound = { name file volume }); the file sits beside the asset.
+struct preview_sound {
+	std::filesystem::path path;
+	double volume = 1.0;
+};
 struct preview_widget {
 	std::string name, type, sprite, font, text, tooltip;
 	std::vector<preview_resolution_variant> resolutions;
 	std::string binding, action, argument, condition, style, backdrop;
+	std::string clicksound;               // clicksound: the sound name the button plays (sound/*.asset)
+	bool no_clicksound = false;           // no_clicksound = yes: a silent button
+	std::string default_clicksound;       // mercator_default_clicksound: the sound of buttons below that name neither their own nor their sprite's
 	uint32_t parent = 0, subtree_end = 0, line = 0;
 	int x = 0, y = 0, width = 0, height = 0, frame = 1;
 	float scale = 1.f;
@@ -54,6 +63,10 @@ struct preview_widget {
 	std::string repeat;                  // mercator_repeat: a list whose first child is a row template repeated per data row
 	std::string scrollbar;               // scrollbartype: EU4's slider for this list ("standardlistbox_slider")
 	bool smooth_list = false;            // smoothListboxType: its slider sits on the list's right edge
+	bool repeat_across = false;          // mercator_repeat_across: rows side by side, centred in the list ("yes") or from its left ("left")
+	bool repeat_from_left = false;
+	bool slider_on_edge = false;
+	bool slider_always = false;          // mercator_slider_always: the slider shows even when every row fits         // mercator_slider_on_edge: a listboxType whose slider sits on its right edge too
 	std::string shield;                  // mercator_shield: the EU4 maskedShieldType the flag is drawn in (style masked_shield)
 	std::optional<uint32_t> fill;        // mercator_fill: "R G B [A]" panel fill, 0x00BBGGRR
 	uint8_t fill_alpha = 255;            //   its opacity; translucent fills keep the map visible beneath

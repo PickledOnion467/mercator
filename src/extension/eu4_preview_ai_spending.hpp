@@ -79,6 +79,68 @@ inline uint16_t preview_ai_development_pick(preview_catalog& catalog, unsigned c
 	}
 	return best;
 }
+// The AI makes states (FUN_1400a63c0, every day in the AI pass FUN_1400b0fa0). While the governing capacity used
+// (+0xe2c) is below the capacity (FUN_1403f2e10), each area the country owns land in but that is not its state
+// (FUN_1403f1cd0) is scored by FUN_1400a0e40: the owned provinces' development (FUN_1403f12e0), when making it a state
+// keeps the used capacity within the capacity (the cost as a state less the cost as a territory, FUN_140a2e6f0),
+// CanMakeState holds (FUN_1403f34f0: preview_can_make_state) and the country owns the whole area or its development is
+// above the autonomy-adjusted development (+0xe20) / 250. The best (first of equals) becomes a state through its first
+// owned province (command 0x165). Not ported: the trade-company preference (FUN_14009b7e0, an area of eligible trade
+// company provinces) and the province flag +0x958 bit 4 that vetoes an area; areas are taken in province order, not the
+// country's area list (+0x98a0). Returns whether a state was made.
+inline bool preview_ai_make_states(preview_catalog& catalog, unsigned player) {
+	// One pass: the AI countries' territory areas, with their first owned province, owned count and development.
+	struct candidate { unsigned country; std::string const* area; uint16_t first; unsigned owned; double development; };
+	std::vector<candidate> list;
+	std::unordered_map<std::string, size_t> index;
+	std::unordered_map<std::string, unsigned> area_size;
+	if(catalog.states.empty()) return false;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+		auto const& profile = catalog.province_profiles[p];
+		if(profile.kind != preview_province_kind::land || profile.area_key.empty()) continue;
+		++area_size[profile.area_key];
+		const unsigned o = catalog.owners[p];
+		if(!o || preview_human(catalog, o, player) || o >= catalog.countries.size()) continue;
+		std::string key = profile.area_key + "|" + std::to_string(o);
+		if(catalog.states.contains(key)) continue;
+		const double development = double(profile.development[0] + profile.development[1] + profile.development[2]);
+		const auto [at, made] = index.try_emplace(std::move(key), list.size());
+		if(made) list.push_back({o, &profile.area_key, uint16_t(p), 0, 0.0});
+		list[at->second].owned += 1;
+		list[at->second].development += development;
+	}
+	bool any = false;
+	std::map<unsigned, std::vector<size_t>> by_country; // in country order
+	for(size_t j = 0; j < list.size(); ++j) by_country[list[j].country].push_back(j);
+	for(auto const& [country, mine] : by_country) {
+		auto& k = catalog.countries[country];
+		if(!k.owned) continue;
+		const double capacity = preview_governing_capacity(k), used = preview_governing_used(catalog, country);
+		if(!(used < capacity)) continue;
+		const double threshold = preview_autonomy_adjusted_development(catalog, country) / 250.0;
+		double best_score = 0;
+		size_t best = SIZE_MAX;
+		for(const auto j : mine) {
+			auto const& c = list[j];
+			const auto size = area_size.find(*c.area);
+			if(!(c.owned >= (size == area_size.end() ? 0u : size->second) || c.development > threshold)) continue;
+			if(!preview_can_make_state(catalog, country, c.first)) continue;
+			const double as_territory = preview_governing_used(catalog, country, c.area);
+			const std::string key = *c.area + "|" + std::to_string(country);
+			catalog.states.insert_or_assign(key, true);
+			const double as_state = preview_governing_used(catalog, country, c.area);
+			catalog.states.erase(key);
+			if(used + (as_state - as_territory) > capacity) continue;
+			if(c.development > best_score) { best_score = c.development; best = j; }
+		}
+		if(best != SIZE_MAX && preview_make_state(catalog, country, list[best].first)) {
+			any = true;
+			if(static const bool debug = std::getenv("MERCATOR_AI_SPEND_DEBUG") != nullptr; debug)
+				std::fprintf(stderr, "ai state %s %s\n", k.tag.c_str(), list[best].area->c_str());
+		}
+	}
+	return any;
+}
 // The AI's idea-group choice (FUN_14009dcf0, ai.cpp, called by the daily AI pass FUN_1400b0fa0 every day; it returns
 // at once while every slot is taken). AI_USES_HISTORICAL_IDEA_GROUPS is 0, so the historical branch is skipped and
 // every allowed group (preview_idea_group_allowed: a free slot, not chosen, its trigger, the same-category cap of
@@ -153,6 +215,13 @@ inline bool preview_ai_buy_idea(preview_catalog& catalog, unsigned country, size
 	if(!preview_buy_idea(catalog, country, slot)) return false;
 	preview_ai_pool_add(catalog.defines, c, t, -int(cost)); // the executor's pool update (FUN_14094fad0)
 	return true;
+}
+// FUN_1400bea40: the military block's test for strengthening the government.
+inline bool preview_ai_wants_strengthen_government(preview_catalog const& catalog, preview_country const& c) {
+	if(preview_uses_horde_unity(catalog, c)) return c.horde_unity < 80.0;
+	if(c.gov_monarchy) return c.legitimacy < 80.0;
+	if(!c.gov_meritocracy && (c.gov_republic || c.gov_dictatorship)) return c.republican_tradition < 90.0;
+	return c.gov_devotion && !c.gov_meritocracy && c.devotion < 80.0;
 }
 // One AI's pass over its three powers (FUN_1400ba2b0, devspend.txt), run on its 15-day slot. Per power:
 // - d = the tree's cost modifier x 1000 + TECH_AHEAD_OF_TIME (0.1) x 1000 per year the next level is ahead + half the
@@ -377,6 +446,18 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 			if(may[1] && d < 300) { tech(); continue; }
 			if(develop(2000)) continue;
 			if(develop(1000)) continue;
+			// FUN_1400ba2b0 at 0x1400bc2f0: diplomatic technology more than one level ahead of both others ends the block,
+			// with Promote Mercantilism when FUN_1403f47a0 allows it (below 100, the cost within the diplomatic power, no
+			// pool test; command 0x165 type 0x1a).
+			if(dip > adm + 1 && dip > mil + 1) {
+				const double before = c.military.power[1];
+				if(preview_promote_mercantilism(catalog, c)) {
+					preview_ai_pool_add(catalog.defines, c, 1, -int(before - c.military.power[1]));
+					changed = true;
+					if(debug) std::fprintf(stderr, "ai spend %s promote_mercantilism -> %.0f\n", c.tag.c_str(), c.mercantilism);
+				}
+				continue;
+			}
 			if(may[1] && ahead <= 5 && half) { tech(); continue; }
 			if(develop(660)) continue;
 			if(may[1] && !(ahead > 10 && c.military.power[t] < max_power)) { tech(); continue; }
@@ -390,7 +471,27 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 			if(left > 0) { idea(false); continue; }
 			if(may[2] && (d < 50 || ahead < 1)) { tech(); continue; }
 			if(develop(2000)) continue;
-			if(develop(1000)) continue;
+			// FUN_1400ba2b0 at 0x1400bb6xx (outside war; the at-war branch, bVar33 from FUN_1403b4a60 and the manpower, posts
+			// another command, not ported): tech allowed and its year at most 5 years away buys technology; otherwise
+			// (FUN_1400a5480's claim step not ported) develop 1000 at half power or more, then, unless tech is allowed with
+			// d <= 250 and half power (technology), the government step below or develop 330. Harbor #308: EU4 1.37 AIs
+			// below 80 legitimacy with 100+ military power did not strengthen in 1444-1447.
+			if(may[2] && ahead <= 5) { tech(); continue; }
+			if(half && develop(1000)) continue;
+			if(may[2] && d <= 250 && half) { tech(); continue; }
+			// FUN_1400bea40, in place of the last development step: the government's value is low (horde unity below 80;
+			// a monarchy's legitimacy below 80; without meritocracy, republican tradition below 90 or devotion below 80;
+			// never for meritocracy alone), and PS_STRENGTHEN_GOVERNMENT's cost is within the military power (+0x268,
+			// no pool test): Strengthen Government (command 0x165 type 0x23).
+			if(preview_ai_wants_strengthen_government(catalog, c)) {
+				const double before = c.military.power[2];
+				if(preview_strengthen_government_cost(catalog, c) <= before && preview_strengthen_government(catalog, c)) {
+					preview_ai_pool_add(catalog.defines, c, 2, -int(before - c.military.power[2]));
+					changed = true;
+					if(debug) std::fprintf(stderr, "ai spend %s strengthen_government may %d ahead %d d %d half %d power %.0f legit %.1f mil %d adm %d dip %d\n", c.tag.c_str(), int(may[2]), ahead, d, int(half), before, c.legitimacy, mil, adm, dip);
+				}
+				continue;
+			}
 			develop(330);
 		}
 	}

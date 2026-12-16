@@ -1,7 +1,11 @@
 #include <sstream>
 #include <algorithm>
 #include <array>
+#include <random>
 #include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 #include <bit>
 #include <cassert>
 #include <charconv>
@@ -62,10 +66,15 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_vegetation.hpp"
 #include "world_preview_catalog.hpp"
 #include "world_preview_clock.hpp"
+#include "world_preview_snapshot.hpp"
+#include "world_preview_campaign.hpp"
+#include "world_preview_sampler.hpp"
 #include <map>
 #include "world_preview_visibility.hpp"
 #include "world_preview_controls_win.hpp"
 #include "eu4_preview_military_sim.hpp"
+#include "eu4_music.hpp"
+#include "eu4_preview_graphics_settings.hpp"
 #include "world_preview_ui_win.hpp"
 #include "world_preview_labels_win.hpp"
 #include "world_preview_font_tests.hpp"
@@ -80,6 +89,8 @@ constexpr auto background = rgb(27, 34, 42);
 #include "world_preview_contour_raster.hpp"
 #include "world_preview_boundaries.hpp"
 #include "world_preview_trade_routes.hpp"
+#include "world_preview_move_arrows.hpp"
+#include "world_preview_trade_boats.hpp"
 #include "world_preview_contours_glsl.hpp"
 #include "world_preview_terrain_glsl.hpp"
 #include "world_preview_season_glsl.hpp"
@@ -103,6 +114,7 @@ constexpr auto background = rgb(27, 34, 42);
 #include "eu4_preview_ai_threat.hpp"
 #include "eu4_preview_ai_spending.hpp"
 #include "eu4_preview_ai_buildings.hpp"
+#include "eu4_preview_ai_institutions.hpp"
 #include "eu4_preview_ai_alliances.hpp"
 #include "eu4_preview_ai_annex.hpp"
 #include "eu4_preview_ai_favors.hpp"
@@ -258,6 +270,90 @@ struct preview {
 	preview_relief relief;
 	preview_boundaries boundaries;
 	preview_trade_routes trade_routes;
+	preview_move_arrows move_arrows;
+	// The dynasty map mode's names: bordering countries whose rulers share a dynasty are named once, by the dynasty, across
+	// all their land (the owner's observation of EU4). label_group maps each country to its group's largest member.
+	std::vector<unsigned> label_group;
+	bool dynasty_labels = false;
+	void refresh_label_groups() {
+		auto const& cat = data.catalog;
+		const size_t n = cat.countries.size();
+		label_group.resize(n);
+		for(size_t i = 0; i < n; ++i) label_group[i] = unsigned(i);
+		if(!dynasty_labels) { labels.rename_countries(cat, {}); return; }
+		const auto find = [&](unsigned c) { while(label_group[c] != c) c = label_group[c] = label_group[label_group[c]]; return c; };
+		const auto dynasty = [&](unsigned c) -> std::wstring const& { return cat.countries[c].ruler_dynasty; };
+		for(size_t p = 1; p < cat.owners.size() && p < cat.neighbors.size(); ++p) {
+			const unsigned a = cat.owners[p];
+			if(!a || a >= n || dynasty(a).empty()) continue;
+			for(const auto q : cat.neighbors[p]) {
+				const unsigned b = q < cat.owners.size() ? cat.owners[q] : 0u;
+				if(!b || b == a || b >= n || dynasty(b) != dynasty(a)) continue;
+				const unsigned ra = find(a), rb = find(b);
+				if(ra == rb) continue;
+				// The larger country leads the group (its label anchors).
+				if(cat.countries[ra].owned >= cat.countries[rb].owned) label_group[rb] = ra; else label_group[ra] = rb;
+			}
+		}
+		std::vector<std::wstring> names(n);
+		for(size_t i = 1; i < n; ++i) {
+			label_group[i] = find(unsigned(i));
+			if(!dynasty(unsigned(i)).empty()) names[i] = dynasty(unsigned(i));
+		}
+		labels.rename_countries(cat, names);
+	}
+	std::unordered_map<int, float> arrow_growth; // army -> the arrow's grown length this frame (map units)
+	// army -> its progress at the last change and the day's gain then: the arrow's filled part glides through each day by the
+	// clock's share of the day (Mercator's smoothing; EU4's vProgress_MoveArmy.y is not traced between days).
+	std::unordered_map<int, std::pair<float, float>> arrow_progress;
+	std::optional<std::chrono::steady_clock::time_point> arrow_clock;
+	bool instant_arrows = false; // captures draw the arrow at full length
+	// FUN_141447cf0: a unit's model stands at its province's position; when the unit enters the next province the model walks
+	// there at NGraphics.LAND_UNIT_MOVEMENT_SPEED / NAVAL_UNIT_MOVEMENT_SPEED map units a second (12) (+0x30 grows by
+	// speed x time, clamped at the path point of the unit's current province). The day-by-day progress toward the next
+	// province is shown by the arrow's fill, not by the model.
+	std::vector<glm::vec2> army_model_at;  // map uv where each army's model stands now; x < 0 before it is placed
+	std::vector<uint16_t> army_model_province;
+	std::optional<std::chrono::steady_clock::time_point> walk_clock;
+	glm::vec2 army_visual_at(preview_army const& army) const {
+		const size_t i = size_t(&army - data.catalog.armies.data());
+		if(i < army_model_at.size() && army_model_at[i].x >= 0.f) return army_model_at[i];
+		return preview_army_anchor(data.catalog, army, army.location);
+	}
+	void advance_army_walk() {
+		auto const& cat = data.catalog;
+		const auto now = std::chrono::steady_clock::now();
+		const float dt = walk_clock ? std::min(.25f, std::chrono::duration<float>(now - *walk_clock).count()) : 0.f;
+		walk_clock = now;
+		const auto size = map_size_texels();
+		const float land = float(cat.defines.get("NGraphics.LAND_UNIT_MOVEMENT_SPEED", 12.0));
+		const float naval = float(cat.defines.get("NGraphics.NAVAL_UNIT_MOVEMENT_SPEED", 12.0));
+		if(army_model_at.size() != cat.armies.size()) {
+			army_model_at.assign(cat.armies.size(), glm::vec2(-1.f));
+			army_model_province.assign(cat.armies.size(), 0xffff);
+		}
+		for(size_t i = 0; i < cat.armies.size(); ++i) {
+			auto const& army = cat.armies[i];
+			const auto goal = preview_army_anchor(cat, army, army.location);
+			auto& at = army_model_at[i];
+			// A new unit, a jump of more than one province (teleport, a loaded save) or a capture: placed at once.
+			const bool adjacent = army_model_province[i] < cat.neighbors.size() &&
+				std::ranges::find(cat.neighbors[army_model_province[i]], army.location) != cat.neighbors[army_model_province[i]].end();
+			if(at.x < 0.f || goal.x < 0.f || instant_arrows || (army_model_province[i] != army.location && !adjacent)) {
+				at = goal;
+				army_model_province[i] = army.location;
+				continue;
+			}
+			army_model_province[i] = army.location;
+			glm::vec2 d = goal - at;
+			d.x = glm::mod(d.x + .5f, 1.f) - .5f;
+			const float length = glm::length(d * size), step = dt * (army.navy ? naval : land);
+			at = length <= step || length < 1e-4f ? goal : glm::vec2(glm::mod(at.x + d.x * step / length, 1.f), at.y + d.y * step / length);
+		}
+	}
+	preview_trade_boats trade_boats;
+	float trade_boats_clock = -1.f;      // wave_time at their last step
+	struct { unsigned boats = 0; bool buildings = false, routes = false; } trade_boat_probe; // the last frame's, for the tests
 	std::array<GLuint, 4> ground_textures{};
 	GLint terrain_max_mip = 0;
 	bool raised_terrain = true, light_terrain = true, detail_terrain = true, terrain_source_lod = false;
@@ -324,6 +420,8 @@ struct preview {
 	std::vector<unsigned char> development_pixels, government_pixels;
 	uint32_t development_width = 0, development_height = 0, government_width = 0, government_height = 0;
 	std::filesystem::path preview_save;
+	preview_graphics_settings graphics;
+	std::filesystem::path graphics_settings_path;
 	wchar_t const* calendar_status = L"";
 	RECT windowed{};
 	int dock() const { return frontend.active ? 0 : controls.dock_height(!data.synthetic); }
@@ -553,7 +651,7 @@ struct preview {
 		if(focus_capital && entry.capital) {
 			selected = entry.capital;
 			state.map_state.set_selected_province(province::from_map_id(selected));
-			state.map_state.pos = entry.position;
+			state.map_state.pos = capital_camera_target(id);
 			// EU4 starts on the capital: FUN_14081af10 sends the camera (FUN_14109d140) to the capital's map position at
 			// height DAT_141dc1904 = 310, its eye 30 units south (camera_tilt 100 x 0.3). camera_pose turns that height into
 			// EU4's perspective camera.
@@ -561,6 +659,18 @@ struct preview {
 			state.map_state.zoom = std::max(fit_zoom(), eu4_zoom_for_height(eu4_start_height));
 		}
 		update_label();
+	}
+	// The capital's camera target: its province template position, not its city. FUN_14081af10 reads country +0x14b0
+	// (capital) +0x28 (template) +0xa0, two shorts that FUN_140a40d10 sets to the integer pixel centroid
+	// (catalog.province_centroids). Checked on mm_2_political: the city put the map 17 px low and 8 px left; this
+	// leaves it about 7 px high and 2 px left, one map unit north. The row numbering of the template's pixel runs
+	// (bottom row 0 or 1) was not traced, so the unit stays open rather than being fitted.
+	glm::vec2 capital_camera_target(unsigned id) const {
+		const auto& entry = data.catalog.countries[id];
+		const auto& centroids = data.catalog.province_centroids;
+		if(entry.capital >= centroids.size() || centroids[entry.capital].x < 0.f) return entry.position;
+		const auto& raster = state.map_state.map_data;
+		return centroids[entry.capital] / glm::vec2{float(raster.size_x), float(raster.size_y)};
 	}
 	float fit_zoom() const {
 		const auto& raster = state.map_state.map_data;
@@ -574,6 +684,56 @@ struct preview {
 	// EU4's eye stands camera_tilt x 0.3 map units south of its target (FUN_14109d140); camera_tilt defaults to 100
 	// (FUN_140ad2380), as in the captures' settings.
 	static constexpr float eu4_camera_back = 100.f * .3f;
+	// EU4's main menu camera (common/defines.lua NFrontend): the eye at FRONTEND_POS (x, height, z) looking at
+	// FRONTEND_LOOK on the ground, z counting map rows from the bottom; so it stands LOOK_Z - POS_Z south of its target.
+	// The menu shows the terrain map without names, buildings or units (D:/eu4_ui_runs/fe_mainmenu.png, measured). Not
+	// modelled: the slow rotation about CAMERA_LOOKAT once the menu has been open TIME_UNTIL_ROTATE seconds.
+	float menu_camera_back = 19.f;
+	struct map_before_menu { preview_map_mode mode; glm::vec2 pos; float zoom; };
+	std::optional<map_before_menu> before_menu;
+	void open_main_menu() {
+		frontend.open_main_menu();
+		if(!frontend.in_main_menu()) return;
+		auto& camera = state.map_state;
+		if(!before_menu) before_menu = map_before_menu{map_mode, camera.pos, camera.zoom};
+		if(!data.synthetic) {
+			auto const& defines = data.catalog.defines;
+			const auto& raster = camera.map_data;
+			const float look_x = float(defines.get("NFrontend.FRONTEND_LOOK_X", 2958.0));
+			const float look_z = float(defines.get("NFrontend.FRONTEND_LOOK_Z", 1519.0));
+			const float eye_y = float(defines.get("NFrontend.FRONTEND_POS_Y", 900.0));
+			const float eye_z = float(defines.get("NFrontend.FRONTEND_POS_Z", 1500.0));
+			menu_camera_back = look_z - eye_z;
+			zoom_target = 0.f;
+			camera.pos = {look_x / float(raster.size_x), 1.f - look_z / float(raster.size_y)};
+			if(eye_y > 0.f) camera.zoom = eu4_zoom_for_height(eye_y);
+			if(terrain_available()) { select_map_mode(preview_map_mode::terrain); terrain_mix = 1.f; } // no fade: the menu opens on it
+		}
+		update_label();
+	}
+	void leave_main_menu() {
+		frontend.leave_main_menu();
+		if(before_menu) {
+			auto& camera = state.map_state;
+			zoom_target = 0.f;
+			camera.pos = before_menu->pos;
+			camera.zoom = before_menu->zoom;
+			// EU4's country selection looks at the start bookmark's `center` province (common/bookmarks) from the menu's
+			// height, NFrontend.FRONTEND_POS_Y, its target 21 map units south of that province's city. Both measured on
+			// D:/eu4_ui_runs/fe_lobby.png against Mercator's render (coastline fit: equal scale at that height, the
+			// offset to a unit); the offset's source in eu4.exe was not traced.
+			if(data.catalog.bookmark_center && !data.synthetic) {
+				constexpr float lobby_target_south = 21.f; // map units, measured
+				const float eye_y = float(data.catalog.defines.get("NFrontend.FRONTEND_POS_Y", 900.0));
+				camera.pos = *data.catalog.bookmark_center + glm::vec2{0.f, lobby_target_south / float(camera.map_data.size_y)};
+				if(eye_y > 0.f) camera.zoom = eu4_zoom_for_height(eye_y);
+			}
+			if(map_mode != before_menu->mode) select_map_mode(before_menu->mode);
+			terrain_mix = terrain ? 1.f : 0.f;
+			before_menu.reset();
+		}
+		update_label();
+	}
 	float eu4_zoom_for_height(float eye_height) const {
 		return float(state.map_state.map_data.size_y) / (2.f * preview_camera::eu4_tan_half_fov * eye_height);
 	}
@@ -599,7 +759,8 @@ struct preview {
 		// In EU4's interface the perspective view is EU4's camera (preview_camera::eu4); the zoom sets its height.
 		if(frontend.active && perspective_view && !data.synthetic)
 			return preview_camera::eu4({float(raster.size_x), float(raster.size_y)}, {float(width), float(height)},
-				float(raster.size_y) / (2.f * preview_camera::eu4_tan_half_fov * camera.zoom), eu4_camera_back);
+				float(raster.size_y) / (2.f * preview_camera::eu4_tan_half_fov * camera.zoom),
+				frontend.in_main_menu() ? menu_camera_back : eu4_camera_back);
 		return {camera_settings, {float(raster.size_x), float(raster.size_y)}, {float(width), float(height)},
 			camera.zoom, terrain_amount() * relief.peak(), perspective_view};
 	}
@@ -742,10 +903,8 @@ struct preview {
 		auto const& positions = data.catalog.army_positions;
 		if(army.units.empty() || army.location >= positions.size()) return std::nullopt;
 		if(visibility.active() && visibility.unseen(army.location)) return std::nullopt; // hidden by the fog of war
-		glm::vec2 at = preview_army_anchor(data.catalog, army, army.location);
-		if(at.x < 0.f) return std::nullopt;
-		if(army.state == preview_army::activity::moving && !army.path.empty() && army.path.front() < positions.size() && army.travel_days > 0.f)
-			at = glm::mix(at, preview_army_anchor(data.catalog, army, army.path.front()), std::clamp(army.progress / army.travel_days, 0.f, 1.f));
+		if(preview_army_anchor(data.catalog, army, army.location).x < 0.f) return std::nullopt;
+		glm::vec2 at = army_visual_at(army);
 		// Battle sides stand apart as the models do (world_preview_mesh_win.hpp).
 		if(army.state == preview_army::activity::fighting && army.battle < data.catalog.battles.size()) {
 			auto const& attackers = data.catalog.battles[army.battle].attacker.armies;
@@ -806,7 +965,9 @@ struct preview {
 		selected_army = selected_armies.empty() ? -1 : selected_armies.front();
 		frontend.selected_army = selected_army;
 		frontend.selected_count = unsigned(selected_armies.size());
+		frontend.selected_list = selected_armies;
 		if(selected_army >= 0) frontend.close_province();
+		play_select_sound(selected_army);
 		frontend.invalidate();
 	}
 	// The selection box outline, drawn over the map (scissored clears: two pixels wide, EU4's pale gold).
@@ -833,12 +994,38 @@ struct preview {
 		const auto target = pick(x, y);
 		if(!target) return false;
 		if(selected_armies.empty()) selected_armies.push_back(selected_army);
-		for(const auto army : selected_armies)
-			if(army >= 0 && size_t(army) < data.catalog.armies.size()) preview_order_move(data.catalog, unsigned(army), target, map_size_texels());
+		// EU4's move order (FUN_140d429e0) sounds for each of the player's units ordered: army_move or navy_move when a
+		// path is found, illegal_moveorder when not. One interface sound plays at a time, so the last unit's is heard.
+		std::string sound;
+		const auto player = unsigned(frontend.playing_country());
+		for(const auto army : selected_armies) {
+			if(army < 0 || size_t(army) >= data.catalog.armies.size()) continue;
+			preview_order_move(data.catalog, unsigned(army), target, map_size_texels());
+			auto const& unit = data.catalog.armies[size_t(army)];
+			if(player && unit.owner == player) sound = unit.path.empty() ? "illegal_moveorder" : unit.navy ? "navy_move" : "army_move";
+		}
+		play_unit_sound(sound);
 		frontend.invalidate();
 		return true;
 	}
+	// A unit's sound: selection (FUN_140d41b60: army_click, boat_click for a fleet, skipped while the same sound still
+	// plays) and move orders (above).
+	std::array<unsigned, 114> alert_cycle{}; // the alerts that cycle through a list: the next one to show
+	std::string last_unit_sound; // the last one chosen (tests read it; hidden-window runs are silent)
+	void play_unit_sound(std::string const& sound) {
+		if(sound.empty()) return;
+		last_unit_sound = sound;
+		if(preview_ui_trace()) std::fprintf(stderr, "ui sound %s\n", sound.c_str());
+		play_named_sound(sound);
+	}
+	void play_select_sound(int army) {
+		if(army < 0 || size_t(army) >= data.catalog.armies.size()) return;
+		const std::string sound = data.catalog.armies[size_t(army)].navy ? "boat_click" : "army_click";
+		if(const auto found = click_players.find(sound); found != click_players.end() && playing_click == &found->second && found->second.is_playing()) return;
+		play_unit_sound(sound);
+	}
 	void select(int x, int y) {
+		if(frontend.in_main_menu()) return; // EU4's main menu takes no map clicks
 		if(x >= 0 && x < width && y >= 0 && y < height) country_panel = false;
 		// While playing, an army under the cursor takes the click; otherwise the province does and the army selection
 		// clears. In the country selection a click always chooses the country.
@@ -849,11 +1036,14 @@ struct preview {
 			frontend.selected_count = 1;
 			// As in EU4, selecting an army closes the province view; the troop panel takes its place.
 			frontend.close_province();
+			play_select_sound(army);
 			frontend.invalidate();
 			return;
 		}
 		selected_army = -1;
+		selected_armies.clear(); // the selection ring (and the order arrows) go with the selection
 		frontend.selected_army = -1;
+		frontend.selected_count = 0;
 		selected = pick(x, y);
 		if(visibility.concealed(selected)) selected = 0;
 		// Sea and lake tiles are not selectable: a click on water clears the selection and opens no province window.
@@ -862,7 +1052,9 @@ struct preview {
 			if(kind == preview_province_kind::sea || kind == preview_province_kind::lake) selected = 0;
 		}
 		state.map_state.set_selected_province(province::from_map_id(selected));
-		if(frontend.playing_country()) {
+		if(const auto player = frontend.playing_country()) {
+			// FUN_14116e910: a province of the player's plays player_province, any other click_enemyprovince.
+			if(selected) play_unit_sound(selected < data.catalog.owners.size() && data.catalog.owners[selected] == player ? "player_province" : "click_enemyprovince");
 			if(selected) frontend.show_province();
 			else frontend.close_province();
 			update_label();
@@ -870,10 +1062,104 @@ struct preview {
 			choose_country(data.catalog.owners[selected], false);
 		} else update_label();
 	}
+	// The button's sound (sound/*.asset through the file overlay), played by Alice's DirectShow player at the asset's
+	// volume times the user's master and interface volumes; one interface sound at a time, a new click cutting the last
+	// short. A test run with a hidden window stays silent.
+	// Music (preview_music_player). Outside a campaign (main menu, country selection) maintheme loops; songs.txt gives it
+	// factor 0 in play with the comment "only played in mainscreen". In play, when a song ends the next is drawn at
+	// random by its chance (songs.txt: modifier factors whose triggers hold for the player's country, base 1;
+	// preview_ai_will_do), leaving out the song just played while another has weight. eu4.exe's draw is not traced:
+	// the weighting follows the file's own form, and the repeat rule is a choice. Hidden-window runs stay silent.
+	// MERCATOR_SOUND_LOG=<file>: each sound asked for, one name a line ("music <song>" for music), also in silent
+	// hidden-window runs.
+	static void log_sound(std::string const& line) {
+		static std::ofstream sound_log = [] {
+			wchar_t path[MAX_PATH]{};
+			return GetEnvironmentVariableW(L"MERCATOR_SOUND_LOG", path, MAX_PATH) > 0 ? std::ofstream(std::filesystem::path(path)) : std::ofstream();
+		}();
+		if(sound_log.is_open()) sound_log << line << std::endl;
+	}
+	std::unique_ptr<preview_music_player> music;
+	std::string music_song; // the song playing or last played
+	std::mt19937 music_dice{std::random_device{}()}; // its own dice: music never moves the simulation's
+	void update_music() {
+		// A silent run opens no audio device: a chosen song counts as playing forever, so only the choices are logged.
+		static const bool silent = GetEnvironmentVariableW(L"MERCATOR_HIDDEN_WINDOW", nullptr, 0) > 1;
+		if(data.synthetic || data.catalog.songs.empty() || !hwnd) return;
+		if(!silent && !music) music = std::make_unique<preview_music_player>();
+		if(music && !music->ready()) return;
+		const float volume = state.user_settings.master_volume * state.user_settings.music_volume;
+		const auto player = unsigned(frontend.playing_country());
+		auto const& songs = data.catalog.songs;
+		const auto playing = [&] { return silent ? !music_song.empty() : music->playing(); };
+		const auto play = [&](preview_catalog::song const& s) {
+			music_song = s.name;
+			log_sound("music " + s.name);
+			if(music && !music->play(s.file, volume)) log_sound("music unreadable " + s.file.string());
+		};
+		if(!player) {
+			const auto theme = std::ranges::find(songs, std::string("maintheme"), &preview_catalog::song::name);
+			if(theme == songs.end()) return;
+			if(music_song != theme->name || !playing()) play(*theme);
+			else if(music) music->set_volume(volume);
+			return;
+		}
+		if(playing() && music_song != "maintheme") { if(music) music->set_volume(volume); return; }
+		auto const& catalog = data.catalog;
+		const preview_trigger_scope scope{&catalog, player, int((catalog.start_days + int(catalog.today)) / 365)};
+		std::vector<std::pair<double, size_t>> pool;
+		double total = 0;
+		for(size_t i = 0; i < songs.size(); ++i) {
+			const double weight = songs[i].chance ? preview_ai_will_do(*catalog.event_documents[songs[i].document], songs[i].chance, scope) : 1.0;
+			if(weight <= 0) continue;
+			pool.emplace_back(weight, i);
+			total += weight;
+		}
+		if(pool.size() > 1) {
+			std::erase_if(pool, [&](auto const& entry) { return songs[entry.second].name == music_song; });
+			total = 0;
+			for(auto const& entry : pool) total += entry.first;
+		}
+		if(pool.empty()) { if(music) music->stop(); return; }
+		double pick = std::uniform_real_distribution<double>(0.0, total)(music_dice);
+		for(auto const& [weight, i] : pool) {
+			if(pick < weight) { play(songs[i]); return; }
+			pick -= weight;
+		}
+		play(songs[pool.back().second]);
+	}
+	std::unordered_map<std::string, sound::audio_instance> click_players;
+	sound::audio_instance* playing_click = nullptr;
+	void play_click(preview_ui_target target) { play_named_sound(frontend.click_sound_of(target)); }
+	void play_named_sound(std::string const& name) {
+		static const bool silent = GetEnvironmentVariableW(L"MERCATOR_HIDDEN_WINDOW", nullptr, 0) > 1;
+		if(name.empty()) return;
+		log_sound(name);
+		if(silent) return;
+		const auto found = data.catalog.sounds.find(name);
+		if(found == data.catalog.sounds.end()) return;
+		auto [player, made] = click_players.try_emplace(name, found->second.path.wstring());
+		if(made) player->second.volume_multiplier = float(found->second.volume);
+		if(playing_click && playing_click != &player->second) playing_click->stop();
+		playing_click = &player->second;
+		player->second.play(state.user_settings.master_volume * state.user_settings.interface_volume, false, hwnd);
+	}
 	void activate_ui(preview_ui_target target) {
 		if(preview_ui_trace()) std::fprintf(stderr, "ui command action=%u argument=%u\n", unsigned(target.action), unsigned(target.argument));
 		switch(target.action) {
 		case preview_ui_action::country: choose_country(target.argument); break;
+		case preview_ui_action::single_player: leave_main_menu(); break;
+		case preview_ui_action::random_country: {
+			// EU4's Random Nation: any country that holds land at the start.
+			std::vector<unsigned> landed;
+			for(unsigned i = 1; i < data.catalog.countries.size(); ++i) if(data.catalog.countries[i].owned) landed.push_back(i);
+			if(!landed.empty()) {
+				static std::mt19937 pick{std::random_device{}()};
+				choose_country(landed[std::uniform_int_distribution<size_t>(0, landed.size() - 1)(pick)]);
+			}
+			break;
+		}
+		case preview_ui_action::main_menu: open_main_menu(); break;
 		case preview_ui_action::fit: fit(); break;
 		case preview_ui_action::terrain: switch_map_mode(); break;
 		case preview_ui_action::calendar: use_calendar(); break;
@@ -885,7 +1171,21 @@ struct preview {
 				// The player's country is not the AI's: it loses ai_nation's extra diplomat.
 				if(country < data.catalog.countries.size()) data.catalog.countries[country].diplomats -= data.catalog.ai_nation_diplomats;
 				frontend.enter_campaign(country);
+				// MERCATOR_LOCAL_SEAT=TAG: this client is another human seat. The chosen country stays the authoritative
+				// primary; the seat is marked human (its events go to seat_events) and the interface shows and commands it.
+				if(char seat_tag[16] = {}; GetEnvironmentVariableA("MERCATOR_LOCAL_SEAT", seat_tag, sizeof(seat_tag)) && *seat_tag) {
+					const auto seat = std::ranges::find(data.catalog.countries, std::string(seat_tag), &preview_country::tag);
+					const auto seat_id = unsigned(seat - data.catalog.countries.begin());
+					if(seat != data.catalog.countries.end() && seat->owned && seat_id != unsigned(country)) {
+						primary_seat = unsigned(country);
+						if(data.catalog.humans.size() != data.catalog.countries.size()) data.catalog.humans.assign(data.catalog.countries.size(), 0);
+						data.catalog.humans[seat_id] = 1;
+						seat->diplomats -= data.catalog.ai_nation_diplomats;
+						frontend.enter_campaign(seat_id);
+					}
+				}
 				if(!data.catalog.startup_fired) preview_start_states(data.catalog); // the start screen's state view (EU4 has them from its setup)
+				if(!data.catalog.startup_fired) preview_unassign_start_leaders(data.catalog, unsigned(country)); // EU4 assigns no leaders at load
 				update_label();
 			}
 			break;
@@ -898,6 +1198,16 @@ struct preview {
 			break;
 		case preview_ui_action::inspect: frontend.toggle_inspector(); break;
 		case preview_ui_action::diplomacy_category: if(target.argument) frontend.toggle_diplomacy_category(target.argument - 1); break;
+		// A diplomatic action row (catalog.diplomatic_actions, one-based) sent to the viewed country; the answer shows as the
+		// view's message (preview_player_diplomatic_action).
+		case preview_ui_action::diplomatic_action:
+			if(const auto player = frontend.playing_country(), to = frontend.diplomacy_country();
+					player && to && target.argument && target.argument <= data.catalog.diplomatic_actions.size()) {
+				auto const& action = data.catalog.diplomatic_actions[target.argument - 1];
+				frontend.diplomacy_message = preview_player_diplomatic_action(data.catalog, unsigned(player), unsigned(to), action.key, map_size_texels());
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::assault:
 			if(selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size()) {
 				auto const& army = data.catalog.armies[size_t(selected_army)];
@@ -916,28 +1226,56 @@ struct preview {
 				}
 			}
 			break;
+		// The trade page's Send (countrytradeview.gui send_merchant) opens send_merchant_window for that node; its office and
+		// transit buttons send or re-task the merchant (preview_merchant_command), Recall frees it. Nothing moves a merchant
+		// from another node.
 		case preview_ui_action::merchant:
-			// Cycle a merchant in the clicked node: none -> collect -> steer along each outgoing link -> recalled.
-			if(const auto player = frontend.playing_country(); player && target.argument && target.argument < data.catalog.trade_outgoing.size()) {
-				auto& nation = data.catalog.countries[player];
-				const auto node = uint16_t(target.argument);
-				const bool home = nation.capital && nation.capital < data.catalog.province_profiles.size() &&
-					data.catalog.province_profiles[nation.capital].trade_node_index == node;
-				auto& placed = nation.merchants_placed;
-				const auto found = std::ranges::find(placed, node, &preview_country::merchant::node);
-				const auto& out = data.catalog.trade_outgoing[node];
-				if(home) frontend.recruit_message = L"Your home node collects without a merchant.";
-				else if(found == placed.end()) {
-					if(double(placed.size()) + 1 > nation.merchants) frontend.recruit_message = L"No merchant is free.";
-					else placed.push_back({node, false, 0, preview_merchant_days(data.catalog, player, node)});
-				} else if(!found->steer) {
-					if(out.empty()) placed.erase(found);
-					else { found->steer = true; found->direction = 0; }
-				} else if(size_t(found->direction) + 1 < out.size()) ++found->direction;
-				else placed.erase(found);
-				preview_refresh_trade(data.catalog);
+			if(frontend.playing_country() && target.argument && target.argument < data.catalog.trade_outgoing.size()) {
+				frontend.merchant_node = uint16_t(target.argument);
+				frontend.merchant_message.clear();
 				frontend.invalidate();
 			}
+			break;
+		// A trade route branch's steer_button (trade map mode): the player's merchant goes to the link's source node to steer
+		// trade down that link (preview_merchant_command). Refused, it opens the node's send_merchant_window with the reason.
+		// Where the player's merchant already steers down it, nothing changes. The button's handler is not traced; this is
+		// what the button offers in EU4.
+		case preview_ui_action::steer_trade:
+			if(const auto player = frontend.playing_country(); player && target.argument) {
+				const auto node = uint16_t((target.argument - 1) / 64);
+				const unsigned link = (target.argument - 1) % 64;
+				if(node >= data.catalog.trade_outgoing.size() || link >= data.catalog.trade_outgoing[node].size()) break;
+				auto const& placed = data.catalog.countries[player].merchants_placed;
+				if(std::ranges::any_of(placed, [&](auto const& m) { return m.node == node && m.steer && m.direction == link; })) break;
+				const auto refusal = preview_merchant_command(data.catalog, unsigned(player), node, true, link);
+				if(refusal != preview_merchant_refusal::none) {
+					frontend.merchant_node = node;
+					frontend.merchant_message.assign(preview_merchant_refusal_text(refusal));
+				}
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::merchant_collect:
+		case preview_ui_action::merchant_transfer:
+			if(const auto player = frontend.playing_country(); player && frontend.merchant_node) {
+				const bool transfer = target.action == preview_ui_action::merchant_transfer;
+				if(transfer && !target.argument) break;
+				const auto refusal = preview_merchant_command(data.catalog, unsigned(player), frontend.merchant_node, transfer, transfer ? target.argument - 1 : 0);
+				frontend.merchant_message.assign(preview_merchant_refusal_text(refusal));
+				if(refusal == preview_merchant_refusal::none) frontend.merchant_node = 0;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::merchant_recall:
+			if(const auto player = frontend.playing_country(); player && frontend.merchant_node) {
+				preview_merchant_recall(data.catalog, unsigned(player), frontend.merchant_node);
+				frontend.merchant_node = 0;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::merchant_cancel:
+			frontend.merchant_node = 0;
+			frontend.invalidate();
 			break;
 		case preview_ui_action::peace_send:
 			if(frontend.peace_target) {
@@ -1002,6 +1340,16 @@ struct preview {
 			if(const auto player = frontend.playing_country(); player && target.argument >= 1 && target.argument <= 3) {
 				preview_fire_advisor(data.catalog, data.catalog.countries[player], target.argument - 1);
 				preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::take_decision:
+			// The decisions page's execute button (preview_player_take_decision), for the player's own country only.
+			if(const auto player = frontend.playing_country(); player && target.argument) {
+				if(preview_player_take_decision(data.catalog, unsigned(player), target.argument - 1, preview_day(data.catalog.today), frontend.event_year)) {
+					dirty_label_countries.assign(data.catalog.countries.size(), true);
+					apply_ownership_views(); // a formed nation's colour (apply_color_changes)
+				}
 				frontend.invalidate();
 			}
 			break;
@@ -1074,6 +1422,13 @@ struct preview {
 			// The province view's religion button (EU4's religion_button): send a missionary (preview_send_missionary).
 			if(const auto player = frontend.playing_country(); player && selected) {
 				preview_send_missionary(data.catalog, unsigned(player), uint16_t(selected));
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::religion_send:
+			// The religion view's per-province SEND button: the row's province (frontend.owned_cache).
+			if(const auto player = frontend.playing_country(); player && frontend.owned_row_province(size_t(target.argument))) {
+				preview_send_missionary(data.catalog, unsigned(player), frontend.owned_row_province(size_t(target.argument)));
 				frontend.invalidate();
 			}
 			break;
@@ -1213,8 +1568,156 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::message_popup_ok:
+			// DefaultPopup's OK (CenterOK): the campaign country's oldest waiting message is closed.
+			if(const auto seat = frontend.playing_country()) {
+				auto& waiting = data.catalog.message_popups;
+				if(const auto at = std::ranges::find(waiting, unsigned(seat), &preview_catalog::log_message::country); at != waiting.end()) waiting.erase(at);
+				frontend.message_settings_type.clear();
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::message_settings_open:
+			// The popup's Settings button: messagesettings.gui for the shown message's type, with its current settings.
+			if(const auto seat = frontend.playing_country()) {
+				auto const& waiting = data.catalog.message_popups;
+				if(const auto at = std::ranges::find(waiting, unsigned(seat), &preview_catalog::log_message::country); at != waiting.end()) {
+					const auto found = data.catalog.message_types.find(at->type);
+					if(found != data.catalog.message_types.end()) {
+						auto const& t = found->second;
+						frontend.message_settings_type = at->type;
+						frontend.message_settings_edit = {t.log, t.popup, t.onmap, t.pause, t.map_icon};
+					}
+				}
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::message_settings_toggle:
+			if(target.argument >= 1 && target.argument <= 5) frontend.message_settings_edit[target.argument - 1] = !frontend.message_settings_edit[target.argument - 1];
+			frontend.invalidate();
+			break;
+		case preview_ui_action::message_settings_ok:
+			// OK applies the edits to the type (log and popup take effect for later messages); Cancel drops them.
+			if(const auto found = data.catalog.message_types.find(frontend.message_settings_type); found != data.catalog.message_types.end()) {
+				auto& t = found->second;
+				const auto& e = frontend.message_settings_edit;
+				t.log = e[0]; t.popup = e[1]; t.onmap = e[2]; t.pause = e[3]; t.map_icon = e[4];
+				// Kept in mercator_settings.txt for later sessions.
+				graphics.messages[frontend.message_settings_type] = e;
+				preview_write_graphics_settings(graphics_settings_path, graphics);
+			}
+			frontend.message_settings_type.clear();
+			frontend.invalidate();
+			break;
+		case preview_ui_action::message_settings_cancel:
+			frontend.message_settings_type.clear();
+			frontend.invalidate();
+			break;
+		case preview_ui_action::alert: {
+			// Left-clicking an alert (FUN_140e01070, the alert window's click handler, switch on the alert id). Most open the
+			// country view at a tab (FUN_140820990(topbar, tab): 0 economy, 1 technology, 2 court, 3 government,
+			// 4 diplomacy, 6 religion, 7 missions, 8 decisions, 9 ideas, 10 stability, 11 military, 12 subjects,
+			// 13 estates); the rest have their own windows.
+			using page = preview_management_page;
+			const unsigned id = target.argument;
+			std::optional<page> tab;
+			switch(id) {
+			case 0: case 1: case 5: case 0x18: case 0x1b: case 0x40: case 0x41: tab = page::economy; break;
+			case 0x11: case 0x17: case 0x48: tab = page::technology; break;
+			case 4: case 0x2c: case 0x2e: case 0x5e: tab = page::court; break;
+			case 0x33: case 0x68: case 0x3c: case 0x56: case 0x59: case 0x52: tab = page::government; break;
+			case 0x24: tab = page::diplomacy; break;
+			case 0x10: case 0x23: case 0x2b: case 0x2d: case 0x36: case 0x49: case 0x50: case 0x58: case 0x69: case 0x70: tab = page::religion; break;
+			case 0x16: tab = page::missions; break;
+			case 0xd: case 0x55: tab = page::decisions; break;
+			case 3: case 0x1a: tab = page::ideas; break;
+			case 0xc: case 0xe: case 0x13: case 0x1c: case 0x1f: case 0x2f: case 0x3a: case 0x1e: case 0x38: tab = page::stability; break;
+			case 0x12: case 0x20: case 0x6a: case 0x51: tab = page::military; break;
+			case 0x29: tab = page::subjects; break;
+			case 0x3b: case 0x3f: case 0x5a: case 0x6c: case 0x6d: case 0x6e: case 0x6f: tab = page::estates; break;
+			default: break;
+			}
+			if(tab) { frontend.open_management(*tab); break; }
+			const unsigned player = frontend.playing_country();
+			if(!player) break;
+			if(id == 0x2a) frontend.open_diplomacy(player); // too few rivals: the diplomacy view of the player's own country
+			else if(id == 0xf) { // FUN_140e007b0: the diplomacy view of the next listed country, cycling
+				const auto list = preview_disputed_successions(data.catalog, player);
+				if(!list.empty()) frontend.open_diplomacy(list[alert_cycle[id]++ % list.size()]);
+			} else if(id == 6) {
+				// FUN_140e00160 opens the war view of the player's war; Mercator has no war view yet, so the diplomacy view of
+				// the first enemy stands in for it.
+				for(auto const& w : data.catalog.wars) {
+					const bool attacker = std::ranges::find(w.attackers, player) != w.attackers.end();
+					if(!attacker && std::ranges::find(w.defenders, player) == w.defenders.end()) continue;
+					auto const& enemies = attacker ? w.defenders : w.attackers;
+					if(!enemies.empty()) { frontend.open_diplomacy(enemies.front()); break; }
+				}
+			} else if(id == 0x5d) {
+				// FUN_140831790 opens the trade node window of the next node with idle trade power; Mercator has no node
+				// window, so the trade map mode stands in for it.
+				select_map_mode(preview_map_mode::trade);
+			}
+			break;
+		}
+		case preview_ui_action::great_powers_open:
+			frontend.great_powers_open = !frontend.great_powers_open;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::great_powers_close:
+			frontend.great_powers_open = false;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::message_popup_goto:
+			// DefaultPopup's DeclineButton ("Go to", <TYPE>_BTN3): closes the message and centres the map on its province.
+			if(const auto seat = frontend.playing_country()) {
+				auto& waiting = data.catalog.message_popups;
+				if(const auto at = std::ranges::find(waiting, unsigned(seat), &preview_catalog::log_message::country); at != waiting.end()) {
+					const auto province = at->province;
+					waiting.erase(at);
+					auto const& centroids = data.catalog.province_centroids;
+					auto const& raster = state.map_state.map_data;
+					if(province < centroids.size() && centroids[province].x >= 0.f && raster.size_x && raster.size_y)
+						state.map_state.pos = centroids[province] / glm::vec2{float(raster.size_x), float(raster.size_y)};
+				}
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::colonial_ok:
+			// NewColonialCountryPopup's OK: the typed name (the suggested one when left as it was) is the nation's.
+			if(const auto nation = frontend.colonial_popup_nation; nation && nation < data.catalog.countries.size()) {
+				auto name = frontend.colonial_name_edit;
+				while(!name.empty() && name.back() == L' ') name.pop_back();
+				while(!name.empty() && name.front() == L' ') name.erase(name.begin());
+				if(!name.empty()) {
+					auto& k = data.catalog.countries[nation];
+					k.name = k.label = k.adjective = name;
+				}
+				std::erase(data.catalog.new_colonial_popups, nation);
+				dirty_label_countries.assign(data.catalog.countries.size(), true);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::colonial_type:
+			// A subject_types checkbox: the new colonial nation's subject type (preview_change_colonial_type).
+			if(const auto nation = frontend.colonial_popup_nation; nation && target.argument >= 1 &&
+					size_t(target.argument) <= data.catalog.colonial_subject_types.size()) {
+				if(preview_change_colonial_type(data.catalog, nation, data.catalog.colonial_subject_types[size_t(target.argument) - 1]))
+					preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::event_choose:
-			// The player's choice in the event window: the event's immediate block and the chosen option run now.
+			// The player's choice in the event window: the event's immediate block and the chosen option run now. A
+			// secondary seat answers its seat event (preview_answer_seat_event checks the option is offered).
+			if(const auto seat = frontend.playing_country(); seat && frontend.event_seat_index != SIZE_MAX && target.argument &&
+					target.argument <= frontend.event_option_indices.size()) {
+				if(preview_answer_seat_event(data.catalog, unsigned(seat), frontend.event_seat_index,
+						frontend.event_option_indices[target.argument - 1], frontend.event_year))
+					preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+				break;
+			}
 			if(const auto player = frontend.playing_country(); player && target.argument && target.argument <= frontend.event_option_indices.size() &&
 					!data.catalog.pending_events.empty()) {
 				const auto due = std::ranges::find_if(data.catalog.pending_events, [&](auto const& p) { return p.day <= data.catalog.today; });
@@ -1233,6 +1736,388 @@ struct preview {
 			frontend.peace_target = 0;
 			refresh_peace_map();
 			frontend.invalidate();
+			break;
+		case preview_ui_action::policy_slot:
+			// A policy slot on the decisions page (argument: category x 10 + slot, one-based slot): an active policy is
+			// repealed (preview_repeal_policy, when its lock is over), a free or empty slot opens the policy picker.
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
+				const unsigned kind = target.argument / 10, slot = target.argument % 10;
+				auto const& nation = data.catalog.countries[player];
+				std::vector<uint16_t> active;
+				for(auto const& a : nation.active_policies) if(a.category == kind) active.push_back(a.policy);
+				if(slot >= 1 && slot <= active.size()) preview_repeal_policy(data.catalog, unsigned(player), active[slot - 1], frontend.event_year);
+				else if(kind < 3) frontend.policy_select_category = int(kind);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::policy_choose:
+			// A policy in the picker (argument: its index in catalog.policies + 1): enacted when preview_policy_refusal allows it.
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1) {
+				if(preview_enact_policy(data.catalog, unsigned(player), target.argument - 1, frontend.event_year)) frontend.policy_select_category = -1;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::policy_close:
+			frontend.policy_select_category = -1;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::army_goto:
+			// The troop panel's Go to: the camera centres on the army's province (its centroid), zoom kept.
+			if(selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size()) {
+				const auto at = data.catalog.armies[size_t(selected_army)].location;
+				auto const& centroids = data.catalog.province_centroids;
+				auto const& raster = state.map_state.map_data;
+				if(at < centroids.size() && centroids[at].x >= 0.f && raster.size_x && raster.size_y)
+					state.map_state.pos = centroids[at] / glm::vec2{float(raster.size_x), float(raster.size_y)};
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::army_next:
+		case preview_ui_action::army_prev:
+			// The troop panel's next / previous: the player's next army (or fleet, as the one shown) in Mercator's army order,
+			// wrapping around; the camera follows it.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size()) {
+				auto const& armies = data.catalog.armies;
+				const bool navy = armies[size_t(selected_army)].navy;
+				const int n = int(armies.size()), step = target.action == preview_ui_action::army_next ? 1 : n - 1;
+				for(int i = (selected_army + step) % n; i != selected_army; i = (i + step) % n) {
+					auto const& a = armies[size_t(i)];
+					if(a.owner != unsigned(player) || a.navy != navy || a.units.empty()) continue;
+					selected_army = i;
+					selected_armies = {i};
+					frontend.selected_army = i;
+					frontend.selected_count = 1;
+					activate_ui({preview_ui_action::army_goto});
+					break;
+				}
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::army_disband:
+			// The troop panel's disband button (preview_disband_army): the player's own army, when eu4.exe's check allows it.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				if(preview_disband_army(data.catalog, size_t(selected_army))) {
+					selected_army = -1;
+					selected_armies.clear();
+					frontend.selected_army = -1;
+					frontend.selected_count = 0;
+				}
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::recruit_general:
+			// The military view's Recruit General button (preview_recruit_general): a new general joins the leaders.
+			if(const auto player = frontend.playing_country(); player) {
+				preview_recruit_general(data.catalog, unsigned(player));
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::culture_select:
+			// The government view's select button on an accepted culture's row: make it the primary culture.
+			if(const auto player = frontend.playing_country(); player) {
+				const auto key = frontend.culture_row_key(0, size_t(target.argument));
+				if(!key.empty() && preview_set_primary_culture(data.catalog, unsigned(player), key)) preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::culture_promote:
+		case preview_ui_action::culture_demote:
+			// The government view's promote (other cultures' rows) / demote (accepted rows) buttons; the argument is the row.
+			if(const auto player = frontend.playing_country(); player) {
+				const bool promote = target.action == preview_ui_action::culture_promote;
+				const auto key = frontend.culture_row_key(promote ? 1 : 0, size_t(target.argument));
+				if(!key.empty() && (promote ? preview_promote_culture(data.catalog, unsigned(player), key) : preview_demote_culture(data.catalog, unsigned(player), key)))
+					preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::recruit_leader:
+			// The military view's Recruit Admiral (1) / Conquistador (2) / Explorer (3) buttons (preview_recruit_leader).
+			if(const auto player = frontend.playing_country(); player && target.argument >= 1 && target.argument <= 3) {
+				preview_recruit_leader(data.catalog, unsigned(player), preview_leader_kind(target.argument));
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::leader_open:
+			// The army card's leader button opens the leader picker for the selected army of the player's; again closes it.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player))
+				frontend.leader_select_army = frontend.leader_select_army == selected_army ? -1 : selected_army;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::leader_choose:
+			// A picker row: the leader takes command (preview_assign_leader) and the picker closes, as EU4's does.
+			if(target.argument && frontend.leader_select_army >= 0 &&
+					preview_assign_leader(data.catalog, size_t(frontend.leader_select_army), int(target.argument) - 1))
+				frontend.leader_select_army = -1;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::leader_none:
+			if(frontend.leader_select_army >= 0 && preview_remove_leader(data.catalog, size_t(frontend.leader_select_army)))
+				frontend.leader_select_army = -1;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::leader_dismiss:
+		case preview_ui_action::leader_detach:
+			// The military view's leader row buttons; the argument is the registry index, one-based.
+			if(const auto player = frontend.playing_country(); player && target.argument) {
+				if(target.action == preview_ui_action::leader_dismiss) preview_dismiss_leader(data.catalog, unsigned(player), target.argument - 1);
+				else preview_detach_leader(data.catalog, unsigned(player), target.argument - 1);
+			}
+			frontend.invalidate();
+			break;
+		case preview_ui_action::leader_close:
+			frontend.leader_select_army = -1;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::reorg_open:
+			// Argument 0: the unit panel's button (the selected unit and a new one); 1: the selection bar's (the first two
+			// selected units, under the merge check).
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				if(target.argument == 1) {
+					if(selected_armies.size() < 2 || !preview_merge_refusal(data.catalog, {selected_armies[0], selected_armies[1]}).empty()) break;
+					frontend.reorg_left = selected_armies[0];
+					frontend.reorg_right = selected_armies[1];
+				} else {
+					frontend.reorg_left = selected_army;
+					frontend.reorg_right = -1;
+				}
+				frontend.reorg_open = true;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::reorg_close:
+			frontend.reorg_open = false;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::reorg_move:
+		case preview_ui_action::reorg_kind:
+			// One regiment (its row, the right list's from 1001) or a whole kind (1-4 to the right, 11-14 to the left).
+			if(const auto player = frontend.playing_country(); player && frontend.reorg_open && frontend.reorg_left >= 0 &&
+					size_t(frontend.reorg_left) < data.catalog.armies.size() && data.catalog.armies[size_t(frontend.reorg_left)].owner == unsigned(player)) {
+				const bool leftward = target.action == preview_ui_action::reorg_move ? target.argument > 1000 : target.argument > 10;
+				const size_t left = size_t(frontend.reorg_left);
+				const size_t right = frontend.reorg_right >= 0 ? size_t(frontend.reorg_right) : SIZE_MAX;
+				if(leftward && right == SIZE_MAX) break;
+				const size_t from = leftward ? right : left;
+				std::vector<size_t> rows;
+				if(target.action == preview_ui_action::reorg_move) {
+					if(const unsigned row = leftward ? target.argument - 1001 : target.argument - 1; target.argument >= 1) rows.push_back(row);
+				} else {
+					static constexpr std::array<std::string_view, 4> land{"infantry", "cavalry", "artillery", ""}, naval{"heavy_ship", "light_ship", "galley", "transport"};
+					const unsigned k = (leftward ? target.argument - 11 : target.argument - 1);
+					if(k < 4) rows = preview_regiments_of_kind(data.catalog, from, (data.catalog.armies[left].navy ? naval : land)[k]);
+				}
+				const size_t to = leftward ? left : right;
+				if(const auto went = preview_reorg_transfer(data.catalog, from, to, rows); went != SIZE_MAX && !leftward) frontend.reorg_right = int(went);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::reorg_select:
+			// The select-this-unit buttons: the side becomes the selection and the window closes.
+			if(const int pick = target.argument == 2 ? frontend.reorg_right : frontend.reorg_left; frontend.reorg_open && pick >= 0 &&
+					size_t(pick) < data.catalog.armies.size() && !data.catalog.armies[size_t(pick)].units.empty()) {
+				selected_army = pick;
+				selected_armies.assign(1, pick);
+				frontend.selected_army = pick;
+				frontend.selected_count = 1;
+				frontend.selected_list = selected_armies;
+				frontend.reorg_open = false;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::siege_view_close:
+			// The siege view's close button: hides the view, the army stays selected.
+			frontend.siege_closed_army = frontend.selected_army;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::siege_view_toggle:
+			// The army panel's goto_siege_button: shows the closed siege view again, or closes it.
+			frontend.siege_closed_army = frontend.siege_closed_army == frontend.selected_army ? -1 : frontend.selected_army;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::mothball_all_forts:
+		case preview_ui_action::activate_all_forts:
+			// The military view's mothball_all / activate_all buttons.
+			if(const auto player = frontend.playing_country(); player) {
+				preview_set_all_forts_mothballed(data.catalog, unsigned(player), target.action == preview_ui_action::mothball_all_forts);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::go_bankrupt:
+			// The economy view's declare bankruptcy button (FUN_14033b600, then GoBankrupt).
+			if(const auto player = frontend.playing_country(); player && preview_bankruptcy_check(data.catalog, unsigned(player)) == "VOLUNTEER_BANKRUPT") {
+				preview_go_bankrupt(data.catalog, unsigned(player));
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::debase_currency:
+			// The economy view's debase currency button: one charge, the most possible with Shift (FUN_1405d4900).
+			if(const auto player = frontend.playing_country(); player) {
+				preview_debase_currency(data.catalog, unsigned(player), GetKeyState(VK_SHIFT) < 0 ? INT_MAX : 1);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::war_taxes:
+			// The economy view's raise / stop war taxes button.
+			if(const auto player = frontend.playing_country(); player) {
+				preview_set_war_taxes(data.catalog, unsigned(player), !data.catalog.countries[player].war_taxes);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::monarch_general:
+			// The military view's make-ruler (1) / make-heir (2) general buttons.
+			if(const auto player = frontend.playing_country(); player && (target.argument == 1 || target.argument == 2)) {
+				preview_convert_monarch_to_general(data.catalog, unsigned(player), target.argument == 2);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::army_detach_damaged:
+			// The unit card's detach damaged: the new unit (when one was made) becomes the selection, as after a split.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				if(const auto made = preview_detach_damaged(data.catalog, size_t(selected_army)); made != SIZE_MAX) {
+					selected_army = int(made);
+					selected_armies.assign(1, int(made));
+					frontend.selected_army = int(made);
+					frontend.selected_count = 1;
+					frontend.selected_list = selected_armies;
+				}
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::army_merge:
+			// The selection bar's merge: the kept unit becomes the selection.
+			if(const auto player = frontend.playing_country(); player && selected_armies.size() >= 2 && std::ranges::all_of(selected_armies, [&](int u) {
+					return u >= 0 && size_t(u) < data.catalog.armies.size() && data.catalog.armies[size_t(u)].owner == unsigned(player); })) {
+				play_unit_sound("mergearmynavy"); // the merge button's handler plays it before its command (FUN_141470b20)
+				if(const auto kept = preview_merge_armies(data.catalog, selected_armies); kept != SIZE_MAX) {
+					selected_army = int(kept);
+					selected_armies.assign(1, int(kept));
+					frontend.selected_army = int(kept);
+					frontend.selected_count = 1;
+					frontend.selected_list = selected_armies;
+				}
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::army_attach:
+		case preview_ui_action::army_allow_attach:
+			// The unit panel's attach (follow the first unit that qualifies, or let go) and allow-attach toggle.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				if(target.action == preview_ui_action::army_attach) preview_toggle_attach(data.catalog, size_t(selected_army));
+				else data.catalog.armies[size_t(selected_army)].allow_attach = !data.catalog.armies[size_t(selected_army)].allow_attach;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::army_scorch:
+			// The troop panel's scorch button (preview_scorch_earth); the modifier's other terms are applied as an event's.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				const auto province = data.catalog.armies[size_t(selected_army)].location;
+				if(preview_scorch_earth(data.catalog, size_t(selected_army), preview_day(state.current_date.value)))
+					if(const auto found = data.catalog.named_modifiers.find("scorched_earth"); found != data.catalog.named_modifiers.end())
+						preview_apply_province_modifiers(data.catalog, province, found->second, 1.0);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::army_consolidate:
+			// The troop panel's consolidate regiments button (preview_consolidate).
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				preview_consolidate(data.catalog, size_t(selected_army));
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::army_force_march:
+			// The troop panel's forced march toggle (preview_toggle_force_march).
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				preview_toggle_force_march(data.catalog, size_t(selected_army));
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::army_detach_siege:
+			// The troop panel's detach-for-siege button (preview_detach_siege): the detachment becomes the selection.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				if(const auto part = preview_detach_siege(data.catalog, size_t(selected_army)); part != SIZE_MAX) {
+					selected_army = int(part);
+					selected_armies.assign(1, int(part));
+					frontend.selected_army = int(part);
+					frontend.selected_count = 1;
+				}
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::army_split:
+			// The troop panel's split-in-half button (preview_split_army): the new half becomes the selection, as in EU4's
+			// army panel after a split.
+			if(const auto player = frontend.playing_country(); player && selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size() &&
+					data.catalog.armies[size_t(selected_army)].owner == unsigned(player)) {
+				play_unit_sound("split_army_fleet"); // the split button's handler plays it before its command (FUN_14146a200)
+				if(const auto half = preview_split_army(data.catalog, size_t(selected_army)); half != SIZE_MAX) {
+					selected_army = int(half);
+					selected_armies.assign(1, int(half));
+					frontend.selected_army = int(half);
+					frontend.selected_count = 1;
+				}
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::send_colonist:
+			// The province view's colonist button (colonisationpanel.gui send_colonist_button): preview_send_colonist.
+			if(const auto player = frontend.playing_country(); player && selected > 0)
+				if(preview_send_colonist(data.catalog, unsigned(player), uint16_t(selected), map_size_texels())) frontend.invalidate();
+			break;
+		case preview_ui_action::complete_mission:
+			// The mission view's complete button (countrymissionsview.gui mission_entry_button): the argument is the row x 8
+			// plus the slot. Completes the player's mission when preview_mission_ready holds.
+			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size() && target.argument % 8u) {
+				auto const& missions = data.catalog.countries[player].missions;
+				const unsigned row = target.argument / 8u + 1u, slot = target.argument % 8u;
+				for(size_t i = 0; i < missions.size(); ++i)
+					if(missions[i].row == row && missions[i].slot == slot) {
+						if(preview_mission_ready(data.catalog, unsigned(player), i, frontend.event_year)) {
+							preview_complete_mission(data.catalog, unsigned(player), i, preview_day(data.catalog.today), frontend.event_year);
+							preview_aggregate_economy(data.catalog);
+							dirty_label_countries.assign(data.catalog.countries.size(), true);
+						}
+						break;
+					}
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::upgrade_rank:
+			// The government view's rank button (FUN_1403167b0, executor FUN_1402bac00).
+			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
+				if(preview_upgrade_rank(data.catalog, unsigned(player))) preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::strengthen_government:
+			// The government view's Strengthen Government button (FUN_1403f78e0, executor FUN_1403f8520).
+			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
+				preview_strengthen_government(data.catalog, data.catalog.countries[player]);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::promote_mercantilism:
+			// The trade view's Promote Mercantilism button (FUN_1403f47a0, executor case 0x1a).
+			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
+				preview_promote_mercantilism(data.catalog, data.catalog.countries[player]);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::reduce_war_exhaustion:
+			// The stability page's Reduce button (preview_reduce_war_exhaustion).
+			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
+				preview_reduce_war_exhaustion(data.catalog, data.catalog.countries[player]);
+				frontend.invalidate();
+			}
 			break;
 		case preview_ui_action::boost_stability:
 			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
@@ -1348,6 +2233,7 @@ struct preview {
 		case preview_ui_action::army_close:
 			selected_army = -1;
 			selected_armies.clear();
+			frontend.reorg_open = false;
 			frontend.selected_army = -1;
 			frontend.invalidate();
 			break;
@@ -1439,747 +2325,1453 @@ struct preview {
 			break;
 		case preview_ui_action::toggle: frontend.toggle_widget(target.argument); break;
 		case preview_ui_action::quit: PostMessageW(hwnd, WM_CLOSE, 0, 0); break;
+		// The settings window's Shadows checkbox: flips the setting and saves it (an environment override is not saved).
+		case preview_ui_action::toggle_shadows:
+			graphics.shadows = !graphics.shadows;
+			frontend.shadows_on = graphics.shadows;
+			if(!graphics.overridden) preview_write_graphics_settings(graphics_settings_path, graphics);
+			frontend.invalidate();
+			break;
 		case preview_ui_action::zoom_in: zoom(1.18f); break;
 		case preview_ui_action::zoom_out: zoom(1.f / 1.18f); break;
 		default: break;
 		}
 	}
-	void update_calendar(preview_clock::duration delta) {
-		if(clock.update(delta, [&]() {
-			const preview_clock_profile _day("~day total");
-			if(!advance_module_day(state)) return false;
+	// MERCATOR_STATE_DUMP: each country's state after a run (treasury, stability, prestige, flags, modifiers, privileges,
+	// crown land, decisions taken), to check that a speed-up or the simulation thread leaves the results unchanged.
+	void write_state_dump(char const* state_path) {
+		// <path>.revolts: each rebel faction brewing from unrest: country, type, key, progress (%) and its provinces.
+		{
+			std::ofstream revolts(std::string(state_path) + ".revolts");
+			for(auto const& f : data.catalog.revolt_factions) {
+				revolts << data.catalog.countries[f.country].tag << ' ' << data.catalog.rebel_types[f.type].key << ' ' << (f.key.empty() ? "-" : f.key) << ' ' << f.progress / 1000 << " :";
+				for(const auto p : f.provinces) revolts << ' ' << data.catalog.province_profiles[p].original_id;
+				revolts << '\n';
+			}
+		}
+		// <path>.wars: each active war's parties with their 21 loss values (preview_catalog::war::participants), rounded.
+		{
+			std::ofstream wars(std::string(state_path) + ".wars");
+			for(auto const& w : data.catalog.wars) {
+				wars << simple_fs::native_to_utf8(w.name) << '\n';
+				for(auto const& p : w.participants) {
+					wars << "  " << (p.country < data.catalog.countries.size() ? data.catalog.countries[p.country].tag : std::string("?"));
+					for(const double v : p.losses) wars << ' ' << std::llround(v);
+					wars << '\n';
+				}
+			}
+		}
+		// <path>.gov: each country's government values (meritocracy, devotion, horde unity, republican tradition) and
+		// whether its government has meritocracy / devotion.
+		{
+			std::ofstream gov(std::string(state_path) + ".gov");
+			for(auto const& k : data.catalog.countries)
+				if(k.owned)
+					gov << k.tag << " merit=" << k.meritocracy << (k.gov_meritocracy ? "*" : "") << " devotion=" << k.devotion << (k.gov_devotion ? "*" : "")
+						<< " horde_unity=" << k.horde_unity << " republican_tradition=" << k.republican_tradition << '\n';
+			auto const& c = data.catalog;
+			gov << "celestial emperor=" << (c.celestial_emperor && c.celestial_emperor < c.countries.size() ? c.countries[c.celestial_emperor].tag : std::string("-"))
+				<< " mandate=" << c.celestial_mandate << " decree=" << (c.celestial_decree.empty() ? std::string("-") : c.celestial_decree) << '\n';
+		}
+		std::ofstream dump(state_path);
+		dump.precision(17);
+		for(auto const& k : data.catalog.countries) {
+			if(!k.owned) continue;
+			std::vector<std::string> flags;
+			for(auto const& [f, day] : k.flag_dates) flags.push_back(f + "@" + std::to_string(day));
+			std::ranges::sort(flags);
+			dump << k.tag << ' ' << k.military.treasury << ' ' << k.stability << ' ' << k.prestige << ' ' << k.legitimacy << ' ' << k.crown_land;
+			for(auto const& f : flags) dump << ' ' << f;
+			for(auto const& m : k.timed_modifiers) dump << " m:" << m.name << '@' << m.until;
+			for(auto const& pk : k.privilege_keys) dump << " p:" << pk;
+			dump << '\n';
+		}
+		for(auto const& [who, which] : data.catalog.decisions_taken) dump << "decision " << who << ' ' << which << '\n';
+		// Countries with active policies: the three powers, then each policy's key and the day it was enacted.
+		for(auto const& k : data.catalog.countries) {
+			if(!k.owned || k.active_policies.empty()) continue;
+			dump << "policies " << k.tag << ' ' << k.military.power[0] << ' ' << k.military.power[1] << ' ' << k.military.power[2];
+			for(auto const& a : k.active_policies) dump << ' ' << data.catalog.policies[a.policy].key << '@' << a.day;
+			dump << '\n';
+		}
+		// States with prosperity, sorted: area|owner tag and the value.
+		{
+			std::vector<std::pair<std::string, double>> rows;
+			for(auto const& [key, value] : data.catalog.state_prosperity) {
+				if(value <= 0) continue;
+				const auto bar = key.rfind('|');
+				const auto owner = unsigned(std::stoul(key.substr(bar + 1)));
+				rows.emplace_back(key.substr(0, bar) + "|" + (owner < data.catalog.countries.size() ? data.catalog.countries[owner].tag : std::string("?")), value);
+			}
+			std::ranges::sort(rows);
+			for(auto const& [key, value] : rows) dump << "prosperity " << key << ' ' << value << '\n';
+		}
+		dump << "pending " << data.catalog.pending_events.size() << " wars " << data.catalog.wars.size() << '\n';
+		{
+			size_t claims = 0, own = 0, dead = 0;
+			for(size_t p = 0; p < data.catalog.province_profiles.size(); ++p)
+				for(const auto c : data.catalog.province_profiles[p].claim_countries) {
+					++claims;
+					own += p < data.catalog.owners.size() && data.catalog.owners[p] == c;
+					dead += c < data.catalog.countries.size() && !data.catalog.countries[c].owned;
+				}
+			size_t missions = 0, mission_countries = 0;
+			for(auto const& k : data.catalog.countries) {
+				const auto done = size_t(std::ranges::count_if(k.missions, [](auto const& m) { return m.completed; }));
+				missions += done;
+				mission_countries += done > 0;
+			}
+			dump << "claims " << claims << " fabricated " << data.catalog.fabricated_claims.size() << " fabricating " << data.catalog.fabrications.size()
+				<< " missions_completed " << missions << " countries " << mission_countries << " own " << own << " dead " << dead << '\n';
+			for(auto const& k : data.catalog.countries) {
+				if(!k.owned || k.allies.empty()) continue;
+				dump << "allies " << k.tag;
+				for(const auto ally : k.allies) if(ally < data.catalog.countries.size()) dump << ' ' << data.catalog.countries[ally].tag;
+				dump << '\n';
+			}
 			{
-				const auto month = state.current_date.to_ymd(state.start_date).month;
-				data.catalog.winter_season = month == 12 || month <= 2;
+				size_t entries = 0, over25 = 0, over50 = 0;
+				double sum = 0;
+				for(auto const& k : data.catalog.countries)
+					for(auto const& op : k.opinions)
+						if(op.modifier == "aggressive_expansion" && op.value != 0) { ++entries; over25 += op.value <= -25; over50 += op.value <= -50; sum += op.value; }
+				dump << "aggressive_expansion entries " << entries << " le25 " << over25 << " le50 " << over50 << " sum " << sum << '\n';
+				std::vector<std::pair<size_t, double>> by(data.catalog.countries.size());
+				for(auto const& k : data.catalog.countries)
+					for(auto const& op : k.opinions)
+						if(op.modifier == "aggressive_expansion" && op.value != 0 && op.target < by.size()) { ++by[op.target].first; by[op.target].second += op.value; }
+				for(size_t t = 0; t < by.size(); ++t)
+					if(by[t].first) dump << "aggressive_expansion_by " << data.catalog.countries[t].tag << ' ' << by[t].first << ' ' << by[t].second << '\n';
 			}
-			if(!data.catalog.start_tick_done) { data.catalog.player = unsigned(frontend.playing_country()); preview_start_month_tick(data.catalog); } // the new game's monthly update
-			{ const preview_clock_profile _p("advance_military_day"); preview_advance_military_day(data.catalog, military_dice, map_size_texels()); }
-			// Merchants on their way arrive when their days run out; trade then counts them.
 			{
-				bool arrived = false;
-				for(auto& c : data.catalog.countries)
-					for(auto& m : c.merchants_placed)
-						if(m.days_left && --m.days_left == 0) arrived = true;
-				if(arrived) { const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(data.catalog); }
-			}
-			for(const auto [province, controller] : preview_advance_sieges(data.catalog, military_dice))
-				set_province_ownership(province, data.catalog.owners[province], controller);
-			{ const preview_clock_profile _p("expire_country_modifiers"); preview_expire_country_modifiers(data.catalog, state.current_date.value); } // timed country modifiers run out
-			data.catalog.today = preview_day(state.current_date.value);
-			{ const preview_clock_profile _p("place_historical_advisors"); preview_place_historical_advisors(data.catalog, int(state.current_date.value)); } // history/advisors join pools
-			{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(data.catalog, event_dice); } // natural deaths of rulers and heirs, heir births
-			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 12 && ymd.day == 31)
-				preview_refresh_tolerance_legitimacy(data.catalog); // before the day's marriages (inferred, see preview_religion_tolerance)
-			for(auto const& m : data.catalog.rolled_marriages)
-				if(m.day == int(data.catalog.today)) preview_form_royal_marriage(data.catalog, m.first, m.second);
-			preview_replay_hires(data.catalog);
-			preview_replay_recruits(data.catalog);
-			{ const preview_clock_profile _p("ai_budget_funds"); preview_ai_budget_funds(data.catalog, frontend.playing_country(), state.current_date.to_ymd(state.start_date).day == 1); }
-			for(auto& r : data.catalog.rolled_autonomy_cuts) { // comparison mode: the save's AI autonomy cuts, retried until allowed
-				if(!r.done && r.day <= int(data.catalog.today))
-					r.done = preview_change_autonomy(data.catalog, r.country, r.province, false, data.catalog.today);
-			}
-			for(auto& r : data.catalog.rolled_event_modifiers)
-				if(!r.done && r.country < data.catalog.countries.size() && data.catalog.countries[r.country].owned)
-					r.done = preview_add_country_modifier(data.catalog, r.country, r.name, data.catalog.today, r.until < 0 ? -1 : std::max(1, r.until - int(data.catalog.today)));
-			for(auto const& [id, level] : data.catalog.rolled_stability_loss) {
-				if(id >= data.catalog.countries.size() || !data.catalog.countries[id].owned || data.catalog.countries[id].stability <= level) continue;
-				if(std::ranges::any_of(data.catalog.rolled_deaths, [&](auto const& r) { return r.country == id && r.day >= int(data.catalog.today); })) continue;
-				preview_set_stability(data.catalog, id, level);
-			}
-			for(auto const& r : data.catalog.rolled_deaths) {
-				if(r.day != int(data.catalog.today)) continue;
-				auto& k = data.catalog.countries[r.country];
-				if(!k.owned) continue;
-				if(r.heirless) { k.heir.clear(); k.heir_birth = INT_MIN; k.heir_claim = 0; k.heir_personalities.clear(); }
-				preview_kill_ruler(data.catalog, r.country, &event_dice);
-				if(!k.ruler.empty() && !k.regency) {
-					if(r.skills[0] >= 0) k.ruler_skills = {r.skills[0], r.skills[1], r.skills[2]};
-					if(!r.personalities.empty()) { k.ruler_personalities = r.personalities; preview_sync_personality_modifiers(data.catalog); }
+				size_t scores = 0, domineering = 0, subjects = 0, hostile = 0, claims_held = 0, forts_held = 0, marriages = 0, alliance_ends = 0, guarantees = 0, networks = 0, spying = 0, improving = 0, networks_20 = 0;
+				std::vector<int> building_sizes;
+				for(auto const& prof : data.catalog.province_profiles) claims_held += prof.claim_countries.size();
+				for(auto const& k : data.catalog.countries) {
+					if(!k.owned) continue;
+					hostile += k.ai_hostile.size();
+					forts_held += size_t(k.forts);
+					scores += k.ai_vassal_score.size();
+					domineering += k.ai_domineering.size();
+					subjects += k.overlord != 0;
+					marriages += k.royal_marriages.size();
+					alliance_ends += k.allies.size();
+					guarantees += k.guaranteed_by.size();
+					networks += k.spy_networks.size();
+					for(auto const& [t, v] : k.spy_networks) { networks_20 += v >= 2000; if(std::ranges::find(k.spying, t) != k.spying.end()) building_sizes.push_back(v); }
+					spying += k.spying.size();
+					improving += k.improving.size();
 				}
-			}
-			if(std::ranges::any_of(data.catalog.countries, [&](auto const& k) { return k.transfer_trade_to && k.transfer_trade_day == int(data.catalog.today); })) {
-				const preview_clock_profile _p("refresh_trade");
-				preview_refresh_trade(data.catalog);
-			}
-			// The AI's crown land interactions, daily (FUN_1400a00e0's pass; the 1445 save: 453 seizures on 1444.11.12, the
-			// first day, and 6 heirless theocracies on 11.13-14, after theocracy.1 gave them an heir).
-			// Estate loyalty drifts on each country's own day of the month (preview_estate_loyalty_month), before the AI's crown
-			// land pass; the first day also runs the start day's countries (the start date itself is not a simulated day here).
-			{
-				const preview_clock_profile _p("estate_loyalty_month");
-				const auto ymd = state.current_date.to_ymd(state.start_date);
-				static bool first_day = true;
-				if(first_day && ymd.day > 1) preview_estate_loyalty_month(data.catalog, int(ymd.day) - 2);
-				first_day = false;
-				preview_estate_loyalty_month(data.catalog, int(ymd.day) - 1);
-			}
-			{ const preview_clock_profile _p("ai_crown_land_interactions"); preview_ai_crown_land_interactions(data.catalog, frontend.playing_country()); }
-			{ const preview_clock_profile _p("estate_agendas_day"); preview_estate_agendas_day(data.catalog, int(state.current_date.to_ymd(state.start_date).year), event_dice); }
-			// on_heir_needed_theocracy ("country : no heir in theocracy", common/on_actions): a theocracy without an heir. Fired
-			// daily here (its cadence in eu4.exe is not traced); theocracy.1's own trigger (in_theocracy_heir_selection, the
-			// 40-day theocracy_heir_counter) keeps it from repeating. The 1445 save: the 22 heirless theocracies with an heir
-			// attribute took theocracy.1 on 1444.11.12, the first day.
-			for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
-				auto const& k = data.catalog.countries[id];
-				if(k.owned && k.gov_known && k.gov_devotion && k.heir.empty()) preview_fire_on_action(data.catalog, "on_heir_needed_theocracy", id, &event_dice);
-			}
-			{ const preview_clock_profile _p("expire_opinions"); preview_expire_opinions(data.catalog); } // opinion modifiers whose months ran out
-			{
-				// Mean-time-to-happen events: each country rolls once a month, on day (its index mod 28) + 1 (the month's work
-				// spread over its days). The player's events go to the event window, the others' to the AI.
-				const auto ymd = state.current_date.to_ymd(state.start_date);
-				{
-					std::vector<unsigned> rolling;
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-						if(data.catalog.countries[id].owned && int(id % 28) + 1 == ymd.day) rolling.push_back(id);
-					const preview_clock_profile _p("roll_events");
-					preview_roll_events_for(data.catalog, rolling, ymd.year, event_dice);
-				}
-				// The AI's strategy lists exist from the start for every AI: England1444_11_13, saved on the second day, holds
-				// conquer_prov for 593 AIs (docs/EU4_AI_TRACE.md), not only for those whose monthly day has come. So the first
-				// simulated day makes them all; afterwards each country's monthly turn below refreshes its own.
-				if(!data.catalog.ai_wants_started) {
-					data.catalog.ai_wants_started = true;
-					const preview_clock_profile _w("ai_decisions: mission wants");
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-						if(int(id) != int(frontend.playing_country()) && data.catalog.countries[id].owned) preview_ai_mission_wants(data.catalog, id, int(ymd.year));
-				}
-				// AI decisions: once a month per country, on the day (its index mod the month's length) + 1 (FUN_1400b0fa0).
-				{
-					static constexpr int month_days[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-					const int days = month_days[std::clamp(int(ymd.month) - 1, 0, 11)];
-					const preview_clock_profile _p("ai_decisions");
-					// Each country: its decision, then its mission wants (the strategy update, monthly here; its cadence is not
-					// traced). The decisions are picked on all cores (preview_parallel_picks); the wants never change what a
-					// trigger reads, so they run in order between the applies, as in a plain loop. Countries that are not owned
-					// are skipped by both (checked when their turn comes, as before).
-					std::vector<unsigned> due;
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-						if(int(id) != int(frontend.playing_country()) && int(id % unsigned(days)) + 1 == int(ymd.day)) due.push_back(id);
-					size_t wants_next = 0;
-					const auto wants_until = [&](size_t upto) {
-						const preview_clock_profile _w("ai_decisions: mission wants");
-						for(; wants_next < upto; ++wants_next) preview_ai_mission_wants(data.catalog, due[wants_next], int(ymd.year));
-					};
-					const auto today = preview_day(state.current_date.value);
-					preview_parallel_picks<int>(due,
-						[&](unsigned id) { return preview_ai_pick_decision(data.catalog, id, int(ymd.year)) + 1; },
-						[&](unsigned id, int pick) {
-							const size_t at = size_t(std::ranges::find(due, id) - due.begin());
-							wants_until(at);
-							preview_ai_take_decision(data.catalog, id, size_t(pick - 1), today, int(ymd.year));
-							wants_until(at + 1);
-						});
-					wants_until(due.size());
-					// AI missions: on the days whose day of the month (from 0) is the country's index mod 15 (FUN_1400a32f0).
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
-						if(!data.catalog.countries[id].owned || int(id) == int(frontend.playing_country()) || int(id % 15) != (int(ymd.day) - 1) % 15) continue;
-						const preview_clock_profile _m("ai_decisions: missions");
-						preview_ai_missions(data.catalog, id, preview_day(state.current_date.value), int(ymd.year));
+				size_t scored_total = 0, scored_countries = 0, wanted_total = 0;
+				for(auto const& k : data.catalog.countries)
+					if(k.owned) { scored_total += k.ai_scored.size(); scored_countries += !k.ai_scored.empty(); wanted_total += k.ai_wanted.size(); }
+				// MERCATOR_CONQ_DUMP: each AI's wanted and scored provinces (EU4 ids) as `conq TAG id:value ...`, for the
+				// save's ai conquer_prov.
+				if(std::getenv("MERCATOR_CONQ_DUMP"))
+					for(auto const& k : data.catalog.countries) {
+						if(!k.owned || (k.ai_wanted.empty() && k.ai_scored.empty())) continue;
+						dump << "conq " << k.tag;
+						for(auto const& [p, v] : k.ai_wanted) dump << " " << data.catalog.province_profiles[p].original_id << ":" << v;
+						for(auto const& [p, v] : k.ai_scored) dump << " " << data.catalog.province_profiles[p].original_id << ":" << v;
+						dump << "\n";
 					}
-				// AI debasing: daily on 4 days in 5 (the country's index mod 5 differs from the day's; FUN_1400b0fa0).
-				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-					if(data.catalog.countries[id].owned && int(id) != int(frontend.playing_country()) && int(id % 5) != int(state.current_date.value % 5)) {
-						// Comparison runs: the save's stability buys, as soon as the power covers them (before the debase test).
-						if(const auto want = data.catalog.rolled_stability.find(id); want != data.catalog.rolled_stability.end()) {
-							auto& k = data.catalog.countries[id];
-							const double cost = preview_stability_cost(data.catalog.defines, k);
-							if(k.stability < want->second && k.military.power[0] >= cost) {
-								k.military.power[0] -= cost;
-								preview_set_stability(data.catalog, id, k.stability + 1.0);
-							}
-						}
-						preview_ai_debase(data.catalog, id, int(state.current_date.value));
-					}
-				}
-				std::erase_if(data.catalog.pending_events, [&](auto const& p) { return !preview_find_event(data.catalog, p.id); });
-				if(!data.catalog.pending_events.empty()) frontend.invalidate();
+				dump << "conquer_prov " << scored_total << " countries " << scored_countries << " wanted " << wanted_total << ' ';
+				dump << "vassal_scores " << scores << " domineering " << domineering << " subjects " << subjects << " hostile " << hostile << " claims " << claims_held << " forts " << forts_held
+					<< " alliances " << alliance_ends / 2 << " royal_marriages " << marriages / 2 << " guarantees " << guarantees
+					 << " spy_networks " << networks << " at_20 " << networks_20 << " spying " << spying << " improving " << improving;
+				std::ranges::sort(building_sizes);
+				for(const int q : {1, 4, 7, 9}) if(!building_sizes.empty()) dump << " p" << q * 10 << ' ' << building_sizes[building_sizes.size() * q / 10];
+				dump << '\n';
 			}
-			if(!data.catalog.startup_fired) {
-				// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
-				data.catalog.startup_fired = true;
-				// MERCATOR_UNDECIDED_DUMP=<file>: count the leaf conditions left undecided during the run (written with the economy dump).
-				if(std::getenv("MERCATOR_UNDECIDED_DUMP")) { static std::unordered_map<std::string, size_t> undecided; preview_undecided_keys = &undecided; }
-				assign_port_seas();
-				{ const preview_clock_profile _p("run_history_effects"); preview_run_history_effects(data.catalog); } // once: country history effects the record does not read
-				{ const preview_clock_profile _p("start_validate_reforms"); preview_start_validate_reforms(data.catalog); } // reforms whose potential fails at the start
-				{ const preview_clock_profile _p("start_ai_personalities"); preview_start_ai_personalities(data.catalog, frontend.playing_country(), event_dice); }
-				{ const preview_clock_profile _p("start_factions"); preview_start_factions(data.catalog); } // factions' start influence, the top one's modifier
-				{ const preview_clock_profile _p("sync_estate_modifiers"); preview_sync_estate_modifiers(data.catalog); } // estates' country modifiers by loyalty and influence
-				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
-				{ const preview_clock_profile _p("start_institutions"); preview_start_institutions(data.catalog); } // also registers the start's states (catalog.states)
-				{ const preview_clock_profile _p("rank_great_powers"); preview_rank_great_powers(data.catalog); }
-				{ const preview_clock_profile _p("trading_bonus_month"); preview_trading_bonus_month(data.catalog); }
-				{ const preview_clock_profile _p("start_cardinals"); preview_start_cardinals(data.catalog); } // FUN_140db6c40
-				// MERCATOR_ROLLS_FILE=<file>: comparison runs only. Lines "ruler TAG personality ..." give the rulers the personalities
-				// a reference save holds, in place of Mercator's own random roll, so a comparison measures the rules rather than
-				// one game's dice. Off by default.
-				if(const char* rolls = std::getenv("MERCATOR_ROLLS_FILE")) {
-					std::ifstream in(rolls);
-					for(std::string line; std::getline(in, line);) {
-						std::istringstream words(line);
-						std::string kind, tag;
-						words >> kind >> tag;
-						// "goods PROVINCE key": the save's good for a province whose history has trade_goods = unknown, in place of
-						// the start roll (preview_assign_unknown_goods).
-						if(kind == "goods") {
-							std::string key;
-							words >> key;
-							const auto id = std::atoi(tag.c_str()); // the EU4 province id (the profiles' original_id)
-							const auto g = std::ranges::find_if(data.catalog.goods_chances, [&](auto const& x) { return x.key == key; });
-							if(g != data.catalog.goods_chances.end())
-								for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p)
-									if(int(data.catalog.province_profiles[p].original_id) == id) { preview_set_rolled_goods(data.catalog, p, *g); break; }
-							continue;
-						}
-						// "eventsource --- name": a modifier events give; comparison runs give it only where the save holds it (eventmod).
-						if(kind == "eventsource") { std::string name; words >> name; data.catalog.event_source_modifiers.insert(name); continue; }
-						const auto found = data.catalog.tag_index.find(tag);
-						if(found == data.catalog.tag_index.end()) continue;
-						auto& k = data.catalog.countries[found->second];
-						// "advisor TAG type skill since female appear": the save's advisors (pools and seats) replace the
-						// country's rolled pool; each joins the pool on its appear date (preview_fill_advisor_pools).
-						if(kind == "advisor") {
-							std::string type, since, appear;
-							int skill = 1, female = 0;
-							words >> type >> skill >> since >> female >> appear;
-							const auto t = std::ranges::find_if(data.catalog.advisor_types, [&](auto const& x) { return x.key == type; });
-							if(t == data.catalog.advisor_types.end()) continue;
-							preview_catalog::rolled_advisor r;
-							r.country = found->second;
-							r.appear = preview_calendar_days(preview_history_date(appear)) - data.catalog.start_days;
-							r.a.type = type;
-							r.a.category = t->category;
-							r.a.skill = skill;
-							r.a.female = female != 0;
-							r.a.since = preview_calendar_days(preview_history_date(since)) - data.catalog.start_days;
-							r.a.name = L"-";
-							if(!k.pool_from_rolls) { k.pool_from_rolls = true; k.advisor_pool.clear(); }
-							data.catalog.rolled_advisors.push_back(std::move(r));
-							continue;
-						}
-						// "cult TAG key": the save's fetishist cult or dreamtime story (fetishist_cult); its modifiers apply from the start.
-						// The AI picks one in EU4 (by ai_will_do; the pick is not traced), Mercator's plain run picks none.
-						if(kind == "cult") {
-							std::string key;
-							words >> key;
-							if(const auto cult = data.catalog.cults.find(key); cult != data.catalog.cults.end() && k.cult.empty()) {
-								k.cult = key;
-								for(auto const& [m, v] : cult->second) k.start_modifiers[m] += v;
-							}
-							continue;
-						}
-						// "hire TAG type skill date": the save's AI hired that advisor that day (preview_replay_hires).
-						if(kind == "hire") {
-							preview_catalog::rolled_hire r;
-							std::string date;
-							words >> r.type >> r.skill >> date;
-							r.country = found->second;
-							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
-							data.catalog.rolled_hires.push_back(std::move(r));
-							continue;
-						}
-						// "autonomy TAG province date": the save's AI lowered that province's autonomy; date is the end date of the
-						// save's autonomy_decreased modifier, which lasts AUTONOMY_CHANGE_DURATION (10950 days; autonomy_change_time
-						// taken as 0, inferred) from the day of the command.
-						// "debase TAG": the save's AI debased its currency (preview_ai_debase; the non-embezzler path is not traced).
-						// "player TAG": the save's player country; the AI's privilege grants and maintenance cuts leave it alone.
-						// "mothball TAG province": a fort the save holds mothballed (preview_ai_mothball).
-						if(kind == "mothball") {
-							int province = 0;
-							words >> province;
-							for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p)
-								if(int(data.catalog.province_profiles[p].original_id) == province) { data.catalog.rolled_mothballed.insert(uint16_t(p)); break; }
-							continue;
-						}
-						// "eventmod TAG name date": an event's country or ruler modifier the save holds, until date (-1.1.1: none);
-						// given from the start (the day it was gained is not in the save; inferred).
-						if(kind == "eventmod") {
-							preview_catalog::rolled_event_modifier r;
-							std::string date;
-							words >> r.name >> date;
-							r.country = found->second;
-							if(!date.empty() && date[0] != '-') r.until = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
-							data.catalog.rolled_event_modifiers.push_back(std::move(r));
-							continue;
-						}
-						// "recruit TAG province date unittype": the save's AI began that unit that day (preview_replay_recruits).
-						if(kind == "recruit") {
-							preview_catalog::rolled_recruit r;
-							int province = 0;
-							std::string date;
-							words >> province >> date >> r.unit;
-							r.country = found->second;
-							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
-							for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p)
-								if(int(data.catalog.province_profiles[p].original_id) == province) { r.province = uint16_t(p); break; }
-							data.catalog.rolled_recruits.push_back(std::move(r));
-							continue;
-						}
-						if(kind == "player") { data.catalog.rolled_player = found->second; continue; }
-						if(kind == "debase") { data.catalog.rolled_debasers.insert(found->second); continue; }
-						// "liberty TAG date value": the subject's cached liberty desire in a reference save on that date.
-						if(kind == "liberty") {
-							preview_catalog::rolled_liberty_point r;
-							std::string date;
-							words >> date >> r.value;
-							r.country = found->second;
-							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
-							data.catalog.rolled_liberty.push_back(r);
-							continue;
-						}
-						if(kind == "autonomy") {
-							preview_catalog::rolled_autonomy r;
-							int province = 0;
-							std::string date;
-							words >> province >> date;
-							r.country = found->second;
-							for(size_t p = 1; p < data.catalog.province_profiles.size(); ++p) // the EU4 province id (original_id)
-								if(int(data.catalog.province_profiles[p].original_id) == province) { r.province = uint16_t(p); break; }
-							if(!r.province) continue;
-							r.day = preview_calendar_days(preview_history_date(date)) - 10950 - data.catalog.start_days;
-							data.catalog.rolled_autonomy_cuts.push_back(r);
-							continue;
-						}
-						// "marriage A B date": a royal marriage the save's AI formed, replayed on that date (preview_form_royal_marriage).
-						if(kind == "marriage") {
-							std::string other, date;
-							words >> other >> date;
-							const auto second = data.catalog.tag_index.find(other);
-							if(second == data.catalog.tag_index.end()) continue;
-							data.catalog.rolled_marriages.push_back({found->second, second->second, preview_calendar_days(preview_history_date(date)) - data.catalog.start_days});
-							continue;
-						}
-						// "stability TAG level": the save's AI raised stability to level (a positive level the start's history does not
-						// give); bought when its administrative power covers the cost.
-						if(kind == "stability") { double level = 0; words >> level; data.catalog.rolled_stability[found->second] = level; continue; }
-						// "stabilityloss TAG level": the save holds a negative stability (no date: taken from the start, inferred; after a
-						// replayed ruler death, which costs its own MONARCH_DEATH_STABILITY_PENALTY).
-						if(kind == "stabilityloss") { double level = 0; words >> level; data.catalog.rolled_stability_loss[found->second] = level; continue; }
-						// "death TAG date adm dip mil heirless": the save's ruler died that day (a monarch entry in its history after the
-						// start, not a republic's election); the new ruler gets the save's skills; heirless 1: the heir died before (the
-						// new ruler is not the history's last heir). Natural ruler deaths are then drawn but not applied.
-						if(kind == "death") {
-							std::string date;
-							preview_catalog::rolled_death r;
-							int heirless = 0;
-							words >> date >> r.skills[0] >> r.skills[1] >> r.skills[2] >> heirless;
-							r.heirless = heirless != 0;
-							r.personalities = k.ruler_personalities; // the "ruler" line (read before) holds the new ruler's
-							r.country = found->second;
-							r.day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
-							data.catalog.rolled_deaths.push_back(r);
-							data.catalog.replay_deaths = true;
-							continue;
-						}
-						// "transfer A B date": a transfer of trade power (0.5) the save's AI agreed after the start (diplomacy's
-						// transfer_trade_power blocks), applied from that date (preview_compute_trade).
-						if(kind == "transfer") {
-							std::string other, date;
-							words >> other >> date;
-							const auto second = data.catalog.tag_index.find(other);
-							if(second == data.catalog.tag_index.end()) continue;
-							k.transfer_trade_to = second->second;
-							k.transfer_trade_day = preview_calendar_days(preview_history_date(date)) - data.catalog.start_days;
-							continue;
-						}
-						// "aipersonality TAG key": the save's AI personality (ai={ personality }) in place of the start draw
-						// (preview_start_ai_personalities, which runs before this).
-						if(kind == "aipersonality") { std::string key; words >> key; k.ai_personality = key; continue; }
-						// "rival TAG OTHER date": a rival the save's AI chose (from its rival lists), from that date.
-						if(kind == "rival") {
-							std::string other, date;
-							words >> other >> date;
-							const auto second = data.catalog.tag_index.find(other);
-							if(second == data.catalog.tag_index.end()) continue;
-							k.rivals.emplace_back(second->second, preview_calendar_days(preview_history_date(date)) - data.catalog.start_days);
-							continue;
-						}
-						// "deity TAG key": the save's personal deity in place of the start roll (preview_start_deities).
-						if(kind == "deity") { std::string key; words >> key; data.catalog.rolled_deities[found->second] = key; continue; }
-						// "option TAG event k": the AI's option for that event (the save's choice, e.g. from theocracy.1's theo_*_flag).
-						if(kind == "option") {
-							std::string event;
-							size_t option = 0;
-							words >> event >> option;
-							data.catalog.rolled_event_options[{found->second, event}] = option;
-							continue;
-						}
-						// "agenda TAG key auto": the save's estate agenda from the diet (preview_generate_estate_agenda, summon_the_diet).
-						if(kind == "agenda") {
-							preview_catalog::rolled_agenda r;
-							int automatic = 1;
-							words >> r.key >> automatic;
-							r.auto_complete = automatic != 0;
-							data.catalog.rolled_agendas[found->second] = r;
-							continue;
-						}
-						if(kind != "ruler") continue;
-						k.ruler_personalities.clear();
-						for(std::string p; words >> p;) k.ruler_personalities.push_back(p);
-					}
-					// A save's rivals are its AIs' first picks (initialized_rivals): no country picks them again.
-					if(std::ranges::any_of(data.catalog.countries, [](auto const& k) { return !k.rivals.empty(); }))
-						for(auto& k : data.catalog.countries) k.rivals_initialized = true;
-				}
-				// The lucky nations, once the player (or a comparison run's save player) is known; the static modifier luck enters
-				// the economy at once. EU4's setup (FUN_140773b20) runs its two monthly updates with the lucky nations known; here
-				// they ran at import, so a lucky nation's pool gets what luck's recovery adds to them.
-				data.catalog.player = unsigned(frontend.playing_country());
-				{
-					std::vector<double> rate_before(data.catalog.countries.size());
-					for(size_t id = 0; id < data.catalog.countries.size(); ++id) rate_before[id] = data.catalog.countries[id].economy.monthly_manpower;
-					preview_choose_lucky_nations(data.catalog);
-					{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
-					for(size_t id = 1; id < data.catalog.countries.size(); ++id) {
-						auto& k = data.catalog.countries[id];
-						if(!k.lucky || !k.economy.known) continue;
-						const auto setup = [&](double rate) {
-							double pool = k.setup_manpower;
-							for(int month = 0; month < 2; ++month) pool = std::max(pool, std::min(k.economy.max_manpower, pool + rate));
-							return pool;
-						};
-						k.military.manpower = std::min(k.economy.max_manpower, k.military.manpower + setup(k.economy.monthly_manpower) - setup(rate_before[id]));
-					}
-				}
-				// A history regency council (monarch regent = yes: "Native Council", "Vijece") of a republic or a native government
-				// with no heir is a ruler by the start: the 1445 save holds a real monarch for all 143 of them (117 native clan
-				// councils, 22 republics, ...), with personalities, while the 20 monarchies and tribes keep the regency. The code that
-				// replaces them is not traced; their skills and age are drawn here as for a new monarch.
-				for(auto& k : data.catalog.countries) {
-					if(!k.owned || !k.regency || !k.heir.empty() || !(k.gov_republic || k.gov_native)) continue;
-					k.regency = false;
-					k.ruler_skills = preview_generate_skills(data.catalog, k, event_dice);
-					const int years = preview_monarch_age_years(k, int(event_dice() >> 1));
-					k.ruler_birth = int(data.catalog.today) - years * 365;
-					k.ruler_age = years;
-					k.ruler_inauguration = int(data.catalog.today);
-				}
-				{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(data.catalog, event_dice); }
-				{ const preview_clock_profile _p("start_deities"); preview_start_deities(data.catalog, preview_calendar_year(data.catalog), event_dice); }
-				{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); } // the start's pools
-				{ const preview_clock_profile _p("start_reform_progress"); preview_start_reform_progress(data.catalog); }
-				// Two monthly prestige updates before the first day (both saves' prestige: 5 -> 4.960 two days in, 4.900 after the three
-				// month ends to 1445.2.1; the setup's MonthlyUpdateSerial and one more, as the start month's booking), with the rivals'
-				// power projection.
-				preview_count_uncontested_cores(data.catalog);
-				for(int i = 0; i < 2; ++i) {
-					preview_rival_power_projection_month(data.catalog);
-					preview_apply_power_projection_static(data.catalog);
-					for(auto& k : data.catalog.countries) if(k.owned && k.economy.known) preview_prestige_month(k);
-				}
-				// EU4 books a month's income and upkeep at the start (both saves: the 1444 save's ledger holds 2x its monthly
-				// tables two days in, the 1445 save's tax, production and upkeep entries 4 months after 3 month ends).
-				// Here once: tax, production, gold and trade in, army, fleet, fort and state upkeep out (inferred from the
-				// ledgers; the call in eu4.exe is not traced). The start's trade is twice a month's: the 1444 save's monthly table
-				// two days in holds 2x Mercator's trade (5-95%: 1.80-2.17x) while its tax and production match (1.000, 1.003),
-				// and the 1445 save's 83-day trade then matches (inferred: the trade update runs twice before the first booking).
-				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // with the rulers' personalities
-				for(auto& k : data.catalog.countries) { k.military.income_start = k.military.income_book; k.military.expense_start = k.military.expense_book; } // before the start bookings
-				if(!std::getenv("MERCATOR_NO_START_MONTH"))
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
-						auto& k = data.catalog.countries[id];
-						if(!k.owned) continue;
-						auto& m = k.military;
-						const double trade = 2.0 * (id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : 0.0);
-						const double land = preview_land_upkeep(data.catalog, id), naval = preview_naval_upkeep(data.catalog, id),
-							forts = preview_fort_upkeep(data.catalog, id), upkeep = preview_state_upkeep(data.catalog, id, 5632.f, 0u);
-						m.treasury += k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - land - naval - forts - upkeep;
-						m.income_book[0] += k.economy.monthly_tax; m.income_book[1] += k.economy.monthly_production; m.income_book[3] += k.economy.monthly_gold; m.income_book[2] += trade;
-						m.expense_book[6] += land; m.expense_book[7] += naval; m.expense_book[8] += forts; m.expense_book[2] += upkeep;
-					}
-				if(!std::getenv("MERCATOR_NO_START_MONTH")) preview_pay_overlords(data.catalog);
-				for(auto& k : data.catalog.countries) { // the start bookings alone (the AI may already have spent today)
-					auto& m = k.military;
-					for(size_t i = 0; i < m.income_book.size(); ++i) m.income_start[i] = m.income_book[i] - m.income_start[i];
-					for(size_t i = 0; i < m.expense_book.size(); ++i) m.expense_start[i] = m.expense_book[i] - m.expense_start[i];
-					m.income_tick = m.income_book; m.expense_tick = m.expense_book;
-				}
-				// The start month is booked twice (the 1444 save two days in: every ledger slot holds 2x the monthly table). The
-				// second booking is credited to the treasury only: the 1445 save's rolling tables (lastyearincome / expense) hold
-				// both start bookings and December and January but not yet February, which Mercator's ledger holds instead, so
-				// the ledger comparison stays like for like. The 1445 save: the treasury less its tables is exactly one month's
-				// net more than Mercator's (median 1.000 x the last month's net, interquartile 1.000-1.000). Treasury within 1
-				// ducat with the save's ruler personalities: 171 -> 257 of 665 (222 with the second booking's trade at 1x).
-				if(!std::getenv("MERCATOR_NO_START_MONTH"))
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id) {
-						auto& k = data.catalog.countries[id];
-						if(!k.owned) continue;
-						const double trade = 2.0 * (id < data.catalog.country_trade_income.size() ? data.catalog.country_trade_income[id] : 0.0);
-						k.military.treasury += k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - preview_land_upkeep(data.catalog, id) -
-							preview_naval_upkeep(data.catalog, id) - preview_fort_upkeep(data.catalog, id) - preview_state_upkeep(data.catalog, id, 5632.f, 0u);
-					}
-				// After both start bookings: the 1445 save's mothballing countries pay full fort upkeep in both (their 3.0 over the
-				// two start bookings, December and January is 1 + 1 + 0.5 + 0.5 a fort), half from December.
-				preview_ai_mothball(data.catalog, unsigned(frontend.playing_country()));
-				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-					if(data.catalog.countries[id].owned) { const preview_clock_profile _p("fire_on_action"); preview_fire_on_action(data.catalog, "on_startup", id, &event_dice); }
+			// Coalitions: the members against each target, and each AI's preferred target and score (points).
+			for(auto const& k : data.catalog.countries) {
+				if(k.coalition_members.empty()) continue;
+				dump << "coalition " << k.tag;
+				for(const auto m : k.coalition_members) if(m < data.catalog.countries.size()) dump << ' ' << data.catalog.countries[m].tag;
+				dump << '\n';
 			}
-			{ const preview_clock_profile _p("run_ai_events"); preview_run_ai_events(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); } // the AI's events that are due
-			if(!data.catalog.pending_cessions.empty()) {
-				for(auto const& [p, to] : data.catalog.pending_cessions) set_province_ownership(p, to, to);
-				data.catalog.pending_cessions.clear();
-				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
-			}
-			{ const preview_clock_profile _p("ai_reforms"); preview_ai_reforms(data.catalog, state.current_date.to_ymd(state.start_date).year, event_dice); } // the AI enacts reforms
-			// The AI spends monarch power on technology and development (eu4_preview_ai_spending.hpp), each country on its
-			// 15-day slot (country index mod 15 = day mod 15, FUN_1400b0fa0). MERCATOR_NO_AI_SPENDING turns it off.
-			if(static const bool no_ai_spending = std::getenv("MERCATOR_NO_AI_SPENDING") != nullptr; !no_ai_spending) {
-				const preview_clock_profile _p("ai_spend_power");
-				const int year = state.current_date.to_ymd(state.start_date).year;
-				const unsigned player_id = unsigned(frontend.playing_country());
-				bool spent = false;
-				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-					if(id != player_id && int64_t(id % 15) == int64_t(data.catalog.today % 15))
-						spent |= preview_ai_spend_power(data.catalog, id, year, ai_spend_dice);
-				// Later in the same daily pass, every day: the idea-group choice (FUN_14009dcf0) for a free slot.
-				for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-					if(id != player_id) preview_ai_choose_idea_group(data.catalog, id, year, ai_spend_dice);
-				// The AI building spender (eu4_preview_ai_buildings.hpp, FUN_140119320), every day on its schedule.
-				if(static const bool no_ai_buildings = std::getenv("MERCATOR_NO_AI_BUILDINGS") != nullptr; !no_ai_buildings)
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-						if(id != player_id) preview_ai_buildings_day(data.catalog, id, year, ai_build_dice);
-				if(spent) preview_aggregate_economy(data.catalog);
-			}
-			// The AI's diplomacy ticks of the day (eu4_preview_ai_threat.hpp preview_ai_diplomacy_schedule), for the alliance
-			// offers and the war decisions below.
-			preview_ai_diplomacy_schedule(data.catalog, unsigned(frontend.playing_country()), ai_war_dice);
-			// The AI offers and accepts alliances (eu4_preview_ai_alliances.hpp, FUN_1405132b0 / FUN_14039d260);
-			// MERCATOR_NO_AI_ALLIANCES turns it off.
-			if(static const bool no_ai_alliances = std::getenv("MERCATOR_NO_AI_ALLIANCES") != nullptr; !no_ai_alliances)
-				{ const preview_clock_profile _p("ai_alliance_day"); preview_ai_alliance_day(data.catalog, unsigned(frontend.playing_country()), map_size_texels(), ai_alliance_dice, ai_rival_dice); }
-			// The AI declares wars (eu4_preview_ai_threat.hpp preview_ai_war_day); MERCATOR_NO_AI_WARS turns it off.
-			if(static const bool no_ai_wars = std::getenv("MERCATOR_NO_AI_WARS") != nullptr; !no_ai_wars)
-				{ const preview_clock_profile _p("ai_war_day"); preview_ai_war_day(data.catalog, unsigned(frontend.playing_country()), map_size_texels(), ai_war_dice); }
-			// The AI makes peace (eu4_preview_ai_threat.hpp preview_ai_peace_day); truces end like the player's (calendar months).
-			if(static const bool no_ai_wars = std::getenv("MERCATOR_NO_AI_WARS") != nullptr; !no_ai_wars) {
-				const preview_clock_profile _p("ai_peace_day");
-				const auto owners_before = data.catalog.owners, controllers_before = data.catalog.controllers;
-				const auto changed = preview_ai_peace_day(data.catalog, unsigned(frontend.playing_country()), ai_war_dice, [&](int months) {
-					auto ymd = state.current_date.to_ymd(state.start_date);
-					const int total = int(ymd.month) - 1 + months;
-					ymd.year = uint16_t(ymd.year + total / 12);
-					ymd.month = uint16_t(total % 12 + 1);
-					return preview_day(sys::date(ymd, state.start_date).value);
-				});
-				// set_province_ownership redraws and recounts only from the former values, so they are put back first.
-				{
-					const preview_clock_profile _a("ai_peace_day: apply");
-					for(const auto p : changed) {
-						const unsigned owner = data.catalog.owners[p], controller = data.catalog.controllers[p];
-						data.catalog.owners[p] = owners_before[p]; data.catalog.controllers[p] = controllers_before[p];
-						set_province_ownership(p, owner, controller, true);
-					}
-				}
-				if(!changed.empty()) { const preview_clock_profile _a("ai_peace_day: aggregate"); preview_aggregate_economy(data.catalog); }
-			}
-			{ const preview_clock_profile _p("missionaries_day"); preview_missionaries_day(data.catalog); } // conversion progress
-			{ const preview_clock_profile _p("life_and_death_day"); preview_life_and_death_day(data.catalog, event_dice); } // rulers and heirs die, heirs are born
-			// The value-scaled statics (legitimacy, devotion, army tradition ...) follow their values daily (inferred: the 1445
-			// save's unrest reflects the current legitimacy, where a monthly refresh before the month's changes lagged a month).
-			{ const preview_clock_profile _p("apply_level_modifiers"); preview_apply_level_modifiers(data.catalog); }
-			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
-			{
-				{ const preview_clock_profile _p("opinion_year_tick"); preview_opinion_year_tick(data.catalog); } // yearly opinion decay at the year tick
-				{ const preview_clock_profile _p("power_projection_year_tick"); preview_power_projection_year_tick(data.catalog); }
-				{ const preview_clock_profile _p("republican_tradition_year"); preview_republican_tradition_year(data.catalog); } // FUN_1402f7e90
-				{ const preview_clock_profile _p("patriarch_year"); preview_patriarch_year(data.catalog); } // patriarch authority
-				{ const preview_clock_profile _p("cardinals_year"); preview_cardinals_year(data.catalog, event_dice); } // FUN_140db5a40 / FUN_140db5bf0
-				{ const preview_clock_profile _p("reform_desire_year"); preview_reform_desire_year(data.catalog); }
-				// MERCATOR_MEM_DEBUG: once a year, the sizes of the containers that can grow during a campaign.
-				if(static const bool mem_debug = std::getenv("MERCATOR_MEM_DEBUG") != nullptr; mem_debug) {
-					auto const& c = data.catalog;
-					size_t units = 0, paths = 0, empty_armies = 0;
-					for(auto const& a : c.armies) { units += a.units.size(); paths += a.path.size(); empty_armies += a.units.empty(); }
-					std::fprintf(stderr, "mem year %d armies %zu empty %zu units %zu paths %zu wars %zu truces %zu battles %zu sieges %zu recruitments %zu constructions %zu "
-						"pending_events %zu ai_events %zu decisions_taken %zu fired_once %zu diplomatic_actions %zu rolled_advisors %zu rolled_hires %zu rolled_recruits %zu "
-						"rolled_autonomy %zu rolled_liberty %zu rolled_event_modifiers %zu rolled_marriages %zu rolled_deaths %zu rolled_event_options %zu investments %zu "
-						"colonies %zu fabrications %zu fabricated %zu missionaries %zu trade_modifiers %zu documents %zu global_flags %zu event_targets %zu on_actions_fired %zu",
-						(c.start_days + int(c.today)) / 365, c.armies.size(), empty_armies, units, paths, c.wars.size(), c.truces.size(), c.battles.size(), c.sieges.size(),
-						c.recruitments.size(), c.constructions.size(), c.pending_events.size(), c.ai_events.size(), c.decisions_taken.size(), c.fired_once.size(),
-						c.diplomatic_actions.size(), c.rolled_advisors.size(), c.rolled_hires.size(), c.rolled_recruits.size(), c.rolled_autonomy_cuts.size(),
-						c.rolled_liberty.size(), c.rolled_event_modifiers.size(), c.rolled_marriages.size(), c.rolled_deaths.size(), c.rolled_event_options.size(),
-						c.investments_made.size(), c.colonies.size(), c.fabrications.size(), c.fabricated_claims.size(), c.missionaries.size(), c.trade_modifiers.size(),
-						c.event_documents.size(), c.global_flags.size(), c.event_targets.size(), c.on_actions_fired.size());
-					size_t opinions = 0, cbs = 0, timed = 0, flags = 0, flag_dates = 0, history = 0, loans = 0, monarchs = 0, uses = 0, favors = 0, coring = 0,
-						advisors = 0, influence = 0, scored = 0, wanted = 0, modifiers = 0, scale = 0, names = 0, cooldowns = 0, antagonism = 0;
-					for(auto const& k : c.countries) {
-						opinions += k.opinions.size(); cbs += k.casus_belli.size(); timed += k.timed_modifiers.size(); flags += k.flags.size();
-						flag_dates += k.flag_dates.size(); history += k.history_effects.size(); loans += k.military.loans.size(); monarchs += k.monarch_names.size();
-						uses += k.ai_action_uses.size(); favors += k.favor_relations.size(); coring += k.coring.size(); advisors += k.advisor_pool.size();
-						influence += k.estate_influence_modifiers.size(); scored += k.ai_scored.size(); wanted += k.ai_wanted.size(); modifiers += k.start_modifiers.size();
-						scale += k.static_scale_applied.size(); names += k.army_names.size() + k.fleet_names.size(); cooldowns += k.diplomat_cooldowns.size();
-						antagonism += k.ai_antagonism.size();
-					}
-					{
-						// The C++ heap (the process heaps' committed bytes) against all private memory, which also holds GPU driver allocations.
-						HANDLE heaps[64];
-						const DWORD heap_count = GetProcessHeaps(64, heaps);
-						size_t committed = 0, allocated = 0;
-						for(DWORD h = 0; h < heap_count && h < 64; ++h) {
-							HEAP_SUMMARY summary{};
-							summary.cb = sizeof(summary);
-							if(HeapSummary(heaps[h], 0, &summary)) { committed += summary.cbCommitted; allocated += summary.cbAllocated; }
-						}
-						PROCESS_MEMORY_COUNTERS_EX counters{};
-						K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters), sizeof(counters));
-						// Committed private regions by size: 64 KB, 1 MB, 16 MB and larger.
-						size_t region_count[4]{}, region_mb[4]{};
-						MEMORY_BASIC_INFORMATION info{};
-						for(auto at = static_cast<char const*>(nullptr); VirtualQuery(at, &info, sizeof(info)) == sizeof(info); at = static_cast<char const*>(info.BaseAddress) + info.RegionSize) {
-							if(info.State == MEM_COMMIT && info.Type == MEM_PRIVATE) {
-								const int bucket = info.RegionSize < (64u << 10) ? 0 : info.RegionSize < (1u << 20) ? 1 : info.RegionSize < (16u << 20) ? 2 : 3;
-								++region_count[bucket]; region_mb[bucket] += info.RegionSize;
-							}
-							if(static_cast<char const*>(info.BaseAddress) + info.RegionSize <= at) break;
-						}
-						std::fprintf(stderr, " | regions <64k %zu/%zumb <1m %zu/%zumb <16m %zu/%zumb big %zu/%zumb", region_count[0], region_mb[0] >> 20, region_count[1], region_mb[1] >> 20,
-							region_count[2], region_mb[2] >> 20, region_count[3], region_mb[3] >> 20);
-						std::fprintf(stderr, " | heaps %lu heap_mb %zu allocated_mb %zu private_mb %zu", heap_count, committed >> 20, allocated >> 20, size_t(counters.PrivateUsage) >> 20);
-					}
-					std::fprintf(stderr, " | countries %zu opinions %zu cbs %zu timed %zu flags %zu flag_dates %zu history %zu loans %zu monarchs %zu uses %zu favors %zu coring %zu "
-						"advisors %zu influence %zu scored %zu wanted %zu modifiers %zu scale %zu names %zu cooldowns %zu antagonism %zu\n", c.countries.size(), opinions, cbs, timed,
-						flags, flag_dates, history, loans, monarchs, uses, favors, coring, advisors, influence, scored, wanted, modifiers, scale, names, cooldowns, antagonism);
-				}
-			}
-			if(const auto ymd = state.current_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
-				{ const preview_clock_profile _p("institutions_year"); preview_institutions_year(data.catalog, event_dice); } // institutions spawn at the year tick
-			{ const preview_clock_profile _p("war_direction"); preview_war_direction_day(data.catalog); } // FUN_140d91a10
-			{ const preview_clock_profile _p("expire_province_modifiers"); preview_expire_province_modifiers(data.catalog, preview_day(state.current_date.value)); } // timed province modifiers run out
-			for(auto& country : data.catalog.countries) // timed estate influence modifiers run out
-				std::erase_if(country.estate_influence_modifiers, [&](auto const& m) { return m.until && m.until <= state.current_date.value; });
-			data.catalog.player = unsigned(frontend.playing_country());
-			if(state.current_date.to_ymd(state.start_date).day == 1) {
-				// Economies from the provinces owned and controlled now (occupied provinces pay their owner no tax).
-				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); }
-				{ const preview_clock_profile _p("rival_power_projection"); preview_rival_power_projection_month(data.catalog); preview_apply_power_projection_static(data.catalog); }
-				{ const preview_clock_profile _p("advance_military_month"); preview_advance_military_month(data.catalog); }
-				{ const preview_clock_profile _p("tick_war_goals"); preview_tick_war_goals(data.catalog); }
-				// Diplomats improving relations add their monthly gain (eu4_preview_ai_alliances.hpp, FUN_140a73ec0).
-				{ const preview_clock_profile _p("improve_relations_month"); preview_improve_relations_month(data.catalog); }
-				// Spy networks grow where diplomats build them and decay elsewhere (eu4_preview_spy_networks.hpp).
-				{ const preview_clock_profile _p("spy_networks_month"); preview_spy_networks_month(data.catalog); }
-				// The AI annexes subjects diplomatically (eu4_preview_ai_annex.hpp, the annexation action FUN_140a716d0 / FUN_140a71f30);
-				// MERCATOR_NO_AI_ANNEX turns it off.
-				// Colonisation (eu4_preview_colonies.hpp); MERCATOR_NO_AI_COLONIES turns it off.
-				if(static const bool no_ai_colonies = std::getenv("MERCATOR_NO_AI_COLONIES") != nullptr; !no_ai_colonies) {
-					const preview_clock_profile _p("ai_colonies_month");
-					const auto owners_before = data.catalog.owners, controllers_before = data.catalog.controllers;
-					auto changed = preview_ai_colonies_month(data.catalog, unsigned(frontend.playing_country()), map_size_texels(), colony_dice);
-					for(const auto p : preview_colonial_nations_month(data.catalog)) changed.push_back(p);
-					for(const auto p : changed) {
-						const unsigned owner = data.catalog.owners[p], controller = data.catalog.controllers[p];
-						data.catalog.owners[p] = owners_before[p]; data.catalog.controllers[p] = controllers_before[p];
-						set_province_ownership(p, owner, controller);
-					}
-					if(!changed.empty()) preview_aggregate_economy(data.catalog);
-				}
-				if(static const bool no_ai_annex = std::getenv("MERCATOR_NO_AI_ANNEX") != nullptr; !no_ai_annex) {
-					const preview_clock_profile _p("ai_annex_month");
-					const auto owners_before = data.catalog.owners, controllers_before = data.catalog.controllers;
-					const auto changed = preview_ai_annex_month(data.catalog, unsigned(frontend.playing_country()));
-					for(const auto p : changed) {
-						const unsigned owner = data.catalog.owners[p], controller = data.catalog.controllers[p];
-						data.catalog.owners[p] = owners_before[p]; data.catalog.controllers[p] = controllers_before[p];
-						set_province_ownership(p, owner, controller);
-					}
-					if(!changed.empty()) preview_aggregate_economy(data.catalog);
-				}
-				{ const preview_clock_profile _p("favors_month"); preview_favors_month(data.catalog, unsigned(frontend.playing_country())); }
-				if(static const bool no_ai_claims = std::getenv("MERCATOR_NO_AI_CLAIMS") != nullptr; !no_ai_claims) {
-					const preview_clock_profile _p("ai_fabricate_month");
-					preview_ai_fabricate_month(data.catalog, unsigned(frontend.playing_country()));
-				}
-				// Trade: each country's monthly income from its home node (eu4_preview_trade.hpp).
-				{ const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(data.catalog); }
-				for(size_t c = 1; c < data.catalog.countries.size() && c < data.catalog.country_trade_income.size(); ++c)
-				{ data.catalog.countries[c].military.treasury += data.catalog.country_trade_income[c]; data.catalog.countries[c].military.income_book[2] += data.catalog.country_trade_income[c]; }
-				{ const preview_clock_profile _p("advance_loans"); preview_advance_loans(data.catalog); } // interest, loans due, loans for a negative treasury
-				if(preview_advance_coring(data.catalog)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // cores finished: less overextension
-				if(preview_advance_construction(data.catalog)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(data.catalog); } // buildings finished
-				{ const preview_clock_profile _p("pay_advisors"); preview_pay_advisors(data.catalog, state.current_date.to_ymd(state.start_date).year); } // advisor salaries
-				{ const preview_clock_profile _p("advisors_month"); preview_advisors_month(data.catalog, int(data.catalog.today), event_dice); } // advisors die
-				{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(data.catalog, int(data.catalog.today), event_dice); } // new advisors appear
-				{ const preview_clock_profile _p("advance_ai"); preview_advance_ai(data.catalog, frontend.playing_country(), map_size_texels()); }
-				{ const preview_clock_profile _p("institutions_month"); preview_institutions_month(data.catalog); } // institution presence grows in provinces
-				{ const preview_clock_profile _p("update_blockades"); preview_update_blockades(data.catalog); } // ports blockaded by hostile fleets
-				{ const preview_clock_profile _p("trade_companies_month"); preview_trade_companies_month(data.catalog); } // strong companies, trade company bonus
-				{ const preview_clock_profile _p("missionaries_month"); preview_missionaries_month(data.catalog); } // missionary maintenance
-				{ const preview_clock_profile _p("ai_mothball"); preview_ai_mothball(data.catalog, unsigned(frontend.playing_country())); }
-				{ const preview_clock_profile _p("ai_missionaries"); preview_ai_missionaries(data.catalog, unsigned(frontend.playing_country())); }
-				{ const preview_clock_profile _p("devastation_month"); preview_devastation_month(data.catalog); } // devastation from occupation, sieges and blockades
-				{ const preview_clock_profile _p("revanchism_month"); preview_revanchism_month(data.catalog); }
-				{ const preview_clock_profile _p("corruption_month"); preview_corruption_month(data.catalog); } // yearly_corruption / 12, its static modifier
-				{ const preview_clock_profile _p("government_values_month"); preview_government_values_month(data.catalog); } // legitimacy, horde unity; prestige and marriage modifiers
-				{ const preview_clock_profile _p("sync_estate_modifiers"); preview_sync_estate_modifiers(data.catalog); } // estates' country modifiers by loyalty and influence
-				{ const preview_clock_profile _p("absolutism_month"); preview_absolutism_month(data.catalog); }
-				{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(data.catalog, event_dice); } // FUN_140312c50
-				{ const preview_clock_profile _p("triggered_modifiers_month"); preview_triggered_modifiers_month(data.catalog); } // province triggered modifiers' values
-				{ const preview_clock_profile _p("rank_great_powers"); preview_rank_great_powers(data.catalog); } // FUN_1407cdf50
-				{ const preview_clock_profile _p("trading_bonus_month"); preview_trading_bonus_month(data.catalog); } // an approximation
-				{ const preview_clock_profile _p("ages_month"); preview_ages_month(data.catalog, state.current_date.to_ymd(state.start_date).year, &event_dice); } // progress towards the next age
-				{ const preview_clock_profile _p("base_unrest_month"); preview_base_unrest_month(data.catalog); } // add_unrest's base unrest decays
-				{ const preview_clock_profile _p("gov_powers_month"); preview_gov_powers_month(data.catalog); } // government mechanic powers and their scaled modifiers
-				{ const preview_clock_profile _p("imperial_authority_tick"); preview_imperial_authority_tick(data.catalog); } // the HRE's imperial authority
-				{ const preview_clock_profile _p("loot_month"); preview_loot_month(data.catalog, int(data.catalog.today)); } // hostile armies loot
-				{ const preview_clock_profile _p("war_exhaustion_month"); preview_war_exhaustion_month(data.catalog); }
-				{ const preview_clock_profile _p("autonomy_month"); preview_autonomy_month(data.catalog); } // autonomy falls by global_autonomy and peace's -0.1
-				{ const preview_clock_profile _p("reform_progress_monthly"); preview_reform_progress_monthly(data.catalog); }
-				{ const preview_clock_profile _p("splendor_month"); preview_splendor_month(data.catalog); } // ages' splendor
-				// The on_actions pulses for every country (eu4_preview_events.hpp). The player's events go to the event
-				// window; other countries' are chosen by the AI (preview_run_ai_events).
-				{
-					const int year = state.current_date.to_ymd(state.start_date).year;
-					frontend.event_year = year;
-					++event_months;
-					for(unsigned id = 1; id < data.catalog.countries.size(); ++id)
-						if(data.catalog.countries[id].owned) { const preview_clock_profile _p("run_pulses"); preview_run_pulses(data.catalog, id, event_months, year, event_dice); }
-				}
-				// The rolling ledger: the table at the end of the tick before last is the closed one (military_values::income_closed).
-				for(auto& k : data.catalog.countries) {
-					auto& m = k.military;
-					m.income_closed = m.income_tick; m.income_tick = m.income_book;
-					m.expense_closed = m.expense_tick; m.expense_tick = m.expense_book;
-				}
-			}
-			return true;
-		})) update_label();
+			for(auto const& k : data.catalog.countries)
+				if(k.owned && k.preferred_coalition_target && k.preferred_coalition_target < data.catalog.countries.size())
+					dump << "preferred_coalition " << k.tag << ' ' << data.catalog.countries[k.preferred_coalition_target].tag << ' ' << k.preferred_coalition_score / 1000.0 << '\n';
+		}
 	}
+	// One day of the simulation: the authoritative catalog (sim_catalog()) at sim_date, for sim_player. It touches no
+	// interface state; what the interface must redo is queued (ownership_view_queue, day_effects) and applied on the
+	// interface thread (apply_day_effects). It runs on the simulation thread when there is one (start_sim_worker), else
+	// from update_calendar; the same days give the same state either way.
+	bool simulate_day() {
+		auto& sim = sim_catalog();
+		preview_sampler::start_from_environment(int(sim.today));
+		const preview_clock_profile _day("~day total");
+		const unsigned day_player = sim_player; // the day's player, fixed for the day
+		if(!advance_sim_date()) return false;
+		++sim.campaign_tick;
+		{
+			const auto month = sim_date.to_ymd(state.start_date).month;
+			sim.winter_season = month == 12 || month <= 2;
+		}
+		// Other human seats (multiplayer labs): MERCATOR_HUMAN_TAGS=TAG,TAG marks those countries as humans for every AI pass
+		// (catalog.humans, preview_human); their commands come from the caller through the preview_* actions.
+		if(!sim.start_tick_done)
+			if(char const* tags = std::getenv("MERCATOR_HUMAN_TAGS"); tags && *tags) {
+				sim.humans.assign(sim.countries.size(), 0);
+				std::string list = tags;
+				for(size_t at = 0; at <= list.size();) {
+					const size_t comma = std::min(list.find(',', at), list.size());
+					const std::string tag = list.substr(at, comma - at);
+					for(size_t id = 1; id < sim.countries.size(); ++id) if(sim.countries[id].tag == tag) sim.humans[id] = 1;
+					at = comma + 1;
+				}
+			}
+		if(!sim.start_tick_done) { sim.player = day_player; preview_neighbor_tech_month(sim); preview_start_month_tick(sim); } // the new game's monthly update
+		{ const preview_clock_profile _p("advance_military_day"); preview_advance_military_day(sim, military_dice, map_size_texels()); }
+		// Merchants on their way arrive when their days run out; trade then counts them.
+		{
+			bool arrived = false;
+			for(auto& c : sim.countries)
+				for(auto& m : c.merchants_placed)
+					if(m.days_left && --m.days_left == 0) arrived = true;
+			if(arrived) { const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(sim); }
+		}
+		preview_colonists_day(sim); // colonists arrive on their day
+
+		for(const auto [province, controller] : preview_advance_sieges(sim, military_dice)) {
+			simulate_ownership(province, sim.owners[province], controller);
+			if(controller && controller == sim.rebel_country) preview_rebels_siege_won(sim, province, &event_dice); // siege_won_effect
+		}
+		{ const preview_clock_profile _p("revolts_day"); preview_revolts_day(sim, event_dice); } // factions at 100% rise (FUN_140a86000)
+		preview_log_state_messages(sim); // the humans' war, peace and stability messages
+		{ const preview_clock_profile _p("rebels_day"); preview_rebels_day(sim, map_size_texels()); } // rebel factions and armies
+		{ const preview_clock_profile _p("expire_country_modifiers"); preview_expire_country_modifiers(sim, sim_date.value); } // timed country modifiers run out
+		{ const preview_clock_profile _p("great_project_modifiers"); preview_great_project_modifiers(sim, int(sim_date.to_ymd(state.start_date).year)); } // monuments' tier modifiers for their owners
+		sim.today = preview_day(sim_date.value);
+		{ const preview_clock_profile _p("place_historical_advisors"); preview_place_historical_advisors(sim, int(sim_date.value)); } // history/advisors join pools
+		{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(sim, event_dice); } // natural deaths of rulers and heirs, heir births
+		{ const preview_clock_profile _p("advance_leaders"); preview_advance_leaders(sim); } // leader deaths (FUN_140868e80)
+		if(const auto ymd = sim_date.to_ymd(state.start_date); ymd.month == 12 && ymd.day == 31)
+			preview_refresh_tolerance_legitimacy(sim); // before the day's marriages (inferred, see preview_religion_tolerance)
+		for(auto const& m : sim.rolled_marriages)
+			if(m.day == int(sim.today)) preview_form_royal_marriage(sim, m.first, m.second);
+		preview_replay_hires(sim);
+		preview_replay_recruits(sim);
+		{ const preview_clock_profile _p("ai_budget_funds"); preview_ai_budget_funds(sim, day_player, sim_date.to_ymd(state.start_date).day == 1); }
+		for(auto& r : sim.rolled_autonomy_cuts) { // comparison mode: the save's AI autonomy cuts, retried until allowed
+			if(!r.done && r.day <= int(sim.today))
+				r.done = preview_change_autonomy(sim, r.country, r.province, false, sim.today);
+		}
+		for(auto& r : sim.rolled_event_modifiers)
+			if(!r.done && r.country < sim.countries.size() && sim.countries[r.country].owned)
+				r.done = preview_add_country_modifier(sim, r.country, r.name, sim.today, r.until < 0 ? -1 : std::max(1, r.until - int(sim.today)));
+		for(auto const& [id, level] : sim.rolled_stability_loss) {
+			if(id >= sim.countries.size() || !sim.countries[id].owned || sim.countries[id].stability <= level) continue;
+			if(std::ranges::any_of(sim.rolled_deaths, [&](auto const& r) { return r.country == id && r.day >= int(sim.today); })) continue;
+			preview_set_stability(sim, id, level);
+		}
+		for(auto const& r : sim.rolled_deaths) {
+			if(r.day != int(sim.today)) continue;
+			auto& k = sim.countries[r.country];
+			if(!k.owned) continue;
+			if(r.heirless) { k.heir.clear(); k.heir_birth = INT_MIN; k.heir_claim = 0; k.heir_personalities.clear(); }
+			preview_kill_ruler(sim, r.country, &event_dice);
+			if(!k.ruler.empty() && !k.regency) {
+				if(r.skills[0] >= 0) k.ruler_skills = {r.skills[0], r.skills[1], r.skills[2]};
+				if(!r.personalities.empty()) { k.ruler_personalities = r.personalities; preview_sync_personality_modifiers(sim); }
+			}
+		}
+		if(std::ranges::any_of(sim.countries, [&](auto const& k) { return k.transfer_trade_to && k.transfer_trade_day == int(sim.today); })) {
+			const preview_clock_profile _p("refresh_trade");
+			preview_refresh_trade(sim);
+		}
+		// The AI's crown land interactions, daily (FUN_1400a00e0's pass; the 1445 save: 453 seizures on 1444.11.12, the
+		// first day, and 6 heirless theocracies on 11.13-14, after theocracy.1 gave them an heir).
+		// Estate loyalty drifts on each country's own day of the month (preview_estate_loyalty_month), before the AI's crown
+		// land pass; the first day also runs the start day's countries (the start date itself is not a simulated day here).
+		{
+			const preview_clock_profile _p("estate_loyalty_month");
+			const auto ymd = sim_date.to_ymd(state.start_date);
+			// Kept in the catalog (not a static), so a resumed campaign does not run the start day's pass again.
+			if(!sim.estate_start_day_done && ymd.day > 1) preview_estate_loyalty_month(sim, int(ymd.day) - 2);
+			sim.estate_start_day_done = true;
+			preview_estate_loyalty_month(sim, int(ymd.day) - 1);
+		}
+		{ const preview_clock_profile _p("ai_estate_pass"); preview_ai_estate_pass(sim, day_player); } // privileges, then crown land interactions
+		{ const preview_clock_profile _p("estate_agendas_day"); preview_estate_agendas_day(sim, int(sim_date.to_ymd(state.start_date).year), event_dice); }
+		// on_heir_needed_theocracy ("country : no heir in theocracy", common/on_actions): a theocracy without an heir. Fired
+		// daily here (its cadence in eu4.exe is not traced); theocracy.1's own trigger (in_theocracy_heir_selection, the
+		// 40-day theocracy_heir_counter) keeps it from repeating. The 1445 save: the 22 heirless theocracies with an heir
+		// attribute took theocracy.1 on 1444.11.12, the first day.
+		for(unsigned id = 1; id < sim.countries.size(); ++id) {
+			auto const& k = sim.countries[id];
+			if(k.owned && k.gov_known && k.gov_devotion && k.heir.empty()) preview_fire_on_action(sim, "on_heir_needed_theocracy", id, &event_dice);
+		}
+		{ const preview_clock_profile _p("expire_opinions"); preview_expire_opinions(sim); } // opinion modifiers whose months ran out
+		{
+			// Mean-time-to-happen events: each country rolls once a month, on day (its index mod 28) + 1 (the month's work
+			// spread over its days). The player's events go to the event window, the others' to the AI.
+			const auto ymd = sim_date.to_ymd(state.start_date);
+			{
+				std::vector<unsigned> rolling;
+				for(unsigned id = 1; id < sim.countries.size(); ++id)
+					if(sim.countries[id].owned && int(id % 28) + 1 == ymd.day) rolling.push_back(id);
+				const preview_clock_profile _p("roll_events");
+				preview_roll_events_for(sim, rolling, ymd.year, event_dice);
+			}
+			// The AI's strategy lists exist from the start for every AI: England1444_11_13, saved on the second day, holds
+			// conquer_prov for 593 AIs (docs/EU4_AI_TRACE.md), not only for those whose monthly day has come. So the first
+			// simulated day makes them all; afterwards each country's monthly turn below refreshes its own.
+			if(!sim.ai_wants_started) {
+				sim.ai_wants_started = true;
+				const preview_clock_profile _w("ai_decisions: mission wants");
+				for(unsigned id = 1; id < sim.countries.size(); ++id)
+					if(!preview_human(sim, id, day_player) && sim.countries[id].owned) preview_ai_mission_wants(sim, id, int(ymd.year));
+			}
+			// AI decisions: once a month per country, on the day (its index mod the month's length) + 1 (FUN_1400b0fa0).
+			{
+				static constexpr int month_days[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+				const int days = month_days[std::clamp(int(ymd.month) - 1, 0, 11)];
+				const preview_clock_profile _p("ai_decisions");
+				// Each country: its decision, then its mission wants (the strategy update, monthly here; its cadence is not
+				// traced). The decisions are picked on all cores (preview_parallel_picks); the wants never change what a
+				// trigger reads, so they run in order between the applies, as in a plain loop. Countries that are not owned
+				// are skipped by both (checked when their turn comes, as before).
+				std::vector<unsigned> due;
+				for(unsigned id = 1; id < sim.countries.size(); ++id)
+					if(!preview_human(sim, id, day_player) && int(id % unsigned(days)) + 1 == int(ymd.day)) due.push_back(id);
+				size_t wants_next = 0;
+				const auto wants_until = [&](size_t upto) {
+					const preview_clock_profile _w("ai_decisions: mission wants");
+					for(; wants_next < upto; ++wants_next) preview_ai_mission_wants(sim, due[wants_next], int(ymd.year));
+				};
+				const auto today = preview_day(sim_date.value);
+				preview_parallel_picks<int>(due,
+					[&](unsigned id) { return preview_ai_pick_decision(sim, id, int(ymd.year)) + 1; },
+					[&](unsigned id, int pick) {
+						const size_t at = size_t(std::ranges::find(due, id) - due.begin());
+						wants_until(at);
+						preview_ai_take_decision(sim, id, size_t(pick - 1), today, int(ymd.year));
+						wants_until(at + 1);
+					});
+				wants_until(due.size());
+				// AI missions: on the days whose day of the month (from 0) is the country's index mod 15 (FUN_1400a32f0).
+				// The readiness checks only read the game, so they run on all cores (preview_parallel_picks: after a country
+				// completes a mission, the ones after it are checked again), the completions in country order.
+				{
+					const preview_clock_profile _m("ai_decisions: missions");
+					std::vector<unsigned> mission_due;
+					for(unsigned id = 1; id < sim.countries.size(); ++id)
+						if(sim.countries[id].owned && !preview_human(sim, id, day_player) && int(id % 15) == (int(ymd.day) - 1) % 15) mission_due.push_back(id);
+					preview_parallel_picks<std::optional<std::vector<size_t>>>(mission_due,
+						[&](unsigned id) { auto ready = preview_ai_ready_missions(sim, id, int(ymd.year)); return ready.empty() ? std::nullopt : std::optional(std::move(ready)); },
+						[&](unsigned id, std::optional<std::vector<size_t>> const& ready) {
+							for(const auto i : *ready) preview_complete_mission(sim, id, i, preview_day(sim_date.value), int(ymd.year));
+						});
+				}
+			// AI debasing: daily on 4 days in 5 (the country's index mod 5 differs from the day's; FUN_1400b0fa0).
+			for(unsigned id = 1; id < sim.countries.size(); ++id)
+				if(sim.countries[id].owned && !preview_human(sim, id, day_player) && int(id % 5) != int(sim_date.value % 5)) {
+					// Comparison runs: the save's stability buys, as soon as the power covers them (before the debase test).
+					if(const auto want = sim.rolled_stability.find(id); want != sim.rolled_stability.end()) {
+						auto& k = sim.countries[id];
+						const double cost = preview_stability_cost(sim.defines, k);
+						if(k.stability < want->second && k.military.power[0] >= cost) {
+							k.military.power[0] -= cost;
+							preview_set_stability(sim, id, k.stability + 1.0);
+						}
+					}
+					preview_ai_debase(sim, id, int(sim_date.value));
+				}
+			}
+			std::erase_if(sim.pending_events, [&](auto const& p) { return !preview_find_event(sim, p.id); });
+			if(!sim.pending_events.empty()) day_effects.invalidate = true;
+		}
+		if(!sim.startup_fired) {
+			// on_startup fires once for every country at the game's start (save_global_event_target_as = EmperorOfChina ...).
+			sim.startup_fired = true;
+			// Every country's disaster slots, zeroed, as the country reset FUN_1402e1a30 leaves them (a restored save keeps its own).
+			for(auto& k : sim.countries) {
+				if(k.disaster_progress.empty()) k.disaster_progress.assign(sim.disasters.size(), 0);
+				if(k.disaster_moving.empty()) k.disaster_moving.assign(sim.disasters.size(), 0);
+			}
+			// MERCATOR_UNDECIDED_DUMP=<file>: count the leaf conditions left undecided during the run (written with the economy dump).
+			if(std::getenv("MERCATOR_UNDECIDED_DUMP")) { static std::unordered_map<std::string, size_t> undecided; preview_undecided_keys = &undecided; }
+			assign_port_seas();
+			{ const preview_clock_profile _p("run_history_effects"); preview_run_history_effects(sim); } // once: country history effects the record does not read
+			{ const preview_clock_profile _p("start_validate_reforms"); preview_start_validate_reforms(sim); } // reforms whose potential fails at the start
+			{ const preview_clock_profile _p("start_ai_personalities"); preview_start_ai_personalities(sim, day_player, event_dice); }
+			{ const preview_clock_profile _p("start_factions"); preview_start_factions(sim); } // factions' start influence, the top one's modifier
+			{ const preview_clock_profile _p("sync_estate_modifiers"); preview_sync_estate_modifiers(sim); } // estates' country modifiers by loyalty and influence
+			{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); }
+			{ const preview_clock_profile _p("start_institutions"); preview_start_institutions(sim); } // also registers the start's states (catalog.states)
+			{ const preview_clock_profile _p("rank_great_powers"); preview_rank_great_powers(sim); }
+			{ const preview_clock_profile _p("trading_bonus_month"); preview_trading_bonus_month(sim); }
+			{ const preview_clock_profile _p("start_cardinals"); preview_start_cardinals(sim); } // FUN_140db6c40
+			// MERCATOR_ROLLS_FILE=<file>: comparison runs only. Lines "ruler TAG personality ..." give the rulers the personalities
+			// a reference save holds, in place of Mercator's own random roll, so a comparison measures the rules rather than
+			// one game's dice. Off by default.
+			if(const char* rolls = std::getenv("MERCATOR_ROLLS_FILE")) {
+				std::ifstream in(rolls);
+				for(std::string line; std::getline(in, line);) {
+					std::istringstream words(line);
+					std::string kind, tag;
+					words >> kind >> tag;
+					// "goods PROVINCE key": the save's good for a province whose history has trade_goods = unknown, in place of
+					// the start roll (preview_assign_unknown_goods).
+					if(kind == "goods") {
+						std::string key;
+						words >> key;
+						const auto id = std::atoi(tag.c_str()); // the EU4 province id (the profiles' original_id)
+						const auto g = std::ranges::find_if(sim.goods_chances, [&](auto const& x) { return x.key == key; });
+						if(g != sim.goods_chances.end())
+							for(size_t p = 1; p < sim.province_profiles.size(); ++p)
+								if(int(sim.province_profiles[p].original_id) == id) { preview_set_rolled_goods(sim, p, *g); break; }
+						continue;
+					}
+					// "eventsource --- name": a modifier events give; comparison runs give it only where the save holds it (eventmod).
+					if(kind == "eventsource") { std::string name; words >> name; sim.event_source_modifiers.insert(name); continue; }
+					const auto found = sim.tag_index.find(tag);
+					if(found == sim.tag_index.end()) continue;
+					auto& k = sim.countries[found->second];
+					// "advisor TAG type skill since female appear": the save's advisors (pools and seats) replace the
+					// country's rolled pool; each joins the pool on its appear date (preview_fill_advisor_pools).
+					if(kind == "advisor") {
+						std::string type, since, appear;
+						int skill = 1, female = 0;
+						words >> type >> skill >> since >> female >> appear;
+						const auto t = std::ranges::find_if(sim.advisor_types, [&](auto const& x) { return x.key == type; });
+						if(t == sim.advisor_types.end()) continue;
+						preview_catalog::rolled_advisor r;
+						r.country = found->second;
+						r.appear = preview_calendar_days(preview_history_date(appear)) - sim.start_days;
+						r.a.type = type;
+						r.a.category = t->category;
+						r.a.skill = skill;
+						r.a.female = female != 0;
+						r.a.since = preview_calendar_days(preview_history_date(since)) - sim.start_days;
+						r.a.name = L"-";
+						if(!k.pool_from_rolls) { k.pool_from_rolls = true; k.advisor_pool.clear(); }
+						sim.rolled_advisors.push_back(std::move(r));
+						continue;
+					}
+					// "cult TAG key": the save's fetishist cult or dreamtime story (fetishist_cult); its modifiers apply from the start.
+					// The AI picks one in EU4 (by ai_will_do; the pick is not traced), Mercator's plain run picks none.
+					if(kind == "cult") {
+						std::string key;
+						words >> key;
+						if(const auto cult = sim.cults.find(key); cult != sim.cults.end() && k.cult.empty()) {
+							k.cult = key;
+							for(auto const& [m, v] : cult->second) k.start_modifiers[m] += v;
+						}
+						continue;
+					}
+					// "hire TAG type skill date": the save's AI hired that advisor that day (preview_replay_hires).
+					if(kind == "hire") {
+						preview_catalog::rolled_hire r;
+						std::string date;
+						words >> r.type >> r.skill >> date;
+						r.country = found->second;
+						r.day = preview_calendar_days(preview_history_date(date)) - sim.start_days;
+						sim.rolled_hires.push_back(std::move(r));
+						continue;
+					}
+					// "autonomy TAG province date": the save's AI lowered that province's autonomy; date is the end date of the
+					// save's autonomy_decreased modifier, which lasts AUTONOMY_CHANGE_DURATION (10950 days; autonomy_change_time
+					// taken as 0, inferred) from the day of the command.
+					// "debase TAG": the save's AI debased its currency (preview_ai_debase; the non-embezzler path is not traced).
+					// "player TAG": the save's player country; the AI's privilege grants and maintenance cuts leave it alone.
+					// "mothball TAG province": a fort the save holds mothballed (preview_ai_mothball).
+					if(kind == "mothball") {
+						int province = 0;
+						words >> province;
+						for(size_t p = 1; p < sim.province_profiles.size(); ++p)
+							if(int(sim.province_profiles[p].original_id) == province) { sim.rolled_mothballed.insert(uint16_t(p)); break; }
+						continue;
+					}
+					// "eventmod TAG name date": an event's country or ruler modifier the save holds, until date (-1.1.1: none);
+					// given from the start (the day it was gained is not in the save; inferred).
+					if(kind == "eventmod") {
+						preview_catalog::rolled_event_modifier r;
+						std::string date;
+						words >> r.name >> date;
+						r.country = found->second;
+						if(!date.empty() && date[0] != '-') r.until = preview_calendar_days(preview_history_date(date)) - sim.start_days;
+						sim.rolled_event_modifiers.push_back(std::move(r));
+						continue;
+					}
+					// "recruit TAG province date unittype": the save's AI began that unit that day (preview_replay_recruits).
+					if(kind == "recruit") {
+						preview_catalog::rolled_recruit r;
+						int province = 0;
+						std::string date;
+						words >> province >> date >> r.unit;
+						r.country = found->second;
+						r.day = preview_calendar_days(preview_history_date(date)) - sim.start_days;
+						for(size_t p = 1; p < sim.province_profiles.size(); ++p)
+							if(int(sim.province_profiles[p].original_id) == province) { r.province = uint16_t(p); break; }
+						sim.rolled_recruits.push_back(std::move(r));
+						continue;
+					}
+					if(kind == "player") { sim.rolled_player = found->second; continue; }
+					if(kind == "debase") { sim.rolled_debasers.insert(found->second); continue; }
+					// "liberty TAG date value": the subject's cached liberty desire in a reference save on that date.
+					if(kind == "liberty") {
+						preview_catalog::rolled_liberty_point r;
+						std::string date;
+						words >> date >> r.value;
+						r.country = found->second;
+						r.day = preview_calendar_days(preview_history_date(date)) - sim.start_days;
+						sim.rolled_liberty.push_back(r);
+						continue;
+					}
+					if(kind == "autonomy") {
+						preview_catalog::rolled_autonomy r;
+						int province = 0;
+						std::string date;
+						words >> province >> date;
+						r.country = found->second;
+						for(size_t p = 1; p < sim.province_profiles.size(); ++p) // the EU4 province id (original_id)
+							if(int(sim.province_profiles[p].original_id) == province) { r.province = uint16_t(p); break; }
+						if(!r.province) continue;
+						r.day = preview_calendar_days(preview_history_date(date)) - 10950 - sim.start_days;
+						sim.rolled_autonomy_cuts.push_back(r);
+						continue;
+					}
+					// "marriage A B date": a royal marriage the save's AI formed, replayed on that date (preview_form_royal_marriage).
+					if(kind == "marriage") {
+						std::string other, date;
+						words >> other >> date;
+						const auto second = sim.tag_index.find(other);
+						if(second == sim.tag_index.end()) continue;
+						sim.rolled_marriages.push_back({found->second, second->second, preview_calendar_days(preview_history_date(date)) - sim.start_days});
+						continue;
+					}
+					// "stability TAG level": the save's AI raised stability to level (a positive level the start's history does not
+					// give); bought when its administrative power covers the cost.
+					if(kind == "stability") { double level = 0; words >> level; sim.rolled_stability[found->second] = level; continue; }
+					// "stabilityloss TAG level": the save holds a negative stability (no date: taken from the start, inferred; after a
+					// replayed ruler death, which costs its own MONARCH_DEATH_STABILITY_PENALTY).
+					if(kind == "stabilityloss") { double level = 0; words >> level; sim.rolled_stability_loss[found->second] = level; continue; }
+					// "death TAG date adm dip mil heirless": the save's ruler died that day (a monarch entry in its history after the
+					// start, not a republic's election); the new ruler gets the save's skills; heirless 1: the heir died before (the
+					// new ruler is not the history's last heir). Natural ruler deaths are then drawn but not applied.
+					if(kind == "death") {
+						std::string date;
+						preview_catalog::rolled_death r;
+						int heirless = 0;
+						words >> date >> r.skills[0] >> r.skills[1] >> r.skills[2] >> heirless;
+						r.heirless = heirless != 0;
+						r.personalities = k.ruler_personalities; // the "ruler" line (read before) holds the new ruler's
+						r.country = found->second;
+						r.day = preview_calendar_days(preview_history_date(date)) - sim.start_days;
+						sim.rolled_deaths.push_back(r);
+						sim.replay_deaths = true;
+						continue;
+					}
+					// "transfer A B date": a transfer of trade power (0.5) the save's AI agreed after the start (diplomacy's
+					// transfer_trade_power blocks), applied from that date (preview_compute_trade).
+					if(kind == "transfer") {
+						std::string other, date;
+						words >> other >> date;
+						const auto second = sim.tag_index.find(other);
+						if(second == sim.tag_index.end()) continue;
+						k.transfer_trade_to = second->second;
+						k.transfer_trade_day = preview_calendar_days(preview_history_date(date)) - sim.start_days;
+						continue;
+					}
+					// "aipersonality TAG key": the save's AI personality (ai={ personality }) in place of the start draw
+					// (preview_start_ai_personalities, which runs before this).
+					if(kind == "aipersonality") { std::string key; words >> key; k.ai_personality = key; continue; }
+					// "rival TAG OTHER date": a rival the save's AI chose (from its rival lists), from that date.
+					if(kind == "rival") {
+						std::string other, date;
+						words >> other >> date;
+						const auto second = sim.tag_index.find(other);
+						if(second == sim.tag_index.end()) continue;
+						k.rivals.emplace_back(second->second, preview_calendar_days(preview_history_date(date)) - sim.start_days);
+						continue;
+					}
+					// "deity TAG key": the save's personal deity in place of the start roll (preview_start_deities).
+					if(kind == "deity") { std::string key; words >> key; sim.rolled_deities[found->second] = key; continue; }
+					// "option TAG event k": the AI's option for that event (the save's choice, e.g. from theocracy.1's theo_*_flag).
+					if(kind == "option") {
+						std::string event;
+						size_t option = 0;
+						words >> event >> option;
+						sim.rolled_event_options[{found->second, event}] = option;
+						continue;
+					}
+					// "agenda TAG key auto": the save's estate agenda from the diet (preview_generate_estate_agenda, summon_the_diet).
+					if(kind == "agenda") {
+						preview_catalog::rolled_agenda r;
+						int automatic = 1;
+						words >> r.key >> automatic;
+						r.auto_complete = automatic != 0;
+						sim.rolled_agendas[found->second] = r;
+						continue;
+					}
+					if(kind != "ruler") continue;
+					k.ruler_personalities.clear();
+					for(std::string p; words >> p;) k.ruler_personalities.push_back(p);
+				}
+				// A save's rivals are its AIs' first picks (initialized_rivals): no country picks them again.
+				if(std::ranges::any_of(sim.countries, [](auto const& k) { return !k.rivals.empty(); }))
+					for(auto& k : sim.countries) k.rivals_initialized = true;
+			}
+			// The lucky nations, once the player (or a comparison run's save player) is known; the static modifier luck enters
+			// the economy at once. EU4's setup (FUN_140773b20) runs its two monthly updates with the lucky nations known; here
+			// they ran at import, so a lucky nation's pool gets what luck's recovery adds to them.
+			sim.player = day_player;
+			{
+				std::vector<double> rate_before(sim.countries.size());
+				for(size_t id = 0; id < sim.countries.size(); ++id) rate_before[id] = sim.countries[id].economy.monthly_manpower;
+				preview_choose_lucky_nations(sim);
+				{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); }
+				for(size_t id = 1; id < sim.countries.size(); ++id) {
+					auto& k = sim.countries[id];
+					if(!k.lucky || !k.economy.known) continue;
+					const auto setup = [&](double rate) {
+						double pool = k.setup_manpower;
+						for(int month = 0; month < 2; ++month) pool = std::max(pool, std::min(k.economy.max_manpower, pool + rate));
+						return pool;
+					};
+					k.military.manpower = std::min(k.economy.max_manpower, k.military.manpower + setup(k.economy.monthly_manpower) - setup(rate_before[id]));
+				}
+			}
+			// A history regency council (monarch regent = yes: "Native Council", "Vijece") of a republic or a native government
+			// with no heir is a ruler by the start: the 1445 save holds a real monarch for all 143 of them (117 native clan
+			// councils, 22 republics, ...), with personalities, while the 20 monarchies and tribes keep the regency. The code that
+			// replaces them is not traced; their skills and age are drawn here as for a new monarch.
+			for(auto& k : sim.countries) {
+				if(!k.owned || !k.regency || !k.heir.empty() || !(k.gov_republic || k.gov_native)) continue;
+				k.regency = false;
+				k.ruler_skills = preview_generate_skills(sim, k, event_dice);
+				const int years = preview_monarch_age_years(k, int(event_dice() >> 1));
+				k.ruler_birth = int(sim.today) - years * 365;
+				k.ruler_age = years;
+				k.ruler_inauguration = int(sim.today);
+			}
+			{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(sim, event_dice); }
+			{ const preview_clock_profile _p("start_deities"); preview_start_deities(sim, preview_calendar_year(sim), event_dice); }
+			{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(sim, int(sim.today), event_dice); } // the start's pools
+			{ const preview_clock_profile _p("start_reform_progress"); preview_start_reform_progress(sim); }
+			// Two monthly prestige updates before the first day (both saves' prestige: 5 -> 4.960 two days in, 4.900 after the three
+			// month ends to 1445.2.1; the setup's MonthlyUpdateSerial and one more, as the start month's booking), with the rivals'
+			// power projection.
+			preview_count_uncontested_cores(sim);
+			for(int i = 0; i < 2; ++i) {
+				preview_rival_power_projection_month(sim);
+				preview_apply_power_projection_static(sim);
+				for(auto& k : sim.countries) if(k.owned && k.economy.known) preview_prestige_month(k);
+			}
+			// EU4 books a month's income and upkeep at the start (both saves: the 1444 save's ledger holds 2x its monthly
+			// tables two days in, the 1445 save's tax, production and upkeep entries 4 months after 3 month ends).
+			// Here once: tax, production, gold and trade in, army, fleet, fort and state upkeep out (inferred from the
+			// ledgers; the call in eu4.exe is not traced). The start's trade is twice a month's: the 1444 save's monthly table
+			// two days in holds 2x Mercator's trade (5-95%: 1.80-2.17x) while its tax and production match (1.000, 1.003),
+			// and the 1445 save's 83-day trade then matches (inferred: the trade update runs twice before the first booking).
+			{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); } // with the rulers' personalities
+			for(auto& k : sim.countries) { k.military.income_start = k.military.income_book; k.military.expense_start = k.military.expense_book; } // before the start bookings
+			if(!std::getenv("MERCATOR_NO_START_MONTH"))
+				for(unsigned id = 1; id < sim.countries.size(); ++id) {
+					auto& k = sim.countries[id];
+					if(!k.owned) continue;
+					auto& m = k.military;
+					const double trade = 2.0 * (id < sim.country_trade_income.size() ? sim.country_trade_income[id] : 0.0);
+					const double land = preview_land_upkeep(sim, id), naval = preview_naval_upkeep(sim, id),
+						forts = preview_fort_upkeep(sim, id), upkeep = preview_state_upkeep(sim, id, 5632.f, 0u);
+					m.treasury += k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - land - naval - forts - upkeep;
+					m.income_book[0] += k.economy.monthly_tax; m.income_book[1] += k.economy.monthly_production; m.income_book[3] += k.economy.monthly_gold; m.income_book[2] += trade;
+					m.expense_book[6] += land; m.expense_book[7] += naval; m.expense_book[8] += forts; m.expense_book[2] += upkeep;
+				}
+			if(!std::getenv("MERCATOR_NO_START_MONTH")) preview_pay_overlords(sim);
+			for(auto& k : sim.countries) { // the start bookings alone (the AI may already have spent today)
+				auto& m = k.military;
+				for(size_t i = 0; i < m.income_book.size(); ++i) m.income_start[i] = m.income_book[i] - m.income_start[i];
+				for(size_t i = 0; i < m.expense_book.size(); ++i) m.expense_start[i] = m.expense_book[i] - m.expense_start[i];
+				m.income_tick = m.income_book; m.expense_tick = m.expense_book;
+			}
+			// The start month is booked twice (the 1444 save two days in: every ledger slot holds 2x the monthly table). The
+			// second booking is credited to the treasury only: the 1445 save's rolling tables (lastyearincome / expense) hold
+			// both start bookings and December and January but not yet February, which Mercator's ledger holds instead, so
+			// the ledger comparison stays like for like. The 1445 save: the treasury less its tables is exactly one month's
+			// net more than Mercator's (median 1.000 x the last month's net, interquartile 1.000-1.000). Treasury within 1
+			// ducat with the save's ruler personalities: 171 -> 257 of 665 (222 with the second booking's trade at 1x).
+			if(!std::getenv("MERCATOR_NO_START_MONTH"))
+				for(unsigned id = 1; id < sim.countries.size(); ++id) {
+					auto& k = sim.countries[id];
+					if(!k.owned) continue;
+					const double trade = 2.0 * (id < sim.country_trade_income.size() ? sim.country_trade_income[id] : 0.0);
+					k.military.treasury += k.economy.monthly_tax + k.economy.monthly_production + k.economy.monthly_gold + trade - preview_land_upkeep(sim, id) -
+						preview_naval_upkeep(sim, id) - preview_fort_upkeep(sim, id) - preview_state_upkeep(sim, id, 5632.f, 0u);
+				}
+			// After both start bookings: the 1445 save's mothballing countries pay full fort upkeep in both (their 3.0 over the
+			// two start bookings, December and January is 1 + 1 + 0.5 + 0.5 a fort), half from December.
+			preview_ai_mothball(sim, day_player);
+			// eu4.exe fires on_startup as the game leaves the lobby (ingamelobby.cpp FUN_140843680) for each country of the
+			// gamestate's list at +0x1d08 in country order. That list (FUN_14075f110) holds the countries with provinces and
+			// three special tags (the ones the disaster update also skips: REB, PIR, NAT by their place in country_tags,
+			// inferred) plus countries with +0xd28 set (not identified). REB comes first, so it takes a fire_only_once
+			// startup event whose trigger holds for any country (Anbennar's centaur.3, Harbor #440).
+			// The setup's monthly updates (FUN_140773b20 runs two) have computed liberty desire by then: startup scripts read it
+			// (Anbennar's Rahen subjects export it, Harbor #489).
+			preview_update_liberty_desire(sim);
+			for(unsigned id = 1; id < sim.countries.size(); ++id)
+				if(sim.countries[id].owned || preview_special_startup_tag(sim.countries[id].tag)) {
+					const preview_clock_profile _p("fire_on_action");
+					preview_fire_on_action(sim, "on_startup", id, &event_dice);
+				}
+		}
+		// A player's event left unanswered for NGui.AUTO_SELECT_EVENT_MONTHS is answered with its first option (eu4.exe).
+		if(preview_auto_select_events(sim, sim_date.to_ymd(state.start_date).year)) day_effects.invalidate = true;
+		{ const preview_clock_profile _p("run_ai_events"); preview_run_ai_events(sim, sim_date.to_ymd(state.start_date).year, event_dice); } // the AI's events that are due
+		if(!sim.pending_cessions.empty()) {
+			for(auto const& [p, to] : sim.pending_cessions) simulate_ownership(p, to, to);
+			sim.pending_cessions.clear();
+			{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); }
+		}
+		{ const preview_clock_profile _p("ai_reforms"); preview_ai_reforms(sim, sim_date.to_ymd(state.start_date).year, event_dice); } // the AI enacts reforms
+		// The AI spends monarch power on technology and development (eu4_preview_ai_spending.hpp), each country on its
+		// 15-day slot (country index mod 15 = day mod 15, FUN_1400b0fa0). MERCATOR_NO_AI_SPENDING turns it off.
+		if(static const bool no_ai_spending = std::getenv("MERCATOR_NO_AI_SPENDING") != nullptr; !no_ai_spending) {
+			const preview_clock_profile _p("ai_spend_power");
+			const int year = sim_date.to_ymd(state.start_date).year;
+			const unsigned player_id = day_player;
+			bool spent = false;
+			for(unsigned id = 1; id < sim.countries.size(); ++id)
+				if(!preview_human(sim, id, player_id) && int64_t(id % 15) == int64_t(sim.today % 15))
+					spent |= preview_ai_spend_power(sim, id, year, ai_spend_dice);
+			// Earlier in the same daily pass (FUN_1400b0fa0 at 0x1400b2135), every day: raising the government rank whenever
+			// FUN_1403167b0 allows it (the command adds the prestige; rank modifiers change, so the economy is aggregated).
+			for(unsigned id = 1; id < sim.countries.size(); ++id)
+				if(!preview_human(sim, id, player_id) && sim.countries[id].owned && preview_upgrade_rank(sim, id)) {
+					spent = true;
+					if(std::getenv("MERCATOR_AI_SPEND_DEBUG")) std::fprintf(stderr, "ai spend %s rank -> %u\n", sim.countries[id].tag.c_str(), sim.countries[id].rank);
+				}
+			// Earlier in the same daily pass, every day: making a state of a territory (FUN_1400a63c0); a new state drops the
+			// territory autonomy floor, so the economy is aggregated again.
+			{ const preview_clock_profile _p2("ai_make_states"); spent |= preview_ai_make_states(sim, player_id); }
+			// Later in the same daily pass, every day: the idea-group choice (FUN_14009dcf0) for a free slot.
+			for(unsigned id = 1; id < sim.countries.size(); ++id)
+				if(!preview_human(sim, id, player_id)) preview_ai_choose_idea_group(sim, id, year, ai_spend_dice);
+			// The AI building spender (eu4_preview_ai_buildings.hpp, FUN_140119320), every day on its schedule.
+			if(static const bool no_ai_buildings = std::getenv("MERCATOR_NO_AI_BUILDINGS") != nullptr; !no_ai_buildings)
+				for(unsigned id = 1; id < sim.countries.size(); ++id)
+					if(!preview_human(sim, id, player_id)) preview_ai_buildings_day(sim, id, year, ai_build_dice);
+			if(spent) preview_aggregate_economy(sim);
+		}
+		// The AI's diplomacy ticks of the day (eu4_preview_ai_threat.hpp preview_ai_diplomacy_schedule), for the alliance
+		// offers and the war decisions below.
+		preview_ai_diplomacy_schedule(sim, day_player, ai_war_dice);
+		// The AI offers and accepts alliances (eu4_preview_ai_alliances.hpp, FUN_1405132b0 / FUN_14039d260);
+		// MERCATOR_NO_AI_ALLIANCES turns it off.
+		if(static const bool no_ai_alliances = std::getenv("MERCATOR_NO_AI_ALLIANCES") != nullptr; !no_ai_alliances)
+			{ const preview_clock_profile _p("ai_alliance_day"); preview_ai_alliance_day(sim, day_player, map_size_texels(), ai_alliance_dice, ai_rival_dice); }
+		// The AI declares wars (eu4_preview_ai_threat.hpp preview_ai_war_day); MERCATOR_NO_AI_WARS turns it off.
+		if(static const bool no_ai_wars = std::getenv("MERCATOR_NO_AI_WARS") != nullptr; !no_ai_wars)
+			{ const preview_clock_profile _p("ai_war_day"); preview_ai_war_day(sim, day_player, map_size_texels(), ai_war_dice); }
+		// The AI makes peace (eu4_preview_ai_threat.hpp preview_ai_peace_day); truces end like the player's (calendar months).
+		if(static const bool no_ai_wars = std::getenv("MERCATOR_NO_AI_WARS") != nullptr; !no_ai_wars) {
+			const preview_clock_profile _p("ai_peace_day");
+			const auto owners_before = sim.owners, controllers_before = sim.controllers;
+			const auto changed = preview_ai_peace_day(sim, day_player, ai_war_dice, [&](int months) {
+				auto ymd = sim_date.to_ymd(state.start_date);
+				const int total = int(ymd.month) - 1 + months;
+				ymd.year = uint16_t(ymd.year + total / 12);
+				ymd.month = uint16_t(total % 12 + 1);
+				return preview_day(sys::date(ymd, state.start_date).value);
+			});
+			// set_province_ownership redraws and recounts only from the former values, so they are put back first.
+			{
+				const preview_clock_profile _a("ai_peace_day: apply");
+				for(const auto p : changed) {
+					const unsigned owner = sim.owners[p], controller = sim.controllers[p];
+					sim.owners[p] = owners_before[p]; sim.controllers[p] = controllers_before[p];
+					simulate_ownership(p, owner, controller, true);
+				}
+			}
+			if(!changed.empty()) { const preview_clock_profile _a("ai_peace_day: aggregate"); preview_aggregate_economy(sim); }
+		}
+		{ const preview_clock_profile _p("missionaries_day"); preview_missionaries_day(sim); } // conversion progress
+		{ const preview_clock_profile _p("life_and_death_day"); preview_life_and_death_day(sim, event_dice); } // rulers and heirs die, heirs are born
+		// The value-scaled statics (legitimacy, devotion, army tradition ...) follow their values daily (inferred: the 1445
+		// save's unrest reflects the current legitimacy, where a monthly refresh before the month's changes lagged a month).
+		{ const preview_clock_profile _p("apply_level_modifiers"); preview_apply_level_modifiers(sim); }
+		if(const auto ymd = sim_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
+		{
+			{ const preview_clock_profile _p("opinion_year_tick"); preview_opinion_year_tick(sim); } // yearly opinion decay at the year tick
+			{ const preview_clock_profile _p("power_projection_year_tick"); preview_power_projection_year_tick(sim); }
+			{ const preview_clock_profile _p("republican_tradition_year"); preview_republican_tradition_year(sim); } // FUN_1402f7e90
+			{ const preview_clock_profile _p("patriarch_year"); preview_patriarch_year(sim); } // patriarch authority
+			{ const preview_clock_profile _p("cardinals_year"); preview_cardinals_year(sim, event_dice); } // FUN_140db5a40 / FUN_140db5bf0
+			{ const preview_clock_profile _p("reform_desire_year"); preview_reform_desire_year(sim); }
+			// MERCATOR_MEM_DEBUG: once a year, the sizes of the containers that can grow during a campaign.
+			if(static const bool mem_debug = std::getenv("MERCATOR_MEM_DEBUG") != nullptr; mem_debug) {
+				auto const& c = sim;
+				size_t units = 0, paths = 0, empty_armies = 0;
+				for(auto const& a : c.armies) { units += a.units.size(); paths += a.path.size(); empty_armies += a.units.empty(); }
+				std::fprintf(stderr, "mem year %d armies %zu empty %zu units %zu paths %zu wars %zu truces %zu battles %zu sieges %zu recruitments %zu constructions %zu "
+					"pending_events %zu ai_events %zu decisions_taken %zu fired_once %zu diplomatic_actions %zu rolled_advisors %zu rolled_hires %zu rolled_recruits %zu "
+					"rolled_autonomy %zu rolled_liberty %zu rolled_event_modifiers %zu rolled_marriages %zu rolled_deaths %zu rolled_event_options %zu investments %zu "
+					"colonies %zu fabrications %zu fabricated %zu missionaries %zu trade_modifiers %zu documents %zu global_flags %zu event_targets %zu on_actions_fired %zu",
+					(c.start_days + int(c.today)) / 365, c.armies.size(), empty_armies, units, paths, c.wars.size(), c.truces.size(), c.battles.size(), c.sieges.size(),
+					c.recruitments.size(), c.constructions.size(), c.pending_events.size(), c.ai_events.size(), c.decisions_taken.size(), c.fired_once.size(),
+					c.diplomatic_actions.size(), c.rolled_advisors.size(), c.rolled_hires.size(), c.rolled_recruits.size(), c.rolled_autonomy_cuts.size(),
+					c.rolled_liberty.size(), c.rolled_event_modifiers.size(), c.rolled_marriages.size(), c.rolled_deaths.size(), c.rolled_event_options.size(),
+					c.investments_made.size(), c.colonies.size(), c.fabrications.size(), c.fabricated_claims.size(), c.missionaries.size(), c.trade_modifiers.size(),
+					c.event_documents.size(), c.global_flags.size(), c.event_targets.size(), c.on_actions_fired.size());
+				size_t opinions = 0, cbs = 0, timed = 0, flags = 0, flag_dates = 0, history = 0, loans = 0, monarchs = 0, uses = 0, favors = 0, coring = 0,
+					advisors = 0, influence = 0, scored = 0, wanted = 0, modifiers = 0, scale = 0, names = 0, cooldowns = 0, antagonism = 0;
+				for(auto const& k : c.countries) {
+					opinions += k.opinions.size(); cbs += k.casus_belli.size(); timed += k.timed_modifiers.size(); flags += k.flags.size();
+					flag_dates += k.flag_dates.size(); history += k.history_effects.size(); loans += k.military.loans.size(); monarchs += k.monarch_names.size();
+					uses += k.ai_action_uses.size(); favors += k.favor_relations.size(); coring += k.coring.size(); advisors += k.advisor_pool.size();
+					influence += k.estate_influence_modifiers.size(); scored += k.ai_scored.size(); wanted += k.ai_wanted.size(); modifiers += k.start_modifiers.size();
+					scale += k.static_scale_applied.size(); names += k.army_names.size() + k.fleet_names.size(); cooldowns += k.diplomat_cooldowns.size();
+					antagonism += k.ai_antagonism.size();
+				}
+				{
+					// The C++ heap (the process heaps' committed bytes) against all private memory, which also holds GPU driver allocations.
+					HANDLE heaps[64];
+					const DWORD heap_count = GetProcessHeaps(64, heaps);
+					size_t committed = 0, allocated = 0;
+					for(DWORD h = 0; h < heap_count && h < 64; ++h) {
+						HEAP_SUMMARY summary{};
+						summary.cb = sizeof(summary);
+						if(HeapSummary(heaps[h], 0, &summary)) { committed += summary.cbCommitted; allocated += summary.cbAllocated; }
+					}
+					PROCESS_MEMORY_COUNTERS_EX counters{};
+					K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters), sizeof(counters));
+					// Committed private regions by size: 64 KB, 1 MB, 16 MB and larger.
+					size_t region_count[4]{}, region_mb[4]{};
+					MEMORY_BASIC_INFORMATION info{};
+					for(auto at = static_cast<char const*>(nullptr); VirtualQuery(at, &info, sizeof(info)) == sizeof(info); at = static_cast<char const*>(info.BaseAddress) + info.RegionSize) {
+						if(info.State == MEM_COMMIT && info.Type == MEM_PRIVATE) {
+							const int bucket = info.RegionSize < (64u << 10) ? 0 : info.RegionSize < (1u << 20) ? 1 : info.RegionSize < (16u << 20) ? 2 : 3;
+							++region_count[bucket]; region_mb[bucket] += info.RegionSize;
+						}
+						if(static_cast<char const*>(info.BaseAddress) + info.RegionSize <= at) break;
+					}
+					std::fprintf(stderr, " | regions <64k %zu/%zumb <1m %zu/%zumb <16m %zu/%zumb big %zu/%zumb", region_count[0], region_mb[0] >> 20, region_count[1], region_mb[1] >> 20,
+						region_count[2], region_mb[2] >> 20, region_count[3], region_mb[3] >> 20);
+					std::fprintf(stderr, " | heaps %lu heap_mb %zu allocated_mb %zu private_mb %zu", heap_count, committed >> 20, allocated >> 20, size_t(counters.PrivateUsage) >> 20);
+				}
+				std::fprintf(stderr, " | countries %zu opinions %zu cbs %zu timed %zu flags %zu flag_dates %zu history %zu loans %zu monarchs %zu uses %zu favors %zu coring %zu "
+					"advisors %zu influence %zu scored %zu wanted %zu modifiers %zu scale %zu names %zu cooldowns %zu antagonism %zu\n", c.countries.size(), opinions, cbs, timed,
+					flags, flag_dates, history, loans, monarchs, uses, favors, coring, advisors, influence, scored, wanted, modifiers, scale, names, cooldowns, antagonism);
+			}
+		}
+		if(const auto ymd = sim_date.to_ymd(state.start_date); ymd.month == 1 && ymd.day == 1)
+			{ const preview_clock_profile _p("institutions_year"); preview_institutions_year(sim, event_dice); } // institutions spawn at the year tick
+		{ const preview_clock_profile _p("war_direction"); preview_war_direction_day(sim); } // FUN_140d91a10
+		{ const preview_clock_profile _p("expire_province_modifiers"); preview_expire_province_modifiers(sim, preview_day(sim_date.value)); } // timed province modifiers run out
+		for(auto& entry : sim.countries) // timed estate influence modifiers run out
+			std::erase_if(entry.estate_influence_modifiers, [&](auto const& m) { return m.until && m.until <= sim_date.value; });
+		sim.player = day_player;
+		if(sim_date.to_ymd(state.start_date).day == 1) {
+			// Economies from the provinces owned and controlled now (occupied provinces pay their owner no tax).
+			{ const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); }
+			{ const preview_clock_profile _p("rival_power_projection"); preview_rival_power_projection_month(sim); preview_apply_power_projection_static(sim); }
+			{ const preview_clock_profile _p("advance_military_month"); preview_advance_military_month(sim); }
+			{ const preview_clock_profile _p("tick_war_goals"); preview_tick_war_goals(sim); }
+			// Diplomats improving relations add their monthly gain (eu4_preview_ai_alliances.hpp, FUN_140a73ec0).
+			{ const preview_clock_profile _p("improve_relations_month"); preview_improve_relations_month(sim); }
+			// Spy networks grow where diplomats build them and decay elsewhere (eu4_preview_spy_networks.hpp).
+			{ const preview_clock_profile _p("spy_networks_month"); preview_spy_networks_month(sim); }
+			// The AI annexes subjects diplomatically (eu4_preview_ai_annex.hpp, the annexation action FUN_140a716d0 / FUN_140a71f30);
+			// MERCATOR_NO_AI_ANNEX turns it off.
+			// Colonisation (eu4_preview_colonies.hpp); MERCATOR_NO_AI_COLONIES turns it off.
+			if(static const bool no_ai_colonies = std::getenv("MERCATOR_NO_AI_COLONIES") != nullptr; !no_ai_colonies) {
+				const preview_clock_profile _p("ai_colonies_month");
+				const auto owners_before = sim.owners, controllers_before = sim.controllers;
+				auto changed = preview_ai_colonies_month(sim, day_player, map_size_texels(), colony_dice);
+				for(const auto p : preview_colonial_nations_month(sim)) changed.push_back(p);
+				for(const auto p : changed) {
+					const unsigned owner = sim.owners[p], controller = sim.controllers[p];
+					sim.owners[p] = owners_before[p]; sim.controllers[p] = controllers_before[p];
+					simulate_ownership(p, owner, controller);
+				}
+				if(!changed.empty()) preview_aggregate_economy(sim);
+			}
+			if(static const bool no_ai_annex = std::getenv("MERCATOR_NO_AI_ANNEX") != nullptr; !no_ai_annex) {
+				const preview_clock_profile _p("ai_annex_month");
+				const auto owners_before = sim.owners, controllers_before = sim.controllers;
+				const auto changed = preview_ai_annex_month(sim, day_player);
+				for(const auto p : changed) {
+					const unsigned owner = sim.owners[p], controller = sim.controllers[p];
+					sim.owners[p] = owners_before[p]; sim.controllers[p] = controllers_before[p];
+					simulate_ownership(p, owner, controller);
+				}
+				if(!changed.empty()) preview_aggregate_economy(sim);
+			}
+			{ const preview_clock_profile _p("favors_month"); preview_favors_month(sim, day_player); }
+			{
+				// The AI embraces institutions (eu4_preview_ai_institutions.hpp, FUN_14009d370 from the monthly update).
+				const preview_clock_profile _p("ai_embrace_month");
+				const unsigned player = day_player;
+				for(unsigned id = 1; id < sim.countries.size(); ++id)
+					if(!preview_human(sim, id, player) && id != sim.rolled_player) preview_ai_embrace_month(sim, id, &event_dice);
+			}
+			if(static const bool no_ai_claims = std::getenv("MERCATOR_NO_AI_CLAIMS") != nullptr; !no_ai_claims) {
+				const preview_clock_profile _p("ai_fabricate_month");
+				preview_ai_fabricate_month(sim, day_player);
+			}
+			// Trade: each country's monthly income from its home node (eu4_preview_trade.hpp).
+			{ const preview_clock_profile _p("refresh_trade"); preview_refresh_trade(sim); }
+			for(size_t c = 1; c < sim.countries.size() && c < sim.country_trade_income.size(); ++c)
+			{ sim.countries[c].military.treasury += sim.country_trade_income[c]; sim.countries[c].military.income_book[2] += sim.country_trade_income[c]; }
+			{ const preview_clock_profile _p("advance_loans"); preview_advance_loans(sim); } // interest, loans due, loans for a negative treasury
+			if(preview_advance_coring(sim)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); } // cores finished: less overextension
+			if(preview_advance_construction(sim)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); } // buildings finished
+			preview_advance_great_projects(sim); // great project upgrades count down; finished ones raise their tier
+			{ const preview_clock_profile _p("pay_advisors"); preview_pay_advisors(sim, sim_date.to_ymd(state.start_date).year); } // advisor salaries
+			{ const preview_clock_profile _p("advisors_month"); preview_advisors_month(sim, int(sim.today), event_dice); } // advisors die
+			{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(sim, int(sim.today), event_dice); } // new advisors appear
+			{ const preview_clock_profile _p("advance_ai"); preview_advance_ai(sim, day_player, map_size_texels()); }
+			{ const preview_clock_profile _p("institutions_month"); preview_institutions_month(sim); } // institution presence grows in provinces
+			{ const preview_clock_profile _p("update_blockades"); preview_update_blockades(sim); } // ports blockaded by hostile fleets
+			{ const preview_clock_profile _p("trade_companies_month"); preview_trade_companies_month(sim); } // strong companies, trade company bonus
+			{ const preview_clock_profile _p("missionaries_month"); preview_missionaries_month(sim); } // missionary maintenance
+			{ const preview_clock_profile _p("ai_mothball"); preview_ai_mothball(sim, day_player); }
+			{ const preview_clock_profile _p("ai_missionaries"); preview_ai_missionaries(sim, day_player); }
+			{ const preview_clock_profile _p("devastation_month"); preview_devastation_month(sim); } // devastation from occupation, sieges and blockades
+			{ const preview_clock_profile _p("prosperity_month"); preview_prosperity_month(sim, event_dice); } // states' prosperity (FUN_140abbf00)
+			{ const preview_clock_profile _p("revanchism_month"); preview_revanchism_month(sim); }
+			{ const preview_clock_profile _p("neighbor_tech_month"); preview_neighbor_tech_month(sim); } // the neighbour technology bonus
+			{ const preview_clock_profile _p("corruption_month"); preview_corruption_month(sim); } // yearly_corruption / 12, its static modifier
+			{ const preview_clock_profile _p("government_values_month"); preview_government_values_month(sim); } // legitimacy, horde unity; prestige and marriage modifiers
+			{ const preview_clock_profile _p("sync_estate_modifiers"); preview_sync_estate_modifiers(sim); } // estates' country modifiers by loyalty and influence
+			{ const preview_clock_profile _p("absolutism_month"); preview_absolutism_month(sim); }
+			{ const preview_clock_profile _p("ruler_personalities_month"); preview_ruler_personalities_month(sim, event_dice); } // FUN_140312c50
+			{ const preview_clock_profile _p("triggered_modifiers_month"); preview_triggered_modifiers_month(sim); } // province triggered modifiers' values
+			{ const preview_clock_profile _p("disasters_month"); preview_disasters_month(sim, &event_dice); } // FUN_1403e0c30
+			{ const preview_clock_profile _p("revolts_month"); preview_revolts_month(sim, event_dice); } // rebel factions' provinces and progress
+			{ const preview_clock_profile _p("rank_great_powers"); preview_rank_great_powers(sim); } // FUN_1407cdf50
+			{ const preview_clock_profile _p("trading_bonus_month"); preview_trading_bonus_month(sim); } // an approximation
+			{ const preview_clock_profile _p("ages_month"); preview_ages_month(sim, sim_date.to_ymd(state.start_date).year, &event_dice); } // progress towards the next age
+			{ const preview_clock_profile _p("base_unrest_month"); preview_base_unrest_month(sim); } // add_unrest's base unrest decays
+			{ const preview_clock_profile _p("gov_powers_month"); preview_gov_powers_month(sim); } // government mechanic powers and their scaled modifiers
+			{ const preview_clock_profile _p("imperial_authority_tick"); preview_imperial_authority_tick(sim); } // the HRE's imperial authority
+			{ const preview_clock_profile _p("loot_month"); preview_loot_month(sim, int(sim.today)); } // hostile armies loot
+			{ const preview_clock_profile _p("war_exhaustion_month"); preview_war_exhaustion_month(sim); }
+			{ const preview_clock_profile _p("autonomy_month"); preview_autonomy_month(sim); } // autonomy falls by global_autonomy and peace's -0.1
+			preview_celestial_month(sim); // the Mandate's yearly change, a twelfth
+			{ const preview_clock_profile _p("reform_progress_monthly"); preview_reform_progress_monthly(sim); }
+			{ const preview_clock_profile _p("splendor_month"); preview_splendor_month(sim); } // ages' splendor
+			// The on_actions pulses for every country (eu4_preview_events.hpp). The player's events go to the event
+			// window; other countries' are chosen by the AI (preview_run_ai_events).
+			{
+				const int year = sim_date.to_ymd(state.start_date).year;
+				day_effects.event_year = year;
+				++event_months;
+				for(unsigned id = 1; id < sim.countries.size(); ++id)
+					if(sim.countries[id].owned) { const preview_clock_profile _p("run_pulses"); preview_run_pulses(sim, id, event_months, year, event_dice); }
+			}
+			// The rolling ledger: the table at the end of the tick before last is the closed one (military_values::income_closed).
+			for(auto& k : sim.countries) {
+				auto& m = k.military;
+				m.income_closed = m.income_tick; m.income_tick = m.income_book;
+				m.expense_closed = m.expense_tick; m.expense_tick = m.expense_book;
+			}
+		}
+		return true;
+	}
+	// The next day, or false at the end of the module's period. On the interface thread this is the module's own day
+	// advance with its tick hooks; the simulation thread is only started without hooks (start_sim_worker).
+	bool advance_sim_date() {
+		if(!sim_threaded) {
+			state.current_date = sim_date;
+			if(!advance_module_day(state)) return false;
+			sim_date = state.current_date;
+			return true;
+		}
+		const auto next = sim_date + 1;
+		if(!sys::is_playable_date(next, state.start_date, state.end_date)) return false;
+		sim_date = next;
+		return true;
+	}
+	// Days on the interface thread at the clock's pace (tests, headless runs, MERCATOR_SIM_THREAD=0).
+	void update_calendar(preview_clock::duration delta) {
+		if(sim_threaded) throw std::logic_error("update_calendar while the simulation thread runs the days");
+		if(clock.update(delta, [&]() {
+			sim_date = state.current_date;
+			sim_player = authoritative_player();
+			if(sim_stop_reached()) return false;
+			const bool advanced = simulate_day();
+			state.current_date = sim_date;
+			return advanced;
+		})) {
+			apply_day_effects();
+			update_label();
+		}
+	}
+	// What a day asks of the interface, applied on its thread after the day (apply_day_effects).
+	struct preview_day_effects { bool invalidate = false; int event_year = 0; };
+	preview_day_effects day_effects;
+	void apply_day_effects() {
+		apply_ownership_views();
+		// The religion mode follows conversions and conquests (refresh_religion_palette, religion_stripe).
+		if(map_mode == preview_map_mode::religions && hwnd && !data.synthetic) {
+			refresh_religion_palette();
+			state.map_state.map_data.gen_prov_color_texture(palette, data.catalog.palettes[unsigned(map_mode) - 2]);
+			refresh_stripes();
+		}
+		if(day_effects.event_year) frontend.event_year = day_effects.event_year;
+		if(day_effects.invalidate) frontend.invalidate();
+		day_effects = {};
+		refresh_alerts();
+		refresh_state_sounds();
+		// A popup whose type pauses ("Popup and Pause", messagetypes.txt pausepopup) stops the clock.
+		if(data.catalog.pause_popups != seen_pause_popups) {
+			seen_pause_popups = data.catalog.pause_popups;
+			clock.pause(true);
+		}
+	}
+	uint32_t seen_pause_popups = 0;
+	// The sounds EU4 plays when the player's state changes (preview_state_sound, eu4_preview_events.hpp).
+	preview_state_sound_memory state_sounds;
+	std::string last_state_sound; // the last sound refresh_state_sounds chose (the declare study reports it)
+	void refresh_state_sounds() {
+		if(!frontend.active || data.synthetic) return;
+		const auto sound = preview_state_sound(data.catalog, unsigned(frontend.playing_country()), state_sounds);
+		if(sound.empty()) return;
+		last_state_sound = sound;
+		if(preview_ui_trace()) std::fprintf(stderr, "ui sound %s\n", sound.c_str());
+		play_named_sound(sound);
+	}
+	// The player's alerts (eu4_preview_alerts.hpp) from the published state: new ones drop in with the category's
+	// sound (common/alerts.txt, new_alert), lapsed ones leave and the rest slide along.
+	unsigned alerts_player = 0; // the country the alerts were last worked out for (a new campaign refreshes them)
+	void refresh_alerts() {
+		if(!frontend.active || data.synthetic) return;
+		const auto player = frontend.playing_country();
+		std::vector<unsigned> active;
+		auto const& catalog = data.catalog;
+		if(player && player < catalog.countries.size()) {
+			const int today = int(catalog.today);
+			active = preview_player_alerts(catalog, unsigned(player), int((catalog.start_days + today) / 365), today);
+			frontend.alert_bindings[42] = {{L"$NUM$", std::to_wstring(catalog.defines.get_int("NDiplomacy.NUM_POSSIBLE_RIVALS", 3))}};
+			// ALERT_DISASTER_ENTRY per looming disaster: name, progress and its monthly change.
+			std::wstring looming;
+			for(const auto& [k, change] : preview_looming_disasters(catalog, unsigned(player))) {
+				auto entry = frontend.text_for("ALERT_DISASTER_ENTRY");
+				const auto cut = entry.find(L"\n");
+				if(cut != entry.npos) entry.resize(cut); // the REASON lines are not built
+				const auto fixed = [](double v, bool sign) { wchar_t b[32]; std::swprintf(b, 32, sign ? L"%+.2f" : L"%.1f", v); return std::wstring(b); };
+				const std::array<std::pair<std::wstring, std::wstring>, 3> parts{{{L"$NAME$", frontend.text_for(catalog.disasters[k].key)},
+					{L"$CURR$", fixed(catalog.countries[player].disaster_progress[k] / 1000.0, false)}, {L"$CHANGE$", fixed(change / 1000.0, true)}}};
+				for(auto const& [mark, words] : parts) if(const auto at = entry.find(mark); at != entry.npos) entry.replace(at, mark.size(), words);
+				looming += (looming.empty() ? L"" : L"\n") + entry;
+			}
+			frontend.alert_bindings[14] = {{L"$LIST$", looming}};
+			std::wstring list;
+			for(const auto k : preview_disputed_successions(catalog, unsigned(player))) list += (list.empty() ? L"" : L"\n") + catalog.countries[k].name;
+			frontend.alert_bindings[15] = {{L"$LIST$", list}};
+		}
+		static const bool trace = std::getenv("MERCATOR_TRACE_ALERTS") != nullptr;
+		if(trace) {
+			std::fprintf(stderr, "alerts player=%u:", unsigned(player));
+			for(const auto id : active) std::fprintf(stderr, " %u", id);
+			std::fprintf(stderr, "\n");
+		}
+		const auto added = frontend.set_alerts(active, catalog.alert_categories);
+		if(!added.empty()) {
+			play_named_sound(catalog.alert_sounds[std::min<size_t>(catalog.alert_categories[added.front()], 2)]);
+			frontend.invalidate();
+		}
+	}
+
+	// The simulation thread (Mercator's threading, not an EU4 rule; MERCATOR_SIM_THREAD=0 keeps the days on the
+	// interface thread). It owns the authoritative catalog, worker_catalog, and runs simulate_day at the clock's pace;
+	// the interface draws data.catalog, a snapshot published between days (publish_snapshot, world_preview_snapshot.hpp).
+	// Whatever the interface does that may change the game (a click, a key, a menu command) runs as a transaction
+	// between two days (sim_transaction): the authoritative state is swapped in for it, so player commands apply to it
+	// at a day boundary, in the order given, exactly as when the days ran on the interface thread. The days themselves
+	// are the same function either way, so a seed and the same commands on the same days give the same game.
+	struct preview_sim_worker {
+		std::thread thread;
+		std::mutex mutex;
+		std::condition_variable wake;
+		std::atomic<bool> ui_waiting{false}; // the interface wants the lock: the simulation stops at the next day boundary
+		std::atomic<uint64_t> serial{0};     // days run (and other changes to publish)
+		// Guarded by mutex.
+		bool quit = false, running = false, ended = false, reschedule = false;
+		unsigned speed = 1;
+		std::exception_ptr failure;
+	};
+	preview_sim_worker sim_worker;
+	preview_catalog worker_catalog;
+	preview_catalog* sim_target = &data.catalog; // the catalog simulate_day and simulate_ownership change
+	bool sim_threaded = false;
+	bool in_sim_transaction = false;
+	sys::date sim_date;
+	unsigned sim_player = 0;
+	// A secondary local seat (MERCATOR_LOCAL_SEAT=TAG, multiplayer clients): the interface views and commands that country
+	// while the simulation's authoritative player stays the primary chosen at campaign start (primary_seat). 0: no seat,
+	// the interface's country is the player.
+	unsigned primary_seat = 0;
+	unsigned authoritative_player() const { return primary_seat ? primary_seat : unsigned(frontend.playing_country()); }
+	uint64_t published_serial = 0;
+	std::chrono::steady_clock::time_point last_publish{};
+	// At speed 5 the snapshot is published at most this often, so the simulation does not wait on every frame.
+	static constexpr std::chrono::milliseconds fast_publish_interval{100};
+	// The day the clock stops at (MERCATOR_FRAME_PROFILE_UNTIL_DAY), so runs on either thread end on the same date; -1: none.
+	int sim_stop_day = -1;
+	bool sim_stop_reached() const { return sim_stop_day >= 0 && int(sim_date.value) >= sim_stop_day; }
+	preview_catalog& sim_catalog() { return *sim_target; }
+
+	bool start_sim_worker() {
+		if(sim_threaded) return true;
+		// Tick hooks run with sys::state, whose date is the interface's: with hooks the days stay on this thread.
+		if(state.tick_hooks.size(extension::tick_phase::before_update) || state.tick_hooks.size(extension::tick_phase::after_update))
+			return false;
+		apply_day_effects();
+		worker_catalog = data.catalog;
+		sim_target = &worker_catalog;
+		sim_date = state.current_date;
+		sim_player = authoritative_player();
+		sim_worker.running = clock.running;
+		sim_worker.speed = clock.speed;
+		sim_worker.reschedule = true;
+		published_serial = sim_worker.serial;
+		sim_threaded = true;
+		boundaries.async_strips = true; // the border strips are rebuilt off this thread too (preview_boundaries::flush_strips)
+		sim_worker.thread = std::thread([this] { sim_thread_main(); });
+		return true;
+	}
+	void stop_sim_worker() {
+		if(!sim_threaded) return;
+		// At speed 5 the simulation keeps the lock from day to day and lets it go only when asked (ui_waiting).
+		sim_worker.ui_waiting = true;
+		{
+			std::lock_guard lock(sim_worker.mutex);
+			sim_worker.quit = true;
+		}
+		sim_worker.wake.notify_all();
+		sim_worker.thread.join();
+		// The authoritative state becomes the interface's again.
+		preview_catalog_publish(data.catalog, worker_catalog);
+		state.current_date = sim_date;
+		sim_target = &data.catalog;
+		sim_threaded = false;
+		boundaries.async_strips = false;
+		boundaries.collect_strips(true);
+		worker_catalog = preview_catalog{};
+		apply_day_effects();
+	}
+	void sim_thread_main() {
+		using steady = std::chrono::steady_clock;
+		std::unique_lock lock(sim_worker.mutex);
+		auto due = steady::now();
+		const auto period = [&] { return std::chrono::microseconds(preview_clock::periods.at(std::min(sim_worker.speed, preview_clock::max_speed - 1) - 1)); };
+		while(!sim_worker.quit) {
+			if(sim_worker.ui_waiting || !sim_worker.running) {
+				sim_worker.wake.wait(lock, [&] { return sim_worker.quit || (!sim_worker.ui_waiting && sim_worker.running); });
+				continue;
+			}
+			const bool fast = sim_worker.speed >= preview_clock::max_speed;
+			// A change of speed or an unpause starts the period afresh (preview_clock::set_speed, pause).
+			if(sim_worker.reschedule) {
+				sim_worker.reschedule = false;
+				due = steady::now() + (fast ? steady::duration::zero() : steady::duration(period()));
+			}
+			if(!fast && steady::now() < due) {
+				sim_worker.wake.wait_until(lock, due, [&] { return sim_worker.quit || sim_worker.ui_waiting || !sim_worker.running || sim_worker.reschedule; });
+				continue;
+			}
+			const auto began = steady::now();
+			bool advanced = false;
+			if(sim_stop_reached()) {
+				sim_worker.running = false;
+				sim_worker.ended = true;
+				sim_worker.serial.fetch_add(1);
+				continue;
+			}
+			try {
+				advanced = simulate_day();
+			} catch(...) {
+				sim_worker.failure = std::current_exception();
+			}
+			if(!advanced) {
+				sim_worker.running = false;
+				sim_worker.ended = true;
+			}
+			sim_worker.serial.fetch_add(1);
+			// Speeds 1–4: one day per period, a late day not caught up (preview_clock::update).
+			if(!fast) due = std::max(due + period(), began);
+		}
+	}
+	// Called with the lock held: the interface's catalog and date become the simulation's.
+	void publish_snapshot() {
+		{
+			const preview_clock_profile _p("~publish snapshot");
+			preview_catalog_publish(data.catalog, worker_catalog);
+		}
+		state.current_date = sim_date;
+		published_serial = sim_worker.serial;
+		last_publish = std::chrono::steady_clock::now();
+		if(sim_worker.ended) {
+			sim_worker.ended = false;
+			clock.pause(true);
+		}
+		apply_day_effects();
+		update_label();
+		if(auto failure = std::exchange(sim_worker.failure, nullptr)) std::rethrow_exception(failure);
+	}
+	// Called with the lock held after the interface acted: the simulation takes its date, player and clock.
+	void push_sim_inputs() {
+		sim_date = state.current_date;
+		sim_player = authoritative_player();
+		if(sim_worker.running != clock.running || sim_worker.speed != clock.speed) sim_worker.reschedule = true;
+		sim_worker.running = clock.running;
+		sim_worker.speed = clock.speed;
+	}
+	// Each frame: publish the newest days if the simulation is between days; never waits for a day to finish.
+	void sim_sync_frame() {
+		if(!sim_threaded) return;
+		if(sim_worker.serial == published_serial) return;
+		if(clock.running && clock.speed >= preview_clock::max_speed && std::chrono::steady_clock::now() - last_publish < fast_publish_interval)
+			return;
+		std::unique_lock lock(sim_worker.mutex, std::try_to_lock);
+		if(!lock) {
+			sim_worker.ui_waiting = true; // the simulation stops after its day; the next frame publishes
+			return;
+		}
+		publish_snapshot();
+		sim_worker.ui_waiting = false;
+		lock.unlock();
+		sim_worker.wake.notify_all();
+	}
+	// Runs f between two days on the authoritative state (see preview_sim_worker), then publishes it. Without the
+	// simulation thread, or inside a transaction, f simply runs.
+	// command: a player's command (counted in command_sequence, the last committed command a save records); false for
+	// the host's own reads and writes (capture_campaign, replace_campaign).
+	template<class F>
+	void sim_transaction(F&& f, bool command = true) {
+		if(in_sim_transaction) {
+			f();
+			return;
+		}
+		if(command) ++command_sequence;
+		if(!sim_threaded) {
+			f();
+			return;
+		}
+		sim_worker.ui_waiting = true;
+		std::unique_lock lock(sim_worker.mutex);
+		preview_catalog_swap(data.catalog, worker_catalog);
+		sim_target = &data.catalog;
+		in_sim_transaction = true;
+		state.current_date = sim_date;
+		std::exception_ptr failure;
+		try {
+			apply_day_effects();
+			f();
+		} catch(...) {
+			failure = std::current_exception();
+		}
+		push_sim_inputs();
+		in_sim_transaction = false;
+		sim_target = &worker_catalog;
+		preview_catalog_swap(data.catalog, worker_catalog);
+		try {
+			publish_snapshot();
+		} catch(...) {
+			if(!failure) failure = std::current_exception();
+		}
+		sim_worker.ui_waiting = false;
+		lock.unlock();
+		sim_worker.wake.notify_all();
+		if(failure) std::rethrow_exception(failure);
+	}
+	// Campaign persistence (world_preview_campaign.hpp, Harbor #26). Both run on the interface thread, between two days.
+	uint64_t command_sequence = 0; // player command transactions committed (sim_transaction with command = true)
+	std::array<std::mt19937*, 8> campaign_dice() {
+		return {&military_dice, &event_dice, &ai_spend_dice, &ai_build_dice, &ai_war_dice, &ai_rival_dice, &ai_alliance_dice, &colony_dice};
+	}
+	// The authoritative state at the current day boundary, owned by the caller: the simulation is held only while it is
+	// copied, so encoding it (CatalogCapture, the native writer) can run on any thread afterwards.
+	preview_campaign_capture capture_campaign() {
+		preview_campaign_capture out;
+		sim_transaction([&] {
+			auto& sim = data.catalog; // inside the transaction: the authoritative catalog
+			preview_campaign_copy_state(out.catalog, sim);
+			out.date = int32_t(state.current_date.value);
+			out.player = authoritative_player();
+			out.tick = sim.campaign_tick;
+			out.last_sequence = command_sequence;
+			out.event_months = event_months;
+			const auto dice = campaign_dice();
+			for(size_t k = 0; k < dice.size(); ++k) out.dice[k] = *dice[k];
+			out.content_key = preview_campaign_content_key(sim);
+		}, false);
+		return out;
+	}
+	// Replaces the campaign with a capture (a resumed save). Validated first (preview_campaign_validate); on any failure
+	// the previous state is kept and the reason returned. On success the clock is paused, the map's ownership views,
+	// labels and panels are rebuilt from the new state, caches keyed by catalog and day are invalidated, and the date,
+	// player, dice, pulse month and command sequence become the capture's. Returns empty on success.
+	std::string replace_campaign(preview_campaign_capture capture) {
+		std::string error;
+		clock.pause(true);
+		sim_transaction([&] {
+			auto& current = data.catalog;
+			error = preview_campaign_validate(capture, current);
+			if(!error.empty()) return;
+			preview_campaign_capture previous;
+			preview_campaign_copy_state(previous.catalog, current);
+			const auto previous_date = state.current_date;
+			const auto previous_player = authoritative_player();
+			const auto dice = campaign_dice();
+			std::array<std::mt19937, 8> previous_dice;
+			for(size_t k = 0; k < dice.size(); ++k) previous_dice[k] = *dice[k];
+			const auto previous_months = event_months;
+			const auto previous_sequence = command_sequence;
+			const auto install = [&](preview_campaign_capture& from) {
+				const auto former_owners = current.owners;
+				const auto former_controllers = current.controllers;
+				preview_catalog_swap(current, from.catalog); // the capture's state, the loaded content's kept members
+				for(size_t id = 1; id < current.owners.size(); ++id)
+					if(id < former_owners.size() && (former_owners[id] != current.owners[id] || former_controllers[id] != current.controllers[id]) &&
+							id < current.paintable_land.size() && current.paintable_land[id])
+						ownership_view_queue.push_back({uint16_t(id), former_owners[id], former_owners[id] != current.owners[id], true});
+			};
+			try {
+				install(capture);
+				state.current_date.value = decltype(state.current_date.value)(capture.date); // the raw value (sys::date(v) stores v + 1)
+				sim_date = state.current_date;
+				if(primary_seat) primary_seat = capture.player; // the local seat stays in view
+				else if(capture.player != frontend.playing_country()) { if(capture.player) frontend.enter_campaign(capture.player); else frontend.exit_campaign(); }
+				current.player = capture.player;
+				for(size_t k = 0; k < dice.size(); ++k) *dice[k] = capture.dice[k];
+				event_months = capture.event_months;
+				command_sequence = capture.last_sequence;
+				++preview_campaign_epoch;
+				dirty_label_countries.assign(current.countries.size(), true);
+				apply_ownership_views();
+				frontend.invalidate();
+				// MERCATOR_CAMPAIGN_DUMP_AFTER_REPLACE=<file>: the installed state as the digest reads it (<file>) and the
+				// state dump (<file>.state), so a cold install and an in-memory capture can be compared at the same tick.
+				if(char path[512] = {}; GetEnvironmentVariableA("MERCATOR_CAMPAIGN_DUMP_AFTER_REPLACE", path, sizeof(path))) {
+					std::array<std::mt19937, 8> installed;
+					for(size_t k = 0; k < dice.size(); ++k) installed[k] = *dice[k];
+					std::ofstream(path) << "date " << state.current_date.value << " player " << current.player << " sequence " << command_sequence
+						<< " event_months " << event_months << preview_campaign_digest_text(current, installed) << preview_alliance_cache_text(current) << '\n';
+					write_state_dump((std::string(path) + ".state").c_str());
+				}
+			} catch(std::exception const& e) {
+				error = std::string("replacement failed, previous state kept: ") + e.what();
+				install(previous);
+				state.current_date = previous_date;
+				sim_date = previous_date;
+				if(primary_seat) primary_seat = previous_player;
+				else if(previous_player != frontend.playing_country()) { if(previous_player) frontend.enter_campaign(previous_player); else frontend.exit_campaign(); }
+				current.player = previous_player;
+				for(size_t k = 0; k < dice.size(); ++k) *dice[k] = previous_dice[k];
+				event_months = previous_months;
+				command_sequence = previous_sequence;
+				++preview_campaign_epoch;
+				apply_ownership_views();
+				frontend.invalidate();
+			}
+		}, false);
+		return error;
+	}
+
 	// Applied on the render thread by a caller supplying compact preview identifiers.
-	// These updates leave the imported historical snapshot and simulation state intact.
-	// defer_strips: the border strips are rebuilt at the next draw instead of now (boundaries.flush_strips).
-	preview_boundaries::update_result set_province_ownership(uint16_t id, unsigned owner, unsigned controller, bool defer_strips = false) {
-		auto& catalog = data.catalog;
+	// A change of owner or controller as the simulation makes it (owners, controllers, the countries' owned counts),
+	// with the view's part (palette, border textures, boundaries, labels) queued for the interface thread: the day step
+	// calls this; ownership_view_queue is drained by apply_ownership_views after the day.
+	struct pending_ownership { uint16_t id; unsigned former; bool owner_changed; bool defer_strips; };
+	std::vector<pending_ownership> ownership_view_queue;
+	bool simulate_ownership(uint16_t id, unsigned owner, unsigned controller, bool defer_strips = false) {
+		auto& catalog = sim_catalog();
 		if(!id || id >= catalog.paintable_land.size() || !catalog.paintable_land[id] ||
 				owner >= catalog.countries.size() || controller >= catalog.countries.size() || (!owner && controller))
 			throw std::invalid_argument("Invalid preview province, owner or controller");
 		const auto former = catalog.owners[id];
-		if(former == owner && catalog.controllers[id] == controller) return {};
+		if(former == owner && catalog.controllers[id] == controller) return false;
 		catalog.controllers[id] = controller;
 		catalog.owners[id] = owner;
+		if(former != owner) {
+			if(former) --catalog.countries[former].owned;
+			if(owner) ++catalog.countries[owner].owned;
+		}
+		ownership_view_queue.push_back({id, former, former != owner, defer_strips});
+		return true;
+	}
+	// The view's part of one change, after the simulation made it.
+	preview_boundaries::update_result apply_ownership_view(pending_ownership const& change) {
+		auto const& catalog = data.catalog;
+		const auto id = change.id;
+		const auto owner = catalog.owners[id];
 		{ const preview_clock_profile _p("ownership: palette"); update_province_palette(id); }
 		preview_boundaries::update_result update;
 		upload_border_controllers();
-		if(former != owner) {
+		if(change.owner_changed) {
 			const preview_clock_profile _p("ownership: owner");
 			const std::array<uint16_t, 2> lookup{uint16_t(owner), catalog.lakes.size() > id ? catalog.lakes[id] : uint8_t(0)};
 			glBindTexture(GL_TEXTURE_2D, border_owners);
 			glTexSubImage2D(GL_TEXTURE_2D, 0, id & 255, id >> 8, 1, 1, GL_RG_INTEGER, GL_UNSIGNED_SHORT, lookup.data());
-			{ const preview_clock_profile _b("ownership: boundaries"); update = boundaries.update_province_owner(id, former, catalog.owners, defer_strips); }
-			if(former) --catalog.countries[former].owned;
-			if(owner) ++catalog.countries[owner].owned;
+			{ const preview_clock_profile _b("ownership: boundaries"); update = boundaries.update_province_owner(id, change.former, catalog.owners, change.defer_strips); }
 			if(!data.synthetic) {
 				dirty_label_countries.resize(catalog.countries.size());
-				if(former) dirty_label_countries[former] = true;
+				if(change.former) dirty_label_countries[change.former] = true;
 				if(owner) dirty_label_countries[owner] = true;
 				const preview_clock_profile _l("ownership: labels");
 				labels.invalidate_layout();
 				labels.rename_province(catalog, id);
 			}
 		}
-		if(!data.synthetic && (selected == id || (country && (country == former || country == owner)))) update_label();
+		if(!data.synthetic && (selected == id || (country && (country == change.former || country == owner)))) update_label();
 		return update;
+	}
+	// Changes to one province since the last drain are applied as one, from its first former owner to its owner now (the
+	// boundaries are rebuilt from the former owner against the current owners).
+	// Countries whose colour changed since the map was painted (change_tag gives a country its new tag's colour): their
+	// provinces are repainted and their names relabelled.
+	std::vector<uint32_t> painted_colors;
+	void apply_color_changes() {
+		auto& catalog = data.catalog;
+		if(painted_colors.size() != catalog.countries.size()) {
+			const bool first = painted_colors.empty();
+			painted_colors.resize(catalog.countries.size());
+			if(first) { for(size_t i = 0; i < catalog.countries.size(); ++i) painted_colors[i] = catalog.countries[i].color; return; }
+		}
+		bool changed = false;
+		for(size_t i = 1; i < catalog.countries.size(); ++i) {
+			if(painted_colors[i] == catalog.countries[i].color) continue;
+			painted_colors[i] = catalog.countries[i].color;
+			changed = true;
+			if(i < dirty_label_countries.size()) dirty_label_countries[i] = true;
+			for(size_t id = 1; id < catalog.owners.size() && id < catalog.paintable_land.size(); ++id)
+				if(catalog.paintable_land[id] && (catalog.owners[id] == i || catalog.controllers[id] == i)) update_province_palette(uint16_t(id));
+		}
+		if(changed) upload_border_controllers();
+	}
+	void apply_ownership_views() {
+		if(hwnd) apply_color_changes();
+		if(!hwnd) { ownership_view_queue.clear(); return; } // MERCATOR_HEADLESS: no map to update
+		auto queue = std::move(ownership_view_queue);
+		ownership_view_queue.clear();
+		std::vector<pending_ownership> merged;
+		std::unordered_map<uint16_t, size_t> at;
+		for(auto const& change : queue) {
+			if(const auto found = at.find(change.id); found != at.end()) merged[found->second].defer_strips = merged[found->second].defer_strips && change.defer_strips;
+			else { at.emplace(change.id, merged.size()); merged.push_back(change); }
+		}
+		for(auto& change : merged) {
+			change.owner_changed = change.former != data.catalog.owners[change.id];
+			apply_ownership_view(change);
+		}
+	}
+	// These updates leave the imported historical snapshot and simulation state intact.
+	// defer_strips: the border strips are rebuilt at the next draw instead of now (boundaries.flush_strips).
+	// The simulation's and the view's part at once (interface actions, tests).
+	preview_boundaries::update_result set_province_ownership(uint16_t id, unsigned owner, unsigned controller, bool defer_strips = false) {
+		apply_ownership_views();
+		if(!simulate_ownership(id, owner, controller, defer_strips)) return {};
+		const auto change = ownership_view_queue.back();
+		ownership_view_queue.pop_back();
+		return apply_ownership_view(change);
 	}
 
 	// The occupied border strips' sides: each province's controller and that controller's colour where it is occupied.
@@ -2243,7 +3835,8 @@ struct preview {
 	}
 
 	void refresh_territory_labels() {
-		if(dirty_label_countries.empty()) return;
+		// Inside a transaction the catalog's countries are the simulation's; the labels are laid out on the snapshot.
+		if(dirty_label_countries.empty() || in_sim_transaction) return;
 		auto& catalog = data.catalog;
 		const auto& raster = state.map_state.map_data;
 		std::vector<uint16_t> territory(catalog.owners.size());
@@ -2280,6 +3873,7 @@ struct preview {
 		}
 		dirty_label_countries.clear();
 		labels.invalidate_territory(catalog);
+		if(dynasty_labels) refresh_label_groups(); // owners or rulers may have changed
 	}
 
 	void toggle_country_panel() {
@@ -2288,11 +3882,13 @@ struct preview {
 		update_label();
 	}
 	void select_map_mode(preview_map_mode mode) {
+		frontend.clear_map_icon_hits(); // the trade mode's clickable panels belong to the last frame drawn in it
 		if(data.synthetic || (mode == preview_map_mode::terrain && !terrain_available())) return;
 		const bool previous_diagnostic = diagnostic_mode();
 		map_mode = mode;
 		terrain = mode == preview_map_mode::terrain;
 		if(mode == preview_map_mode::empire) refresh_empire_palette();
+		if(mode == preview_map_mode::religions) refresh_religion_palette();
 		refresh_stripes();
 		relations_dirty = true;
 		if(diagnostic_mode() || previous_diagnostic) {
@@ -2326,6 +3922,34 @@ struct preview {
 		if(holder.free_city) return define("MAPMODE_EMPIRE_PROVINCE_FOR_FREE_CITY");
 		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].hre) return define("MAPMODE_EMPIRE_PROVINCE_FOR_DEFAULT");
 		return rgb(127, 127, 127);
+	}
+	// EU4's religion map mode (MAPMODE_RELIGION, mode 2; FUN_140822580): FUN_1412f0b40 case 2 colours a land province
+	// by its religion (province +0x448, the religion's colour at +0xe0), from the province's current religion so that
+	// conversions show. (The case's variant behind its local flag, reading a rebel controller's religion, is not modelled.)
+	void refresh_religion_palette() {
+		auto& catalog = data.catalog;
+		auto& palette_colors = catalog.palettes[unsigned(preview_map_mode::religions) - 2];
+		for(size_t id = 1; id < catalog.province_profiles.size() && id < palette_colors.size(); ++id) {
+			auto const& profile = catalog.province_profiles[id];
+			if(profile.kind != preview_province_kind::land || profile.religion_key.empty()) continue;
+			if(const auto color = catalog.religion_colors.find(profile.religion_key); color != catalog.religion_colors.end())
+				palette_colors[id] = color->second;
+		}
+	}
+	// The religion mode's stripes (FUN_1406ec450 gives mode 2 stripe pass 4 of FUN_1412fdcb0): an owned province whose
+	// religion is not one its owner holds (FUN_14036e300: the state religion +0xf30 or the secondary religion +0xf38)
+	// stripes in the owner's state religion colour (religion +0xf0..+0xf8), alpha 255. FUN_14036e300's harmonized
+	// religions (FUN_140a7eed0, FUN_1403ec320 / FUN_1403ec3c0) are not modelled, so a harmonized faith still stripes.
+	uint32_t religion_stripe(size_t id) const {
+		auto const& catalog = data.catalog;
+		const auto owner = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+		if(!owner || owner >= catalog.countries.size() || id >= catalog.province_profiles.size()) return 0;
+		auto const& profile = catalog.province_profiles[id];
+		auto const& c = catalog.countries[owner];
+		if(profile.kind != preview_province_kind::land || profile.religion_key.empty() || c.religion_key.empty()) return 0;
+		if(profile.religion_key == c.religion_key || (!c.secondary_religion_key.empty() && profile.religion_key == c.secondary_religion_key)) return 0;
+		const auto color = catalog.religion_colors.find(c.religion_key);
+		return color == catalog.religion_colors.end() ? 0u : (color->second & 0xffffffu) | 0xffu << 24;
 	}
 	void refresh_empire_palette() {
 		auto& palette_colors = data.catalog.palettes[unsigned(preview_map_mode::empire) - 2];
@@ -2361,6 +3985,8 @@ struct preview {
 		std::vector<uint32_t> stripes(catalog.occupation_colors.size(), 0u);
 		if(map_mode == preview_map_mode::empire)
 			for(size_t id = 1; id < stripes.size() && id < catalog.owners.size(); ++id) stripes[id] = empire_stripe(id);
+		if(map_mode == preview_map_mode::religions)
+			for(size_t id = 1; id < stripes.size() && id < catalog.owners.size(); ++id) stripes[id] = religion_stripe(id);
 		// Trade goods mode (0x17) is stripe pass 0xf (FUN_1406ec450): with no good picked, a province whose latent goods
 		// list (+0x468, FUN_140a03880) is not empty stripes in its first latent good's colour (good +0x98..+0xa0, x 255).
 		// EU4 writes the stripe alpha 200, which calculate_secondary multiplies into the mask. The picked-good view
@@ -2391,7 +4017,12 @@ struct preview {
 	static constexpr uint32_t eu4_float_color(float r, float g, float b) {
 		return 0xff000000u | uint32_t(int(r * 255.f)) | uint32_t(int(g * 255.f)) << 8 | uint32_t(int(b * 255.f)) << 16;
 	}
-	unsigned relations_country() const { return country ? country : frontend.playing_country(); }
+	// The country the relations modes show: the owner of the selected province (clicking another nation shows its cores,
+	// claims and relations, as EU4's diplomatic mode does), else the player's.
+	unsigned relations_country() const {
+		if(selected && selected < data.catalog.owners.size() && data.catalog.owners[selected]) return data.catalog.owners[selected];
+		return country ? country : frontend.playing_country();
+	}
 	uint32_t relations_color(size_t id, unsigned focus) const {
 		auto const& catalog = data.catalog;
 		const auto owner = catalog.owners[id];
@@ -2548,13 +4179,251 @@ struct preview {
 		auto const& rgb8 = catalog.dynasty_colors[slot->second % catalog.dynasty_colors.size()];
 		return eu4_float_color(float(rgb8[0]) / 255.f, float(rgb8[1]) / 255.f, float(rgb8[2]) / 255.f);
 	}
+	// EU4's devastation map mode (button GFX_mapmode_devastation): case 0x3f of FUN_1412f0b40. Each province starts grey,
+	// 141fd54c8 (0.5, 0.5, 0.5). A devastated one (devastation above 0) is (0.5 + devastation / 200, 0.2, 0.2): the case
+	// body at 0x1412f5f45 sets the colour's blue (+0x18, FUN_141513ad0) and green (+0x14, FUN_141513a90) to 0.2 and its red
+	// (+0x10, FUN_141513a50) to devastation / 200 + 0.5. Otherwise an owned one whose state is prosperous (FUN_140abbec0,
+	// taken to be prosperity at 100) is green, 141fd5618 (0.2, 0.85, 0.2). Applied to owned provinces only, as the other
+	// modes here.
+	uint32_t devastation_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		const double d = id < catalog.province_devastation.size() ? catalog.province_devastation[id] : 0.0;
+		if(d > 0.0) {
+			return eu4_float_color(float(d) / 200.f + 0.5f, 0.2f, 0.2f);
+		}
+		const unsigned owner = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+		if(owner && id < catalog.province_profiles.size()) {
+			const auto found = catalog.state_prosperity.find(catalog.province_profiles[id].area_key + "|" + std::to_string(owner));
+			if(found != catalog.state_prosperity.end() && found->second >= 100.0) return eu4_float_color(0.2f, 0.85f, 0.2f);
+		}
+		return eu4_float_color(0.5f, 0.5f, 0.5f);
+	}
+	// EU4's local autonomy map mode (button GFX_mapmode_local_autonomy): case 0x18 of FUN_1412f0b40, body at 0x1412fcf46.
+	// A province whose owner (+0x468) is the player (FUN_140904a40; tags compared by FUN_1400985b0) is coloured by its
+	// autonomy (FUN_140a1a430) / 100 = t through FUN_141512de0 (r, g, b, a): (2t, 1, 0) below 0.5, (1, 1 - 2(t - 0.5), 0)
+	// from 0.5, green through yellow to red. Every other province is 0x7f grey.
+	uint32_t autonomy_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		const unsigned player = frontend.playing_country();
+		if(!player || id >= catalog.owners.size() || catalog.owners[id] != player) return eu4_float_color(127.f / 255.f, 127.f / 255.f, 127.f / 255.f);
+		const float t = float(preview_effective_autonomy(catalog, id) / 100.0);
+		return t < 0.5f ? eu4_float_color(t + t, 1.f, 0.f) : eu4_float_color(1.f, 1.f - (t - 0.5f) * 2.f, 0.f);
+	}
+	// EU4's fort level map mode (button GFX_mapmode_fortlevel): case 0x19 of FUN_1412f0b40, body at 0x1412f9bc4. A land
+	// province starts grey 141fd54c8 (0.5); with a fort (FUN_140a1edc0 > 0) its level / 9 = f lights one channel by its
+	// controller (+0x470) against the player (FUN_140763810): (f, 0.2, 0.2) when the controller is not the player and is
+	// at war with it (the controller's +0x14f8 list) or either is no country; else (0.2, f, 0.2) when the player has access
+	// there (FUN_140368560, "HAS_ACCESS"; true for its own provinces); else (0.2, 0.2, f). Impassable provinces
+	// (FUN_1400d00c0) end grey 141fd5df8 (0.37). Mercator's access: the player itself, its allies and its subject /
+	// overlord links (access treaties and the rest of FUN_140368560 are not modelled). Not drawn: the red 141fd5538 that
+	// replaces the colour when FUN_140144480 (province +0x8f4 == 2) holds under a game-state flag (+0x1e66 == 7 or
+	// FUN_140099de0()+0xc), neither identified.
+	uint32_t fort_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
+		const double level = id < catalog.province_profiles.size() ? catalog.province_profiles[id].fort_level : 0.0;
+		if(level <= 0.0) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		const float f = float(level / 9.0);
+		const unsigned player = frontend.playing_country();
+		const unsigned controller = id < catalog.controllers.size() && catalog.controllers[id] ? catalog.controllers[id] : (id < catalog.owners.size() ? catalog.owners[id] : 0u);
+		if(controller != player && (!controller || !player || preview_at_war(catalog, controller, player) || controller >= catalog.countries.size()))
+			return eu4_float_color(f, 0.2f, 0.2f);
+		const bool access = controller == player || preview_allied(catalog, player, controller) || catalog.countries[controller].overlord == player ||
+			catalog.countries[player].overlord == controller;
+		return access ? eu4_float_color(0.2f, f, 0.2f) : eu4_float_color(0.2f, 0.2f, f);
+	}
+	// EU4's unrest map mode (button GFX_mapmode_rebel): case 0xc of FUN_1412f0b40, body at 0x1412f7f03. A land province
+	// whose owner (+0x468) is the player, or whose owner's overlord (FUN_14009a3b0) is, takes its unrest (FUN_140a07480)
+	// u: above 0 the mix (FUN_141513b10) of 141fd55a8 (0.85, 0.85, 0.2) towards 141fd5538 (0.85, 0.2, 0.2) by
+	// min(1, u / 20), else (0.15, 0.9, 0.15); a province not the player's own (FUN_1400d00a0) is then mixed halfway to
+	// grey 141fd54c8. Others stay grey (0.5); impassable ones end 141fd5df8 (0.37). (Sea provinces take a colour of their
+	// own and a check FUN_140a1def0 not read; they keep Mercator's.)
+	uint32_t unrest_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
+		const unsigned player = frontend.playing_country();
+		const unsigned owner = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+		if(!player || !owner || owner >= catalog.countries.size() || (owner != player && catalog.countries[owner].overlord != player))
+			return eu4_float_color(0.5f, 0.5f, 0.5f);
+		const double u = preview_province_unrest(catalog, uint16_t(id)).total;
+		glm::vec3 c = u > 0.0 ? glm::mix(glm::vec3(0.85f, 0.85f, 0.2f), glm::vec3(0.85f, 0.2f, 0.2f), float(std::min(1.0, u / 20.0))) : glm::vec3(0.15f, 0.9f, 0.15f);
+		if(owner != player) c = glm::mix(c, glm::vec3(0.5f), 0.5f);
+		return eu4_float_color(c.r, c.g, c.b);
+	}
+	// EU4's supply limit map mode (button GFX_mapmode_supplylimit) with no army selected: case 0x10 of FUN_1412f0b40. Each
+	// province's supply limit for the player (FUN_1409fbce0, whole: FUN_1400cfcd0) over the lowest and highest outside
+	// impassable provinces gives t on FUN_141513bf0's ramp 141fd5538 (0.85, 0.2, 0.2) - 141fd55a8 (0.85, 0.85, 0.2) -
+	// 141fd5618 (0.2, 0.85, 0.2). Impassable provinces 141fd5df8 (0.37); sea provinces take a colour of their own (kept).
+	// Mercator takes the range over land provinces only. Not done: the branch for a selected army (the first of the
+	// player's selection), which compares each province's supply with the army's size (attrition red / yellow / green).
+	uint32_t supply_color(float t) const {
+		struct rgbf { float r, g, b; };
+		const rgbf red{0.85f, 0.2f, 0.2f}, yellow{0.85f, 0.85f, 0.2f}, green{0.2f, 0.85f, 0.2f};
+		const auto blend = [](rgbf a, rgbf b, float u) { return rgbf{a.r + (b.r - a.r) * u, a.g + (b.g - a.g) * u, a.b + (b.b - a.b) * u}; };
+		t = std::clamp(t, 0.f, 1.f);
+		const auto c = t >= .5f ? blend(yellow, green, (t - .5f) * 2.f) : blend(red, yellow, t * 2.f);
+		return eu4_float_color(c.r, c.g, c.b);
+	}
+	// EU4's states and territories map mode (button GFX_mapmode_states_territories): case 0x23 of FUN_1412f0b40. The
+	// player's (FUN_140904a40) provinces: a state (province +0x2e0 set, FUN_1400987a0) in its capital's area (+0x28 ->
+	// +0x40, FUN_1400987c0, the area the peace texts name as STATE) 141fd5618 (0.2, 0.85, 0.2); another state that green
+	// scaled by 0.5 (FUN_1413065d0); a territory (no state, FUN_1400987b0) 141fd55a8 (0.85, 0.85, 0.2). All else grey 0.5.
+	uint32_t state_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		const unsigned player = frontend.playing_country();
+		if(!player || id >= catalog.owners.size() || catalog.owners[id] != player || id >= catalog.province_profiles.size() || player >= catalog.countries.size())
+			return eu4_float_color(0.5f, 0.5f, 0.5f);
+		auto const& area = catalog.province_profiles[id].area_key;
+		if(!catalog.states.contains(area + "|" + std::to_string(player))) return eu4_float_color(0.85f, 0.85f, 0.2f);
+		const auto capital = catalog.countries[player].capital;
+		const bool capital_area = capital && capital < catalog.province_profiles.size() && catalog.province_profiles[capital].area_key == area;
+		return capital_area ? eu4_float_color(0.2f, 0.85f, 0.2f) : eu4_float_color(0.1f, 0.425f, 0.1f);
+	}
+	// EU4's trade value map mode (button GFX_mapmode_trade_value): case 0x38 of FUN_1412f0b40, body 0x1412f9241. A land
+	// province's trade value v (FUN_140a13fd0, province_trade_value): under 2.5 (141dc1764) (0.9, 0, 0); under 5 (0.5, 0, 0);
+	// under 10 (0.9, 0.9, 0); else (0, 0.24 + 0.75 x min(1, v / 100), 0). Impassable 0.37. Not drawn: (0, 0, 0.85) for a
+	// province whose trade good (+0x458) has the flag at +0x80 (FUN_140099d40), not identified.
+	uint32_t trade_value_color(double v) const {
+		if(v < 2.5) return eu4_float_color(0.9f, 0.f, 0.f);
+		if(v < 5.0) return eu4_float_color(0.5f, 0.f, 0.f);
+		if(v < 10.0) return eu4_float_color(0.9f, 0.9f, 0.f);
+		return eu4_float_color(0.f, 0.24f + 0.75f * float(std::min(1.0, v / 100.0)), 0.f);
+	}
+	// EU4's rivals map mode (button GFX_mapmode_rivals): case 0x35 of FUN_1412f0b40, body 0x1412f7ac9. By the province
+	// owner against the player (FUN_140904a40): the player (0.1, 0.46, 0.1); one in the player's rivals (+0x2248,
+	// FUN_1403d2d00) that also has the player in its list +0x2218 (FUN_140385d00) (1, 0.5, 0), else (1, 0, 0); one only
+	// rivalling the player (1, 1, 0); others grey 0.5. Mercator reads +0x2218 as the owner rivalling the player (the
+	// rivals that name the player); the rule-side notes call it the second rival-candidate list.
+	uint32_t rival_color(unsigned owner) const {
+		auto const& catalog = data.catalog;
+		const unsigned player = frontend.playing_country();
+		if(!player || !owner || player >= catalog.countries.size() || owner >= catalog.countries.size()) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		if(owner == player) return eu4_float_color(0.1f, 0.46f, 0.1f);
+		const auto has = [](auto const& list, unsigned tag) { return std::ranges::any_of(list, [tag](auto const& r) { return r.first == tag; }); };
+		const bool mine = has(catalog.countries[player].rivals, owner), theirs = has(catalog.countries[owner].rivals, player);
+		if(mine) return theirs ? eu4_float_color(1.f, 0.5f, 0.f) : eu4_float_color(1.f, 0.f, 0.f);
+		return theirs ? eu4_float_color(1.f, 1.f, 0.f) : eu4_float_color(0.5f, 0.5f, 0.5f);
+	}
+	// EU4's truce map mode (button GFX_mapmode_truce): case 9 of FUN_1412f0b40, body 0x1412f77ce. The player (0, 0, 1); a
+	// country whose relation with the player holds a truce (FUN_140099d20): the days left d, t = min(d, N) / N with N
+	// NDiplomacy MAX_NUM_YEAR_OF_TRUCE_FOR_MAPMODE (14233e934) in days, colour TRUCE_LENGTH_MIN (14233e930 / 92c / 928)
+	// + (TRUCE_LENGTH_MAX (924 / 940 / 93c) - MIN) x t; others grey 0.5.
+	uint32_t truce_color(unsigned owner) const {
+		auto const& catalog = data.catalog;
+		const unsigned player = frontend.playing_country();
+		if(!player || !owner) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		if(owner == player) return eu4_float_color(0.f, 0.f, 1.f);
+		int left = -1;
+		for(auto const& t : catalog.truces)
+			if(((t.first == player && t.second == owner) || (t.first == owner && t.second == player)) && t.until > catalog.today) left = std::max(left, int(t.until) - int(catalog.today));
+		if(left < 0) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		auto const& d = catalog.defines;
+		const float span = float(d.get("NGraphics.MAX_NUM_YEAR_OF_TRUCE_FOR_MAPMODE", 15.0) * 365.0);
+		const float t = span > 0.f ? std::min(float(left), span) / span : 0.f;
+		const auto lerp = [&](char const* min, char const* max, double a, double b) { return float(d.get(min, a) + (d.get(max, b) - d.get(min, a)) * t); };
+		return eu4_float_color(lerp("NGraphics.TRUCE_LENGTH_MIN_R", "NGraphics.TRUCE_LENGTH_MAX_R", 1.0, 1.0),
+			lerp("NGraphics.TRUCE_LENGTH_MIN_G", "NGraphics.TRUCE_LENGTH_MAX_G", 0.75, 0.0), lerp("NGraphics.TRUCE_LENGTH_MIN_B", "NGraphics.TRUCE_LENGTH_MAX_B", 0.0, 0.0));
+	}
+	// EU4's opinion map mode (button GFX_mapmode_opinion): case 7 of FUN_1412f0b40, body 0x1412f6f68. The player (0, 0, 1);
+	// another owner by o, its opinion of the player (the owner's cached opinions, country +0x2380, at the player's index;
+	// a UI toggle, the vtable +0x40 check on 0x1423494e8, swaps in the player's opinion of the owner: not done): k = 1 -
+	// |o| x 0.005 (141dc14e8); o > 0 (k, 1, 0), else (1, k, 0). Mercator takes the middle of preview_opinion_range.
+	uint32_t opinion_color(unsigned owner, std::vector<std::vector<uint16_t>> const* owned = nullptr) const {
+		auto const& catalog = data.catalog;
+		const unsigned player = frontend.playing_country();
+		if(!player || !owner) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		if(owner == player) return eu4_float_color(0.f, 0.f, 1.f);
+		const auto range = preview_opinion_range(catalog, owner, player, owned);
+		const float o = range ? float(int((range->first + range->second) / 2.0)) : 0.f;
+		const float k = 1.f - std::abs(o) * 0.005f;
+		return o > 0.f ? eu4_float_color(k, 1.f, 0.f) : eu4_float_color(1.f, k, 0.f);
+	}
+	// EU4's great powers map mode (button GFX_mapmode_great_powers): case 0x3e of FUN_1412f0b40, body 0x1412f4184. The
+	// province owner, or its overlord (FUN_14009a3b0) when it has one: a great power (FUN_1403f7450, country +0x288f)
+	// takes its map colour (FUN_140281290); others grey 0.5, impassable 0.37. Not done: a great power on the list at
+	// gamestate +0x1e58 +0x28 (FUN_1403f7490, tag and int entries, not identified) stays grey.
+	uint32_t great_power_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
+		unsigned c = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+		if(c && c < catalog.countries.size() && catalog.countries[c].overlord) c = catalog.countries[c].overlord;
+		if(!c || c >= catalog.countries.size() || std::ranges::find(catalog.great_powers, c) == catalog.great_powers.end()) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		return catalog.countries[c].color | 0xff000000u;
+	}
+	// EU4's government map mode (button GFX_mapmode_government): case 0x1f of FUN_1412f0b40. An owned province takes its
+	// owner's government (FUN_140405800) colour (FUN_140099df0: common/governments `color`); unowned grey 0.5, impassable
+	// 0.37.
+	uint32_t government_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
+		const unsigned owner = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+		if(!owner || owner >= catalog.countries.size()) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		const auto found = catalog.government_colors.find(catalog.countries[owner].government_key);
+		if(found == catalog.government_colors.end()) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		return eu4_float_color(found->second[0] / 255.f, found->second[1] / 255.f, found->second[2] / 255.f);
+	}
+	// EU4's accepted cultures map mode (button GFX_mapmode_acceptedcultures): case 0x13 of FUN_1412f0b40, writing bytes. A
+	// province of the player (FUN_140763810): its culture (+0x440) the player's primary (+0x1228) (42, 224, 12); accepted
+	// (FUN_1402fc3e0) (25, 80, 16); of the primary's group (FUN_14009b320) (215, 215, 20); else (213, 17, 17), or
+	// (213, 112, 6) with a province action of type 7 in its list (+0x4d8, FUN_140a1b8d0; taken to be a culture
+	// conversion, which Mercator does not model). Others (127, 127, 127); impassable 0.37.
+	uint32_t accepted_culture_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		const auto rgb = [&](int r, int g, int b) { return eu4_float_color(r / 255.f, g / 255.f, b / 255.f); };
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
+		const unsigned player = frontend.playing_country();
+		if(!player || id >= catalog.owners.size() || catalog.owners[id] != player || id >= catalog.province_profiles.size()) return rgb(127, 127, 127);
+		auto const& c = catalog.countries[player];
+		auto const& culture = catalog.province_profiles[id].culture_key;
+		if(culture == c.culture_key) return rgb(42, 224, 12);
+		if(std::ranges::find(c.accepted_culture_keys, culture) != c.accepted_culture_keys.end()) return rgb(25, 80, 16);
+		if(!culture.empty() && catalog.culture_group_of(culture) == catalog.culture_group_of(c.culture_key)) return rgb(215, 215, 20);
+		return rgb(213, 17, 17);
+	}
+	// EU4's overseas map mode (button 30, case 0x1e): every land province against the player (FUN_140904a40) by
+	// FUN_1409facc0(province, player, 1): overseas NMacroBuildColors CANNOT_BUILD (200, 25, 15), otherwise CAN_BUILD
+	// (65, 165, 65), divided by 255; impassable 0.37 (0x141fd5df8).
+	uint32_t overseas_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		auto const& d = catalog.defines;
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
+		const unsigned player = frontend.playing_country();
+		const bool distant = player && preview_province_far_overseas(catalog, uint16_t(id), player);
+		const char* group = distant ? "NMacroBuildColors.CANNOT_BUILD_" : "NMacroBuildColors.CAN_BUILD_";
+		const auto channel = [&](char const* c, double fallback) { return float(d.get(std::string(group) + c, fallback) / 255.0); };
+		return distant ? eu4_float_color(channel("R", 200), channel("G", 25), channel("B", 15)) : eu4_float_color(channel("R", 65), channel("G", 165), channel("B", 65));
+	}
+	// EU4's military access map mode (button 6, case 6): land provinces against the player. Owned by the player or by a
+	// country whose overlord (FUN_14040eac0, +0x18f0) is the player: 141fd6a88 (0.1, 0.66, 0.1). Otherwise, through the
+	// player's relation entries (+0x1510) with the owner and the controller: one in the entry's access list (+0xb0,
+	// FUN_140a68ff0) 141fd7228 (0.05, 0.344, 0.05); passage by FUN_14028b220(entry, 1, 0, 0) - at war (+0x50, ATWAR_ACCESS),
+	// the overlord, empire and colony rules - 141fd7538 (1, 0.8, 0.3); else 141fd67f8 grey 0.5; impassable 0.37.
+	// Mercator models no military access agreements, so the dark green never shows; of the passage rules it applies war
+	// with the owner or controller and the player's own overlord.
+	uint32_t military_access_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
+		const unsigned player = frontend.playing_country();
+		const unsigned owner = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+		if(!player || !owner) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		if(owner == player || catalog.countries[owner].overlord == player) return eu4_float_color(0.1f, 0.66f, 0.1f);
+		const unsigned controller = id < catalog.controllers.size() && catalog.controllers[id] ? catalog.controllers[id] : owner;
+		const auto passage = [&](unsigned c) { return preview_at_war(catalog, player, c) || catalog.countries[player].overlord == c; };
+		if(passage(owner) || passage(controller)) return eu4_float_color(1.f, 0.8f, 0.3f);
+		return eu4_float_color(0.5f, 0.5f, 0.5f);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
 	bool relations_dirty = true;
 	void refresh_relations_map(bool force = false) {
 		if(data.synthetic || (map_mode != preview_map_mode::relations && map_mode != preview_map_mode::coalition &&
-			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty)) return;
+			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty && map_mode != preview_map_mode::devastation &&
+			map_mode != preview_map_mode::local_autonomy && map_mode != preview_map_mode::fort_level && map_mode != preview_map_mode::unrest &&
+			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states &&
+			map_mode != preview_map_mode::manpower && map_mode != preview_map_mode::trade_value && map_mode != preview_map_mode::rivals &&
+			map_mode != preview_map_mode::truce && map_mode != preview_map_mode::opinion &&
+			map_mode != preview_map_mode::great_powers && map_mode != preview_map_mode::government && map_mode != preview_map_mode::accepted_cultures && map_mode != preview_map_mode::overseas && map_mode != preview_map_mode::military_access)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -2564,7 +4433,53 @@ struct preview {
 		const bool coalition = map_mode == preview_map_mode::coalition;
 		auto& colors = catalog.palettes[unsigned(map_mode) - 2];
 		std::vector<uint32_t> stripes(catalog.occupation_colors.size(), 0u);
+		// The supply limit mode's range: the lowest and highest whole supply limit over the land provinces.
+		int supply_low = 1000, supply_high = -1;
+		std::vector<int> supply;
+		if(map_mode == preview_map_mode::supply_limit) {
+			supply.assign(catalog.owners.size(), 0);
+			for(size_t id = 1; id < supply.size() && id < catalog.province_profiles.size(); ++id) {
+				if(catalog.province_profiles[id].kind != preview_province_kind::land) continue;
+				supply[id] = int(preview_supply_limit(catalog, uint16_t(id), frontend.playing_country()));
+				supply_low = std::min(supply_low, supply[id]);
+				supply_high = std::max(supply_high, supply[id]);
+			}
+		}
+		// The opinion mode's colour per owner, computed once.
+		std::vector<uint32_t> opinion_colors;
+		if(map_mode == preview_map_mode::opinion) {
+			std::vector<std::vector<uint16_t>> owned(catalog.countries.size());
+			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+				if(catalog.owners[p] && catalog.owners[p] < owned.size()) owned[catalog.owners[p]].push_back(uint16_t(p));
+			opinion_colors.assign(catalog.countries.size(), eu4_float_color(0.5f, 0.5f, 0.5f));
+			for(unsigned c = 1; c < catalog.countries.size(); ++c) if(!owned[c].empty()) opinion_colors[c] = opinion_color(c, &owned);
+		}
 		for(size_t id = 1; id < catalog.owners.size() && id < colors.size(); ++id) {
+			if(map_mode == preview_map_mode::opinion) {
+				if(catalog.owners[id] && catalog.owners[id] < opinion_colors.size()) colors[id] = opinion_colors[catalog.owners[id]];
+				continue;
+			}
+			// EU4's manpower map mode (button GFX_mapmode_manpower): case 0x37 of FUN_1412f0b40, body 0x1412f8ca0. A land
+			// province's manpower (FUN_140a0b740, thousands) / 5 (141dc17f4) on FUN_141513bf0's red-yellow-green ramp;
+			// impassable 0.37. Not done: with a selection of kind 2 the mode keeps only that selection's owner's provinces.
+			if(map_mode == preview_map_mode::manpower) {
+				if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) colors[id] = eu4_float_color(0.37f, 0.37f, 0.37f);
+				else if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::land)
+					colors[id] = supply_color(float((id < catalog.province_manpower.size() && catalog.owners[id] ? catalog.province_manpower[id] : 0.0) / 1000.0 / 5.0));
+				continue;
+			}
+			if(map_mode == preview_map_mode::trade_value) {
+				if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) colors[id] = eu4_float_color(0.37f, 0.37f, 0.37f);
+				else if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::land)
+					colors[id] = trade_value_color(id < catalog.province_trade_value.size() ? catalog.province_trade_value[id] : 0.0);
+				continue;
+			}
+			if(map_mode == preview_map_mode::supply_limit) {
+				if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) colors[id] = eu4_float_color(0.37f, 0.37f, 0.37f);
+				else if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::land)
+					colors[id] = supply_color(supply_high > supply_low ? float(supply[id] - supply_low) / float(supply_high - supply_low) : 0.f);
+				continue;
+			}
 			if(!catalog.owners[id]) continue;
 			if(map_mode == preview_map_mode::institutions) {
 				colors[id] = institutions_color(id);
@@ -2572,6 +4487,18 @@ struct preview {
 				continue;
 			}
 			if(map_mode == preview_map_mode::dynasty) { colors[id] = dynasty_color(id); continue; }
+			if(map_mode == preview_map_mode::devastation) { colors[id] = devastation_color(id); continue; }
+			if(map_mode == preview_map_mode::local_autonomy) { colors[id] = autonomy_color(id); continue; }
+			if(map_mode == preview_map_mode::fort_level) { colors[id] = fort_color(id); continue; }
+			if(map_mode == preview_map_mode::unrest) { colors[id] = unrest_color(id); continue; }
+			if(map_mode == preview_map_mode::states) { colors[id] = state_color(id); continue; }
+			if(map_mode == preview_map_mode::rivals) { colors[id] = rival_color(catalog.owners[id]); continue; }
+			if(map_mode == preview_map_mode::great_powers) { colors[id] = great_power_color(id); continue; }
+			if(map_mode == preview_map_mode::government) { colors[id] = government_color(id); continue; }
+			if(map_mode == preview_map_mode::accepted_cultures) { colors[id] = accepted_culture_color(id); continue; }
+			if(map_mode == preview_map_mode::overseas) { colors[id] = overseas_color(id); continue; }
+			if(map_mode == preview_map_mode::military_access) { colors[id] = military_access_color(id); continue; }
+			if(map_mode == preview_map_mode::truce) { colors[id] = truce_color(catalog.owners[id]); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
 			if(focus && coalition && id < stripes.size()) stripes[id] = coalition_stripe(id, focus);
@@ -2927,6 +4854,95 @@ struct preview {
 		trade_routes.initialize(preview_trade_routes::build(data.catalog.trade_route_curves, data.catalog.trade_positions,
 			relief.heights, map_width, map_height), textures[0], textures[1], textures[2]);
 		if(trade_routes.program) lighting.bind(trade_routes.program); // CalculateLighting: the object light
+		// The movement arrows' textures (interface/arrows.gfx moveArrow, retreatArrow), clamped along and across.
+		{
+			std::array<GLuint, 3> arrow{};
+			const std::array<const wchar_t*, 3> arrow_files{L"gfx/mapitems/movearrow_move.dds", L"gfx/mapitems/movearrow_retreat.dds", L"gfx/mapitems/movearrow_normals.dds"};
+			for(size_t i = 0; i < arrow.size(); ++i) {
+				uint32_t w = 0, h = 0;
+				arrow[i] = load_preview_dds(data.catalog.asset(arrow_files[i]), w, h);
+				if(!arrow[i]) continue;
+				glBindTexture(GL_TEXTURE_2D, arrow[i]);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			move_arrows.initialize(arrow[0], arrow[1], arrow[2]);
+			if(move_arrows.program) lighting.bind(move_arrows.program);
+		}
+		auto const& catalog = data.catalog;
+		std::vector<uint16_t> compact_of(catalog.trade_positions.size());
+		for(size_t id = 1; id < catalog.source_ids.size(); ++id)
+			if(catalog.source_ids[id] < compact_of.size()) compact_of[catalog.source_ids[id]] = uint16_t(id);
+		trade_boats.speed = camera_settings.trade_goods_speed;
+		trade_boats.rotate_speed = camera_settings.trade_goods_rotate_speed;
+		trade_boats.build(catalog, relief.heights, map_width, map_height, compact_of, [&](uint16_t id) {
+			return id < catalog.owners.size() && catalog.owners[id] < catalog.countries.size() ? catalog.owners[id] : 0u;
+		});
+	}
+	// EU4 draws no armies, fleets or unit counters in the trade and trade goods map modes. Measured, not traced: in the
+	// day-zero map-mode captures (D:/eu4_ui_runs/mm_*.png) the stacks are gone in exactly those two modes and stay in the
+	// political, diplomatic, dynasty, religion, coalition, empire, culture and institution modes.
+	bool units_hidden_by_map_mode() const {
+		// No armies or fleets in the main menu or the country selection lobby (the owner's observation of EU4): only a
+		// campaign shows them.
+		return map_mode == preview_map_mode::trade || map_mode == preview_map_mode::goods || frontend.in_main_menu() ||
+			(frontend.active && !frontend.playing_country());
+	}
+	// The trade node markers (FUN_14132b650): in the province that is its node's location (node +0xdc), at that
+	// province's trade position (+0x414, map/positions.txt's fifth pair), unrotated; the buoy over water ("tradenode") and
+	// "tradenode_terrain" over land (the terrain's land bit, +0x228 & 8). They show in the trade map mode (the function's
+	// param_5; the map-mode object's +0x58 test, the other way they show, is not traced).
+	std::vector<preview_mesh_scene::trade_boat> trade_node_markers;
+	std::vector<preview_mesh_scene::trade_boat> build_trade_node_markers() const {
+		std::vector<preview_mesh_scene::trade_boat> out;
+		auto const& catalog = data.catalog;
+		const auto& raster = state.map_state.map_data;
+		if(!raster.size_x || !raster.size_y) return out;
+		std::vector<uint16_t> compact_of(catalog.trade_positions.size());
+		for(size_t id = 1; id < catalog.source_ids.size(); ++id)
+			if(catalog.source_ids[id] < compact_of.size()) compact_of[catalog.source_ids[id]] = uint16_t(id);
+		for(size_t node = 1; node < catalog.trade_node_location.size(); ++node) {
+			const auto original = catalog.trade_node_location[node];
+			if(original >= catalog.trade_positions.size() || catalog.trade_positions[original].x < 0.f) continue;
+			const auto id = compact_of[original];
+			const bool land = !(id < catalog.water_province.size() && catalog.water_province[id]);
+			const auto model = catalog.trade_node_models[land ? 1 : 0];
+			if(model == UINT_MAX) continue;
+			const auto at = catalog.trade_positions[original];
+			out.push_back({{at.x / float(raster.size_x), at.y / float(raster.size_y)}, 0.f, model, 0u});
+		}
+		return out;
+	}
+	// The trade boats in view: stepped by the frame time, a boat over water or a cart over land (the flag's current owner
+	// taken when that changes, FUN_1413f7780), hidden in fog or when the flag's province is undiscovered (FUN_1413f7ee0).
+	// From the start, as eu4.exe places them when the map loads: France in 1444 sees 4 of about 1000, which is why EU4's
+	// day-zero captures (D:/eu4_ui_runs/mm_*.png) show none in the English Channel.
+	std::vector<preview_mesh_scene::trade_boat> visible_trade_boats(unsigned map_width, unsigned map_height) {
+		std::vector<preview_mesh_scene::trade_boat> out;
+		if(trade_boats.routes.empty() || !map_width || !map_height) return out;
+		const float seconds = trade_boats_clock < 0.f ? 0.f : wave_time - trade_boats_clock;
+		trade_boats_clock = wave_time;
+		trade_boats.step(seconds, relief.heights, map_width, map_height);
+		auto const& catalog = data.catalog;
+		for(auto& route : trade_boats.routes)
+			for(auto& boat : route.boats) {
+				glm::vec2 uv{std::fmod(boat.position.x / float(map_width), 1.f), boat.position.z / float(map_height)};
+				if(uv.x < 0.f) uv.x += 1.f;
+				if(uv.y < 0.f || uv.y >= 1.f) continue;
+				const auto under = province_at(uv);
+				const int land = under < catalog.water_province.size() && catalog.water_province[under] ? 0 : 1;
+				if(land != boat.land) {
+					boat.land = land;
+					const auto p = boat.flag_province;
+					boat.flag_country = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+				}
+				if(!boat.flag_country) continue;
+				if(visibility.active() && (visibility.unseen(under) || visibility.target_unexplored(boat.flag_province))) continue;
+				const auto model = catalog.trade_boat_models[size_t(land)];
+				if(model == UINT_MAX) continue;
+				out.push_back({uv, boat.yaw, model, boat.flag_country});
+			}
+		return out;
 	}
 	void load_border_material() {
 		// EU4's country border: border5 (two tinted bands with black edges and a clear centre), as in the live view.
@@ -3371,6 +5387,7 @@ struct preview {
 	}
 
 	void draw(std::ostream* sampler_report = nullptr, preview_surface_probe probe = preview_surface_probe::none) {
+		advance_army_walk();
 		// Sections of the frame for MERCATOR_FRAME_PROFILE: each ends with glFinish while profiling, so GPU work counts
 		// where it was issued.
 		std::optional<preview_clock_profile> section;
@@ -3436,6 +5453,12 @@ struct preview {
 		glUniform1i(glGetUniformLocation(active_program, "refine_border_junctions"), refine_border_junctions);
 		auto stroke = border_style(camera.zoom, terrain_mix, pixels_per_texel, overview_sea_borders && !flat_mode(),
 			restore_mode != preview_restore_mode::off && !flat_mode());
+		if(frontend.in_main_menu()) {
+			// EU4's main menu shows no sea-zone or country lines, only the faint province lines (fe_mainmenu.png, measured).
+			stroke.ink[sea_border].a = 0.f;
+			stroke.ink[country_border] = stroke.ink[province_border];
+			stroke.radius[country_border] = stroke.radius[province_border];
+		}
 		glUniform1f(glGetUniformLocation(active_program, "texels_per_pixel"), 1.f / pixels_per_texel);
 		glUniform1f(glGetUniformLocation(active_program, "contour_mix"), contour_mix);
 		glUniform1i(glGetUniformLocation(active_program, "contour_strokes"), outlines);
@@ -3664,6 +5687,8 @@ struct preview {
 				vertical_clip = center_y + (camera.pos.y - glm::vec2(1.f, 0.f)) * map_height_pixels;
 			}
 			const auto& vector_stroke = stroke;
+			boundaries.province_lines_only = frontend.in_main_menu();
+			boundaries.sea_height_texture = relief.sea_height_texture();
 			draw_calls += boundaries.draw(pose, limits, camera.pos, camera.zoom, terrain_mix,
 				displacement, relief.subdivisions(), outlines, !flat_mode() && show_rivers, light_terrain && ground_textures[0],
 				drawn_terrain_palette, second, seasonal_mix, animate_water ? wave_time : 0.f, vector_stroke,
@@ -3675,6 +5700,65 @@ struct preview {
 			if(const auto eye = eu4_camera_height(); !eye || *eye < (trade_mode ? camera_settings.trade_routes_cutoff : camera_settings.routes_cutoff))
 				draw_calls += trade_routes.draw(pose, camera.pos, displacement, relief.subdivisions(), vertical_clip, wave_time,
 					trade_mode);
+			// The selected armies' and fleets' orders: an arrow from where each stands along its path (EU4's moveArrow, or
+			// retreatArrow while retreating).
+			if(move_arrows.program && frontend.active) {
+				std::array<std::vector<preview_move_arrows::vertex>, 2> arrows;
+				auto const& cat = data.catalog;
+				auto chosen = selected_armies;
+				if(chosen.empty() && selected_army >= 0) chosen.push_back(selected_army);
+				// FUN_141447cf0: the arrow shows for a selected army of the player's with a path; its visible length grows by
+				// frame time x the path's length x NGraphics.ARROW_MOVEMENT_SPEED (2: half a second) and restarts from
+				// nothing whenever the arrow is dropped.
+				const auto now = std::chrono::steady_clock::now();
+				const float frame_seconds = arrow_clock ? std::min(.25f, std::chrono::duration<float>(now - *arrow_clock).count()) : 0.f;
+				arrow_clock = now;
+				// The time is real seconds: FUN_1410d2e80 stores its frame clock's difference (+0x310 = timer - +0x718) and passes
+				// it down through FUN_1410a6d00 and FUN_141321880. The arrow reaches full length in 1 / speed seconds (half a second).
+				const float arrow_speed = float(cat.defines.get("NGraphics.ARROW_MOVEMENT_SPEED", 2.0));
+				std::unordered_map<int, float> kept;
+				const unsigned player = frontend.playing_country();
+				for(const int a : chosen) {
+					if(a < 0 || size_t(a) >= cat.armies.size()) continue;
+					auto const& army = cat.armies[a];
+					if(army.path.empty() || army.units.empty() || !player || army.owner != player) continue;
+					std::vector<glm::vec2> points;
+					const glm::vec2 at = army_visual_at(army);
+					const auto first = preview_army_anchor(cat, army, army.path.front());
+					if(at.x < 0.f || first.x < 0.f) continue;
+					// arrow.shader: the arrow starts at the model; vProgress_MoveArmy.y, the day-by-day progress toward the next
+					// province, shows the "passed" (filled) half of the texture, .w the divider at that province.
+					float progress = army.progress;
+					if(army.state == preview_army::activity::moving) {
+						auto& [seen, gain] = arrow_progress.try_emplace(a, army.progress, 0.f).first->second;
+						if(army.progress != seen) { gain = army.progress > seen ? army.progress - seen : 0.f; seen = army.progress; }
+						if(clock.running && clock.speed >= 1 && clock.speed <= preview_clock::periods.size()) {
+							const float share = std::clamp(float(clock.elapsed.count()) / float(preview_clock::periods[clock.speed - 1]), 0.f, 1.f);
+							progress += share * gain;
+						}
+					} else arrow_progress.erase(a);
+					const float walked = army.state == preview_army::activity::moving && army.travel_days > 0.f ?
+						std::clamp(progress / army.travel_days, 0.f, 1.f) : 0.f;
+					points.push_back(at * pose.size);
+					for(const auto p : army.path) {
+						const auto q = preview_army_anchor(cat, army, p);
+						if(q.x >= 0.f) points.push_back(q * pose.size);
+					}
+					const float next = glm::length((first - at) * pose.size);
+					const float passed = walked * next;
+					auto& mesh = arrows[army.state == preview_army::activity::retreating ? 1 : 0];
+					const size_t from = mesh.size();
+					preview_move_arrows::append(mesh, points, next, passed, unsigned(pose.size.x));
+					if(mesh.size() == from) continue;
+					const float total = mesh.back().length;
+					const auto grown = arrow_growth.find(a);
+					const float shown = instant_arrows ? total : std::min(total, (grown != arrow_growth.end() ? grown->second : 0.f) + frame_seconds * total * arrow_speed);
+					kept[a] = shown;
+					for(size_t v = from; v < mesh.size(); ++v) mesh[v].length = shown;
+				}
+				arrow_growth = std::move(kept);
+				draw_calls += move_arrows.draw(pose, camera.pos, displacement, relief.subdivisions(), vertical_clip, arrows);
+			}
 		}
 		if(clip_with_stencil) {
 			glDisable(GL_STENCIL_TEST);
@@ -3683,12 +5767,27 @@ struct preview {
 		}
 		models.clear_draw_stats();
 		const bool close_models = show_models && detailed_view();
-		const bool buildings = sites && close_models;
+		const bool buildings = sites && close_models && !frontend.in_main_menu();
 		const bool ground_objects = close_models && show_ground_objects && !flat_mode() && !data.catalog.ground_objects.empty();
 		const bool all_foliage = terrain_mix >= .5f;
-		const bool foliage = show_models && show_vegetation && !flat_mode() &&
-			(light_terrain || all_foliage) && !data.catalog.foliage.empty();
+		// Trees stand only in the terrain map mode (by the owner's observation of EU4: none in the political, trade or any
+		// other mode).
+		const bool foliage = show_models && show_vegetation && !flat_mode() && all_foliage && !data.catalog.foliage.empty();
 		// Province flags and capital crowns are drawn in a second pass after the province names, which EU4 draws them over.
+		// The boats ride the routes, so they show where the routes do (below DRAW_TRADEROUTES_CUTOFF).
+		const bool route_view = [&] {
+			const auto eye = eu4_camera_height();
+			return !eye || *eye < (map_mode == preview_map_mode::trade ? camera_settings.trade_routes_cutoff : camera_settings.routes_cutoff);
+		}();
+		const auto boats_in_view = visible_trade_boats(state.map_state.map_data.size_x, state.map_state.map_data.size_y);
+		trade_boat_probe = {unsigned(boats_in_view.size()), buildings, route_view};
+		if(trade_node_markers.empty() && map_mode == preview_map_mode::trade) trade_node_markers = build_trade_node_markers();
+		// EU4 draws model shadows only with the camera below NGraphics.DRAW_SHADOWS_CUTOFF (FUN_1410a55c0: the shadow pass
+		// runs while the camera's height, +0x1b4, is under the define and the shadows setting, +0x143, is on), in the same
+		// map-height units as DRAW_DETAILED_CUTOFF. Synthetic maps have no EU4 camera scale and keep their shadows.
+		// The shadows setting: EU4's settings.txt `shadows`, kept in Mercator's own settings file (preview_graphics_settings).
+		const bool model_shadows = graphics.shadows && (data.synthetic || (pose.perspective ? pose.distance * pose.cosine + pose.focus_height + pose.eu4_ground
+			: pose.overhead_eye_height(camera.zoom)) * 2048.f / pose.size.y < float(data.catalog.defines.get_int("NGraphics.DRAW_SHADOWS_CUTOFF", 500)));
 		const auto draw_models = [&](int flag_pass) {
 			const auto object_bounds = pose.visible_bounds(displacement * relief.peak(), ground_objects ? 120.f : 80.f);
 			preview_mesh_scene scene{object_bounds, camera.pos, buildings, ground_objects, foliage, all_foliage, finest_foliage,
@@ -3696,7 +5795,12 @@ struct preview {
 				data.catalog.foliage_calendar.column(date), seasonal_mix, winter_amount};
 			scene.flag_pass = flag_pass;
 			scene.time = wave_time;
-			scene.army_hidden = [this](uint16_t p) { return visibility.active() && visibility.unseen(p); };
+			scene.shadows = model_shadows;
+			scene.army_hidden = [this](uint16_t p) { return units_hidden_by_map_mode() || (visibility.active() && visibility.unseen(p)); };
+			if(flag_pass != 2 && buildings && route_view) scene.trade_boats = boats_in_view;
+			if(flag_pass != 2 && close_models && map_mode == preview_map_mode::trade)
+				scene.trade_boats.insert(scene.trade_boats.end(), trade_node_markers.begin(), trade_node_markers.end());
+			scene.army_at = army_model_at;
 			scene.selected_armies = selected_armies.empty() && selected_army >= 0 ? std::vector<int>{selected_army} : selected_armies;
 			draw_calls += models.draw(data.catalog, [&](glm::vec2 uv, int margin) -> std::optional<glm::vec3> {
 				if(has_visibility && visibility.concealed(province_at(uv))) return std::nullopt;
@@ -3717,8 +5821,6 @@ struct preview {
 				return load_preview_dds(path, texture_width, texture_height);
 			}, pose, scene);
 		};
-		begin_section("draw: models");
-		if(buildings || ground_objects || foliage) draw_models(1);
 		begin_section("draw: markers, labels, overlays");
 		glDisable(GL_DEPTH_TEST);
 		if((markers || sites) && marker_program) draw_markers(pose);
@@ -3731,12 +5833,16 @@ struct preview {
 		const float detailed_cutoff = float(data.catalog.defines.get_int("NGraphics.DRAW_DETAILED_CUTOFF", 400));
 		// Synthetic maps have no EU4 camera scale (the height conversion assumes a 2048-row map), so their fog stays on.
 		fog_target = !data.synthetic && eye_height >= detailed_cutoff ? 0.f : 1.f;
-		if(captions && (!flat_mode() || map_mode == preview_map_mode::countries)) {
+		if(captions && !frontend.in_main_menu() && (!flat_mode() || map_mode == preview_map_mode::countries)) {
 			refresh_territory_labels();
 			const auto& owners_raster = state.map_state.map_data;
 			country_name_target = 1.f - fog_target;
 			province_name_target = fog_target;
 			const float name_opacity = ease_name_fades ? country_name_fade : country_name_target;
+			if(const bool want = map_mode == preview_map_mode::dynasty; want != dynasty_labels) {
+				dynasty_labels = want;
+				refresh_label_groups();
+			}
 			draw_calls += labels.draw(data.catalog, [&](glm::vec2 at) { return screen_point(at.x, at.y, pose); },
 				[&](int x, int y) {
 					const auto px = unsigned((x % int(owners_raster.size_x) + int(owners_raster.size_x)) % int(owners_raster.size_x));
@@ -3744,8 +5850,9 @@ struct preview {
 					const auto id = owners_raster.province_id_map[size_t(y) * owners_raster.size_x + px];
 					if(id && first_water && id >= first_water)
 						return id < data.catalog.lakes.size() && data.catalog.lakes[id] ? preview_label_lake : preview_label_water;
-					return id && (!first_water || id < first_water) && id < data.catalog.political_colors.size() && !visibility.target_unexplored(id) &&
+					const unsigned owner = id && (!first_water || id < first_water) && id < data.catalog.political_colors.size() && !visibility.target_unexplored(id) &&
 						(data.catalog.political_colors[id] >> 24) ? data.catalog.owners[id] : 0u;
+					return dynasty_labels && owner < label_group.size() ? label_group[owner] : owner;
 				}, glm::ivec2(owners_raster.size_x, owners_raster.size_y), {camera.pos, camera.zoom, displacement, pose.pixels_per_texel,
 					width, height, controls.scale(14), 0, pose.perspective,
 					!pose.perspective || (pose.sine == 0.f && displacement == 0.f)}, name_opacity);
@@ -3758,6 +5865,10 @@ struct preview {
 					width, height, controls.scale(14), 0, pose.perspective,
 					!pose.perspective || (pose.sine == 0.f && displacement == 0.f)}, province_opacity);
 		}
+		// Every model stands over the map names (the owner's call, 2026-12-16: names sat across units and cities).
+		begin_section("draw: models");
+		if(buildings || ground_objects || foliage) draw_models(1);
+		glDisable(GL_DEPTH_TEST);
 		if(buildings) {
 			draw_models(2);
 			glDisable(GL_DEPTH_TEST);
@@ -3811,7 +5922,7 @@ struct preview {
 		}
 		begin_section("draw: counters and map icons");
 		// EU4's unit counters under each army: wherever the unit models are drawn, and in the campaign.
-		if(frontend.active && sites && show_models && detailed_view()) {
+		if(frontend.active && sites && show_models && detailed_view() && !units_hidden_by_map_mode()) {
 			std::vector<std::pair<unsigned, POINT>> placed;
 			// Counters of stacks sharing a province step down so each stays readable.
 			const auto slots = preview_army_slots(data.catalog);
@@ -3821,6 +5932,7 @@ struct preview {
 				auto const& b = data.catalog.battles[i];
 				if(b.over || b.attacker.armies.empty() || b.defender.armies.empty()) continue;
 				if(visibility.active() && visibility.unseen(b.province)) continue;
+				if(!counter_in_depth(army_visual_at(data.catalog.armies[b.attacker.armies.front()]), pose)) continue;
 				const auto attacker_at = army_screen_point(data.catalog.armies[b.attacker.armies.front()]);
 				const auto defender_at = army_screen_point(data.catalog.armies[b.defender.armies.front()]);
 				if(attacker_at && defender_at) battles_placed.emplace_back(unsigned(i), POINT{(attacker_at->x + defender_at->x) / 2, (attacker_at->y + defender_at->y) / 2});
@@ -3830,6 +5942,7 @@ struct preview {
 				if(army.units.empty()) continue;
 				if(army.battle < data.catalog.battles.size() && !data.catalog.battles[army.battle].over) continue;
 				if(visibility.active() && visibility.unseen(army.location)) continue;
+				if(!counter_in_depth(army_visual_at(army), pose)) continue;
 				if(auto point = army_screen_point(army)) {
 					point->y += long(slots[i]) * controls.scale(22);
 					placed.emplace_back(unsigned(i), *point);
@@ -3888,6 +6001,141 @@ struct preview {
 			}
 			frontend.draw_trade_modifier_icons(width, height, icons);
 		}
+		// EU4's trade node panels (FUN_141336550, called from FUN_14132b650 in the trade map mode): at the node location's
+		// trade position moved by DAT_141dc1a30 (-2) on both map axes. The big panel where the player has trade power there
+		// (the country-in-node record's clamp(+0x4c x +0x44 / 1000, 0, +0x48) + +0x54 - +0x50), else the small one.
+		// influence: that power with 2, 1 or 0 decimals below 10, below 100 or above, then " (" its share of the node's
+		// power (+200) in whole percent "%)". total_value: the node's value (the incoming flows +0xf0 plus +0xb4 - +0xbc);
+		// the big panel adds the coin. Its decimals (0.62, 4.9, 7.0 on mm_3_trade: two significant figures) are measured.
+		// Not yet: the potential bar, the port icon and FUN_140b58e90's bracketed part of the value.
+		frontend.clear_map_icon_hits();
+		if(frontend.active && map_mode == preview_map_mode::trade) {
+			auto const& catalog = data.catalog;
+			const unsigned player = frontend.playing_country();
+			const auto texels = map_size_texels();
+			std::vector<uint16_t> compact_of(catalog.trade_positions.size());
+			for(size_t id = 1; id < catalog.source_ids.size(); ++id)
+				if(catalog.source_ids[id] < compact_of.size()) compact_of[catalog.source_ids[id]] = uint16_t(id);
+			const auto power_text = [](double v) {
+				wchar_t b[32];
+				std::swprintf(b, 32, v < 10 ? L"%.2f" : v < 100 ? L"%.1f" : L"%.0f", v);
+				return std::wstring(b);
+			};
+			const auto value_text = [](double v) {
+				wchar_t b[32];
+				std::swprintf(b, 32, v < 1 ? L"%.2f" : v < 10 ? L"%.1f" : L"%.0f", v);
+				return std::wstring(b);
+			};
+			const auto shown = size_t(std::max(0, catalog.defines.get_int("NDiplomacy.MAX_TRADE_NODE_FLAGS_SHOWN", 5)));
+			// FUN_14132e300's depth rule, as for the goods icons: hidden past 0.995, shrunk to half between 0.976 and 0.995.
+			// The fade's alpha is not applied to the panels yet. Measured: mm_3_trade's Champagne panel is 0.65 of its size.
+			const float near_plane = pose.near_plane, far_plane = pose.far_plane;
+			const auto depth_scale = [&](glm::vec3 at) -> std::optional<float> {
+				const float view = pose.view_depth(at);
+				if(view <= 0.f) return std::nullopt;
+				const float depth = far_plane / (far_plane - near_plane) * (1.f - near_plane / view);
+				if(depth < 0.f || depth > 0.995f) return std::nullopt;
+				return depth > 0.976f ? (1.f - (depth - 0.976f) / 0.019f) * 0.5f + 0.5f : 1.f;
+			};
+			const auto home = player && player < catalog.countries.size() && catalog.countries[player].capital < catalog.province_profiles.size() ?
+				catalog.province_profiles[catalog.countries[player].capital].trade_node_index : uint16_t(0);
+			std::vector<decltype(frontend)::trade_node_panel> panels;
+			for(size_t node = 1; node < catalog.trade_node_location.size(); ++node) {
+				const auto original = catalog.trade_node_location[node];
+				if(original >= catalog.trade_positions.size() || catalog.trade_positions[original].x < 0.f) continue;
+				const auto id = compact_of[original];
+				if(!id || (visibility.active() && visibility.target_unexplored(id))) continue;
+				decltype(frontend)::trade_node_panel node_panel;
+				node_panel.node = unsigned(node);
+				const auto anchor = catalog.trade_positions[original] + glm::vec2(-2.f, 2.f);
+				const glm::vec2 uv = anchor / texels;
+				const float rise = terrain_amount() * map_icon_height(anchor.x);
+				const glm::vec3 at3(map_displacement(uv, pose), rise);
+				const auto fade = pose.perspective ? depth_scale(at3) : std::optional<float>(1.f);
+				if(!fade) continue;
+				node_panel.scale = *fade;
+				node_panel.port = node == home;
+				const auto point = pose.screen(at3);
+				node_panel.at = POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))};
+				node_panel.inland = node < catalog.trade_node_inland.size() && catalog.trade_node_inland[node];
+				const double value = node < catalog.trade_node_value.size() ? catalog.trade_node_value[node] : 0.0;
+				std::vector<std::pair<double, unsigned>> ranked;
+				double total = 0, mine = 0;
+				if(node < catalog.trade_node_power.size())
+					for(auto const& [holder, power] : catalog.trade_node_power[node]) {
+						total += power;
+						if(holder == player) mine = power;
+						if(power > 0) ranked.emplace_back(power, holder);
+					}
+				std::ranges::sort(ranked, [](auto const& a, auto const& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
+				for(size_t i = 0; i < ranked.size() && i < shown; ++i) node_panel.flags.push_back(ranked[i].second);
+				node_panel.big = player && mine > 0;
+				if(node_panel.big) {
+					node_panel.influence = power_text(mine) + L" (" + std::to_wstring(std::lround(total > 0 ? 100.0 * mine / total : 0.0)) + L"%)";
+					node_panel.value = value_text(value) + L"\u00a4";
+					if(player < catalog.countries.size())
+						node_panel.merchant = std::ranges::any_of(catalog.countries[player].merchants_placed, [&](auto const& m) { return m.node == node; });
+					for(auto const& fleet : catalog.armies)
+						if(fleet.navy && fleet.owner == player && fleet.protect_trade && fleet.location < catalog.province_profiles.size() &&
+							catalog.province_profiles[fleet.location].trade_node_index == node)
+							node_panel.ships += unsigned(fleet.units.size());
+				} else node_panel.value = value_text(value);
+				panels.push_back(std::move(node_panel));
+			}
+			// The branch panels (see draw_trade_branch_panels), drawn before the node panels so those stay on top. The anchor is
+			// the route object's +0xc8 point, taken as the link's first control point (common/tradenodes control); not traced.
+			// The value is what the link carries, (node value - retained) x the link's share; EU4's +0x10 also holds the 5%
+			// a steered link adds (+0x14), which this leaves out.
+			std::vector<decltype(frontend)::trade_branch_panel> branches;
+			std::unordered_map<uint64_t, glm::vec2> link_anchor;
+			for(auto const& curve : catalog.trade_route_curves)
+				if(!curve.control.empty()) link_anchor.emplace(uint64_t(curve.from) << 32 | curve.to, curve.control.front());
+			for(size_t node = 1; node < catalog.trade_outgoing.size() && node < catalog.trade_node_location.size(); ++node) {
+				const auto original = catalog.trade_node_location[node];
+				if(original >= compact_of.size()) continue;
+				const auto id = compact_of[original];
+				if(!id || (visibility.active() && visibility.target_unexplored(id))) continue;
+				auto const& out = catalog.trade_outgoing[node];
+				const double value = node < catalog.trade_node_value.size() ? catalog.trade_node_value[node] : 0.0;
+				const double kept = node < catalog.trade_node_retained.size() ? catalog.trade_node_retained[node] : 0.0;
+				for(size_t k = 0; k < out.size() && k < 63; ++k) {
+					if(out[k] >= catalog.trade_node_location.size()) continue;
+					const auto found = link_anchor.find(uint64_t(original) << 32 | catalog.trade_node_location[out[k]]);
+					if(found == link_anchor.end()) continue;
+					decltype(frontend)::trade_branch_panel branch;
+					branch.node = unsigned(node);
+					branch.link = unsigned(k);
+					const glm::vec2 uv = found->second / texels;
+					const float rise = terrain_amount() * map_icon_height(found->second.x);
+					const glm::vec3 at3(map_displacement(uv, pose), rise);
+					const auto fade = pose.perspective ? depth_scale(at3) : std::optional<float>(1.f);
+					if(!fade) continue;
+					branch.scale = *fade;
+					const auto point = pose.screen(at3);
+					branch.at = POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))};
+					const double share = node < catalog.trade_node_split.size() && k < catalog.trade_node_split[node].size() ? catalog.trade_node_split[node][k] : 0.0;
+					const auto thousandths = std::llround(std::max(0.0, value - kept) * share * 1000.0);
+					wchar_t b[32];
+					std::swprintf(b, 32, L"%lld.%02lld", thousandths / 1000, thousandths % 1000 / 10);
+					branch.income = b;
+					std::vector<std::pair<double, unsigned>> directors;
+					for(unsigned c = 1; c < catalog.countries.size(); ++c)
+						for(auto const& m : catalog.countries[c].merchants_placed)
+							if(m.node == node && m.steer && !m.days_left && (m.direction == k || out.size() < 2)) {
+								double power = 0;
+								if(node < catalog.trade_node_power.size())
+									if(const auto f = catalog.trade_node_power[node].find(c); f != catalog.trade_node_power[node].end()) power = f->second;
+								directors.emplace_back(power, c);
+								if(c == player) branch.steer_frame = 1;
+							}
+					std::ranges::sort(directors, [](auto const& a, auto const& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
+					for(auto const& d : directors) branch.directors.push_back(d.second);
+					branches.push_back(std::move(branch));
+				}
+			}
+			frontend.draw_trade_branch_panels(width, height, catalog, branches);
+			frontend.draw_trade_node_panels(width, height, catalog, panels);
+		}
 		// EU4's trade goods map icons (FUN_141329d80 -> FUN_14132e860), in the trade goods map mode: every land province that
 		// is not wasteland (+0x228 bit 8 set, +0x229 bit 8 clear) shows its good's frame (+0x78) at the anchor FUN_140a412b0
 		// gives, the integer pixel mean (+0x7c) at max(terrain x 0.2, 19) + 2. FUN_14132e300 shows it only while the
@@ -3895,6 +6143,39 @@ struct preview {
 		// 0.976 (DAT_141dc15ec) f = 1 - (depth - 0.976) / 0.019 (DAT_141dc14fc) shrinks it to 0.5 f + 0.5 (DAT_141d99d94)
 		// and fades it to 0.95 f + 0.05 (DAT_141dc15e8, DAT_141dc151c). Not modelled: the picked-good view (the
 		// +0x7484 branch), which hides other goods' icons.
+		// The religion map mode's cardinal icons (FUN_14132db70 -> FUN_141337c90 type 0x1a, mapicons.gui "cardinal_mapicon"):
+		// a province holding a cardinal (+0x848) shows GFX_cardinal_icon at the anchor FUN_140a412b0 gives (the goods
+		// icons' anchor), placed and faded by FUN_14132e300 as they are. The icon is enabled by the map mode's icon flags
+		// (bit 56); that the religion mode is the one setting it is observed in EU4, the flag table is not traced.
+		if(frontend.active && map_mode == preview_map_mode::religions && pose.perspective) {
+			auto const& catalog = data.catalog;
+			const auto texels = map_size_texels();
+			const float near_plane = pose.near_plane, far_plane = pose.far_plane;
+			std::vector<std::tuple<unsigned, POINT, unsigned, float, unsigned>> icons;
+			for(const auto id : catalog.cardinals) {
+				if(!id || id >= catalog.source_ids.size()) continue;
+				const auto source = catalog.source_ids[id];
+				if(source >= catalog.province_centroids.size() || catalog.province_centroids[source].x < 0.f) continue;
+				if(visibility.active() && visibility.target_unexplored(id)) continue;
+				const glm::vec2 uv = catalog.province_centroids[source] / texels;
+				const float rise = terrain_amount() * map_icon_height(catalog.province_centroids[source].x);
+				const glm::vec3 at(map_displacement(uv, pose), rise);
+				const float view = pose.view_depth(at);
+				if(view <= 0.f) continue;
+				const float depth = far_plane / (far_plane - near_plane) * (1.f - near_plane / view);
+				if(depth < 0.f || depth > 0.995f) continue;
+				float scale = 1.f, alpha = 1.f;
+				if(depth > 0.976f) {
+					const float f = 1.f - (depth - 0.976f) / 0.019f;
+					scale = f * 0.5f + 0.5f;
+					alpha = f * 0.95f + 0.05f;
+				}
+				const auto point = pose.screen(at);
+				icons.emplace_back(id, POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))},
+					0u, scale, unsigned(std::lround(alpha * 255.f)));
+			}
+			frontend.draw_goods_icons(width, height, icons, "GFX_cardinal_icon", 48.f);
+		}
 		if(frontend.active && map_mode == preview_map_mode::goods && pose.perspective) {
 			auto const& catalog = data.catalog;
 			const auto texels = map_size_texels();
@@ -3962,10 +6243,40 @@ struct preview {
 			frontend.draw_fort_icons(width, height, forts);
 		}
 		draw_selection_box();
+		// "Show on map" texts over their provinces, under the interface.
+		if(frontend.active && frontend.playing_country()) {
+			frontend.sync_map_texts(data.catalog);
+			std::vector<std::pair<size_t, POINT>> placed;
+			if(!frontend.map_texts.empty()) {
+				const auto text_pose = camera_pose();
+				const auto texels = map_size_texels();
+				auto const& centroids = data.catalog.province_centroids;
+				for(size_t i = 0; i < frontend.map_texts.size(); ++i) {
+					const auto id = frontend.map_texts[i].province;
+					if(id >= data.catalog.source_ids.size()) continue;
+					const auto province = data.catalog.source_ids[id];
+					if(province >= centroids.size() || centroids[province].x < 0.f) continue;
+					const glm::vec2 uv = centroids[province] / texels;
+					const auto point = text_pose.screen(glm::vec3(map_displacement(uv, text_pose), terrain_amount() * map_icon_height(centroids[province].x)));
+					placed.emplace_back(i, POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))});
+				}
+			}
+			frontend.draw_map_texts(width, height, placed);
+		}
 		begin_section("draw: interface");
+		if(frontend.active && frontend.playing_country() != alerts_player) {
+			alerts_player = frontend.playing_country();
+			refresh_alerts();
+		}
+		if(frontend.active) frontend.draw_alerts(width, height, data.catalog);
 		if(frontend.active) {
+			frontend.set_map_texels(map_size_texels()); // colonial range in the province view's colonist button
 			frontend.draw(width, height, data.catalog, country, selected, ui_date, terrain, terrain_available(), clock.running, clock.speed, map_mode,
 				state.map_state.pos);
+			// The message log above the panels: it only shows while hovered (draw_message_log).
+			POINT cursor{-1, -1};
+			if(GetCursorPos(&cursor)) ScreenToClient(hwnd, &cursor);
+			frontend.draw_message_log(width, height, data.catalog, cursor);
 			++draw_calls;
 		}
 	}
@@ -4022,6 +6333,21 @@ struct preview {
 		return {LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))};
 	}
 	POINT screen(float x, float y) const { return screen(x, y, camera_pose()); }
+	// Whether a unit counter at this map point shows under the camera. EU4 places map icons through FUN_14132e300, which
+	// projects the point (FUN_14132e210) and drops the icon when its depth leaves the window it is given: for the unit
+	// counters (FUN_1413320a0) [0, DAT_141dc15f4 = 0.995]. With EU4's camera planes (near 5, far 4000, Direct3D's 0..1
+	// depth) that is about 800 map units from the eye along the view, so zooming out removes the counters (not a fade:
+	// the window is destroyed). The unit models have no such cut (FUN_141326fd0). Mercator's own camera keeps them.
+	bool counter_in_depth(glm::vec2 uv, preview_camera const& pose) const {
+		if(!eu4_camera_height() || !pose.perspective) return true;
+		static constexpr float counter_depth_limit = .995f; // DAT_141dc15f4
+		const float amount = terrain_amount();
+		const float rise = amount > 0.f ? amount * relief.at(glm::mod(uv.x, 1.f), uv.y) : 0.f;
+		const float w = pose.view_depth(glm::vec3(map_displacement(uv, pose), rise));
+		const float n = pose.near_plane, f = pose.far_plane;
+		if(w <= n || f <= n) return false;
+		return f / (f - n) * (1.f - n / w) <= counter_depth_limit;
+	}
 	void check(float x, float y, uint16_t expected, std::source_location where = std::source_location::current()) {
 		const auto p = screen(x, y);
 		if(const auto picked = pick(p.x, p.y); picked != expected)
@@ -4312,6 +6638,14 @@ void verify_vanilla_ownership(preview& view, imported_eu4 const& imported, std::
 	if(control.tiles || catalog.occupation_colors[troyes] != catalog.countries[burgundy].color ||
 			sample_occupation() == plain)
 		throw std::runtime_error("A controller change failed to draw occupation without rebuilding borders");
+	// Rebels hold a province as the REB country (common/countries/Rebels.txt, colour 30 30 30): its stripes too.
+	if(catalog.rebel_country && catalog.rebel_country < catalog.countries.size()) {
+		view.set_province_ownership(troyes, france, catalog.rebel_country);
+		view.draw();
+		if(!catalog.occupation_colors[troyes] || catalog.occupation_colors[troyes] != catalog.countries[catalog.rebel_country].color ||
+				sample_occupation() == plain)
+			throw std::runtime_error("A rebel-held province drew no occupation stripes");
+	}
 	view.set_province_ownership(troyes, france, france);
 	view.set_province_ownership(troyes, 0, 0);
 	view.draw();
@@ -4362,6 +6696,22 @@ void verify_vanilla_ownership(preview& view, imported_eu4 const& imported, std::
 }
 #endif
 
+LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LPARAM value);
+// Messages that can carry a player's command (clicks, keys, menu and control commands) run as transactions between
+// two days of the simulation thread (preview::sim_transaction). The rest only move the camera, hover or lay out the
+// view, which reads the interface's snapshot, so they never wait for a day.
+inline bool preview_command_message(UINT message) {
+	switch(message) {
+	case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK:
+	case WM_RBUTTONDOWN: case WM_RBUTTONUP: case WM_RBUTTONDBLCLK:
+	case WM_MBUTTONDOWN: case WM_MBUTTONUP:
+	case WM_KEYDOWN: case WM_KEYUP: case WM_SYSKEYDOWN: case WM_SYSKEYUP: case WM_CHAR:
+	case WM_COMMAND: case WM_CONTEXTMENU: case WM_HSCROLL: case WM_VSCROLL: case WM_NOTIFY:
+		return true;
+	default:
+		return false;
+	}
+}
 LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value) {
 	if(message == WM_NCCREATE) {
 		auto const* create = reinterpret_cast<CREATESTRUCTW*>(value);
@@ -4369,6 +6719,14 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 	}
 	auto* view = reinterpret_cast<preview*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
 	if(!view) return DefWindowProcW(hwnd, message, key, value);
+	if(!view->in_sim_transaction && preview_command_message(message)) { // counted as a command with or without the thread
+		LRESULT result = 0;
+		view->sim_transaction([&] { result = preview_proc_body(view, hwnd, message, key, value); });
+		return result;
+	}
+	return preview_proc_body(view, hwnd, message, key, value);
+}
+LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LPARAM value) {
 	const int x = GET_X_LPARAM(value), y = GET_Y_LPARAM(value);
 	switch(message) {
 	case WM_SIZE:
@@ -4443,6 +6801,14 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		}
 		break;
 	case WM_LBUTTONUP:
+		// messagelog_window's filter checkboxes, under any other control at the point.
+		if(view->frontend.hit(x, y).action == preview_ui_action::none && view->frontend.message_log_click(x, y)) {
+			view->frontend.tracking_press = false;
+			view->frontend.pressed = {};
+			ReleaseCapture();
+			view->frontend.invalidate();
+			return 0;
+		}
 		if(preview_ui_trace()) {
 			const auto hit = view->frontend.hit(x, y);
 			std::fprintf(stderr, "ui release x=%d y=%d covered=%d hit=%u argument=%u\n", x, y, int(view->frontend.covers(x, y)),
@@ -4452,7 +6818,10 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 			view->frontend.tracking_press = false;
 			view->frontend.invalidate();
 			const auto hit = view->frontend.hit(x, y);
-			if(hit == view->frontend.pressed && view->frontend.point(hit)) view->activate_ui(hit);
+			if(hit == view->frontend.pressed && view->frontend.point(hit)) {
+				view->play_click(hit);
+				view->activate_ui(hit);
+			}
 			ReleaseCapture();
 		} else if(view->box_start) {
 			const auto pressed_at = *view->box_start;
@@ -4466,6 +6835,13 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		SetFocus(hwnd);
 		return 0;
 	case WM_RBUTTONUP:
+		// A right-click on an alert dismisses it, Shift+right-click disables it (FUN_140e02120).
+		if(const auto hit = view->frontend.hit(x, y); hit.action == preview_ui_action::alert) {
+			view->frontend.dismiss_alert(hit.argument, (key & MK_SHIFT) != 0);
+			view->frontend.hover({});
+			view->frontend.invalidate();
+			return 0;
+		}
 		// A right-click on a primary map mode slot opens its list (MAPMODE_RIGHTCLICK).
 		if(const auto hit = view->frontend.hit(x, y); hit.action == preview_ui_action::map_mode_slot) {
 			view->frontend.open_mapmode_list(0x20, hit.argument);
@@ -4475,7 +6851,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		if(!view->frontend.covers(x, y) && view->order_selected_army(x, y)) return 0;
 		break;
 	case WM_MBUTTONDOWN:
-		if(view->frontend.covers(x, y)) return 0;
+		if(view->frontend.covers(x, y) || view->frontend.in_main_menu()) return 0;
 		view->dragging = true;
 		view->last = {x, y};
 		if(view->perspective_view) view->drag_anchor = view->map_under_cursor(x, y);
@@ -4524,6 +6900,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 			view->frontend.scroll(GET_WHEEL_DELTA_WPARAM(key), cursor.x, cursor.y);
 			return 0;
 		}
+		if(view->frontend.in_main_menu()) return 0; // EU4's menu camera is fixed
 		view->zoom_smoothly(std::pow(1.18f, float(GET_WHEEL_DELTA_WPARAM(key)) / WHEEL_DELTA), cursor.x, cursor.y);
 		return 0;
 	}
@@ -4531,23 +6908,69 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		POINT cursor{x, y};
 		ScreenToClient(hwnd, &cursor);
 		if(x != -1 && y != -1 && view->frontend.covers(cursor.x, cursor.y)) return 0;
+		if(view->frontend.in_main_menu()) return 0;
 		// In a campaign, right-clicking a country's land opens its diplomacy view, as in EU4.
 		if(x != -1 && y != -1 && view->open_diplomacy_at(cursor.x, cursor.y)) return 0;
-		view->choose_map_mode();
+		// Elsewhere (water, unowned land) EU4 does nothing; the diagnostic map-mode list is only for Mercator's own window.
+		if(!view->frontend.active) view->choose_map_mode();
 		return 0;
 	}
+	case WM_CHAR:
+		// The new colonial nation's name (NewColonialCountryPopup Line2) takes typed characters while the popup is open.
+		if(view->frontend.colonial_popup_open()) {
+			const auto c = wchar_t(key);
+			if(c >= L' ' && c != 0x7f && view->frontend.colonial_name_edit.size() < 64) {
+				view->frontend.colonial_name_edit += c;
+				view->frontend.invalidate();
+			}
+			return 0;
+		}
+		break;
 	case WM_KEYDOWN:
+		// While NewColonialCountryPopup is open, keys edit its name: Backspace deletes, Enter (its AgreeButton's RETURN) and
+		// Escape confirm; other keys do nothing, so typing does not pan the map or pause.
+		if(view->frontend.colonial_popup_open()) {
+			if(key == VK_BACK && !view->frontend.colonial_name_edit.empty()) { view->frontend.colonial_name_edit.pop_back(); view->frontend.invalidate(); }
+			else if(key == VK_RETURN || key == VK_ESCAPE) view->activate_ui({preview_ui_action::colonial_ok});
+			return 0;
+		}
+		// The great powers window's close_button answers ESCAPE.
+		if(view->frontend.great_powers_open && key == VK_ESCAPE) {
+			view->activate_ui({preview_ui_action::great_powers_close});
+			return 0;
+		}
+		// MessageSettingWindow's OK answers RETURN and its Cancel ESCAPE; DefaultPopup's CenterOK answers RETURN.
+		if(view->frontend.message_popup_shown && !view->frontend.message_settings_type.empty() && (key == VK_RETURN || key == VK_ESCAPE)) {
+			view->activate_ui({key == VK_RETURN ? preview_ui_action::message_settings_ok : preview_ui_action::message_settings_cancel});
+			return 0;
+		}
+		if(view->frontend.message_popup_shown && key == VK_RETURN) {
+			view->activate_ui({preview_ui_action::message_popup_ok});
+			return 0;
+		}
+		// EU4's main menu answers only its own buttons: no panning, zooming, map modes or debug keys.
+		if(view->frontend.in_main_menu() && key != VK_ESCAPE && key != VK_TAB && key != VK_RETURN && key != VK_F11) return 0;
 		switch(key) {
 		case VK_ESCAPE:
 			if(view->frontend.visible_management() != preview_management_page::inspector)
 				view->frontend.open_management(preview_management_page::inspector);
 			else if(view->frontend.province_open()) view->activate_ui({preview_ui_action::close});
-			else if(view->frontend.playing_country()) view->activate_ui({preview_ui_action::back});
+			else if(view->frontend.playing_country() && (view->selected_army >= 0 || !view->selected_armies.empty() || view->frontend.selected_army >= 0))
+				view->activate_ui({preview_ui_action::army_close}); // the army window (and selection) goes before the menu
+			else if(view->frontend.playing_country()) {
+				// In a campaign Escape only works the windows: with none left open it shows or hides the in-game menu (as
+				// EU4 does). Leaving the country is the menu's Exit, never Escape itself.
+				auto const& layouts = view->data.catalog.interface_layouts;
+				if(const auto layout = layouts.find("mercator_campaign"); layout != layouts.end())
+					if(const auto menu = layout->second.find(0, "ingame_menu")) { view->frontend.toggle_widget(menu); InvalidateRect(hwnd, nullptr, FALSE); }
+			}
+			else if(view->frontend.active && !view->frontend.in_main_menu() && view->frontend.point({preview_ui_action::main_menu}))
+				view->activate_ui({preview_ui_action::main_menu}); // EU4's lobby: Escape is Back
 			else view->exit = true;
 			break;
 		case VK_TAB: if(view->frontend.active) view->frontend.cycle_focus(GetKeyState(VK_SHIFT) < 0); break;
 		case VK_RETURN: if(view->frontend.active) view->activate_ui(view->frontend.focused_action()); break;
-		case VK_HOME: view->fit(); break;
+		case VK_HOME: if(!view->frontend.in_main_menu()) view->fit(); break;
 		case VK_F11: view->toggle_fullscreen(); break;
 		case VK_F2: view->choose_map_mode(); break;
 		case VK_LEFT: view->pan(-.05f, 0); break;
@@ -4556,11 +6979,12 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 		case VK_DOWN: view->pan(0, .05f); break;
 		case VK_SPACE:
 			if(key && (value & (LPARAM(1) << 30))) break;
+			if(view->frontend.active && !view->frontend.playing_country()) break; // EU4's menu and lobby keep time still
 			if(view->data.synthetic) { advance_module_day(view->state); view->update_label(); }
 			else view->use_calendar();
 			break;
-		case VK_OEM_MINUS: case VK_SUBTRACT: if(!view->data.synthetic) view->change_speed(-1); break;
-		case VK_OEM_PLUS: case VK_ADD: if(!view->data.synthetic) view->change_speed(1); break;
+		case VK_OEM_MINUS: case VK_SUBTRACT: if(!view->data.synthetic && (!view->frontend.active || view->frontend.playing_country())) view->change_speed(-1); break;
+		case VK_OEM_PLUS: case VK_ADD: if(!view->data.synthetic && (!view->frontend.active || view->frontend.playing_country())) view->change_speed(1); break;
 		case 'B': view->outlines = !view->outlines; break;
 		case 'I': view->toggle_country_panel(); break;
 		case 'G': view->raised_terrain = !view->raised_terrain; break;
@@ -4582,6 +7006,7 @@ LRESULT CALLBACK preview_proc(HWND hwnd, UINT message, WPARAM key, LPARAM value)
 }
 
 int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
+	preview_sampler::install_crash_report();
 	const auto command = std::wstring_view(argv[1]);
 	const bool parity = command == L"--eu4-map-parity";
 	const bool modded = command == L"--eu4-map-mod";
@@ -4653,6 +7078,315 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 
 		preview view{state, data};
 		view.frontend.active = frontend_ui;
+#ifdef MERCATOR_EU4_PREVIEW
+		// The new campaign's start (the history effects, start armies, statics, trade ...), run once before the first day; the
+		// windowed start and MERCATOR_HEADLESS both call it.
+		const auto campaign_start_setup = [&] {
+			// The start's reform check (reforms whose potential fails are dropped), before anything runs.
+			preview_assign_unknown_goods(data.catalog, 1444u); // provinces with history trade_goods = unknown
+			preview_run_history_effects(data.catalog); // add_prestige, change_estate_land_share, if blocks ... from country history
+			// The start armies again, from the force limits after the country history effects and before the province triggered
+			// modifiers: Ming's Domination autonomy (25 / 10 / 50 by region) takes its limit from 126 to 100, and the 1444 save
+			// has 74 regiments, not 94; Aragon's 1443 catalonia_area autonomy gives the saves' 19, not 21. The obsidian sources'
+			// +1 (MAY_obsidian_source) does not count: KAQ 4, KIC 5 and OTO 5 as in the 1445 save.
+			preview_aggregate_economy(data.catalog);
+			{
+				// generate_preview_armies also sets the start prestige (+-5), treasury and monarch power; keep what the history
+				// effects gave (Ming's add_prestige = 45: 50 in both saves).
+				struct kept { double prestige, treasury; std::array<double, 3> power; };
+				std::vector<kept> before;
+				for(auto const& k : data.catalog.countries) before.push_back({k.prestige, k.military.treasury, {k.military.power[0], k.military.power[1], k.military.power[2]}});
+				generate_preview_armies(data.catalog);
+				// MERCATOR_START_ARMY_DUMP=<file>: each start army's owner, province (history id) and regiment count, to compare
+				// with a 1444 save's armies.
+				if(char army_path[512] = {}; GetEnvironmentVariableA("MERCATOR_START_ARMY_DUMP", army_path, sizeof(army_path))) {
+					std::ofstream out(army_path);
+					for(auto const& a : data.catalog.armies)
+						if(!a.navy && a.owner < data.catalog.countries.size() && a.location < data.catalog.province_profiles.size())
+							out << data.catalog.countries[a.owner].tag << ' ' << data.catalog.province_profiles[a.location].original_id << ' ' << a.units.size() << '\n';
+				}
+				data.catalog.start_armies_raised = true; // trading bonuses apply from here (preview_aggregate_economy)
+				for(size_t i = 0; i < before.size() && i < data.catalog.countries.size(); ++i) {
+					auto& k = data.catalog.countries[i];
+					k.prestige = before[i].prestige; k.military.treasury = before[i].treasury;
+					for(size_t s = 0; s < 3; ++s) k.military.power[s] = before[i].power[s];
+				}
+				// +2 prestige for each accepted culture the history adds (inferred from the 1444 save, two days in: of the
+				// countries whose history adds one, 52 of 53 start at +2 over the +-5, and 11 of 13 with two at +4, Toulouse's
+				// add_accepted_culture of its own primary culture included; the effect's engine code is not traced).
+				for(auto& k : data.catalog.countries) k.prestige += 2.0 * k.history_accepted_cultures;
+				// The setup's two month updates (FUN_140773b20 runs FUN_14075d690 twice; the country part FUN_1402f36c0) also
+				// add monthly_splendor under Mandate of Heaven, as preview_splendor_month does: the 1444 save, two days in, holds
+				// 2 for 646 countries (base_values 1, twice).
+				for(int month = 0; month < 2; ++month) preview_splendor_month(data.catalog);
+			}
+			preview_triggered_modifiers_month(data.catalog); // province triggered modifiers in force at the start
+			preview_start_union_rulers(data.catalog); // personal union juniors share the senior's ruler
+			preview_start_validate_reforms(data.catalog);
+			preview_sync_estate_modifiers(data.catalog);
+			preview_apply_prestige_and_marriages(data.catalog); // the level-scaled statics (devotion, legitimacy ...) at the start
+			preview_apply_level_modifiers(data.catalog);
+			preview_aggregate_economy(data.catalog);
+			preview_refresh_trade(data.catalog); // trade from the start's goods (import's was before the start adjustments)
+			preview_ai_merchants(data.catalog, data.catalog.player, true); // the start's merchants, placed at once
+			// Two tradition months before the first day: the 1444.11.13 save (two days in, no month tick yet) has every start
+			// tradition two fixed-point steps down (5 -> 4.960, 11 -> 10.910) and the 1445.2.2 save five (4.900, 10.775).
+			// eu4.exe's setup runs the per-country monthly update (FUN_1402f36c0) from FUN_14075d690; the count of two is read
+			// from the saves (inferred), the step itself is traced (preview_tradition_month).
+			for(auto& k : data.catalog.countries) if(k.owned) { preview_tradition_month(k); preview_tradition_month(k); }
+			preview_aggregate_economy(data.catalog); // with the node powers the merchant republic bonus uses
+		};
+		const auto start_tag_campaign = [&](bool focus_capital) {
+			// MERCATOR_START_TAG=<TAG>: start the campaign as that country, paused on the start date, as EU4's -start_tag does
+			// (UI verification sessions, tools/eu4_ui/ui_session.ps1).
+			if(char tag[16] = {}; GetEnvironmentVariableA("MERCATOR_START_TAG", tag, sizeof(tag))) {
+				if(const auto found = data.catalog.tag_index.find(tag); found != data.catalog.tag_index.end() && found->second < data.catalog.countries.size()) {
+					view.choose_country(found->second, focus_capital);
+					view.activate_ui({preview_ui_action::campaign});
+				} else std::fprintf(stderr, "MERCATOR_START_TAG: no country %s\n", tag);
+			}
+		};
+		// MERCATOR_CLOCK_PROFILE's days at full speed (below), windowed or headless.
+		const auto run_clock_days = [&](char const* days_text) {
+			preview_clock_profile::on = true;
+			preview_trigger_profile_on = std::getenv("MERCATOR_TRIGGER_PROFILE") != nullptr; // per-trigger self times (slows the run)
+			const auto before = state.current_date;
+			const auto wall = std::chrono::steady_clock::now();
+			// CPU time of this thread: steadier than wall time while other programs load the machine.
+			const auto thread_cpu_ms = [] {
+				FILETIME created{}, exited{}, kernel{}, user{};
+				GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user);
+				const auto ms = [](FILETIME t) { return double((uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime) / 10000.0; };
+				return ms(kernel) + ms(user);
+			};
+			const double cpu_before = thread_cpu_ms();
+			view.clock.set_speed(preview_clock::max_speed);
+			view.clock.pause(false);
+			// MERCATOR_YEAR_LOG=<file>: one line per game year (each 1 January) for long runs, to spot what runs away or stalls
+			// and to compare a game's course with EU4's (tools/eu4_parity/compare_systems.py). Columns: year, wars active,
+			// wars started that year, countries owned, alliances, total treasury, total development, land regiments, total
+			// land force limit, countries over their force limit, decisions taken that year, non-finite treasuries, seconds.
+			std::FILE* year_log = nullptr;
+			if(char path[512] = {}; GetEnvironmentVariableA("MERCATOR_YEAR_LOG", path, sizeof(path))) {
+				year_log = std::fopen(path, "w");
+				if(year_log) std::fprintf(year_log, "year wars wars_started owned alliances treasury development regiments force_limit over_limit decisions bad_treasury seconds\n");
+			}
+			auto year_of = [&] { return (data.catalog.start_days + int(data.catalog.today)) / 365; };
+			int logged_year = year_of();
+			std::vector<char> held_land; // MERCATOR_WAR_LOG: who held land at the last year's end
+			std::set<std::wstring> wars_seen;
+			for(auto const& w : data.catalog.wars) wars_seen.insert(w.name);
+			size_t wars_started = 0, decisions_before = data.catalog.decisions_taken.size();
+			auto year_wall = std::chrono::steady_clock::now();
+			auto write_year = [&](int year) {
+				if(!year_log) return;
+				auto const& cat = data.catalog;
+				size_t owned = 0, alliances = 0, over = 0, bad = 0;
+				double treasury = 0, force_limit = 0;
+				std::vector<size_t> regiments(cat.countries.size());
+				for(auto const& army : cat.armies) if(!army.navy && army.owner < regiments.size()) regiments[army.owner] += army.units.size();
+				size_t regiment_total = 0;
+				for(unsigned id = 1; id < cat.countries.size(); ++id) {
+					auto const& k = cat.countries[id];
+					if(!k.owned) continue;
+					++owned;
+					alliances += k.allies.size();
+					if(!std::isfinite(k.military.treasury)) ++bad; else treasury += k.military.treasury;
+					force_limit += k.economy.land_force_limit;
+					regiment_total += regiments[id];
+					if(double(regiments[id]) > k.economy.land_force_limit + 0.5) ++over;
+				}
+				// MERCATOR_LEDGER_LOG=<file>: each year, every country's income and expenses over the year just ended (the
+				// ledger slots' change since the last line, as EU4's lastyearincome / lastyearexpense hold them), its treasury,
+				// regiments and land force limit: "year TAG treasury regiments force_limit | <19 income> | <38 expense>".
+				if(static std::FILE* ledger_log = [] { char p[520] = {}; return GetEnvironmentVariableA("MERCATOR_LEDGER_LOG", p, 512) ? std::fopen(p, "w") : nullptr; }(); ledger_log) {
+					static std::vector<std::pair<std::array<double, 19>, std::array<double, 38>>> last;
+					last.resize(cat.countries.size());
+					for(unsigned id = 1; id < cat.countries.size(); ++id) {
+						auto const& m = cat.countries[id].military;
+						if(cat.countries[id].owned) {
+							std::fprintf(ledger_log, "%d %s %.1f %zu %.1f |", year, cat.countries[id].tag.c_str(), m.treasury, regiments[id], cat.countries[id].economy.land_force_limit);
+							for(size_t i = 0; i < m.income_book.size() && i < 19; ++i) std::fprintf(ledger_log, " %.2f", m.income_book[i] - last[id].first[i]);
+							std::fprintf(ledger_log, " |");
+							for(size_t i = 0; i < m.expense_book.size() && i < 38; ++i) std::fprintf(ledger_log, " %.2f", m.expense_book[i] - last[id].second[i]);
+							std::fputc('\n', ledger_log);
+						}
+						for(size_t i = 0; i < m.income_book.size() && i < 19; ++i) last[id].first[i] = m.income_book[i];
+						for(size_t i = 0; i < m.expense_book.size() && i < 38; ++i) last[id].second[i] = m.expense_book[i];
+					}
+					std::fflush(ledger_log);
+				}
+				// MERCATOR_CLAIM_DEBUG: countries by force limit less regiments (0 .. 5, 6 and more), against the saves' spread.
+				if(static const bool gap_debug = std::getenv("MERCATOR_CLAIM_DEBUG") != nullptr; gap_debug) {
+					size_t gaps[7] = {};
+					for(unsigned id = 1; id < cat.countries.size(); ++id)
+						if(cat.countries[id].owned)
+							++gaps[size_t(std::clamp(cat.countries[id].economy.land_force_limit - double(regiments[id]), 0.0, 6.0))];
+					std::fprintf(stderr, "gap %d %zu %zu %zu %zu %zu %zu %zu\n", year, gaps[0], gaps[1], gaps[2], gaps[3], gaps[4], gaps[5], gaps[6]);
+				}
+				int64_t development = 0;
+				for(size_t p = 1; p < cat.owners.size() && p < cat.development.size(); ++p) if(cat.owners[p]) development += cat.development[p];
+				// MERCATOR_WAR_LOG: the countries that held land a year ago and hold none now.
+				if(std::FILE* log = preview_war_log()) {
+					std::vector<char> holds(cat.countries.size(), 0);
+					for(size_t p = 1; p < cat.owners.size(); ++p) if(cat.owners[p] && cat.owners[p] < holds.size()) holds[cat.owners[p]] = 1;
+					if(held_land.size() == holds.size())
+						for(size_t id = 1; id < holds.size(); ++id) if(held_land[id] && !holds[id]) std::fprintf(log, "gone %d %s\n", year, cat.countries[id].tag.c_str());
+					held_land = std::move(holds);
+					std::fflush(log);
+				}
+				const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - year_wall).count();
+				std::fprintf(year_log, "%d %zu %zu %zu %zu %.1f %lld %zu %.1f %zu %zu %zu %.2f\n", year, cat.wars.size(), wars_started, owned, alliances / 2,
+					treasury, (long long)development, regiment_total, force_limit, over, cat.decisions_taken.size() - decisions_before, bad, seconds);
+				std::fflush(year_log);
+				// <year log>.low: the country with the lowest treasury, with its cumulative income and expense books (the
+				// ledger slots), to find what drains a treasury.
+				if(static std::FILE* low = [&] { char p2[520] = {}; GetEnvironmentVariableA("MERCATOR_YEAR_LOG", p2, 512); return std::fopen((std::string(p2) + ".low").c_str(), "w"); }(); low) {
+					unsigned worst = 0;
+					for(unsigned id = 1; id < cat.countries.size(); ++id)
+						if(cat.countries[id].owned && (!worst || cat.countries[id].military.treasury < cat.countries[worst].military.treasury)) worst = id;
+					if(worst) {
+						auto const& k = cat.countries[worst];
+						std::fprintf(low, "%d %s %.1f |", year, k.tag.c_str(), k.military.treasury);
+						for(const double v : k.military.income_book) std::fprintf(low, " %.1f", v);
+						std::fprintf(low, " |");
+						for(const double v : k.military.expense_book) std::fprintf(low, " %.1f", v);
+						std::fputc(10, low);
+						std::fflush(low);
+					}
+				}
+				wars_started = 0;
+				decisions_before = cat.decisions_taken.size();
+				year_wall = std::chrono::steady_clock::now();
+			};
+			// MERCATOR_CAMPAIGN_ROUNDTRIP=<day>: capture the campaign (preview::capture_campaign) when the run reaches that many
+			// days, finish the run, then replace the campaign with the capture (replace_campaign) and run the same days again.
+			// Both ends print "campaign digest" (preview_campaign_digest); equal digests show the capture holds everything the
+			// days depend on. The direct run's state dump goes to <MERCATOR_STATE_DUMP>.direct.
+			const int roundtrip_day = [] { char t[16] = {}; return GetEnvironmentVariableA("MERCATOR_CAMPAIGN_ROUNDTRIP", t, sizeof(t)) ? std::atoi(t) : -1; }();
+			std::optional<preview_campaign_capture> roundtrip;
+			bool roundtrip_taken = false;
+			const auto end_day = before.value + std::atoi(days_text);
+			// One update_calendar can run several days at the maximum speed, so without a stop day a run sometimes ended a day
+			// late (1101 of 1100 days in 2 of 6 runs, which looked like nondeterminism). The day loop stops at end_day exactly.
+			view.sim_stop_day = int(end_day);
+			const auto digest = [&] {
+				std::array<std::mt19937, 8> dice;
+				const auto streams = view.campaign_dice();
+				for(size_t k = 0; k < dice.size(); ++k) dice[k] = *streams[k];
+				return preview_campaign_digest(data.catalog, dice);
+			};
+			for(int pass = 0; pass < 2; ++pass) {
+			if(pass == 1) {
+				if(!roundtrip) break;
+				std::fprintf(stderr, "campaign digest direct %016llx at day %u\n", (unsigned long long)digest(), unsigned(state.current_date.value));
+				if(char state_path[512] = {}; GetEnvironmentVariableA("MERCATOR_STATE_DUMP", state_path, sizeof(state_path)))
+					view.write_state_dump((std::string(state_path) + ".direct").c_str());
+				const auto replaced = view.replace_campaign(std::move(*roundtrip));
+				roundtrip.reset();
+				if(!replaced.empty()) { std::fprintf(stderr, "campaign round trip: %s\n", replaced.c_str()); break; }
+				std::fprintf(stderr, "campaign round trip: resumed at day %u\n", unsigned(state.current_date.value));
+				view.clock.set_speed(preview_clock::max_speed);
+				view.clock.pause(false);
+			}
+			while(state.current_date.value < end_day && view.clock.running) {
+				if(roundtrip_day >= 0 && !roundtrip_taken && state.current_date.value >= before.value + unsigned(roundtrip_day)) {
+					roundtrip = view.capture_campaign();
+					roundtrip_taken = true;
+					std::fprintf(stderr, "campaign round trip: captured at day %u (tick %llu)\n", unsigned(state.current_date.value), (unsigned long long)roundtrip->tick);
+				}
+				if(roundtrip_taken) std::fprintf(stderr, "campaign day %u %016llx\n", unsigned(state.current_date.value), (unsigned long long)digest());
+				view.update_calendar(preview_clock::duration::zero());
+				// The day's map updates (glTexSubImage2D on every owner or controller change) are queued in the driver and released
+				// only once it is handed them: with no frames drawn here, flush them each day, or the queue grows ~100 MB a year.
+				if(view.hwnd) glFlush(); // no queue without a window (MERCATOR_HEADLESS)
+				if(!year_log) continue;
+				for(auto const& w : data.catalog.wars) if(wars_seen.insert(w.name).second) ++wars_started;
+				if(const int y = year_of(); y != logged_year) { write_year(y); logged_year = y; }
+			}
+			}
+			if(roundtrip_taken) std::fprintf(stderr, "campaign digest replay %016llx at day %u\n", (unsigned long long)digest(), unsigned(state.current_date.value));
+			if(year_log) std::fclose(year_log);
+			const double total = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wall).count();
+			const double cpu_total = thread_cpu_ms() - cpu_before;
+			std::vector<std::pair<double, std::string>> rows;
+			for(auto const& [name, ms] : preview_clock_profile::ms) rows.emplace_back(ms, name);
+			std::ranges::sort(rows, std::greater{});
+			std::fprintf(stderr, "clock profile: %d days, %.0f ms wall, %.0f ms main-thread CPU\n", int(state.current_date.value - before.value), total, cpu_total);
+			for(auto const& [ms, name] : rows) std::fprintf(stderr, "%10.1f ms  %s\n", ms, name.c_str());
+			preview_clock_profile::on = false;
+			preview_trigger_profile_on = false;
+			// MERCATOR_STATE_DUMP=<file>: each country's state after the run (treasury, stability, prestige, flags, modifiers,
+			// privileges, crown land, decisions taken), to check that a speed-up leaves the results unchanged.
+			if(char state_path[512] = {}; GetEnvironmentVariableA("MERCATOR_STATE_DUMP", state_path, sizeof(state_path))) {
+				view.write_state_dump(state_path);
+			}
+			// MERCATOR_MANPOWER_DUMP=<file>: each country's max manpower and max sailors after the run (tab-separated, with a
+			// header, as the start economy dump), to compare caps after start events such as Bohemia's devastation.
+			if(char mp_path[512] = {}; GetEnvironmentVariableA("MERCATOR_MANPOWER_DUMP", mp_path, sizeof(mp_path))) {
+				std::ofstream out(mp_path);
+				out << "tag\tmax_manpower\tmax_sailors\n";
+				for(auto const& k : data.catalog.countries)
+					if(k.owned) out << k.tag << '\t' << k.economy.max_manpower << '\t' << k.economy.max_sailors << '\n';
+				// Then each owned province: "p <id> <owner> <men> <autonomy> <local_manpower_modifier> <culture> <cores>".
+				auto const& c = data.catalog;
+				for(size_t q = 1; q < c.owners.size() && q < c.province_profiles.size(); ++q) {
+					const unsigned owner = c.owners[q];
+					if(!owner || owner >= c.countries.size()) continue;
+					auto const& pr = c.province_profiles[q];
+					out << "p " << pr.original_id << ' ' << c.countries[owner].tag << ' ' << (q < c.province_manpower.size() ? c.province_manpower[q] : 0.0) << ' '
+						<< pr.local_autonomy << ' ' << (q < c.province_local_manpower.size() ? c.province_local_manpower[q] : 0.0) << ' ' << pr.culture_key << ' ';
+					for(const auto core : pr.core_countries) if(core < c.countries.size()) out << c.countries[core].tag << ',';
+					out << '\n';
+				}
+			}
+			std::vector<std::tuple<double, uint64_t, std::string>> keys;
+			for(auto const& [key, entry] : preview_trigger_profile) keys.emplace_back(entry.first, entry.second, key);
+			std::ranges::sort(keys, std::greater{});
+			for(size_t i = 0; i < keys.size() && i < 40; ++i)
+				std::fprintf(stderr, "trigger %10.1f ms %10llu calls  %s\n", std::get<0>(keys[i]), (unsigned long long)std::get<1>(keys[i]), std::get<2>(keys[i]).c_str());
+		};
+		const auto write_units_dump = [&] {
+		// MERCATOR_UNITS_DUMP=<file>: every country's land regiments and ships (after MERCATOR_CLOCK_PROFILE's days), then its
+		// infantry, cavalry and artillery regiments, military technology and chosen units, for comparing the AI's recruiting
+		// and army mix with a save: "TAG regiments ships infantry cavalry artillery mil_tech <infantry> <cavalry> <artillery>".
+		if(char units_path[512] = {}; GetEnvironmentVariableA("MERCATOR_UNITS_DUMP", units_path, sizeof(units_path))) {
+			std::ofstream units(units_path);
+			std::vector<std::array<size_t, 5>> count(data.catalog.countries.size(), {0, 0, 0, 0, 0});
+			for(auto const& army : data.catalog.armies) {
+				if(army.owner >= count.size()) continue;
+				count[army.owner][army.navy ? 1 : 0] += army.units.size();
+				if(!army.navy)
+					for(auto const& u : army.units) {
+						auto const& kind = data.catalog.unit_types[u.type].kind;
+						++count[army.owner][kind == "cavalry" ? 3 : kind == "artillery" ? 4 : 2];
+					}
+			}
+			for(size_t id = 1; id < data.catalog.countries.size(); ++id) {
+				auto const& k = data.catalog.countries[id];
+				if(!k.owned) continue;
+				units << k.tag;
+				for(const size_t n : count[id]) units << " " << n;
+				units << " " << k.tech[2];
+				for(size_t kind = 0; kind < 3; ++kind) units << " " << (k.unit_keys[kind].empty() ? "-" : k.unit_keys[kind]);
+				units << "\n";
+			}
+		}
+		};
+		// MERCATOR_HEADLESS=1 (with --eu4-map-ui): the campaign without a window or OpenGL, for dedicated hosts and tools
+		// (Harbor #229-#231). The same start as the windowed one (campaign_start_setup, MERCATOR_START_TAG without moving
+		// the camera), then MERCATOR_CLOCK_PROFILE's days and its dumps; map updates are dropped (apply_ownership_views).
+		if(GetEnvironmentVariableW(L"MERCATOR_HEADLESS", nullptr, 0) > 0) {
+			if(!eu4 || !frontend_ui) throw std::runtime_error("MERCATOR_HEADLESS needs --eu4-map-ui");
+			campaign_start_setup();
+			start_tag_campaign(false);
+			if(char days_text[16] = {}; GetEnvironmentVariableA("MERCATOR_CLOCK_PROFILE", days_text, sizeof(days_text))) run_clock_days(days_text);
+			write_units_dump();
+			return 0;
+		}
+#endif
+		// A launch with no capture opens on EU4's main menu; captures and tests start in the country selection.
+		if(frontend_ui && !verify) view.open_main_menu();
 		wchar_t refraction_setting[2]{};
 		if(eu4 && GetEnvironmentVariableW(L"MERCATOR_WATER_REFRACTION", refraction_setting, 2) == 1) {
 			view.refraction.source_shading = refraction_setting[0] == L'2';
@@ -4700,9 +7434,23 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			std::unique_ptr<wchar_t, decltype(&std::free)> configured(configured_data, std::free);
 			const std::filesystem::path folder(configured.get());
 			std::error_code error;
-			if(folder.is_absolute() && std::filesystem::is_directory(folder, error))
+			if(folder.is_absolute() && std::filesystem::is_directory(folder, error)) {
 				view.preview_save = folder / L"world-preview.state";
+				view.graphics_settings_path = folder / L"mercator_settings.txt";
+			}
 		}
+		// Graphics settings: MERCATOR_DATA_DIR's mercator_settings.txt when set, else the user's settings folder.
+		if(view.graphics_settings_path.empty())
+			view.graphics_settings_path = std::filesystem::path(simple_fs::get_full_name(simple_fs::get_or_create_settings_directory())) / L"mercator_settings.txt";
+		view.graphics = preview_read_graphics_settings(view.graphics_settings_path);
+		// The player's saved message settings replace messagetypes.txt's for their types.
+		for(auto const& [type, flags] : view.graphics.messages)
+			if(const auto found = data.catalog.message_types.find(type); found != data.catalog.message_types.end()) {
+				auto& t = found->second;
+				t.log = flags[0]; t.popup = flags[1]; t.onmap = flags[2]; t.pause = flags[3]; t.map_icon = flags[4];
+			}
+		preview_apply_graphics_override(view.graphics, std::getenv("MERCATOR_MODEL_SHADOWS"));
+		view.frontend.shadows_on = view.graphics.shadows;
 		state.win_ptr = std::make_unique<window::window_data_impl>();
 		WNDCLASSW cls{};
 		cls.style = CS_OWNDC;
@@ -4739,7 +7487,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			view.controls.set_font(view.panel);
 		}
 		view.resize_client();
-		view.markers = eu4 && !verify;
+		// Mercator's own capital dots (draw_markers) are a diagnostic: EU4 draws nothing like them, so they start off.
+		view.markers = false;
 		if(view.controls.markers) SendMessageW(view.controls.markers, BM_SETCHECK, view.markers ? BST_CHECKED : BST_UNCHECKED, 0);
 		// EU4 always shows cities, forts, armies and their flags; the live window starts with them on (tests set their own).
 		view.sites = eu4 && !verify;
@@ -4898,304 +7647,11 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		const auto ready = std::chrono::steady_clock::now();
 #ifdef MERCATOR_EU4_PREVIEW
 		if(frontend_ui) {
-			// The start's reform check (reforms whose potential fails are dropped), before anything runs.
-			preview_assign_unknown_goods(data.catalog, 1444u); // provinces with history trade_goods = unknown
-			preview_run_history_effects(data.catalog); // add_prestige, change_estate_land_share, if blocks ... from country history
-			// The start armies again, from the force limits after the country history effects and before the province triggered
-			// modifiers: Ming's Domination autonomy (25 / 10 / 50 by region) takes its limit from 126 to 100, and the 1444 save
-			// has 74 regiments, not 94; Aragon's 1443 catalonia_area autonomy gives the saves' 19, not 21. The obsidian sources'
-			// +1 (MAY_obsidian_source) does not count: KAQ 4, KIC 5 and OTO 5 as in the 1445 save.
-			preview_aggregate_economy(data.catalog);
-			{
-				// generate_preview_armies also sets the start prestige (+-5), treasury and monarch power; keep what the history
-				// effects gave (Ming's add_prestige = 45: 50 in both saves).
-				struct kept { double prestige, treasury; std::array<double, 3> power; };
-				std::vector<kept> before;
-				for(auto const& k : data.catalog.countries) before.push_back({k.prestige, k.military.treasury, {k.military.power[0], k.military.power[1], k.military.power[2]}});
-				generate_preview_armies(data.catalog);
-				data.catalog.start_armies_raised = true; // trading bonuses apply from here (preview_aggregate_economy)
-				for(size_t i = 0; i < before.size() && i < data.catalog.countries.size(); ++i) {
-					auto& k = data.catalog.countries[i];
-					k.prestige = before[i].prestige; k.military.treasury = before[i].treasury;
-					for(size_t s = 0; s < 3; ++s) k.military.power[s] = before[i].power[s];
-				}
-				// +2 prestige for each accepted culture the history adds (inferred from the 1444 save, two days in: of the
-				// countries whose history adds one, 52 of 53 start at +2 over the +-5, and 11 of 13 with two at +4, Toulouse's
-				// add_accepted_culture of its own primary culture included; the effect's engine code is not traced).
-				for(auto& k : data.catalog.countries) k.prestige += 2.0 * k.history_accepted_cultures;
-				// The setup's two month updates (FUN_140773b20 runs FUN_14075d690 twice; the country part FUN_1402f36c0) also
-				// add monthly_splendor under Mandate of Heaven, as preview_splendor_month does: the 1444 save, two days in, holds
-				// 2 for 646 countries (base_values 1, twice).
-				for(int month = 0; month < 2; ++month) preview_splendor_month(data.catalog);
-			}
-			preview_triggered_modifiers_month(data.catalog); // province triggered modifiers in force at the start
-			preview_start_union_rulers(data.catalog); // personal union juniors share the senior's ruler
-			preview_start_validate_reforms(data.catalog);
-			preview_sync_estate_modifiers(data.catalog);
-			preview_apply_prestige_and_marriages(data.catalog); // the level-scaled statics (devotion, legitimacy ...) at the start
-			preview_apply_level_modifiers(data.catalog);
-			preview_aggregate_economy(data.catalog);
-			preview_refresh_trade(data.catalog); // trade from the start's goods (import's was before the start adjustments)
-			preview_ai_merchants(data.catalog, data.catalog.player, true); // the start's merchants, placed at once
-			// Two tradition months before the first day: the 1444.11.13 save (two days in, no month tick yet) has every start
-			// tradition two fixed-point steps down (5 -> 4.960, 11 -> 10.910) and the 1445.2.2 save five (4.900, 10.775).
-			// eu4.exe's setup runs the per-country monthly update (FUN_1402f36c0) from FUN_14075d690; the count of two is read
-			// from the saves (inferred), the step itself is traced (preview_tradition_month).
-			for(auto& k : data.catalog.countries) if(k.owned) { preview_tradition_month(k); preview_tradition_month(k); }
-			preview_aggregate_economy(data.catalog); // with the node powers the merchant republic bonus uses
-			// MERCATOR_START_TAG=<TAG>: start the campaign as that country, paused on the start date, as EU4's -start_tag does
-			// (UI verification sessions, tools/eu4_ui/ui_session.ps1).
-			if(char tag[16] = {}; GetEnvironmentVariableA("MERCATOR_START_TAG", tag, sizeof(tag))) {
-				if(const auto found = data.catalog.tag_index.find(tag); found != data.catalog.tag_index.end() && found->second < data.catalog.countries.size()) {
-					view.choose_country(found->second);
-					view.activate_ui({preview_ui_action::campaign});
-				} else std::fprintf(stderr, "MERCATOR_START_TAG: no country %s\n", tag);
-			}
+			campaign_start_setup();
+			start_tag_campaign(true);
 			// MERCATOR_CLOCK_PROFILE=<days>: run that many days through update_calendar at full speed and write the time each step
 			// took (milliseconds, totals) to stderr.
-			if(char days_text[16] = {}; GetEnvironmentVariableA("MERCATOR_CLOCK_PROFILE", days_text, sizeof(days_text))) {
-				preview_clock_profile::on = true;
-				preview_trigger_profile_on = std::getenv("MERCATOR_TRIGGER_PROFILE") != nullptr; // per-trigger self times (slows the run)
-				const auto before = state.current_date;
-				const auto wall = std::chrono::steady_clock::now();
-				// CPU time of this thread: steadier than wall time while other programs load the machine.
-				const auto thread_cpu_ms = [] {
-					FILETIME created{}, exited{}, kernel{}, user{};
-					GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user);
-					const auto ms = [](FILETIME t) { return double((uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime) / 10000.0; };
-					return ms(kernel) + ms(user);
-				};
-				const double cpu_before = thread_cpu_ms();
-				view.clock.set_speed(preview_clock::max_speed);
-				view.clock.pause(false);
-				// MERCATOR_YEAR_LOG=<file>: one line per game year (each 1 January) for long runs, to spot what runs away or stalls
-				// and to compare a game's course with EU4's (tools/eu4_parity/compare_systems.py). Columns: year, wars active,
-				// wars started that year, countries owned, alliances, total treasury, total development, land regiments, total
-				// land force limit, countries over their force limit, decisions taken that year, non-finite treasuries, seconds.
-				std::FILE* year_log = nullptr;
-				if(char path[512] = {}; GetEnvironmentVariableA("MERCATOR_YEAR_LOG", path, sizeof(path))) {
-					year_log = std::fopen(path, "w");
-					if(year_log) std::fprintf(year_log, "year wars wars_started owned alliances treasury development regiments force_limit over_limit decisions bad_treasury seconds\n");
-				}
-				auto year_of = [&] { return (data.catalog.start_days + int(data.catalog.today)) / 365; };
-				int logged_year = year_of();
-				std::vector<char> held_land; // MERCATOR_WAR_LOG: who held land at the last year's end
-				std::set<std::wstring> wars_seen;
-				for(auto const& w : data.catalog.wars) wars_seen.insert(w.name);
-				size_t wars_started = 0, decisions_before = data.catalog.decisions_taken.size();
-				auto year_wall = std::chrono::steady_clock::now();
-				auto write_year = [&](int year) {
-					if(!year_log) return;
-					auto const& cat = data.catalog;
-					size_t owned = 0, alliances = 0, over = 0, bad = 0;
-					double treasury = 0, force_limit = 0;
-					std::vector<size_t> regiments(cat.countries.size());
-					for(auto const& army : cat.armies) if(!army.navy && army.owner < regiments.size()) regiments[army.owner] += army.units.size();
-					size_t regiment_total = 0;
-					for(unsigned id = 1; id < cat.countries.size(); ++id) {
-						auto const& k = cat.countries[id];
-						if(!k.owned) continue;
-						++owned;
-						alliances += k.allies.size();
-						if(!std::isfinite(k.military.treasury)) ++bad; else treasury += k.military.treasury;
-						force_limit += k.economy.land_force_limit;
-						regiment_total += regiments[id];
-						if(double(regiments[id]) > k.economy.land_force_limit + 0.5) ++over;
-					}
-					// MERCATOR_LEDGER_LOG=<file>: each year, every country's income and expenses over the year just ended (the
-					// ledger slots' change since the last line, as EU4's lastyearincome / lastyearexpense hold them), its treasury,
-					// regiments and land force limit: "year TAG treasury regiments force_limit | <19 income> | <38 expense>".
-					if(static std::FILE* ledger_log = [] { char p[520] = {}; return GetEnvironmentVariableA("MERCATOR_LEDGER_LOG", p, 512) ? std::fopen(p, "w") : nullptr; }(); ledger_log) {
-						static std::vector<std::pair<std::array<double, 19>, std::array<double, 38>>> last;
-						last.resize(cat.countries.size());
-						for(unsigned id = 1; id < cat.countries.size(); ++id) {
-							auto const& m = cat.countries[id].military;
-							if(cat.countries[id].owned) {
-								std::fprintf(ledger_log, "%d %s %.1f %zu %.1f |", year, cat.countries[id].tag.c_str(), m.treasury, regiments[id], cat.countries[id].economy.land_force_limit);
-								for(size_t i = 0; i < m.income_book.size() && i < 19; ++i) std::fprintf(ledger_log, " %.2f", m.income_book[i] - last[id].first[i]);
-								std::fprintf(ledger_log, " |");
-								for(size_t i = 0; i < m.expense_book.size() && i < 38; ++i) std::fprintf(ledger_log, " %.2f", m.expense_book[i] - last[id].second[i]);
-								std::fputc('\n', ledger_log);
-							}
-							for(size_t i = 0; i < m.income_book.size() && i < 19; ++i) last[id].first[i] = m.income_book[i];
-							for(size_t i = 0; i < m.expense_book.size() && i < 38; ++i) last[id].second[i] = m.expense_book[i];
-						}
-						std::fflush(ledger_log);
-					}
-					// MERCATOR_CLAIM_DEBUG: countries by force limit less regiments (0 .. 5, 6 and more), against the saves' spread.
-					if(static const bool gap_debug = std::getenv("MERCATOR_CLAIM_DEBUG") != nullptr; gap_debug) {
-						size_t gaps[7] = {};
-						for(unsigned id = 1; id < cat.countries.size(); ++id)
-							if(cat.countries[id].owned)
-								++gaps[size_t(std::clamp(cat.countries[id].economy.land_force_limit - double(regiments[id]), 0.0, 6.0))];
-						std::fprintf(stderr, "gap %d %zu %zu %zu %zu %zu %zu %zu\n", year, gaps[0], gaps[1], gaps[2], gaps[3], gaps[4], gaps[5], gaps[6]);
-					}
-					int64_t development = 0;
-					for(size_t p = 1; p < cat.owners.size() && p < cat.development.size(); ++p) if(cat.owners[p]) development += cat.development[p];
-					// MERCATOR_WAR_LOG: the countries that held land a year ago and hold none now.
-					if(std::FILE* log = preview_war_log()) {
-						std::vector<char> holds(cat.countries.size(), 0);
-						for(size_t p = 1; p < cat.owners.size(); ++p) if(cat.owners[p] && cat.owners[p] < holds.size()) holds[cat.owners[p]] = 1;
-						if(held_land.size() == holds.size())
-							for(size_t id = 1; id < holds.size(); ++id) if(held_land[id] && !holds[id]) std::fprintf(log, "gone %d %s\n", year, cat.countries[id].tag.c_str());
-						held_land = std::move(holds);
-						std::fflush(log);
-					}
-					const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - year_wall).count();
-					std::fprintf(year_log, "%d %zu %zu %zu %zu %.1f %lld %zu %.1f %zu %zu %zu %.2f\n", year, cat.wars.size(), wars_started, owned, alliances / 2,
-						treasury, (long long)development, regiment_total, force_limit, over, cat.decisions_taken.size() - decisions_before, bad, seconds);
-					std::fflush(year_log);
-					// <year log>.low: the country with the lowest treasury, with its cumulative income and expense books (the
-					// ledger slots), to find what drains a treasury.
-					if(static std::FILE* low = [&] { char p2[520] = {}; GetEnvironmentVariableA("MERCATOR_YEAR_LOG", p2, 512); return std::fopen((std::string(p2) + ".low").c_str(), "w"); }(); low) {
-						unsigned worst = 0;
-						for(unsigned id = 1; id < cat.countries.size(); ++id)
-							if(cat.countries[id].owned && (!worst || cat.countries[id].military.treasury < cat.countries[worst].military.treasury)) worst = id;
-						if(worst) {
-							auto const& k = cat.countries[worst];
-							std::fprintf(low, "%d %s %.1f |", year, k.tag.c_str(), k.military.treasury);
-							for(const double v : k.military.income_book) std::fprintf(low, " %.1f", v);
-							std::fprintf(low, " |");
-							for(const double v : k.military.expense_book) std::fprintf(low, " %.1f", v);
-							std::fputc(10, low);
-							std::fflush(low);
-						}
-					}
-					wars_started = 0;
-					decisions_before = cat.decisions_taken.size();
-					year_wall = std::chrono::steady_clock::now();
-				};
-				while(state.current_date.value < before.value + std::atoi(days_text) && view.clock.running) {
-					view.update_calendar(preview_clock::duration::zero());
-					// The day's map updates (glTexSubImage2D on every owner or controller change) are queued in the driver and released
-					// only once it is handed them: with no frames drawn here, flush them each day, or the queue grows ~100 MB a year.
-					glFlush();
-					if(!year_log) continue;
-					for(auto const& w : data.catalog.wars) if(wars_seen.insert(w.name).second) ++wars_started;
-					if(const int y = year_of(); y != logged_year) { write_year(y); logged_year = y; }
-				}
-				if(year_log) std::fclose(year_log);
-				const double total = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wall).count();
-				const double cpu_total = thread_cpu_ms() - cpu_before;
-				std::vector<std::pair<double, std::string>> rows;
-				for(auto const& [name, ms] : preview_clock_profile::ms) rows.emplace_back(ms, name);
-				std::ranges::sort(rows, std::greater{});
-				std::fprintf(stderr, "clock profile: %d days, %.0f ms wall, %.0f ms main-thread CPU\n", int(state.current_date.value - before.value), total, cpu_total);
-				for(auto const& [ms, name] : rows) std::fprintf(stderr, "%10.1f ms  %s\n", ms, name.c_str());
-				preview_clock_profile::on = false;
-				preview_trigger_profile_on = false;
-				// MERCATOR_STATE_DUMP=<file>: each country's state after the run (treasury, stability, prestige, flags, modifiers,
-				// privileges, crown land, decisions taken), to check that a speed-up leaves the results unchanged.
-				if(char state_path[512] = {}; GetEnvironmentVariableA("MERCATOR_STATE_DUMP", state_path, sizeof(state_path))) {
-					std::ofstream dump(state_path);
-					dump.precision(17);
-					for(auto const& k : data.catalog.countries) {
-						if(!k.owned) continue;
-						std::vector<std::string> flags;
-						for(auto const& [f, day] : k.flag_dates) flags.push_back(f + "@" + std::to_string(day));
-						std::ranges::sort(flags);
-						dump << k.tag << ' ' << k.military.treasury << ' ' << k.stability << ' ' << k.prestige << ' ' << k.legitimacy << ' ' << k.crown_land;
-						for(auto const& f : flags) dump << ' ' << f;
-						for(auto const& m : k.timed_modifiers) dump << " m:" << m.name << '@' << m.until;
-						for(auto const& pk : k.privilege_keys) dump << " p:" << pk;
-						dump << '\n';
-					}
-					for(auto const& [who, which] : data.catalog.decisions_taken) dump << "decision " << who << ' ' << which << '\n';
-					dump << "pending " << data.catalog.pending_events.size() << " wars " << data.catalog.wars.size() << '\n';
-					{
-						size_t claims = 0, own = 0, dead = 0;
-						for(size_t p = 0; p < data.catalog.province_profiles.size(); ++p)
-							for(const auto c : data.catalog.province_profiles[p].claim_countries) {
-								++claims;
-								own += p < data.catalog.owners.size() && data.catalog.owners[p] == c;
-								dead += c < data.catalog.countries.size() && !data.catalog.countries[c].owned;
-							}
-						size_t missions = 0, mission_countries = 0;
-						for(auto const& k : data.catalog.countries) {
-							const auto done = size_t(std::ranges::count_if(k.missions, [](auto const& m) { return m.completed; }));
-							missions += done;
-							mission_countries += done > 0;
-						}
-						dump << "claims " << claims << " fabricated " << data.catalog.fabricated_claims.size() << " fabricating " << data.catalog.fabrications.size()
-							<< " missions_completed " << missions << " countries " << mission_countries << " own " << own << " dead " << dead << '\n';
-						for(auto const& k : data.catalog.countries) {
-							if(!k.owned || k.allies.empty()) continue;
-							dump << "allies " << k.tag;
-							for(const auto ally : k.allies) if(ally < data.catalog.countries.size()) dump << ' ' << data.catalog.countries[ally].tag;
-							dump << '\n';
-						}
-						{
-							size_t entries = 0, over25 = 0, over50 = 0;
-							double sum = 0;
-							for(auto const& k : data.catalog.countries)
-								for(auto const& op : k.opinions)
-									if(op.modifier == "aggressive_expansion" && op.value != 0) { ++entries; over25 += op.value <= -25; over50 += op.value <= -50; sum += op.value; }
-							dump << "aggressive_expansion entries " << entries << " le25 " << over25 << " le50 " << over50 << " sum " << sum << '\n';
-							std::vector<std::pair<size_t, double>> by(data.catalog.countries.size());
-							for(auto const& k : data.catalog.countries)
-								for(auto const& op : k.opinions)
-									if(op.modifier == "aggressive_expansion" && op.value != 0 && op.target < by.size()) { ++by[op.target].first; by[op.target].second += op.value; }
-							for(size_t t = 0; t < by.size(); ++t)
-								if(by[t].first) dump << "aggressive_expansion_by " << data.catalog.countries[t].tag << ' ' << by[t].first << ' ' << by[t].second << '\n';
-						}
-						{
-							size_t scores = 0, domineering = 0, subjects = 0, hostile = 0, claims_held = 0, forts_held = 0, marriages = 0, alliance_ends = 0, guarantees = 0, networks = 0, spying = 0, improving = 0, networks_20 = 0;
-							std::vector<int> building_sizes;
-							for(auto const& prof : data.catalog.province_profiles) claims_held += prof.claim_countries.size();
-							for(auto const& k : data.catalog.countries) {
-								if(!k.owned) continue;
-								hostile += k.ai_hostile.size();
-								forts_held += size_t(k.forts);
-								scores += k.ai_vassal_score.size();
-								domineering += k.ai_domineering.size();
-								subjects += k.overlord != 0;
-								marriages += k.royal_marriages.size();
-								alliance_ends += k.allies.size();
-								guarantees += k.guaranteed_by.size();
-								networks += k.spy_networks.size();
-								for(auto const& [t, v] : k.spy_networks) { networks_20 += v >= 2000; if(std::ranges::find(k.spying, t) != k.spying.end()) building_sizes.push_back(v); }
-								spying += k.spying.size();
-								improving += k.improving.size();
-							}
-							size_t scored_total = 0, scored_countries = 0, wanted_total = 0;
-							for(auto const& k : data.catalog.countries)
-								if(k.owned) { scored_total += k.ai_scored.size(); scored_countries += !k.ai_scored.empty(); wanted_total += k.ai_wanted.size(); }
-							// MERCATOR_CONQ_DUMP: each AI's wanted and scored provinces (EU4 ids) as `conq TAG id:value ...`, for the
-							// save's ai conquer_prov.
-							if(std::getenv("MERCATOR_CONQ_DUMP"))
-								for(auto const& k : data.catalog.countries) {
-									if(!k.owned || (k.ai_wanted.empty() && k.ai_scored.empty())) continue;
-									dump << "conq " << k.tag;
-									for(auto const& [p, v] : k.ai_wanted) dump << " " << data.catalog.province_profiles[p].original_id << ":" << v;
-									for(auto const& [p, v] : k.ai_scored) dump << " " << data.catalog.province_profiles[p].original_id << ":" << v;
-									dump << "\n";
-								}
-							dump << "conquer_prov " << scored_total << " countries " << scored_countries << " wanted " << wanted_total << ' ';
-							dump << "vassal_scores " << scores << " domineering " << domineering << " subjects " << subjects << " hostile " << hostile << " claims " << claims_held << " forts " << forts_held
-								<< " alliances " << alliance_ends / 2 << " royal_marriages " << marriages / 2 << " guarantees " << guarantees
-								 << " spy_networks " << networks << " at_20 " << networks_20 << " spying " << spying << " improving " << improving;
-							std::ranges::sort(building_sizes);
-							for(const int q : {1, 4, 7, 9}) if(!building_sizes.empty()) dump << " p" << q * 10 << ' ' << building_sizes[building_sizes.size() * q / 10];
-							dump << '\n';
-						}
-						// Coalitions: the members against each target, and each AI's preferred target and score (points).
-						for(auto const& k : data.catalog.countries) {
-							if(k.coalition_members.empty()) continue;
-							dump << "coalition " << k.tag;
-							for(const auto m : k.coalition_members) if(m < data.catalog.countries.size()) dump << ' ' << data.catalog.countries[m].tag;
-							dump << '\n';
-						}
-						for(auto const& k : data.catalog.countries)
-							if(k.owned && k.preferred_coalition_target && k.preferred_coalition_target < data.catalog.countries.size())
-								dump << "preferred_coalition " << k.tag << ' ' << data.catalog.countries[k.preferred_coalition_target].tag << ' ' << k.preferred_coalition_score / 1000.0 << '\n';
-					}
-				}
-				std::vector<std::tuple<double, uint64_t, std::string>> keys;
-				for(auto const& [key, entry] : preview_trigger_profile) keys.emplace_back(entry.first, entry.second, key);
-				std::ranges::sort(keys, std::greater{});
-				for(size_t i = 0; i < keys.size() && i < 40; ++i)
-					std::fprintf(stderr, "trigger %10.1f ms %10llu calls  %s\n", std::get<0>(keys[i]), (unsigned long long)std::get<1>(keys[i]), std::get<2>(keys[i]).c_str());
-			}
+			if(char days_text[16] = {}; GetEnvironmentVariableA("MERCATOR_CLOCK_PROFILE", days_text, sizeof(days_text))) run_clock_days(days_text);
 			// MERCATOR_MAP_CAPTURE=<file.bmp>: the political map with country names after MERCATOR_CLOCK_PROFILE's days, at
 			// MERCATOR_MAP_CAPTURE_SIZE (WIDTHxHEIGHT, default 2560x1280), without the interface.
 			if(wchar_t capture_path[512] = {}; GetEnvironmentVariableW(L"MERCATOR_MAP_CAPTURE", capture_path, DWORD(std::size(capture_path)))) {
@@ -5225,31 +7681,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.show_vegetation = true;
 				}
 			}
-			// MERCATOR_UNITS_DUMP=<file>: every country's land regiments and ships (after MERCATOR_CLOCK_PROFILE's days), then its
-			// infantry, cavalry and artillery regiments, military technology and chosen units, for comparing the AI's recruiting
-			// and army mix with a save: "TAG regiments ships infantry cavalry artillery mil_tech <infantry> <cavalry> <artillery>".
-			if(char units_path[512] = {}; GetEnvironmentVariableA("MERCATOR_UNITS_DUMP", units_path, sizeof(units_path))) {
-				std::ofstream units(units_path);
-				std::vector<std::array<size_t, 5>> count(data.catalog.countries.size(), {0, 0, 0, 0, 0});
-				for(auto const& army : data.catalog.armies) {
-					if(army.owner >= count.size()) continue;
-					count[army.owner][army.navy ? 1 : 0] += army.units.size();
-					if(!army.navy)
-						for(auto const& u : army.units) {
-							auto const& kind = data.catalog.unit_types[u.type].kind;
-							++count[army.owner][kind == "cavalry" ? 3 : kind == "artillery" ? 4 : 2];
-						}
-				}
-				for(size_t id = 1; id < data.catalog.countries.size(); ++id) {
-					auto const& k = data.catalog.countries[id];
-					if(!k.owned) continue;
-					units << k.tag;
-					for(const size_t n : count[id]) units << " " << n;
-					units << " " << k.tech[2];
-					for(size_t kind = 0; kind < 3; ++kind) units << " " << (k.unit_keys[kind].empty() ? "-" : k.unit_keys[kind]);
-					units << "\n";
-				}
-			}
+			write_units_dump();
 			// MERCATOR_MAP_DUMP=<file>: each province's EU4 id, area, region, superregion, continent, trade node, coastal, HRE,
 			// water and neighbours (EU4 ids), for prototyping AI scores against a save.
 			if(char map_path[512] = {}; GetEnvironmentVariableA("MERCATOR_MAP_DUMP", map_path, sizeof(map_path))) {
@@ -5834,6 +8266,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.frontend.selected_army = own_army;
 				view.frontend.invalidate();
 				snap("-panel", 900);
+				// Reorganizing (reorg_open from the unit panel): the window with the army and a new unit, after one regiment and
+				// then every infantry regiment moved across (-reorg); the armies are restored after.
+				{
+					const auto saved_armies = data.catalog.armies;
+					view.activate_ui({preview_ui_action::reorg_open, 0});
+					view.activate_ui({preview_ui_action::reorg_move, 1});
+					view.activate_ui({preview_ui_action::reorg_kind, 1});
+					view.activate_ui({preview_ui_action::reorg_move, 1001});
+					const int right = view.frontend.reorg_right;
+					study_report << "reorg open=" << view.frontend.reorg_open << " left=" << catalog.armies[size_t(own_army)].units.size() << " right="
+						<< (right >= 0 ? catalog.armies[size_t(right)].units.size() : 0) << " of " << saved_armies[size_t(own_army)].units.size() << "\n";
+					snap("-reorg", 905);
+					view.activate_ui({preview_ui_action::reorg_close});
+					data.catalog.armies = saved_armies;
+					view.frontend.invalidate();
+				}
 				// Clicking: beside the soldier selects the province it stands in; on its counter, the army. A drag box
 				// around it selects it (-box shows the box mid-drag).
 				{
@@ -5856,7 +8304,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.box_start.reset();
 					const bool box_select = std::ranges::find(view.selected_armies, own_army) != view.selected_armies.end();
 					study_report << "province_click=" << province_click << " counter_click=" << counter_click << " box_select=" << box_select <<
-						" box_armies=" << view.selected_armies.size() << std::endl;
+						" box_armies=" << view.selected_armies.size() << " select_sound=" << view.last_unit_sound << std::endl;
 					if(!province_click || !counter_click || !box_select) throw std::runtime_error("Army or province selection by click or box failed");
 					view.selected_army = own_army;
 					view.selected_armies = {own_army};
@@ -5982,16 +8430,45 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					study_report << "recruited=" << (catalog.armies[size_t(own_army)].units.size() - units_before) << " queue=" << catalog.recruitments.size() << std::endl;
 					view.frontend.selected_army = own_army;
 				}
+				// Diplomatic actions from the diplomacy view (MERCATOR_DIPLO_STUDY=1): the player's offers to Castile through the
+				// action rows (preview_ui_action::diplomatic_action), each answer written to the report.
+				if(GetEnvironmentVariableW(L"MERCATOR_DIPLO_STUDY", nullptr, 0) > 1 && view.frontend.playing_country()) {
+					const auto castile = unsigned(std::ranges::find(catalog.countries, std::string("CAS"), &preview_country::tag) - catalog.countries.begin());
+					view.frontend.open_diplomacy(castile);
+					for(const std::string_view key : {"HINT_IMPROVERELATIONS_TITLE", "ROYALMARRIAGETITLE", "ALLIANCETITLE", "ALLIANCETITLE", "BUILDSPYNETWORKTITLE", "SENDGIFTTITLE"}) {
+						const auto found = std::ranges::find(catalog.diplomatic_actions, key, &preview_diplomatic_action::key);
+						const auto index = unsigned(found - catalog.diplomatic_actions.begin()) + 1;
+						view.activate_ui({preview_ui_action::diplomatic_action, index});
+						study_report << "diplo " << key << "=" << simple_fs::native_to_utf8(view.frontend.diplomacy_message) << "\n";
+					}
+					auto const& me = catalog.countries[view.frontend.playing_country()];
+					{
+						view.frontend.invalidate();
+						view.draw();
+						const auto click = catalog.sounds.find("click");
+						std::error_code missing;
+						study_report << "sounds loaded=" << catalog.sounds.size() << " click_file=" << (click != catalog.sounds.end() && std::filesystem::is_regular_file(click->second.path, missing))
+							<< " buttons=" << view.frontend.sounded_buttons() << " declare_war_sound=" << view.frontend.click_sound_of({preview_ui_action::declare_war, 0})
+							<< " diplomatic_action_sound=" << view.frontend.click_sound_of({preview_ui_action::diplomatic_action, 1}) << "\n";
+					}
+					study_report << "diplo allies=" << me.allies.size() << " marriages=" << me.royal_marriages.size() << " improving=" << me.improving.size()
+						<< " spying=" << me.spying.size() << "\n";
+				}
 				// Declare War from the diplomacy view (MERCATOR_DECLARE_STUDY=1): refused on the first day, accepted after 31.
 				if(GetEnvironmentVariableW(L"MERCATOR_DECLARE_STUDY", nullptr, 0) > 1 && view.frontend.playing_country()) {
 					const auto castile = unsigned(std::ranges::find(catalog.countries, std::string("CAS"), &preview_country::tag) - catalog.countries.begin());
 					view.frontend.open_diplomacy(castile);
 					const auto wars_before = catalog.wars.size();
+					view.refresh_state_sounds();
+					view.last_state_sound.clear();
 					view.activate_ui({preview_ui_action::declare_war, 0});
 					study_report << "declare_day0=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
 					view.state.current_date = sys::date(preview_day(view.state.current_date.value + 30));
 					view.activate_ui({preview_ui_action::declare_war, 0});
-					study_report << "declare_day31=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " wars=" << (catalog.wars.size() - wars_before) << "\n";
+					view.refresh_state_sounds();
+					study_report << "declare_day31=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " wars=" << (catalog.wars.size() - wars_before)
+						<< " sound=" << view.last_state_sound << "\n";
+					view.last_state_sound.clear();
 					view.activate_ui({preview_ui_action::declare_war, 0});
 					study_report << "declare_again=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
 					// Peace: the player's side holds all of Castile, so war score reaches 100 and the demands are enforced.
@@ -6046,7 +8523,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						study_report << "peace=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " castile_provinces=" << castile_before << "->" <<
 							castile_after << " player_provinces=" << player_before << "->" << player_after << " wars_left=" << (catalog.wars.size() - wars_before) << "\n";
 						view.activate_ui({preview_ui_action::declare_war, 0});
-						study_report << "after_peace=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
+						view.refresh_state_sounds();
+						study_report << "after_peace=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " sound=" << view.last_state_sound << "\n";
 						{ // Aggressive expansion toward the player after the peace (preview_observer_ae), the largest ten.
 							const unsigned ae_target = unsigned(view.frontend.playing_country());
 							std::vector<std::pair<double, std::string>> ae;
@@ -6666,6 +9144,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					const auto channel = unsigned(std::ranges::find(catalog.trade_node_names, std::wstring(L"bordeaux")) - catalog.trade_node_names.begin());
 					study_report << "trade_before=" << catalog.country_trade_income[player_id];
 					view.activate_ui({preview_ui_action::merchant, channel});
+					view.activate_ui({preview_ui_action::merchant_collect, 0});
 					if(!player_nation.merchants_placed.empty()) {
 						study_report << " travel_days=" << player_nation.merchants_placed.back().days_left << " on_the_way=" << catalog.country_trade_income[player_id];
 						player_nation.merchants_placed.back().days_left = 0; // arrived
@@ -6673,6 +9152,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					study_report << " collecting=" << catalog.country_trade_income[player_id];
 					view.activate_ui({preview_ui_action::merchant, channel});
+					view.activate_ui({preview_ui_action::merchant_transfer, 1});
 					study_report << " steering=" << catalog.country_trade_income[player_id] << " merchants=" << player_nation.merchants_placed.size() << "\n";
 					// A fleet with light ships protecting trade where it lies.
 					for(size_t f = 0; f < catalog.armies.size(); ++f) {
@@ -6690,22 +9170,37 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						break;
 					}
 				}
-				// A war with England (France when the owner is England), then march on the nearest of its armies.
+				// A war with England (France when the owner is England), then march on the nearest of its armies. When none can
+				// be reached by land (England's 1444 armies stand in England, as in the 1444 save), the war is on the owner of
+				// the nearest land army the study army can reach whose owner holds two forts or more instead.
 				const auto tag = catalog.countries[owner].tag;
-				const auto enemy_tag = tag == "ENG" ? std::string("FRA") : std::string("ENG");
-				const auto enemy = unsigned(std::ranges::find(catalog.countries, enemy_tag, &preview_country::tag) - catalog.countries.begin());
-				data.catalog.wars.push_back({{owner}, {enemy}, L"Army study war"});
+				auto enemy_tag = tag == "ENG" ? std::string("FRA") : std::string("ENG");
+				auto enemy = unsigned(std::ranges::find(catalog.countries, enemy_tag, &preview_country::tag) - catalog.countries.begin());
 				const auto map_size = view.map_size_texels();
 				int target = -1;
 				size_t best = SIZE_MAX;
 				auto const& here = catalog.armies[size_t(own_army)];
-				for(size_t i = 0; i < catalog.armies.size(); ++i) {
-					auto const& other = catalog.armies[i];
-					if(other.owner != enemy || other.navy || other.units.empty()) continue;
-					const auto path = preview_find_path(catalog, here.location, other.location, false, map_size);
-					if(!path.empty() && path.size() < best) { best = path.size(); target = int(i); }
+				const auto nearest_army = [&](auto&& wanted) {
+					for(size_t i = 0; i < catalog.armies.size(); ++i) {
+						auto const& other = catalog.armies[i];
+						if(!wanted(other.owner) || other.navy || other.units.empty()) continue;
+						const auto path = preview_find_path(catalog, here.location, other.location, false, map_size);
+						if(!path.empty() && path.size() < best) { best = path.size(); target = int(i); }
+					}
+				};
+				nearest_army([&](unsigned who) { return who == enemy; });
+				if(target < 0) {
+					// A country with at least two forts, so one is left for the assault after the siege.
+					std::vector<int> forts(catalog.countries.size());
+					for(size_t p = 1; p < catalog.controllers.size() && p < catalog.fort_levels.size(); ++p)
+						if(catalog.fort_levels[p] && catalog.controllers[p] < forts.size()) ++forts[catalog.controllers[p]];
+					nearest_army([&](unsigned who) { return who && who != owner && who != catalog.rebel_country && who < forts.size() && forts[who] >= 2; });
+					if(target < 0) throw std::runtime_error("No land army reachable for the army study");
+					enemy = catalog.armies[size_t(target)].owner;
+					enemy_tag = catalog.countries[enemy].tag;
 				}
-				if(target < 0) throw std::runtime_error("No reachable enemy army for the army study");
+				data.catalog.wars.push_back({{owner}, {enemy}, L"Army study war"});
+				study_report << "study_enemy=" << enemy_tag << "\n";
 				// The enemy stands still: it should not walk away while we march on it.
 				preview_order_move(data.catalog, unsigned(own_army), catalog.armies[size_t(target)].location, map_size);
 				study_report << "march_from=" << here.location << " to=" << catalog.armies[size_t(target)].location << " steps=" << best << "\n";
@@ -7270,7 +9765,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										if(c.owners[q] == fra && c.countries[fra].capital != q && c.province_profiles[q].kind == preview_province_kind::land) target = uint16_t(q);
 									if(target && castile_id) {
 										const auto saved_controller = c.controllers[target];
-										const auto saved_goods = c.province_local_goods, saved_manpower = c.province_manpower;
+										const auto saved_goods = c.province_local_goods, saved_manpower = c.province_manpower, saved_local_manpower = c.province_local_manpower;
 										const auto saved_devastation = c.province_devastation, saved_applied = c.devastation_applied;
 										const auto saved_profile = c.province_profiles[target];
 										c.controllers[target] = castile_id;
@@ -7280,7 +9775,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										for(int m = 0; m < 12; ++m) preview_devastation_month(c);
 										study_report << "devastation province=" << saved_profile.original_id << " after_12_occupied=" << occupied << " goods_modifier=" << goods_occupied
 											<< " after_12_recovering=" << c.province_devastation[target] << "\n";
-										c.province_local_goods = saved_goods; c.province_manpower = saved_manpower;
+										c.province_local_goods = saved_goods; c.province_manpower = saved_manpower; c.province_local_manpower = saved_local_manpower;
 										c.province_devastation = saved_devastation; c.devastation_applied = saved_applied;
 										c.province_profiles[target] = saved_profile;
 									}
@@ -7365,7 +9860,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					}
 					preview_start_validate_reforms(c);
 					preview_aggregate_economy(c);
-					for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].owned) preview_fire_on_action(c, "on_startup", id, &dice);
+					preview_update_liberty_desire(c); // as the main start (Harbor #489)
+					for(unsigned id = 1; id < c.countries.size(); ++id) if(c.countries[id].owned || preview_special_startup_tag(c.countries[id].tag)) preview_fire_on_action(c, "on_startup", id, &dice);
 				}
 				std::array<double, 3> part_ms{};
 				// As the game's start and monthly updates do: the great powers and trading bonuses.
@@ -7463,6 +9959,41 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			return 0;
 		}
 		if(frontend_ui && verify) {
+			// MERCATOR_DECISION_AUDIT=<file>: every decision checked on a copy of the start (preview_audit_decisions): where
+			// it is potential, whether allow holds, and the conditions left undecided and effects not handled.
+			if(char path[512] = {}; GetEnvironmentVariableA("MERCATOR_DECISION_AUDIT", path, sizeof(path))) {
+				auto copy = data.catalog;
+				const auto rows = preview_audit_decisions(copy, int((copy.start_days + copy.today) / 365));
+				std::map<std::string, std::pair<size_t, std::string>> undecided_by, unhandled_by; // key -> decisions, an example
+				size_t applicable = 0, clean = 0, unknown = 0;
+				std::ofstream audit(path);
+				for(auto const& r : rows) {
+					if(r.potential == true) ++applicable;
+					if(!r.potential && r.country) ++unknown;
+					if(r.country && r.undecided.empty() && r.unhandled.empty()) ++clean;
+					for(auto const& [k, n] : r.undecided) { auto& e = undecided_by[k]; if(!e.first++) e.second = r.key; }
+					for(auto const& [k, n] : r.unhandled) { auto& e = unhandled_by[k]; if(!e.first++) e.second = r.key; }
+				}
+				audit << "decisions " << rows.size() << " potential_somewhere " << applicable << " potential_unknown " << unknown
+					<< " checked_clean " << clean << "\n";
+				const auto ranked = [&](char const* title, auto const& by) {
+					std::vector<std::tuple<size_t, std::string, std::string>> list;
+					for(auto const& [k, e] : by) list.emplace_back(e.first, k, e.second);
+					std::ranges::sort(list, std::greater{});
+					audit << title << " " << list.size() << "\n";
+					for(auto const& [n, k, example] : list) audit << "  " << k << " decisions=" << n << " e.g. " << example << "\n";
+				};
+				ranked("unhandled_effects", unhandled_by);
+				ranked("undecided_conditions", undecided_by);
+				audit << "per_decision\n";
+				for(auto const& r : rows) {
+					audit << r.key << " country=" << (r.country && r.country < copy.countries.size() ? copy.countries[r.country].tag : std::string("-"))
+						<< " potential=" << (r.potential ? (*r.potential ? "yes" : "no") : "unknown") << " allow=" << (r.allow ? (*r.allow ? "yes" : "no") : "unknown");
+					for(auto const& [k, n] : r.unhandled) audit << " !effect:" << k;
+					for(auto const& [k, n] : r.undecided) audit << " ?cond:" << k;
+					audit << "\n";
+				}
+			}
 			std::ofstream out(report);
 			const auto& catalog = data.catalog;
 			const auto nation_id = [&](std::string_view tag) {
@@ -7512,13 +10043,41 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			const std::array layouts{ui_test_layout{{1920, 1080}, 96}, ui_test_layout{{2560, 1440}, 120},
 				ui_test_layout{{3440, 1440}, wide_dpi}, ui_test_layout{{1100, 590}, 96}};
 			std::vector<preview_army> parked_armies;
+			decltype(data.catalog.pending_events) parked_events;
 			const auto verify_layout = [&](ui_test_layout const& layout) {
 				parity_framebuffer target;
 				target.resize(view, layout.dimensions);
 				view.frontend.resize(view.width, view.height, layout.dpi);
+				// EU4's main menu comes first: captured, then Single Player opens the country selection.
+				view.open_main_menu();
+				view.draw();
+				if(view.frontend.in_main_menu()) {
+					view.capture(output.parent_path() / (output.stem().wstring() + L"-" + std::to_wstring(view.width) + L"x" +
+						std::to_wstring(view.height) + L"-main-menu.bmp"));
+					const auto single = view.frontend.point({preview_ui_action::single_player});
+					require(single.has_value(), "The main menu has no Single Player button");
+					require(!view.frontend.point({preview_ui_action::campaign}).has_value(), "The main menu shows the lobby's Play");
+					click(*single);
+					require(!view.frontend.in_main_menu(), "Single Player did not open the country selection");
+					view.draw();
+					view.capture(output.parent_path() / (output.stem().wstring() + L"-" + std::to_wstring(view.width) + L"x" +
+						std::to_wstring(view.height) + L"-lobby.bmp"));
+					require(view.frontend.point({preview_ui_action::main_menu}).has_value(), "The country selection has no Back to the main menu");
+				}
 				view.choose_country(england);
 				view.draw();
 				require(view.frontend.has_flag(), "The installed English flag did not load");
+				// EU4's lobby lists bookmarks; Mercator's nation list is behind Find. A replacement layout (MERCATOR_UI_LAYOUT)
+				// without a Find button shows its list directly.
+				const auto find = view.frontend.widget_point("lobby_find_button");
+				const auto toggle_find = [&] { if(find) { click(*find); view.draw(); } };
+				if(find) {
+					require(catalog.bookmarks.empty() || view.frontend.widget_point("lobby_bookmark_title").has_value(),
+						"The country selection lists no bookmarks");
+					require(!view.frontend.widget_point("lobby_countries").has_value(), "The nation list shows before Find");
+					toggle_find();
+					require(view.frontend.widget_point("lobby_countries").has_value(), "Find did not open the nation list");
+				}
 				const auto retain = view.selected;
 				// The country selection is either the authored lobby (mercator_lobby) or the drawn rail.
 				const auto panel_point = view.frontend.widget_point("lobby_date_background").value_or(POINT{12, 12});
@@ -7533,10 +10092,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				const auto& historical = catalog.countries[france];
 				state.map_state.pos = historical.position;
 				const auto capital = view.screen(historical.position.x, historical.position.y);
+				toggle_find(); // the nation list may cover the capital in a small window
 				require(!view.frontend.covers(capital.x, capital.y), "UI covers the map test coordinate");
 				click(capital);
 				require(view.country == france && view.selected == historical.capital && state.map_state.zoom == zoom,
 					"Map selection did not update the UI at the original zoom");
+				toggle_find();
 				view.draw();
 				const auto row = view.frontend.point({preview_ui_action::country, france});
 				if(!row) throw std::runtime_error("The selected country is missing from the list (country rows: " +
@@ -7548,56 +10109,25 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					std::to_string(view.frontend.scroll_origin()) + ")");
 				state.map_state.pos = catalog.countries[england].position;
 				click(*row);
-				require(view.country == france && state.map_state.pos == historical.position,
+				require(view.country == france && state.map_state.pos == view.capital_camera_target(france),
 					"Country list did not focus the map on the selected capital");
+				// Great projects stand at the start: vanilla's Hagia Sophia (start 151, date 537, starting_tier 2).
+				if(!data.synthetic) {
+					const auto constantinople = std::ranges::find_if(catalog.province_profiles, [](auto const& p) { return p.original_id == 151; });
+					require(constantinople != catalog.province_profiles.end() &&
+						std::ranges::find(constantinople->great_projects, std::pair<std::string, int>{"hagia_sophia", 2}) != constantinople->great_projects.end(),
+						"Hagia Sophia is not in Constantinople at tier 2 at the start");
+				}
+				if(find) {
+					toggle_find();
+					require(!view.frontend.widget_point("lobby_countries").has_value(), "Find did not close the nation list");
+				}
 
 				view.fit();
 				view.draw();
-				const auto date = state.current_date;
-				const auto calendar = view.frontend.point({preview_ui_action::calendar});
-				const auto lobby_faster = view.frontend.point({preview_ui_action::faster});
-				require(calendar && lobby_faster && calendar->x > view.width * 3 / 4 && calendar->y < view.height / 4 &&
-					lobby_faster->x > calendar->x && lobby_faster->y < view.height / 4,
-					"The country selection clock and speed controls are outside the upper right");
-				require(view.frontend.covers(view.width - 1, 0), "The clock left a gutter along the client edges");
-				const auto lobby_scroll = view.frontend.scroll_origin();
-				const auto clock_zoom = state.map_state.zoom;
-				POINT clock_wheel = *calendar;
-				ClientToScreen(view.hwnd, &clock_wheel);
-				SendMessageW(view.hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA), MAKELPARAM(clock_wheel.x, clock_wheel.y));
-				require(view.frontend.scroll_origin() == lobby_scroll && state.map_state.zoom == clock_zoom,
-					"Wheel input over the clock changed the country list or map zoom");
-				click(*lobby_faster);
-				require(view.clock.speed == 2 && view.country == france && view.selected == historical.capital,
-					"The country selection speed button failed or reached the map");
-				view.draw();
-				const auto lobby_slower = view.frontend.point({preview_ui_action::slower});
-				require(lobby_slower && lobby_slower->x > view.width * 3 / 4 && lobby_slower->y < view.height / 4,
-					"The country selection speed-down button is missing from the upper right");
-				for(unsigned speed = 3; speed <= preview_clock::max_speed; ++speed) {
-					click(*lobby_faster);
-					require(view.clock.speed == speed, "The lobby plus button did not reach the next calendar speed");
-				}
-				view.draw();
-				require(!view.frontend.point({preview_ui_action::faster}) && state.current_date == date,
-					"Maximum speed failed to disable the plus button or advanced while paused");
-				click(*calendar);
-				view.update_calendar(preview_clock::duration::zero());
-				require(view.clock.running && state.current_date == date + preview_clock::fast_days_per_update,
-					"Speed five waited for the calendar timer instead of advancing in a bounded batch");
-				click(*calendar);
-				require(!view.clock.running && view.clock.speed == preview_clock::max_speed, "Pause failed to retain speed five");
-				for(unsigned speed = preview_clock::max_speed; speed > 1; --speed) click(*lobby_slower);
-				require(view.clock.speed == 1, "The country selection speed-down button did not restore speed");
-				state.current_date = date;
-				view.frontend.invalidate();
-				click(*calendar);
-				view.update_calendar(std::chrono::seconds(1));
-				require(view.clock.running && state.current_date != date, "Calendar control did not advance the preview");
-				click(*calendar);
-				require(!view.clock.running, "Calendar control did not pause the preview");
-				state.current_date = date;
-				view.frontend.invalidate();
+				// EU4's country selection has no clock (frontend.gui lobby has no speed controls); time starts in the game.
+				require(!view.frontend.point({preview_ui_action::calendar}) && !view.frontend.point({preview_ui_action::faster}),
+					"The country selection shows a clock EU4's lobby lacks");
 				view.choose_country(france);
 				view.draw();
 				{
@@ -7636,9 +10166,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				click(*faster);
 				require(view.clock.speed == 2, "The authored speed button did not change calendar speed");
 				const auto pause = view.frontend.point({preview_ui_action::calendar});
-				require(pause && pause->x == calendar->x && pause->y == calendar->y &&
-					faster->x == lobby_faster->x && faster->y == lobby_faster->y,
-					"The upper-right clock or speed controls shifted when entering the campaign");
+				require(pause && pause->x > view.width * 3 / 4 && pause->y < view.height / 4 && faster->x > pause->x && faster->y < view.height / 4,
+					"The campaign clock and speed controls are outside the upper right");
+				require(view.frontend.covers(view.width - 1, 0), "The clock left a gutter along the client edges");
 				require(!view.clock.running, "The calendar was already running before the keyboard focus check");
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_TAB, 0);
 				if(const auto focused = view.frontend.focused_action(); focused.action != preview_ui_action::calendar)
@@ -7652,6 +10182,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.draw();
 				require(view.clock.speed == preview_clock::max_speed && !view.frontend.point({preview_ui_action::faster}),
 					"The campaign HUD did not expose the fifth calendar speed");
+				{
+					const auto list_scroll = view.frontend.scroll_origin();
+					const auto clock_zoom = state.map_state.zoom;
+					POINT clock_wheel = *pause;
+					ClientToScreen(view.hwnd, &clock_wheel);
+					SendMessageW(view.hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA), MAKELPARAM(clock_wheel.x, clock_wheel.y));
+					require(view.frontend.scroll_origin() == list_scroll && state.map_state.zoom == clock_zoom,
+						"Wheel input over the clock changed a list or the map zoom");
+					const auto date = state.current_date;
+					click(*pause);
+					view.update_calendar(preview_clock::duration::zero());
+					require(view.clock.running && state.current_date > date && state.current_date <= date + preview_clock::fast_days_per_update,
+						"Speed five waited for the calendar timer instead of advancing in a bounded batch");
+					click(*pause);
+					require(!view.clock.running && view.clock.speed == preview_clock::max_speed, "Pause failed to retain speed five");
+				}
 				if(view.width == 3440) {
 					const auto speed_capture = capture.parent_path() / (capture.stem().wstring() + L"-speed5.bmp");
 					view.capture(speed_capture);
@@ -7722,6 +10268,69 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					f.close_mapmode_list();
 					view.draw();
 				}
+				{
+					// Trade boats: 1 to 8 a route (FUN_1413f6bf0), each with a flag, and they sail.
+					size_t boats = 0, flagged = 0, too_many = 0;
+					for(auto const& route : view.trade_boats.routes) {
+						boats += route.boats.size();
+						too_many += route.boats.size() > 8;
+						for(auto const& boat : route.boats) flagged += boat.flag_country != 0;
+					}
+					require(boats > 100 && flagged == boats && !too_many, "Trade boats were not placed on the routes as EU4 places them");
+					auto& route = *std::ranges::find_if(view.trade_boats.routes, [](auto const& r) { return !r.boats.empty(); });
+					const auto before = route.boats.front().position;
+					for(int i = 0; i < 30; ++i) view.trade_boats.step(.1f, view.relief.heights, view.state.map_state.map_data.size_x,
+						view.state.map_state.map_data.size_y);
+					require(route.boats.front().position != before || route.boats.front().turning, "Trade boats did not move");
+					// Drawn from the start where the player sees (France: a few at the start camera).
+					view.draw();
+					require(view.trade_boat_probe.boats > 0 && view.trade_boat_probe.routes, "No trade boat is in the player's sight");
+					// Every boat sits on its route's drawn curve (the ribbon samples the same Catmull-Rom segments, 1 .. n-3).
+					{
+						float worst = 0.f;
+						for(auto const& r : view.trade_boats.routes) {
+							const int n = int(r.points.size());
+							for(auto const& b : r.boats) {
+								float best = std::numeric_limits<float>::max();
+								for(int i = 1; i + 2 < n; ++i)
+									for(int k = 0; k <= 512; ++k) {
+										const auto c = preview_trade_routes::catmull_rom(r.points[i - 1], r.points[i], r.points[i + 1], r.points[i + 2], float(k) / 512.f);
+										best = std::min(best, glm::length(glm::vec2(c.x - b.position.x, c.z - b.position.z)));
+									}
+								worst = std::max(worst, best);
+							}
+						}
+						require(worst < 2.f, "A trade boat left its route's curve");
+					}
+					// Unit counters leave past EU4's map icon depth (FUN_14132e300, 0.995): France's start army keeps its
+					// counter at the start camera and loses it at the camera's ceiling (CAMERA_MAX_HEIGHT).
+					if(view.eu4_camera_height()) {
+						const auto own = std::ranges::find_if(view.data.catalog.armies, [&](auto const& a) {
+							return !a.navy && !a.units.empty() && a.owner == view.frontend.playing_country(); });
+						if(own != view.data.catalog.armies.end()) {
+							const float start_zoom = view.state.map_state.zoom;
+							const glm::vec2 start_pos = view.state.map_state.pos;
+							view.state.map_state.pos = view.army_visual_at(*own);
+							require(view.counter_in_depth(view.army_visual_at(*own), view.camera_pose()), "A unit counter was cut at the start camera");
+							const float ceiling = float(view.data.catalog.defines.get("NGraphics.CAMERA_MAX_HEIGHT", 3000.0));
+							view.state.map_state.zoom = float(view.state.map_state.map_data.size_y) / (2.f * preview_camera::eu4_tan_half_fov * ceiling);
+							require(!view.counter_in_depth(view.army_visual_at(*own), view.camera_pose()), "Unit counters stayed at the highest camera");
+							view.state.map_state.zoom = start_zoom;
+							view.state.map_state.pos = start_pos;
+						}
+					}
+					require(view.data.catalog.trade_boat_models[0] != UINT_MAX && view.data.catalog.trade_boat_models[1] != UINT_MAX,
+						"The trade boat and cart models did not resolve");
+					// The trade node markers: one per node (FUN_14132b650), the buoy at sea and the land marker inland.
+					const auto mode_before = view.map_mode;
+					view.select_map_mode(preview_map_mode::trade);
+					view.draw();
+					const auto markers = view.trade_node_markers;
+					view.select_map_mode(mode_before);
+					const auto sea_markers = std::ranges::count_if(markers, [&](auto const& m) { return m.model == view.data.catalog.trade_node_models[0]; });
+					require(markers.size() + 2 >= view.data.catalog.trade_node_location.size() && sea_markers > 0 && sea_markers < std::ptrdiff_t(markers.size()),
+						"The trade node markers were not placed at every node");
+				}
 				if(view.width == 3440) {
 					// The map modes at EU4's start camera, to compare with the live captures (D:/eu4_ui_runs/mm_*.png), with the start
 					// armies on the map as in EU4's (an earlier layout parked them for its province clicks).
@@ -7731,11 +10340,31 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.choose_country(france);
 					for(const auto mode : {preview_map_mode::empire, preview_map_mode::relations, preview_map_mode::coalition, preview_map_mode::institutions,
 						preview_map_mode::dynasty, preview_map_mode::religions, preview_map_mode::cultures, preview_map_mode::trade,
-						preview_map_mode::goods, preview_map_mode::political}) {
+						preview_map_mode::goods, preview_map_mode::devastation, preview_map_mode::political}) {
 						view.select_map_mode(mode);
 						view.draw();
 						// Political too, now with France as the player (the run's first capture has no country, so no fog).
 						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-" + std::to_wstring(unsigned(mode)) + L".bmp"));
+					}
+					// The trade mode up close, at the English Channel node: the buoy, the trade boats and the node panel.
+					if(const auto channel = std::ranges::find_if(data.catalog.trade_node_names, [](auto const& n) { return n == L"english_channel"; }); channel != data.catalog.trade_node_names.end()) {
+						const auto node = size_t(channel - data.catalog.trade_node_names.begin());
+						const auto original = node < data.catalog.trade_node_location.size() ? data.catalog.trade_node_location[node] : 0u;
+						if(original < data.catalog.trade_positions.size() && data.catalog.trade_positions[original].x >= 0.f) {
+							const auto camera_before = state.map_state.pos;
+							const auto zoom_before = state.map_state.zoom;
+							view.select_map_mode(preview_map_mode::trade);
+							state.map_state.pos = data.catalog.trade_positions[original] /
+								glm::vec2(float(state.map_state.map_data.size_x), float(state.map_state.map_data.size_y));
+							for(float level : {9.f, 20.f}) {
+								state.map_state.zoom = level;
+								for(int frame = 0; frame < 3; ++frame) view.draw();
+								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-trade-close-" + std::to_wstring(int(level)) + L".bmp"));
+							}
+							state.map_state.pos = camera_before;
+							state.map_state.zoom = zoom_before;
+							view.select_map_mode(preview_map_mode::political);
+						}
 					}
 					if(mapmode_armies) parked_armies = std::exchange(data.catalog.armies, {});
 					view.sites = sites_before;
@@ -7751,6 +10380,15 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				// Without armies the same click inspects the province; the remaining checks pick provinces, so the armies stay
 				// parked until every layout is verified.
 				if(!data.catalog.armies.empty()) parked_armies = std::exchange(data.catalog.armies, {});
+				// France's on_startup event (flavor_fra.206, as in EU4) waits as a popup, which takes map clicks until it is
+				// answered; it is set aside while the map is checked.
+				if(!data.catalog.pending_events.empty()) {
+					require(parked_events.empty() || std::ranges::any_of(data.catalog.pending_events, [](auto const& e) { return e.id == "flavor_fra.206"; }) ||
+						std::ranges::any_of(parked_events, [](auto const& e) { return e.id == "flavor_fra.206"; }), "France's on_startup event is missing");
+					for(auto& e : std::exchange(data.catalog.pending_events, {})) parked_events.push_back(std::move(e));
+					view.update_label();
+					view.draw();
+				}
 				click(london);
 				require(view.selected_army < 0, "A province click kept the army selected");
 				require(view.frontend.playing_country() == france && view.country == france && view.selected == other.capital,
@@ -7762,6 +10400,408 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				out << "inspector_button=" << inspector->x << ',' << inspector->y << '\n';
 				const auto campaign_capture = capture.parent_path() / (capture.stem().wstring() + L"-campaign.bmp");
 				view.capture(campaign_capture);
+				// The message log (menubar.gui messagelog_window): a REVOLT line for the player is painted at the screen's bottom.
+				{
+					require(view.data.catalog.message_types.size() > 100 && view.data.catalog.message_types.at("REVOLT").log &&
+						!view.data.catalog.message_types.at("ENDOFWARPOPUP").log, "interface/messagetypes.txt was not read");
+					auto& log = view.data.catalog.message_log;
+					const auto saved = log;
+					log.push_back({0, unsigned(france), "REVOLT", L"French Noble Rebels are revolting in Paris!", uint16_t(other.capital)});
+					view.draw();
+					require(view.frontend.message_log_painted(), "The message log was not painted with a message for the player");
+					view.capture(capture.parent_path() / (capture.stem().wstring() + L"-messagelog.bmp"));
+					// The wheel over the log scrolls back through older lines and leaves the map's zoom alone.
+					for(int i = 0; i < 5; ++i) log.push_back({0, unsigned(france), "REVOLT", L"Older line " + std::to_wstring(i), 0});
+					view.draw();
+					const auto log_zoom = state.map_state.zoom;
+					POINT log_wheel{(view.frontend.message_log_rect.left + view.frontend.message_log_rect.right) / 2,
+						(view.frontend.message_log_rect.top + view.frontend.message_log_rect.bottom) / 2};
+					ClientToScreen(view.hwnd, &log_wheel);
+					SendMessageW(view.hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA), MAKELPARAM(log_wheel.x, log_wheel.y));
+					view.draw();
+					require(view.frontend.message_log_scroll == 1 && state.map_state.zoom == log_zoom, "The wheel did not scroll the message log");
+					view.frontend.message_log_scroll = 0;
+					// The combat filter (messagecat_combat, msg_icontype combat) hides REVOLT lines; clicking it again shows them.
+					require(view.frontend.message_log_boxes.size() == 6, "The message log's filter checkboxes were not drawn");
+					const auto combat = view.frontend.message_log_boxes.front().first;
+					const auto press = [&](RECT const& r) {
+						const LPARAM at = MAKELPARAM((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+						SendMessageW(view.hwnd, WM_LBUTTONDOWN, MK_LBUTTON, at);
+						SendMessageW(view.hwnd, WM_LBUTTONUP, 0, at);
+						view.draw();
+					};
+					press(combat);
+					require(view.frontend.message_log_hidden[0], "The combat filter did not toggle");
+					view.capture(capture.parent_path() / (capture.stem().wstring() + L"-messagelog-filtered.bmp"));
+					press(view.frontend.message_log_boxes.front().first);
+					require(!view.frontend.message_log_hidden[0], "The combat filter did not toggle back");
+					log = saved;
+					// A popup = yes message opens EU4's DefaultPopup; Enter (CenterOK's RETURN) closes it.
+					{
+						auto& popups = view.data.catalog.message_popups;
+						const auto saved_popups = popups;
+						popups.clear();
+						preview_log_message(view.data.catalog, unsigned(france), "MILALLACCEPT", L"", 0, {{L"$RECIPIENT$", other.name}}, unsigned(england));
+						view.frontend.invalidate();
+						view.draw();
+						require(popups.size() == 1, "A MILALLACCEPT popup was not queued");
+						require(view.frontend.message_popup_shown, "A MILALLACCEPT popup was not shown");
+						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-message-popup.bmp"));
+						// The Settings button opens MessageSettingWindow for MILALLACCEPT; unticking "Open popup window" and OK
+						// stops its popups; Escape would have dropped the edit.
+						if(catalog.interface_layouts.at("mercator_campaign").find(0, "message_settings_window")) {
+							const auto settings = view.frontend.point({preview_ui_action::message_settings_open});
+							require(settings.has_value(), "The message popup has no Settings button");
+							click(*settings);
+							view.draw();
+							require(view.frontend.message_settings_type == "MILALLACCEPT" && view.frontend.message_settings_edit[1], "Settings did not open for the popup's type");
+							const auto popup_box = view.frontend.point({preview_ui_action::message_settings_toggle, 2});
+							require(popup_box.has_value(), "The settings window has no popup checkbox");
+							click(*popup_box);
+							view.draw();
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-message-settings.bmp"));
+							SendMessageW(view.hwnd, WM_KEYDOWN, VK_RETURN, 0);
+							view.draw();
+							require(view.frontend.message_settings_type.empty() && !view.data.catalog.message_types.at("MILALLACCEPT").popup && view.frontend.message_popup_shown,
+								"Settings' OK did not turn MILALLACCEPT's popup off");
+							const auto saved_settings = preview_read_graphics_settings(view.graphics_settings_path);
+							require(saved_settings.messages.contains("MILALLACCEPT") && !saved_settings.messages.at("MILALLACCEPT")[1],
+								"The message setting was not saved to mercator_settings.txt");
+							view.data.catalog.message_types.at("MILALLACCEPT").popup = true;
+							view.graphics.messages.erase("MILALLACCEPT"); // the next run starts from messagetypes.txt again
+							preview_write_graphics_settings(view.graphics_settings_path, view.graphics);
+							// "Popup and Pause": a pausing type's popup stops the running clock.
+							view.data.catalog.message_types.at("MILALLACCEPT").pause = true;
+							view.clock.pause(false);
+							preview_log_message(view.data.catalog, unsigned(france), "MILALLACCEPT", L"", 0, {{L"$RECIPIENT$", other.name}}, unsigned(england));
+							view.apply_day_effects();
+							require(!view.clock.running, "A Popup and Pause message did not pause the game");
+							view.data.catalog.message_types.at("MILALLACCEPT").pause = false;
+							// "Show on map": REVOLT's "Revolt!" over the province.
+							if(view.data.catalog.message_types.contains("REVOLT") && !preview_localised(view.data.catalog, "REVOLT_MAP").empty()) {
+								preview_log_message(view.data.catalog, unsigned(france), "REVOLT", L"", uint16_t(view.data.catalog.countries[france].capital));
+								view.draw();
+								require(std::ranges::any_of(view.frontend.map_texts, [](auto const& t) { return t.text == L"Revolt!"; }), "REVOLT did not show Revolt! on the map");
+								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-map-text.bmp"));
+							}
+							// The state view's prosperity gauge: Paris's state at 60, its bar filled to 60%.
+							{
+								auto& cat = view.data.catalog;
+								const auto paris = cat.countries[france].capital;
+								const auto key = cat.province_profiles[paris].area_key + "|" + std::to_string(unsigned(france));
+								const bool had_state = cat.states.contains(key);
+								cat.states[key] = true;
+								cat.state_prosperity[key] = 60.0;
+								const auto before = view.selected;
+								view.selected = paris;
+								view.frontend.show_province();
+								view.activate_ui({preview_ui_action::area_view, 1});
+								view.draw();
+								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-area-prosperity.bmp"));
+								view.activate_ui({preview_ui_action::area_view, 0});
+								// The devastation map mode: Paris's prosperous state green, a devastated province red, others grey.
+								cat.state_prosperity[key] = 100.0;
+								size_t rouen_id = 1;
+								while(rouen_id < cat.province_profiles.size() && !(rouen_id < cat.owners.size() && cat.owners[rouen_id] == unsigned(france) &&
+									cat.province_profiles[rouen_id].area_key != cat.province_profiles[paris].area_key)) ++rouen_id;
+								require(rouen_id < cat.province_profiles.size(), "No French province outside Paris's area");
+								const auto* rouen = &rouen_id;
+								cat.province_devastation.resize(cat.owners.size(), 0.0);
+								const auto saved_devastation = cat.province_devastation[*rouen];
+								cat.province_devastation[*rouen] = 50.0;
+								view.select_map_mode(preview_map_mode::devastation);
+								view.draw();
+								auto const& devastation_palette = cat.palettes[unsigned(preview_map_mode::devastation) - 2];
+								require(devastation_palette[paris] == view.eu4_float_color(0.2f, 0.85f, 0.2f) &&
+									devastation_palette[*rouen] == view.eu4_float_color(0.75f, 0.2f, 0.2f), "The devastation map mode's colours are wrong");
+								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-devastation.bmp"));
+								// Local autonomy: the player's provinces green (0) to yellow (50) to red (100), others grey.
+								view.select_map_mode(preview_map_mode::local_autonomy);
+								view.draw();
+								{
+									auto const& autonomy_palette = cat.palettes[unsigned(preview_map_mode::local_autonomy) - 2];
+									const float t = float(preview_effective_autonomy(cat, paris) / 100.0);
+									const auto expected = t < 0.5f ? view.eu4_float_color(t + t, 1.f, 0.f) : view.eu4_float_color(1.f, 1.f - (t - 0.5f) * 2.f, 0.f);
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									require(autonomy_palette[paris] == expected && english < cat.owners.size() &&
+										autonomy_palette[english] == view.eu4_float_color(127.f / 255.f, 127.f / 255.f, 127.f / 255.f), "The local autonomy map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-autonomy.bmp"));
+								}
+								// Fort level: France's forts green by level / 9, England's (no access, at peace) blue.
+								view.select_map_mode(preview_map_mode::fort_level);
+								view.draw();
+								{
+									auto const& fort_palette = cat.palettes[unsigned(preview_map_mode::fort_level) - 2];
+									size_t french_fort = 1, english_fort = 1;
+									while(french_fort < cat.owners.size() && !(cat.owners[french_fort] == unsigned(france) && cat.province_profiles[french_fort].fort_level > 0)) ++french_fort;
+									while(english_fort < cat.owners.size() && !(cat.owners[english_fort] == unsigned(england) && cat.province_profiles[english_fort].fort_level > 0)) ++english_fort;
+									require(french_fort < cat.owners.size() && english_fort < cat.owners.size() &&
+										fort_palette[french_fort] == view.eu4_float_color(0.2f, float(cat.province_profiles[french_fort].fort_level / 9.0), 0.2f) &&
+										(preview_allied(cat, unsigned(france), unsigned(england)) ||
+											fort_palette[english_fort] == view.eu4_float_color(0.2f, 0.2f, float(cat.province_profiles[english_fort].fort_level / 9.0))),
+										"The fort level map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-fortlevel.bmp"));
+								}
+								// Unrest: Paris green or yellow-to-red by its unrest, England's provinces grey.
+								view.select_map_mode(preview_map_mode::unrest);
+								view.draw();
+								{
+									auto const& unrest_palette = cat.palettes[unsigned(preview_map_mode::unrest) - 2];
+									const double u = preview_province_unrest(cat, uint16_t(paris)).total;
+									const glm::vec3 c = u > 0.0 ? glm::mix(glm::vec3(0.85f, 0.85f, 0.2f), glm::vec3(0.85f, 0.2f, 0.2f), float(std::min(1.0, u / 20.0))) : glm::vec3(0.15f, 0.9f, 0.15f);
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									require(unrest_palette[paris] == view.eu4_float_color(c.r, c.g, c.b) && unrest_palette[english] == view.eu4_float_color(0.5f, 0.5f, 0.5f),
+										"The unrest map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-unrest.bmp"));
+								}
+								// Supply limit: Paris on the red-yellow-green ramp by its place in the map's range.
+								view.select_map_mode(preview_map_mode::supply_limit);
+								view.draw();
+								{
+									auto const& supply_palette = cat.palettes[unsigned(preview_map_mode::supply_limit) - 2];
+									int low = 1000, high = -1;
+									for(size_t q = 1; q < cat.province_profiles.size() && q < cat.owners.size(); ++q)
+										if(cat.province_profiles[q].kind == preview_province_kind::land) {
+											const int s = int(preview_supply_limit(cat, uint16_t(q), unsigned(france)));
+											low = std::min(low, s); high = std::max(high, s);
+										}
+									const int paris_supply = int(preview_supply_limit(cat, uint16_t(paris), unsigned(france)));
+									require(high > low && supply_palette[paris] == view.supply_color(float(paris_supply - low) / float(high - low)), "The supply limit map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-supply.bmp"));
+								}
+								// States and territories: Paris (the capital's state) bright green, England's provinces grey.
+								view.select_map_mode(preview_map_mode::states);
+								view.draw();
+								{
+									auto const& state_palette = cat.palettes[unsigned(preview_map_mode::states) - 2];
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									require(state_palette[paris] == view.eu4_float_color(0.2f, 0.85f, 0.2f) && state_palette[english] == view.eu4_float_color(0.5f, 0.5f, 0.5f),
+										"The states and territories map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-states.bmp"));
+								}
+								// Manpower: Paris by its manpower in thousands / 5 on the ramp.
+								view.select_map_mode(preview_map_mode::manpower);
+								view.draw();
+								require(cat.palettes[unsigned(preview_map_mode::manpower) - 2][paris] == view.supply_color(float(cat.province_manpower[paris] / 1000.0 / 5.0)),
+									"The manpower map mode's colours are wrong");
+								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-manpower.bmp"));
+								// Trade value: Paris by its trade value's band.
+								view.select_map_mode(preview_map_mode::trade_value);
+								view.draw();
+								require(cat.palettes[unsigned(preview_map_mode::trade_value) - 2][paris] == view.trade_value_color(cat.province_trade_value[paris]),
+									"The trade value map mode's colours are wrong");
+								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-tradevalue.bmp"));
+								// Rivals: France's own provinces green, England by whether either names the other a rival.
+								view.select_map_mode(preview_map_mode::rivals);
+								view.draw();
+								{
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									auto const& rival_palette = cat.palettes[unsigned(preview_map_mode::rivals) - 2];
+									require(rival_palette[paris] == view.eu4_float_color(0.1f, 0.46f, 0.1f) && rival_palette[english] == view.rival_color(unsigned(england)),
+										"The rivals map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-rivals.bmp"));
+								}
+								// Truce: France blue; a truce with England of 7.5 years gives halfway between the define colours.
+								{
+									const auto saved_truces = cat.truces;
+									cat.truces.push_back({unsigned(france), unsigned(england), preview_day(int(cat.today) + 365 * 15 / 2)});
+									view.select_map_mode(preview_map_mode::truce);
+									view.draw();
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									auto const& truce_palette = cat.palettes[unsigned(preview_map_mode::truce) - 2];
+									const auto mid = truce_palette[english];
+									require(truce_palette[paris] == view.eu4_float_color(0.f, 0.f, 1.f) && mid == view.truce_color(unsigned(england)) && mid != view.eu4_float_color(0.5f, 0.5f, 0.5f),
+										"The truce map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-truce.bmp"));
+									cat.truces = saved_truces;
+								}
+								// Opinion: France blue, England by its opinion of France.
+								view.select_map_mode(preview_map_mode::opinion);
+								view.draw();
+								{
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									auto const& opinion_palette = cat.palettes[unsigned(preview_map_mode::opinion) - 2];
+									require(opinion_palette[paris] == view.eu4_float_color(0.f, 0.f, 1.f) && opinion_palette[english] == view.opinion_color(unsigned(england)),
+										"The opinion map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-opinion.bmp"));
+								}
+								// Accepted cultures: Paris (Francien, France's culture) bright green; England's provinces grey.
+								view.select_map_mode(preview_map_mode::accepted_cultures);
+								view.draw();
+								{
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									auto const& culture_palette = cat.palettes[unsigned(preview_map_mode::accepted_cultures) - 2];
+									require(culture_palette[paris] == view.eu4_float_color(42 / 255.f, 224 / 255.f, 12 / 255.f) && culture_palette[english] == view.eu4_float_color(127 / 255.f, 127 / 255.f, 127 / 255.f),
+										"The accepted cultures map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-cultures.bmp"));
+								}
+								// Overseas: Paris near (green); a province on another continent beyond OVERSEAS_DISTANCE red.
+								view.select_map_mode(preview_map_mode::overseas);
+								view.draw();
+								{
+									size_t distant = 1;
+									while(distant < cat.province_profiles.size() && !preview_province_far_overseas(cat, uint16_t(distant), unsigned(france))) ++distant;
+									auto const& overseas_palette = cat.palettes[unsigned(preview_map_mode::overseas) - 2];
+									require(distant < cat.province_profiles.size() && overseas_palette[paris] == view.eu4_float_color(65 / 255.f, 165 / 255.f, 65 / 255.f) &&
+										overseas_palette[distant] == view.eu4_float_color(200 / 255.f, 25 / 255.f, 15 / 255.f), "The overseas map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-overseas.bmp"));
+								}
+								// Military access: Paris green, an English province grey (France and England are not at war here).
+								view.select_map_mode(preview_map_mode::military_access);
+								view.draw();
+								{
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									auto const& access_palette = cat.palettes[unsigned(preview_map_mode::military_access) - 2];
+									require(access_palette[paris] == view.eu4_float_color(0.1f, 0.66f, 0.1f) &&
+										access_palette[english] == view.eu4_float_color(preview_at_war(cat, unsigned(france), unsigned(england)) ? 1.f : 0.5f, preview_at_war(cat, unsigned(france), unsigned(england)) ? 0.8f : 0.5f, preview_at_war(cat, unsigned(france), unsigned(england)) ? 0.3f : 0.5f),
+										"The military access map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-access.bmp"));
+								}
+								// Movement arrows: a French army ordered two provinces on shows EU4's moveArrow along its path (the start
+								// armies come back from where this part of the run parks them).
+								view.select_map_mode(preview_map_mode::countries);
+								const bool arrow_armies = cat.armies.empty() && !parked_armies.empty();
+								if(arrow_armies) cat.armies = std::move(parked_armies);
+								view.instant_arrows = true;
+								for(size_t a = 0; a < cat.armies.size(); ++a) {
+									auto& army = cat.armies[a];
+									if(army.owner != unsigned(france) || army.navy || army.units.empty() || army.location >= cat.neighbors.size()) continue;
+									uint16_t arrow_target = 0;
+									for(const auto n : cat.neighbors[army.location]) {
+										if(cat.water_province[n] || cat.impassable[n]) continue;
+										for(const auto m : cat.neighbors[n])
+											if(m != army.location && !cat.water_province[m] && !cat.impassable[m] && std::ranges::find(cat.neighbors[army.location], m) == cat.neighbors[army.location].end()) { arrow_target = m; break; }
+										if(arrow_target) break;
+									}
+									if(!arrow_target) continue;
+									const auto saved_army = army;
+									preview_order_move(cat, unsigned(a), arrow_target, view.map_size_texels());
+									require(!army.path.empty(), "The arrow test army got no path");
+									army.progress = army.travel_days * .5f; // half way to the first province: the walked part shows filled
+									const auto saved_selection = view.selected_armies;
+									view.selected_armies = {int(a)};
+									state.map_state.pos = cat.army_positions[army.location];
+									const auto arrow_popups = std::exchange(cat.message_popups, {});
+									view.frontend.invalidate();
+									view.draw();
+									require(view.move_arrows.program != 0, "The movement arrows did not load");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-move-arrow.bmp"));
+									army = saved_army;
+									view.selected_armies = saved_selection;
+									cat.message_popups = arrow_popups;
+									break;
+								}
+								view.instant_arrows = false;
+								if(arrow_armies) parked_armies = std::exchange(cat.armies, {});
+								require(std::filesystem::exists(capture.parent_path() / (capture.stem().wstring() + L"-move-arrow.bmp")), "No French army showed a movement arrow");
+								// Clicking an alert opens its screen (FUN_140e01070): decisions, court, estates.
+								{
+									const auto saved_page = view.frontend.visible_management();
+									view.activate_ui({preview_ui_action::alert, 13});
+									require(view.frontend.visible_management() == preview_management_page::decisions, "The decisions alert did not open the decisions view");
+									view.activate_ui({preview_ui_action::alert, 4});
+									require(view.frontend.visible_management() == preview_management_page::court, "The advisor alert did not open the court view");
+									view.activate_ui({preview_ui_action::alert, 0x6d});
+									require(view.frontend.visible_management() == preview_management_page::estates, "The estate alert did not open the estates view");
+									view.frontend.open_management(saved_page);
+								}
+								// Great powers: a great power's province in its colour, one of a country outside them grey.
+								view.select_map_mode(preview_map_mode::great_powers);
+								view.draw();
+								{
+									auto const& gp_palette = cat.palettes[unsigned(preview_map_mode::great_powers) - 2];
+									bool seen_gp = false, seen_other = false;
+									for(size_t q = 1; q < cat.owners.size() && q < cat.province_profiles.size(); ++q) {
+										if(cat.province_profiles[q].kind != preview_province_kind::land || !cat.owners[q] || cat.countries[cat.owners[q]].overlord) continue;
+										const bool gp = std::ranges::find(cat.great_powers, cat.owners[q]) != cat.great_powers.end();
+										const uint32_t want = gp ? (cat.countries[cat.owners[q]].color | 0xff000000u) : view.eu4_float_color(0.5f, 0.5f, 0.5f);
+										require(gp_palette[q] == want, "The great powers map mode's colours are wrong");
+										(gp ? seen_gp : seen_other) = true;
+									}
+									require(seen_gp && seen_other, "The great powers map mode found no great power");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-greatpowers.bmp"));
+								}
+								// Government: France (a monarchy) in common/governments' monarchy colour (179 25 25 in vanilla).
+								view.select_map_mode(preview_map_mode::government);
+								view.draw();
+								{
+									const auto monarchy = cat.government_colors.find(cat.countries[france].government_key);
+									require(cat.government_colors.size() >= 5 && monarchy != cat.government_colors.end() && cat.palettes[unsigned(preview_map_mode::government) - 2][paris] ==
+										view.eu4_float_color(monarchy->second[0] / 255.f, monarchy->second[1] / 255.f, monarchy->second[2] / 255.f), "The government map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-government.bmp"));
+								}
+								view.select_map_mode(preview_map_mode::political);
+								cat.province_devastation[*rouen] = saved_devastation;
+								// The great powers window: the top bar's great_power_button opens it; its rows are the eight great powers,
+								// in the order England1444_11_13.eu4 lists them for Europe and beyond, France's row ranked 4th; Escape and
+								// the Close button close it.
+								if(catalog.interface_layouts.at("mercator_campaign").find(0, "great_powers")) {
+									const auto opener = view.frontend.point({preview_ui_action::great_powers_open});
+									require(opener.has_value(), "The top bar has no great powers button");
+									click(*opener);
+									view.draw();
+									require(view.frontend.great_powers_open, "The great powers button did not open the window");
+									const auto listed = view.frontend.great_power_rows(cat);
+									static constexpr std::array<char const*, 8> reference{"MNG", "ENG", "TUR", "FRA", "MAM", "CAS", "TIM", "ARA"};
+									std::string order;
+									for(const auto id : listed) order += cat.countries[id].tag + " ";
+									if(listed.size() != 8 || !std::ranges::equal(listed, reference, [&](unsigned id, char const* tag) { return cat.countries[id].tag == tag; }))
+										throw std::runtime_error("The great powers differ from the 1444 save's (MNG ENG TUR FRA MAM CAS TIM ARA): " + order);
+									require(listed[3] == unsigned(france) && preview_loc_or(cat, "ST", L"") == L"st" && preview_loc_or(cat, "TH", L"") == L"th",
+										"France's great powers row is wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-great-powers.bmp"));
+									SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
+									view.draw();
+									require(!view.frontend.great_powers_open, "Escape did not close the great powers window");
+									click(*opener);
+									view.draw();
+									const auto closer = view.frontend.point({preview_ui_action::great_powers_close});
+									require(view.frontend.great_powers_open && closer.has_value(), "The great powers window has no Close button");
+									click(*closer);
+									view.draw();
+									require(!view.frontend.great_powers_open, "The Close button did not close the great powers window");
+								}
+								cat.state_prosperity.erase(key);
+								if(!had_state) cat.states.erase(key);
+								view.selected = before;
+								view.frontend.show_province();
+								view.frontend.invalidate();
+								view.draw();
+							}
+							popups.erase(popups.begin() + 1, popups.end());
+						}
+						SendMessageW(view.hwnd, WM_KEYDOWN, VK_RETURN, 0);
+						view.draw();
+						require(popups.empty() && !view.frontend.message_popup_shown, "Enter did not close the message popup");
+						// A message with a province offers "Go to" (DeclineButton, _BTN3): it closes the popup and centres the map there.
+						// (Only where the layout has the popup: the external-UI fixture's layout does not.)
+						if(catalog.interface_layouts.at("mercator_campaign").find(0, "message_popup")) {
+							preview_log_message(view.data.catalog, unsigned(france), "REVOLT", L"", uint16_t(other.capital), {{L"$PROV$", L"London"}});
+							view.frontend.invalidate();
+							view.draw();
+							const auto go_to = view.frontend.point({preview_ui_action::message_popup_goto});
+							require(go_to.has_value() && view.frontend.point({preview_ui_action::message_popup_ok}).has_value(),
+								"A popup with a province did not offer Go to and OK");
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-message-popup-goto.bmp"));
+							state.map_state.pos = {0.1f, 0.1f};
+							click(*go_to);
+							const auto centre = catalog.province_centroids[other.capital] / glm::vec2{float(state.map_state.map_data.size_x), float(state.map_state.map_data.size_y)};
+							require(popups.empty() && glm::length(state.map_state.pos - centre) < 1e-4f, "Go to did not close the popup and centre the map");
+							popups.clear();
+						}
+						popups = saved_popups;
+						log = saved;
+					}
+					view.draw();
+				}
 				// The treasury tooltip (the 02_tooltip_treasury reference): hover the top bar's gold icon.
 				if(const auto& top_ui = catalog.interface_layouts.at("mercator_campaign"); view.width == 3440)
 					if(const auto gold = top_ui.find(0, "treasury_icon"))
@@ -7833,6 +10873,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						std::vector<std::pair<std::wstring, uint16_t>> samples{
 							{L"paris", find_original(183)}, {L"constantinople", find_original(151)},
 							{L"rome", find_original(118)}, {L"venice", find_original(112)}};
+						// An uncolonised coastal province: the province view's Colonize button (preview_send_colonist).
+						for(size_t i = 1; i < profiles.size() && i < catalog.impassable.size(); ++i)
+							if(profiles[i].kind == preview_province_kind::land && !catalog.owners[i] && !catalog.impassable[i] && profiles[i].coastal) {
+								samples.emplace_back(L"uncolonised", uint16_t(i));
+								break;
+							}
 						for(size_t i = 1; i < profiles.size(); ++i) {
 							auto const& p = profiles[i];
 							if(p.kind != preview_province_kind::land || !catalog.owners[i]) continue;
@@ -7852,6 +10898,47 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							view.draw();
 							require(view.frontend.province_open(), "Selecting a sample province did not open the window");
 							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-province-" + label + L".bmp"));
+						}
+						// The colonisation panel with natives, then with a French colony settling there (colonist_window and
+						// present_envoy_window); the colony is removed again after the capture.
+						for(size_t i = 1; i < profiles.size() && i < catalog.impassable.size(); ++i) {
+							if(profiles[i].kind != preview_province_kind::land || catalog.owners[i] || catalog.impassable[i] || profiles[i].native_size <= 0)
+								continue;
+							const auto natives = uint16_t(i);
+							view.selected = natives;
+							state.map_state.set_selected_province(province::from_map_id(natives));
+							view.frontend.show_province();
+							view.update_label();
+							view.draw();
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-province-natives.bmp"));
+							view.data.catalog.colonies.push_back({natives, france, 0, 400000});
+							view.frontend.invalidate();
+							view.draw();
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-province-colony.bmp"));
+							view.data.catalog.colonies.pop_back();
+							view.frontend.invalidate();
+							break;
+						}
+						// NewColonialCountryPopup: a French colonial nation in Canada for a moment (the first dormant slot, named
+						// from colonial_canada's names), then the slot and the queue as they were.
+						if(auto& cat = view.data.catalog; !cat.colonial_nation_slots.empty()) {
+							const auto slot = cat.colonial_nation_slots.front();
+							const auto saved = cat.countries[slot];
+							auto& k = cat.countries[slot];
+							k.overlord = france;
+							k.subject_type = cat.subject_types.contains("crown_colony") ? "crown_colony" : "colony";
+							k.colonial_nation_region = "colonial_canada";
+							if(const auto name = preview_colonial_nation_name(cat, france, "colonial_canada"); !name.empty()) k.name = k.label = name;
+							cat.new_colonial_popups.push_back(slot);
+							view.frontend.invalidate();
+							view.draw();
+							require(view.frontend.colonial_popup_open() && view.frontend.colonial_name_edit == k.name,
+								"The new colonial nation popup did not open with the suggested name");
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-colonial-nation-popup.bmp"));
+							cat.new_colonial_popups.pop_back();
+							cat.countries[slot] = saved;
+							view.frontend.invalidate();
+							view.draw();
 						}
 						require(profiles[find_original(183)].fort_level >= 1 && catalog.owners[find_original(183)] == france,
 							"Paris should be a French-owned fortified capital at the 1444 start");
@@ -7987,6 +11074,37 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							management_page_labels[unsigned(page)] + L".bmp");
 						view.capture(detail_capture);
 					}
+					// A node row's Send opens send_merchant_window; Collect sends a free merchant, Recall frees it, Cancel closes.
+					if(page == preview_management_page::trade && !std::getenv("MERCATOR_UI_LAYOUT")) {
+						auto const& nation = data.catalog.countries[france];
+						const auto home = data.catalog.province_profiles[nation.capital].trade_node_index;
+						uint16_t node = 0;
+						for(uint16_t n = 1; n < data.catalog.trade_outgoing.size() && !node; ++n)
+							if(n != home && view.frontend.point({preview_ui_action::merchant, n}) &&
+									std::ranges::none_of(nation.merchants_placed, [&](auto const& m) { return m.node == n; }) &&
+									preview_merchant_command_refusal(data.catalog, france, n, false) == preview_merchant_refusal::none) node = n;
+						require(node != 0, "No trade row offers a node France can send a merchant to");
+						click(*view.frontend.point({preview_ui_action::merchant, node}));
+						view.draw();
+						require(view.frontend.merchant_node == node && view.frontend.point({preview_ui_action::merchant_cancel}).has_value(),
+							"Send did not open the merchant window");
+						if(view.width == 3440 || view.width == 1100)
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-Trade-merchant.bmp"));
+						const auto placed_before = nation.merchants_placed.size();
+						const auto collect = view.frontend.point({preview_ui_action::merchant_collect});
+						require(collect.has_value(), "The merchant window's Collect from Trade is missing or disabled");
+						click(*collect);
+						view.draw();
+						require(nation.merchants_placed.size() == placed_before + 1 && nation.merchants_placed.back().node == node &&
+							!view.frontend.merchant_node, "Collect did not send the merchant and close the window");
+						click(*view.frontend.point({preview_ui_action::merchant, node}));
+						view.draw();
+						const auto recall = view.frontend.point({preview_ui_action::merchant_recall});
+						require(recall.has_value(), "Recall is missing for a node with our merchant");
+						click(*recall);
+						view.draw();
+						require(nation.merchants_placed.size() == placed_before && !view.frontend.merchant_node, "Recall did not free the merchant");
+					}
 					if(page == preview_management_page::diplomacy) {
 						// The sub-tabs: feedback, then back to opinions (actions is inactive for the player's own country).
 						for(unsigned sub : {2u, 1u}) {
@@ -8043,6 +11161,25 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 						view.frontend.point({preview_ui_action::back}).has_value(), "The in-game menu lacks its exit controls");
 					if(view.width == 3440 || view.width == 1100)
 						view.capture(capture.parent_path() / (capture.stem().wstring() + L"-Menu.bmp"));
+					// Options opens the settings window; its Shadows checkbox flips the graphics setting and back.
+					if(const auto settings = catalog.interface_layouts.at("mercator_campaign").find(0, "ingame_settings")) {
+						const auto open_settings = view.frontend.point({preview_ui_action::toggle, settings});
+						require(open_settings.has_value(), "The in-game menu has no Options button");
+						click(*open_settings);
+						view.draw();
+						const auto before = view.graphics.shadows;
+						const auto checkbox = view.frontend.point({preview_ui_action::toggle_shadows});
+						require(!view.frontend.widget_collapsed(settings) && checkbox.has_value(), "The settings window lacks its Shadows checkbox");
+						if(view.width == 3440 || view.width == 1100)
+							view.capture(capture.parent_path() / (capture.stem().wstring() + L"-Settings.bmp"));
+						click(*checkbox);
+						view.draw();
+						require(view.graphics.shadows != before && view.frontend.shadows_on == view.graphics.shadows, "The Shadows checkbox did not change the setting");
+						click(*view.frontend.point({preview_ui_action::toggle_shadows}));
+						click(*view.frontend.point({preview_ui_action::toggle, settings}));
+						view.draw();
+						require(view.graphics.shadows == before && view.frontend.widget_collapsed(settings), "The settings window did not restore and close");
+					}
 					click(*view.frontend.point({preview_ui_action::toggle, menu}));
 					view.draw();
 					require(view.frontend.widget_collapsed(menu) && view.frontend.playing_country() == france, "The in-game menu did not close");
@@ -8101,7 +11238,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					require(!view.frontend.province_open() && view.frontend.playing_country() == france,
 						"Escape did not close the province window before leaving the campaign");
 				}
+				// Escape with nothing open shows the in-game menu and keeps the country; the menu's Exit returns to the lobby.
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
+				require(view.frontend.playing_country() == france, "Escape left the campaign");
+				view.activate_ui({preview_ui_action::back});
 				require(!view.frontend.playing_country() && !view.exit && !view.clock.running, "Campaign return did not restore the lobby");
 				view.clock.set_speed(1);
 				out << "layout=" << view.width << 'x' << view.height << " dpi=" << layout.dpi << " rail=" << view.frontend.width()
@@ -8111,6 +11251,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			if(size) verify_layout({*size, 96});
 			else for(auto const& layout : layouts) verify_layout(layout);
 			if(!parked_armies.empty()) data.catalog.armies = std::move(parked_armies);
+			for(auto& e : parked_events) data.catalog.pending_events.push_back(std::move(e));
 			PROCESS_MEMORY_COUNTERS memory{};
 			K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
 			out << "layouts=" << catalog.interface_layouts.size() << " sprite_definitions=" << catalog.interface_sprites.size()
@@ -8119,7 +11260,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			for(auto const& diagnostic : catalog.interface_diagnostics) out << "ui_source_diagnostic=" << diagnostic << '\n';
 			out << "ms_to_ready=" << std::chrono::duration<double, std::milli>(ready - began).count()
 				<< "\nworking_set_bytes=" << memory.WorkingSetSize << "\npeak_working_set_bytes=" << memory.PeakWorkingSetSize
-				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,five_speed_calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,localized_province_details,province_owner_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,upper_right_lobby_and_campaign_clock,edge_docked_navigation,government_history,diplomatic_history,economic_development,military_leaders,management_window_navigation,management_list_scroll,province_window_close,province_window_tooltip,province_window_input,framebuffer\n";
+				<< "\npassed=installed_dds,installed_font,installed_flag,country_list,map_selection,scroll_isolation,click_isolation,calendar,five_speed_calendar,nested_layout,authored_clock,campaign_entry,foreign_province_inspection,localized_province_details,province_owner_inspection,campaign_return,campaign_minimap_pan,campaign_minimap_zoom,authored_map_modes,external_inspector,keyboard_focus,clockless_lobby_upper_right_campaign_clock,main_menu,edge_docked_navigation,government_history,diplomatic_history,economic_development,military_leaders,management_window_navigation,management_list_scroll,province_window_close,province_window_tooltip,province_window_input,framebuffer\n";
 			return out ? 0 : 1;
 		}
 		if(parity) {
@@ -8901,8 +12042,9 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.light_terrain = true;
 				view.terrain_mix = 0.f;
 				view.draw();
-				if(!view.models.foliage_stats().instances)
-					throw std::runtime_error("The political map lost unpainted Siberian vegetation");
+				// Trees stand only in the terrain map mode (the owner's observation of EU4).
+				if(view.models.foliage_stats().instances)
+					throw std::runtime_error("The political map drew trees");
 				view.light_terrain = false;
 				view.advance_visuals(std::chrono::milliseconds(180));
 
@@ -8935,32 +12077,34 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(faster_clock, BN_CLICKED), 0);
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(faster_clock, BN_CLICKED), 0);
 				SendMessageW(view.hwnd, WM_KEYDOWN, VK_SPACE, 0);
+				// A long frame runs one day and keeps at most one period in hand (preview_clock): 640 ms at speed 3 (250 ms a day)
+				// gives a day and keeps 249 ms, which the next 111 ms complete.
 				view.update_calendar(std::chrono::milliseconds(640));
-				if(!view.clock.running || view.clock.speed != 3 || state.current_date != initial_date + 2)
+				if(!view.clock.running || view.clock.speed != 3 || state.current_date != initial_date + 1)
 					throw std::runtime_error("EU4 calendar progression or speed controls failed");
 				auto test_save = output;
 				test_save += L".state";
 				view.preview_save = test_save;
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(save_preview, BN_CLICKED), 0);
 				view.update_calendar(std::chrono::milliseconds(111));
-				if(state.current_date != initial_date + 3) throw std::runtime_error("EU4 calendar lost a fractional tick");
+				if(state.current_date != initial_date + 2) throw std::runtime_error("EU4 calendar lost a fractional tick");
 				view.choose_country(sdk.owner.at(236));
 				SendMessageW(view.hwnd, WM_COMMAND, MAKEWPARAM(load_preview, BN_CLICKED), 0);
 				view.update_calendar(std::chrono::seconds(5));
-				if(view.clock.running || view.clock.speed != 3 || state.current_date != initial_date + 2 ||
+				if(view.clock.running || view.clock.speed != 3 || state.current_date != initial_date + 1 ||
 						view.country != france || state.local_player_nation != french.nation)
 					throw std::runtime_error("EU4 save/load did not recover the paused calendar and country");
 				{
 					std::ofstream invalid(test_save, std::ios::trunc);
 					invalid << "mercator-world-preview 1 14441111 0 FRA 3\n";
 				}
-				if(view.read_preview(test_save) || state.current_date != initial_date + 2 || view.country != france)
+				if(view.read_preview(test_save) || state.current_date != initial_date + 1 || view.country != france)
 					throw std::runtime_error("Invalid EU4 preview save changed the world");
 				view.clock.set_speed(preview_clock::max_speed);
 				if(!view.write_preview(test_save)) throw std::runtime_error("Could not save speed five");
 				view.clock.set_speed(1);
 				if(!view.read_preview(test_save) || view.clock.running || view.clock.speed != preview_clock::max_speed ||
-						state.current_date != initial_date + 2)
+						state.current_date != initial_date + 1)
 					throw std::runtime_error("EU4 preview save did not restore speed five while paused");
 				DeleteFileW(test_save.c_str());
 				view.clock.set_speed(3);
@@ -9713,6 +12857,7 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 		// and present times (ms) and the date, then exit. For finding where an unpaused game's frame time goes.
 		std::ofstream frame_profile;
 		int profile_frames = 0;
+		int profile_until_day = -1, profile_command_day = -1;
 		const auto env_text = [](wchar_t const* name) { wchar_t text[512] = {}; const auto n = GetEnvironmentVariableW(name, text, 512); return n > 0 && n < 512 ? std::wstring(text) : std::wstring(); };
 		if(const auto file = env_text(L"MERCATOR_FRAME_PROFILE"); eu4 && !file.empty()) {
 			frame_profile.open(std::filesystem::path(file));
@@ -9724,24 +12869,49 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.choose_country(found->second);
 				view.activate_ui({preview_ui_action::campaign});
 			}
+			// MERCATOR_FRAME_PROFILE_AFTER_DAYS=<n>: first run n days at full speed without drawing (the late game has no
+			// loader), then profile.
+			if(const auto after = env_text(L"MERCATOR_FRAME_PROFILE_AFTER_DAYS"); !after.empty()) {
+				const auto until = state.current_date.value + _wtoi(after.c_str());
+				view.clock.set_speed(preview_clock::max_speed);
+				view.clock.pause(false);
+				while(state.current_date.value < until && view.clock.running) view.update_calendar(preview_clock::duration::zero());
+				frame_profile << "# after_days " << _wtoi(after.c_str()) << " reached_day " << state.current_date.value << '\n';
+			}
+			if(const auto until = env_text(L"MERCATOR_FRAME_PROFILE_UNTIL_DAY"); !until.empty()) view.sim_stop_day = profile_until_day = _wtoi(until.c_str());
+			if(const auto at = env_text(L"MERCATOR_FRAME_PROFILE_COMMAND_DAY"); !at.empty()) view.sim_stop_day = profile_command_day = _wtoi(at.c_str());
 			view.clock.set_speed(unsigned(std::clamp(speed_text.empty() ? 3 : _wtoi(speed_text.c_str()), 1, int(preview_clock::max_speed))));
 			view.clock.pause(false);
 			preview_clock_profile::on = true;
 			frame_profile << "frame\tcalendar_ms\tvisuals_ms\tdraw_ms\tpresent_ms\tday\n";
 		}
+		// The simulation thread (preview::start_sim_worker) for the interactive game; MERCATOR_SIM_THREAD=0 keeps the days
+		// on this thread. It is stopped before the view goes, whichever way the loop ends.
+		struct sim_worker_guard {
+			preview& view;
+			~sim_worker_guard() { try { view.stop_sim_worker(); } catch(...) {} }
+		} sim_guard{view};
+		if(eu4 && env_text(L"MERCATOR_SIM_THREAD") != L"0"
+#ifdef MERCATOR_EU4_PREVIEW
+				&& !water_capture
+#endif
+				) view.start_sim_worker();
+		if(frame_profile.is_open()) frame_profile << "# sim_thread " << (view.sim_threaded ? 1 : 0) << '\n';
 		while(!view.exit) {
 			MSG message{};
 			while(PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
 				TranslateMessage(&message);
 				DispatchMessageW(&message);
 			}
+			view.update_music();
 			const auto now = std::chrono::steady_clock::now();
 			const auto ms_since = [](auto from) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count(); };
 			double calendar_ms = 0, visuals_ms = 0;
 			if(eu4) {
 				const auto delta = std::min(std::chrono::duration_cast<preview_clock::duration>(now - previous_frame),
 					preview_clock::duration(std::chrono::milliseconds(250)));
-				view.update_calendar(delta);
+				if(view.sim_threaded) view.sim_sync_frame();
+				else view.update_calendar(delta);
 				calendar_ms = ms_since(now);
 				const auto visuals_began = std::chrono::steady_clock::now();
 				view.advance_visuals(delta);
@@ -9758,7 +12928,562 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				SwapBuffers(state.win_ptr->opengl_window_dc);
 				frame_profile << profile_frames << '\t' << calendar_ms << '\t' << visuals_ms << '\t' << draw_ms << '\t' << ms_since(present_began)
 					<< '\t' << state.current_date.value << '\n';
-				if(--profile_frames > 0) continue;
+				// MERCATOR_FRAME_PROFILE_COMMAND_DAY=<day>: the clock first stops at that day; a player command (a loan) then
+				// runs as a transaction and the clock goes on to MERCATOR_FRAME_PROFILE_UNTIL_DAY, so a run with the simulation
+				// thread and one without compare with a command in them.
+				if(profile_command_day >= 0 && !view.clock.running && int(state.current_date.value) == profile_command_day) {
+					profile_command_day = -1;
+					// MERCATOR_FRAME_PROFILE_CAMPAIGN_RESTORE=1: capture the campaign and replace it with the capture first (with
+					// the simulation thread running): the end state must equal a run without it.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_CAMPAIGN_RESTORE").empty()) {
+						auto capture = view.capture_campaign();
+						const auto error = view.replace_campaign(std::move(capture));
+						frame_profile << "# campaign_restore " << (error.empty() ? std::string("ok") : error) << " threaded " << (view.sim_threaded ? 1 : 0) << '\n';
+					}
+					// MERCATOR_FRAME_PROFILE_DECISION=1: also press the decisions page's execute button on the first decision the
+					// player can take, as a click sends it.
+					// MERCATOR_FRAME_PROFILE_POLICY=1: a test setup (no country has full idea groups in 1444). First the_combination_act
+					// through the picker without the groups (refused), then with aristocracy, innovativeness and economic ideas
+					// complete: the_combination_act and the_court_of_wards_and_liveries, two administrative policies, so one costs
+					// POLICY_COST a month (compare the state dump's administrative power with a run without this hook).
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_POLICY").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						const unsigned player = unsigned(view.frontend.playing_country());
+						auto& k = cat.countries[player];
+						const auto find = [&](std::string_view key) { for(size_t q = 0; q < cat.policies.size(); ++q) if(cat.policies[q].key == key) return q + 1; return size_t(0); };
+						const size_t combination = find("the_combination_act"), wards = find("the_court_of_wards_and_liveries");
+						view.activate_ui({preview_ui_action::policy_slot, 1});
+						const auto refused = preview_policy_refusal(cat, player, combination - 1, view.frontend.event_year);
+						view.activate_ui({preview_ui_action::policy_choose, unsigned(combination)});
+						frame_profile << "# policy refused " << refused << " active " << k.active_policies.size() << '\n';
+						k.idea_choices.clear();
+						for(size_t g = 0; g < cat.idea_groups.size(); ++g)
+							if(cat.idea_groups[g].key == "aristocracy_ideas" || cat.idea_groups[g].key == "innovativeness_ideas" || cat.idea_groups[g].key == "economic_ideas")
+								k.idea_choices.push_back({uint16_t(g), uint8_t(cat.idea_groups[g].idea_modifiers.size())});
+						const double before = preview_country_modifier(k, "production_efficiency");
+						view.activate_ui({preview_ui_action::policy_choose, unsigned(combination)});
+						view.activate_ui({preview_ui_action::policy_slot, 2});
+						view.activate_ui({preview_ui_action::policy_choose, unsigned(wards)});
+						frame_profile << "# policy loaded " << cat.policies.size() << " picker " << view.frontend.policy_select_category << " active " << k.active_policies.size()
+							<< " production_efficiency " << before << "->" << preview_country_modifier(k, "production_efficiency") << " adm_cost " << preview_policy_cost(cat.defines, k, 0)
+							<< " adm " << k.military.power[0] << " gain " << preview_monthly_power(cat.defines, k, 0) << " repeal_day " << preview_policy_repeal_day(cat, k, combination - 1)
+							<< " today " << cat.today << '\n';
+						view.activate_ui({preview_ui_action::policy_slot, 1}); // the lock: no repeal
+						frame_profile << "# policy after repeal click active " << k.active_policies.size() << '\n';
+					});
+					// MERCATOR_FRAME_PROFILE_ARMY=1: select the player's first army, press next, go to and disband, as clicks do.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_ARMY").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						const unsigned player = unsigned(view.frontend.playing_country());
+						int first = -1, armies = 0;
+						for(size_t i = 0; i < cat.armies.size(); ++i)
+							if(cat.armies[i].owner == player && !cat.armies[i].navy && !cat.armies[i].units.empty()) { if(first < 0) first = int(i); ++armies; }
+						frame_profile << "# army armies " << armies << " first " << first;
+						if(first < 0) { frame_profile << '\n'; return; }
+						view.selected_army = first; view.selected_armies = {first}; view.frontend.selected_army = first; view.frontend.selected_count = 1;
+						view.activate_ui({preview_ui_action::army_next});
+						const int after_next = view.selected_army;
+						const auto camera = view.state.map_state.pos;
+						const auto regiments = cat.armies[size_t(after_next)].units.size();
+						const double manpower = cat.countries[player].military.manpower;
+						const auto refusal = preview_disband_refusal(cat, size_t(after_next));
+						view.activate_ui({preview_ui_action::army_disband});
+						frame_profile << " next " << after_next << " camera " << camera.x << ',' << camera.y << " regiments " << regiments
+							<< " refusal '" << refusal << "' after_disband " << cat.armies[size_t(after_next)].units.size()
+							<< " manpower " << manpower << "->" << cat.countries[player].military.manpower << " selected " << view.selected_army << '\n';
+					});
+					// MERCATOR_FRAME_PROFILE_SPLIT=1: select the player's largest army and press split in half, as a click does.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_SPLIT").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						const unsigned player = unsigned(view.frontend.playing_country());
+						int pick = -1;
+						for(size_t i = 0; i < cat.armies.size(); ++i)
+							if(cat.armies[i].owner == player && !cat.armies[i].navy && (pick < 0 || cat.armies[i].units.size() > cat.armies[size_t(pick)].units.size())) pick = int(i);
+						if(pick < 0) { frame_profile << "# split no army\n"; return; }
+						const auto kinds = [&](preview_army const& a) {
+							std::map<std::string, int> n;
+							for(auto const& r : a.units) ++n[cat.unit_types[r.type].kind];
+							std::string out;
+							for(auto const& [k, c] : n) out += k + "=" + std::to_string(c) + " ";
+							return out;
+						};
+						const auto before = kinds(cat.armies[size_t(pick)]);
+						view.selected_army = pick; view.selected_armies = {pick}; view.frontend.selected_army = pick; view.frontend.selected_count = 1;
+						view.activate_ui({preview_ui_action::army_split});
+						auto const& o = cat.armies[size_t(pick)];
+						frame_profile << "# split army " << pick << " before " << before << "| kept " << kinds(o) << "general '" << simple_fs::native_to_utf8(o.general)
+							<< "' | selected " << view.selected_army;
+						if(view.selected_army != pick) {
+							auto const& h = cat.armies[size_t(view.selected_army)];
+							frame_profile << " new " << kinds(h) << "name '" << simple_fs::native_to_utf8(h.name) << "' at " << h.location << " (from " << o.location << ")";
+						}
+						frame_profile << '\n';
+					});
+					// MERCATOR_FRAME_PROFILE_DETACH_SIEGE=1: on each live siege, the besieger's largest army there detaches for siege
+					// (preview_detach_siege, the function the troop panel button calls; the player has no siege this early).
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_DETACH_SIEGE").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						const auto kinds = [&](preview_army const& a) {
+							std::map<std::string, int> n;
+							for(auto const& r : a.units) ++n[cat.unit_types[r.type].kind];
+							std::string out;
+							for(auto const& [k, c] : n) out += k + "=" + std::to_string(c) + " ";
+							return out;
+						};
+						const auto sieges = cat.sieges;
+						for(auto const& sg : sieges) {
+							int pick = -1;
+							for(size_t i = 0; i < cat.armies.size(); ++i)
+								if(cat.armies[i].owner == sg.besieger && !cat.armies[i].navy && cat.armies[i].location == sg.province &&
+										(pick < 0 || cat.armies[i].units.size() > cat.armies[size_t(pick)].units.size())) pick = int(i);
+							if(pick < 0) continue;
+							const auto before = kinds(cat.armies[size_t(pick)]);
+							const auto refusal = preview_detach_siege_refusal(cat, size_t(pick));
+							const auto part = preview_detach_siege(cat, size_t(pick));
+							frame_profile << "# detach_siege " << cat.countries[sg.besieger].tag << " province " << sg.province << " fort "
+								<< cat.province_profiles[sg.province].fort_level << " need " << preview_siege_force_thousands(cat, cat.sim_rules, sg.province)
+								<< "k before " << before << "| refusal '" << refusal << "'";
+							if(part != SIZE_MAX) frame_profile << " detached " << kinds(cat.armies[part]) << "| kept " << kinds(cat.armies[size_t(pick)]);
+							frame_profile << '\n';
+						}
+					});
+					// MERCATOR_FRAME_PROFILE_ANNEX=1: every diplomatic annexation in progress, with its start day and progress.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_ANNEX").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						for(auto const& k : cat.countries)
+							if(k.annexing) frame_profile << "# annex " << k.tag << " -> " << cat.countries[k.annexing].tag << " started " << k.annex_started
+								<< " progress " << k.annex_progress << " today " << cat.today << '\n';
+					});
+					// MERCATOR_FRAME_PROFILE_LEADER_UPKEEP=1: every country paying leader upkeep (preview_leader_upkeep), with its
+					// land and naval leader counts and pools.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_LEADER_UPKEEP").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						size_t paying = 0;
+						for(size_t id = 1; id < cat.countries.size(); ++id) {
+							if(!cat.countries[id].owned) continue;
+							const double mil = preview_leader_upkeep(cat, id, 2), dip = preview_leader_upkeep(cat, id, 1);
+							if(mil <= 0 && dip <= 0 && id != cat.player) continue;
+							++paying;
+							frame_profile << "# upkeep " << cat.countries[id].tag << " land " << preview_leader_count(cat, id, false) << '/' << preview_leader_pool(cat, id, false)
+								<< " navy " << preview_leader_count(cat, id, true) << '/' << preview_leader_pool(cat, id, true) << " mil " << mil << " dip " << dip
+								<< " flimit " << cat.countries[id].economy.land_force_limit << '/' << cat.countries[id].economy.naval_force_limit << '\n';
+						}
+						frame_profile << "# upkeep paying " << paying << '\n';
+					});
+					// MERCATOR_FRAME_PROFILE_RELIGION_SEND=1: the religion view is opened and drawn, and the first province row whose
+					// SEND button is enabled is clicked (religion_send); the missionaries before and after are printed.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_RELIGION_SEND").empty()) {
+						view.frontend.open_management(preview_management_page::religion);
+						view.draw();
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							size_t rows = 0, pick = SIZE_MAX;
+							for(; view.frontend.owned_row_province(rows); ++rows)
+								if(pick == SIZE_MAX && preview_can_send_missionary(cat, player, view.frontend.owned_row_province(rows))) pick = rows;
+							const size_t before = cat.missionaries.size();
+							frame_profile << "# religion_send rows " << rows << " pick " << (pick == SIZE_MAX ? -1 : int(pick));
+							if(pick != SIZE_MAX) {
+								const auto province = view.frontend.owned_row_province(pick);
+								view.activate_ui({preview_ui_action::religion_send, unsigned(pick)});
+								frame_profile << " province " << province << " " << simple_fs::native_to_utf8(cat.province_name(province)) << " missionaries " << before << " -> " << cat.missionaries.size()
+									<< " at_work " << preview_missionary_at(cat, province);
+							}
+							frame_profile << '\n';
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_DEBASE=1: the economy view's debase currency and declare bankruptcy buttons; prints
+					// the charges, treasury and corruption around a debase, then the bankruptcy refusal, a loan, and after.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_DEBASE").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							auto& c = cat.countries[player];
+							frame_profile << "# debase charges " << preview_debase_charges(cat, c) << " most " << preview_debase_most(cat, c) << " amount " << preview_debase_amount(cat, player)
+								<< " treasury " << c.military.treasury << " corruption " << c.corruption;
+							view.activate_ui({preview_ui_action::debase_currency, 0});
+							frame_profile << " -> treasury " << c.military.treasury << " corruption " << c.corruption << " charges " << preview_debase_charges(cat, c) << "\n";
+							frame_profile << "# bankrupt check '" << preview_bankruptcy_check(cat, player) << "'";
+							preview_take_loan(cat, player);
+							frame_profile << " loan -> '" << preview_bankruptcy_check(cat, player) << "'";
+							view.activate_ui({preview_ui_action::go_bankrupt, 0});
+							frame_profile << " -> loans " << c.military.loans.size() << " power " << c.military.power[0] << " bankruptcy " << preview_has_country_modifier(c, "bankruptcy")
+								<< " then '" << preview_bankruptcy_check(cat, player) << "'\n";
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_WAR_TAXES=1: the economy view's war taxes button (war_taxes); prints the cost,
+					// whether the player is at war, the land maintenance modifier and the military power before and after.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_WAR_TAXES").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							auto const& c = cat.countries[player];
+							const auto land = [&] { const auto f = c.start_modifiers.find("land_maintenance_modifier"); return f == c.start_modifiers.end() ? 0.0 : f->second; };
+							frame_profile << "# war_taxes cost " << preview_war_taxes_cost(cat, c) << " at_war " << preview_country_at_war(cat, player)
+								<< " land_maint " << land() << " mil " << c.military.power[2];
+							view.activate_ui({preview_ui_action::war_taxes, 0});
+							frame_profile << " -> raised " << c.war_taxes << " modifier " << preview_has_country_modifier(c, "war_taxes");
+							// Then at war (a declaration on the player's first neighbour-free target: the next owned country).
+							if(!preview_country_at_war(cat, player))
+								for(unsigned t = 1; t < cat.countries.size(); ++t)
+									if(t != player && cat.countries[t].owned) { preview_declare_war(cat, player, t); break; }
+							preview_sync_war_taxes_modifier(cat, player);
+							frame_profile << " | at_war " << preview_country_at_war(cat, player) << " raised " << c.war_taxes << " modifier " << preview_has_country_modifier(c, "war_taxes") << " land_maint " << land()
+								<< " upkeep " << preview_war_taxes_upkeep(cat, player, 2) << "\n";
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_MONARCH_GENERAL=1: the military view's make-ruler and make-heir general buttons
+					// (monarch_general 1 and 2); prints each refusal before, the new roster entry and the refusal after.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_MONARCH_GENERAL").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							auto const& c = cat.countries[player];
+							for(const unsigned arg : {1u, 2u}) {
+								const bool heir = arg == 2;
+								frame_profile << "# monarch_general " << (heir ? "heir " : "ruler ") << simple_fs::native_to_utf8(heir ? c.heir : c.ruler)
+									<< " mil " << (heir ? c.heir_skills[2] : c.ruler_skills[2]) << " tradition " << c.military.army_tradition
+									<< " power " << preview_monarch_general_power(c, heir) << " refusal '" << preview_monarch_general_refusal(cat, player, heir) << "'";
+								const auto before = cat.management[player].roster.size();
+								view.activate_ui({preview_ui_action::monarch_general, arg});
+								if(cat.management[player].roster.size() > before) {
+									auto const& r = cat.management[player].roster.back();
+									frame_profile << " -> " << simple_fs::native_to_utf8(r.name) << " pips " << r.pips[0] << r.pips[1] << r.pips[2] << r.pips[3] << " person " << int(r.person);
+								}
+								frame_profile << " after '" << preview_monarch_general_refusal(cat, player, heir) << "'\n";
+							}
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_DETACH_DAMAGED=1: two regiments of the player's largest army lose men, then the card's
+					// detach damaged (army_detach_damaged); prints the tooltip state and both units after.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_DETACH_DAMAGED").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							size_t pick = SIZE_MAX;
+							for(size_t i = 0; i < cat.armies.size(); ++i)
+								if(cat.armies[i].owner == player && !cat.armies[i].navy && cat.armies[i].units.size() >= 3 &&
+										(pick == SIZE_MAX || cat.armies[i].units.size() > cat.armies[pick].units.size())) pick = i;
+							if(pick == SIZE_MAX) { frame_profile << "# detach_damaged no army\n"; return; }
+							view.selected_army = int(pick); view.selected_armies.assign(1, int(pick)); view.frontend.selected_army = int(pick); view.frontend.selected_count = 1;
+							frame_profile << "# detach_damaged before '" << preview_detach_damaged_refusal(cat, pick) << "'";
+							cat.armies[pick].units[0].strength = .5f;
+							cat.armies[pick].units[2].strength = .75f;
+							frame_profile << " after damage '" << preview_detach_damaged_refusal(cat, pick) << "'";
+							const size_t before = cat.armies[pick].units.size();
+							view.activate_ui({preview_ui_action::army_detach_damaged});
+							frame_profile << " regiments " << before << " -> " << cat.armies[pick].units.size() << " + " << cat.armies[size_t(view.selected_army)].units.size()
+								<< " selected " << view.selected_army << '\n';
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_MERGE=1: the player's largest idle army is split (army_split), both halves are
+					// selected, and the selection bar's merge (army_merge) joins them again; prints the tooltip and the result.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_MERGE").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							size_t pick = SIZE_MAX;
+							for(size_t i = 0; i < cat.armies.size(); ++i)
+								if(cat.armies[i].owner == player && !cat.armies[i].navy && cat.armies[i].path.empty() && cat.armies[i].units.size() >= 2 &&
+										(pick == SIZE_MAX || cat.armies[i].units.size() > cat.armies[pick].units.size())) pick = i;
+							if(pick == SIZE_MAX) { frame_profile << "# merge no army\n"; return; }
+							const size_t before = cat.armies[pick].units.size();
+							view.selected_army = int(pick); view.selected_armies.assign(1, int(pick)); view.frontend.selected_army = int(pick); view.frontend.selected_count = 1;
+							view.activate_ui({preview_ui_action::army_split});
+							const int half = view.selected_army;
+							view.selected_armies = {half, int(pick)}; view.frontend.selected_count = 2; view.frontend.selected_list = view.selected_armies;
+							frame_profile << "# merge split " << pick << " (" << before << ") -> " << cat.armies[pick].units.size() << " + " << cat.armies[size_t(half)].units.size()
+								<< " refusal '" << preview_merge_refusal(cat, view.selected_armies) << "'\n";
+							view.activate_ui({preview_ui_action::army_merge});
+							frame_profile << "# merge kept " << view.selected_army << " regiments " << cat.armies[size_t(view.selected_army)].units.size() << " other " << cat.armies[size_t(half) == size_t(view.selected_army) ? pick : size_t(half)].units.size() << '\n';
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_ATTACH=1: the player's largest idle army is split in half (army_split), the new half
+					// clicks Attach (army_attach), the other half is ordered to the farthest own province within 4 steps; a copy
+					// of the campaign then runs day by day and prints both halves' locations until the leader arrives.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_ATTACH").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							size_t pick = SIZE_MAX;
+							for(size_t i = 0; i < cat.armies.size(); ++i)
+								if(cat.armies[i].owner == player && !cat.armies[i].navy && cat.armies[i].path.empty() && cat.armies[i].units.size() >= 2 &&
+										(pick == SIZE_MAX || cat.armies[i].units.size() > cat.armies[pick].units.size())) pick = i;
+							if(pick == SIZE_MAX) { frame_profile << "# attach no army\n"; return; }
+							view.selected_army = int(pick); view.selected_armies.assign(1, int(pick)); view.frontend.selected_army = int(pick); view.frontend.selected_count = 1;
+							view.activate_ui({preview_ui_action::army_split});
+							const size_t half = size_t(view.selected_army);
+							frame_profile << "# attach split " << pick << " -> " << half << " targets " << (preview_attach_target(cat, half) == SIZE_MAX ? -1 : int(preview_attach_target(cat, half)));
+							view.activate_ui({preview_ui_action::army_attach});
+							frame_profile << " attached_to " << int(cat.armies[half].attached_to) << '\n';
+							const auto map = view.map_size_texels();
+							uint16_t target = 0; size_t steps = 0;
+							for(size_t q = 1; q < cat.owners.size(); ++q)
+								if(cat.owners[q] == player) {
+									const auto path = preview_find_path(cat, cat.armies[pick].location, uint16_t(q), false, map);
+									if(path.size() > steps && path.size() <= 4) { steps = path.size(); target = uint16_t(q); }
+								}
+							preview_catalog copy = cat;
+							preview_order_move(copy, unsigned(pick), target, map);
+							std::mt19937 dice(3);
+							int day = 0;
+							for(; day < 200 && (copy.armies[pick].location != target || !copy.armies[pick].path.empty()); ++day) {
+								preview_advance_military_day(copy, dice, map);
+								if(copy.armies[pick].progress == 0.f || copy.armies[pick].path.empty())
+									frame_profile << "# attach day " << day + 1 << " leader " << copy.armies[pick].location << " follower " << copy.armies[half].location
+										<< " attached " << int(copy.armies[half].attached_to) << '\n';
+							}
+							frame_profile << "# attach arrived day " << day << " target " << target << " steps " << steps << " follower at " << copy.armies[half].location << '\n';
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_CULTURE=1: the government view is drawn; the first other-culture row whose Promote is
+					// enabled is clicked, then the first accepted row (not the primary) is demoted. Each prints the culture, the
+					// diplomatic power and the accepted cultures.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_CULTURE").empty()) {
+						view.frontend.open_management(preview_management_page::government);
+						view.draw();
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							auto& c = cat.countries[player];
+							const auto accepted = [&] { std::string out; for(auto const& k : c.accepted_culture_keys) out += k + ","; return out; };
+							frame_profile << "# culture start dip " << c.military.power[1] << " accepted [" << accepted() << "]\n";
+							for(size_t row = 0; !view.frontend.culture_row_key(0, row).empty(); ++row) {
+								const auto key = view.frontend.culture_row_key(0, row);
+								frame_profile << "# culture select " << row << " " << key << " share " << preview_culture_state_share(cat, player, key)
+									<< " refusal '" << preview_primary_culture_refusal(cat, player, key) << "'\n";
+							}
+							for(size_t row = 0; !view.frontend.culture_row_key(1, row).empty(); ++row) {
+								const auto key = view.frontend.culture_row_key(1, row);
+								const auto refusal = preview_promote_culture_refusal(cat, player, key);
+								frame_profile << "# culture other " << row << " " << key << " dev " << preview_culture_state_development(cat, player, key) << " refusal '" << refusal << "'\n";
+								if(refusal.empty()) {
+									view.activate_ui({preview_ui_action::culture_promote, unsigned(row)});
+									frame_profile << "# culture promoted " << key << " dip " << c.military.power[1] << " accepted [" << accepted() << "]\n";
+									break;
+								}
+							}
+							for(size_t row = 0; !view.frontend.culture_row_key(0, row).empty(); ++row) {
+								const auto key = view.frontend.culture_row_key(0, row);
+								if(key == c.culture_key || !preview_demote_culture_refusal(cat, player, key).empty()) continue;
+								uint16_t sample = 0;
+								for(size_t q = 1; q < cat.owners.size() && !sample; ++q) if(cat.owners[q] == player && cat.province_profiles[q].culture_key == key) sample = uint16_t(q);
+								const double before = sample ? preview_province_unrest(cat, sample).total : 0.0;
+								view.activate_ui({preview_ui_action::culture_demote, unsigned(row)});
+								frame_profile << "# culture demoted " << key << " dip " << c.military.power[1] << " accepted [" << accepted() << "] sample " << sample
+									<< " unrest " << before << " -> " << (sample ? preview_province_unrest(cat, sample).total : 0.0) << "\n";
+								break;
+							}
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_RECRUIT_LEADER=1: the military view's Recruit Admiral / Conquistador / Explorer buttons are
+					// clicked in turn; each prints whether it was allowed, the cost and the new leader's frame and pips.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_RECRUIT_LEADER").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							auto& c = cat.countries[player];
+							for(unsigned kind = 1; kind <= 3; ++kind) {
+								const auto k = preview_leader_kind(kind);
+								const size_t before = cat.management[player].roster.size();
+								frame_profile << "# recruit_leader kind " << kind << " can " << preview_can_recruit_leader(cat, c, k) << " cost " << preview_recruit_leader_cost(cat, c, k)
+									<< " dip " << c.military.power[1] << " mil " << c.military.power[2];
+								view.activate_ui({preview_ui_action::recruit_leader, kind});
+								frame_profile << " -> dip " << c.military.power[1] << " mil " << c.military.power[2];
+								if(cat.management[player].roster.size() > before) {
+									auto const& r = cat.management[player].roster.back();
+									frame_profile << " new " << simple_fs::native_to_utf8(cat.management[player].leaders.back()) << " frame " << int(r.type) << " pips " << r.pips[0] << r.pips[1] << r.pips[2] << r.pips[3];
+								}
+								frame_profile << '\n';
+							}
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_SCORCH=1: the player's largest land army clicks Scorch Earth; its refusals, then the
+					// province's devastation, monthly devastation change, timed modifiers and the military power are printed.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_SCORCH").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							size_t pick = SIZE_MAX;
+							for(size_t i = 0; i < cat.armies.size(); ++i)
+								if(cat.armies[i].owner == player && !cat.armies[i].navy && (pick == SIZE_MAX || cat.armies[i].units.size() > cat.armies[pick].units.size())) pick = i;
+							if(pick == SIZE_MAX) { frame_profile << "# scorch no army\n"; return; }
+							view.selected_army = int(pick); view.selected_armies.assign(1, int(pick)); view.frontend.selected_army = int(pick); view.frontend.selected_count = 1;
+							const auto p = cat.armies[pick].location;
+							frame_profile << "# scorch army " << pick << " in " << p << " " << simple_fs::native_to_utf8(cat.province_name(p)) << " refusals [";
+							for(const auto key : preview_scorch_refusals(cat, pick)) frame_profile << key << ' ';
+							frame_profile << "]";
+							// Nobody is at war on 11 November 1444: the probe puts the player at war with a neighbour.
+							if(cat.wars.empty() || !std::ranges::any_of(cat.wars, [&](auto const& w) { return std::ranges::find(w.attackers, player) != w.attackers.end() || std::ranges::find(w.defenders, player) != w.defenders.end(); })) {
+								unsigned enemy = 0;
+								for(const auto q : cat.neighbors[p]) if(q < cat.owners.size() && cat.owners[q] && cat.owners[q] != player) { enemy = cat.owners[q]; break; }
+								preview_catalog::war w;
+								w.attackers = {player};
+								w.defenders = {enemy};
+								cat.wars.push_back(w);
+								frame_profile << " (probe war with " << (enemy ? cat.countries[enemy].tag : std::string("-")) << ")";
+							}
+							frame_profile << " devastation " << cat.province_devastation[p] << " change " << preview_devastation_change(cat, p) << " mil " << cat.countries[player].military.power[2];
+							view.activate_ui({preview_ui_action::army_scorch});
+							frame_profile << " -> devastation " << cat.province_devastation[p] << " change " << preview_devastation_change(cat, p) << " mil " << cat.countries[player].military.power[2] << " modifiers";
+							for(auto const& m : cat.province_profiles[p].event_modifiers) frame_profile << ' ' << m.name << " until " << m.until;
+							frame_profile << " refusals now [";
+							for(const auto key : preview_scorch_refusals(cat, pick)) frame_profile << key << ' ';
+							frame_profile << "]\n";
+						});
+					}
+					// MERCATOR_FRAME_PROFILE_FORCE_MARCH=1: the player's largest idle army, without and then with enable_forced_march
+					// (granted for the probe, as a policy would), clicks Forced March; then the same march to the farthest own
+					// province within 8 steps runs on two copies of the campaign, on and off, and the days, military power and
+					// morale are printed. With MERCATOR_FRAME_PROFILE_FORCE_MARCH_CAPTURE=<file.bmp> the troop panel is saved.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_FORCE_MARCH").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							size_t pick = SIZE_MAX;
+							for(size_t i = 0; i < cat.armies.size(); ++i)
+								if(cat.armies[i].owner == player && !cat.armies[i].navy && cat.armies[i].path.empty() && cat.armies[i].state == preview_army::activity::idle &&
+										(pick == SIZE_MAX || cat.armies[i].units.size() > cat.armies[pick].units.size())) pick = i;
+							if(pick == SIZE_MAX) { frame_profile << "# force_march no army\n"; return; }
+							view.selected_army = int(pick); view.selected_armies.assign(1, int(pick)); view.frontend.selected_army = int(pick); view.frontend.selected_count = 1;
+							frame_profile << "# force_march army " << pick << " refusal before '" << preview_force_march_refusal(cat, pick) << "'";
+							view.activate_ui({preview_ui_action::army_force_march});
+							frame_profile << " on " << cat.armies[pick].forced_march;
+							cat.countries[player].start_modifiers["enable_forced_march"] = 1;
+							const double power = cat.countries[player].military.power[2];
+							view.activate_ui({preview_ui_action::army_force_march});
+							frame_profile << " | granted: on " << cat.armies[pick].forced_march << " cost " << preview_force_march_cost(cat, cat.countries[player]) << " mil " << power << '\n';
+							const auto map = view.map_size_texels();
+							uint16_t target = 0; size_t steps = 0;
+							for(size_t q = 1; q < cat.owners.size(); ++q)
+								if(cat.owners[q] == player) {
+									const auto path = preview_find_path(cat, cat.armies[pick].location, uint16_t(q), false, map);
+									if(path.size() <= 8 && path.size() > steps) { steps = path.size(); target = uint16_t(q); }
+								}
+							for(const bool on : {false, true}) {
+								preview_catalog copy = cat;
+								auto& a = copy.armies[pick];
+								a.forced_march = on;
+								for(auto& r : a.units) r.morale = 0.5f;
+								const double start_power = copy.countries[player].military.power[2];
+								preview_order_move(copy, unsigned(pick), target, map);
+								std::mt19937 dice(7);
+								int days = 0;
+								while(!copy.armies[pick].path.empty() && days < 400) { preview_advance_military_day(copy, dice, map); ++days; }
+								frame_profile << "# force_march " << (on ? "on " : "off") << " steps " << steps << " to " << target << " days " << days
+									<< " mil " << start_power << " -> " << copy.countries[player].military.power[2] << " still_on " << copy.armies[pick].forced_march << '\n';
+							}
+						});
+						if(const auto shot = env_text(L"MERCATOR_FRAME_PROFILE_FORCE_MARCH_CAPTURE"); !shot.empty()) {
+							for(int i = 0; i < 3; ++i) { view.draw(); glFinish(); }
+							view.capture(std::filesystem::path(shot));
+						}
+					}
+					// MERCATOR_FRAME_PROFILE_LEADER=1: the player's first army is selected and its leader button clicked; Recruit
+					// General is clicked in the picker and the new general chosen; the picker is opened again and, with
+					// MERCATOR_FRAME_PROFILE_LEADER_CAPTURE=<file.bmp>, drawn and saved.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_LEADER").empty()) {
+						view.sim_transaction([&] {
+							auto& cat = view.data.catalog;
+							const unsigned player = unsigned(view.frontend.playing_country());
+							size_t pick = SIZE_MAX;
+							for(size_t i = 0; i < cat.armies.size() && pick == SIZE_MAX; ++i)
+								if(cat.armies[i].owner == player && !cat.armies[i].navy && !cat.armies[i].units.empty()) pick = i;
+							if(pick == SIZE_MAX || player >= cat.management.size()) return;
+							view.selected_army = int(pick);
+							view.selected_armies.assign(1, int(pick));
+							view.frontend.selected_army = int(pick);
+							view.frontend.selected_count = 1;
+							const auto before = cat.armies[pick].general;
+							view.activate_ui({preview_ui_action::leader_open, 0});
+							const int opened = view.frontend.leader_select_army;
+							view.activate_ui({preview_ui_action::recruit_general, 0});
+							const int recruited = int(cat.management[player].leader_frames.size()) - 1;
+							view.activate_ui({preview_ui_action::leader_choose, unsigned(recruited + 1)});
+							frame_profile << "# leader army " << simple_fs::native_to_utf8(cat.armies[pick].name) << " opened " << opened
+								<< " before '" << simple_fs::native_to_utf8(before) << "' after '" << simple_fs::native_to_utf8(cat.armies[pick].general)
+								<< "' pips " << cat.armies[pick].general_pips[0] << '/' << cat.armies[pick].general_pips[1] << '/' << cat.armies[pick].general_pips[2]
+								<< '/' << cat.armies[pick].general_pips[3] << " leader " << cat.armies[pick].leader << " picker " << view.frontend.leader_select_army;
+							size_t fits = 0;
+							for(size_t l = 0; l < cat.management[player].leader_frames.size(); ++l) fits += preview_leader_fits(cat, cat.armies[pick], int(l));
+							frame_profile << " generals " << fits << '\n';
+							for(auto const& r : cat.management[player].roster)
+								frame_profile << "# roster id " << r.id << " type " << int(r.type) << " name " << simple_fs::native_to_utf8(r.name) << " pips "
+									<< r.pips[0] << '/' << r.pips[1] << '/' << r.pips[2] << '/' << r.pips[3] << " recruited " << r.recruited
+									<< " death " << r.death << " army " << preview_leader_army(cat, player, int(&r - cat.management[player].roster.data())) << '\n';
+							// The military view's row buttons: detach every other general in command, then dismiss the unassigned.
+							auto& roster = cat.management[player].roster;
+							for(size_t l = 0; l < roster.size(); ++l) {
+								if(int(l) == cat.armies[pick].leader) continue;
+								const auto detach = preview_detach_leader_refusal(cat, player, l);
+								if(preview_leader_army(cat, player, int(l)) != SIZE_MAX) view.activate_ui({preview_ui_action::leader_detach, unsigned(l + 1)});
+								const auto dismiss = preview_dismiss_leader_refusal(cat, player, l);
+								view.activate_ui({preview_ui_action::leader_dismiss, unsigned(l + 1)});
+								frame_profile << "# leader_row " << simple_fs::native_to_utf8(roster[l].name) << " detach '" << detach << "' dismiss '" << dismiss
+									<< "' army " << preview_leader_army(cat, player, int(l)) << " death " << roster[l].death << " listed " << preview_leader_listed(cat, player, l) << '\n';
+							}
+							view.activate_ui({preview_ui_action::leader_open, 0});
+						});
+						if(const auto shot = env_text(L"MERCATOR_FRAME_PROFILE_LEADER_CAPTURE"); !shot.empty()) {
+							for(int i = 0; i < 3; ++i) { view.draw(); glFinish(); }
+							view.capture(std::filesystem::path(shot));
+						}
+					}
+					// MERCATOR_FRAME_PROFILE_RECRUIT_GENERAL=1: the player clicks Recruit General (the military view's button action)
+					// three times; each click prints the cost, the military power before and after, and the new general's pips.
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_RECRUIT_GENERAL").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						const unsigned player = unsigned(view.frontend.playing_country());
+						if(!player || player >= cat.management.size()) return;
+						auto& c = cat.countries[player];
+						for(int click = 0; click < 3; ++click) {
+							const double before = c.military.power[2], cost = preview_recruit_general_cost(cat, c);
+							const size_t leaders = cat.management[player].leader_frames.size();
+							view.activate_ui({preview_ui_action::recruit_general, 0});
+							frame_profile << "# recruit_general " << c.tag << " tradition " << c.military.army_tradition << " cost " << cost
+								<< " mil " << before << " -> " << c.military.power[2];
+							if(cat.management[player].leader_frames.size() > leaders) {
+								auto const& f = cat.management[player].leader_frames.back();
+								frame_profile << " pips " << int(f[1]) - 1 << '/' << int(f[2]) - 1 << '/' << int(f[3]) - 1 << '/' << int(f[4]) - 1
+									<< " name " << simple_fs::native_to_utf8(cat.management[player].leaders.back());
+							}
+							frame_profile << '\n';
+						}
+					});
+					if(!env_text(L"MERCATOR_FRAME_PROFILE_DECISION").empty()) view.sim_transaction([&] {
+						auto& cat = view.data.catalog;
+						const unsigned player = unsigned(view.frontend.playing_country());
+						const preview_trigger_scope scope{&cat, player, view.frontend.event_year};
+						size_t pick = cat.decisions.size();
+						for(size_t d = 0; d < cat.decisions.size() && pick == cat.decisions.size(); ++d) {
+							auto const& dec = cat.decisions[d];
+							auto const& doc = *cat.event_documents[dec.document];
+							if(dec.effect && (!dec.potential || preview_eval_trigger(doc, dec.potential, scope) == true) &&
+									(!dec.allow || preview_eval_trigger(doc, dec.allow, scope) == true)) pick = d;
+						}
+						if(pick < cat.decisions.size())
+							frame_profile << "# decision_tooltip " << simple_fs::native_to_utf8(preview_decision_tooltip(cat, pick, player, view.frontend.event_year)) << '\n';
+						const size_t before = cat.decisions_taken.size();
+						if(pick < cat.decisions.size()) view.activate_ui({preview_ui_action::take_decision, unsigned(pick + 1)});
+						frame_profile << "# decision " << (pick < cat.decisions.size() ? cat.decisions[pick].key : std::string("none")) << " taken "
+							<< cat.decisions_taken.size() - before << '\n';
+					});
+					view.sim_transaction([&] {
+						view.activate_ui({preview_ui_action::take_loan});
+						view.sim_stop_day = profile_until_day;
+						view.clock.pause(false);
+					});
+					frame_profile << "# command_at " << state.current_date.value << '\n';
+					continue;
+				}
+				// MERCATOR_FRAME_PROFILE_UNTIL_DAY=<day>: profile until the clock stops at that day instead of a number of frames.
+				if(view.sim_stop_day >= 0 ? view.clock.running || int(state.current_date.value) < view.sim_stop_day : --profile_frames > 0)
+					continue;
+				view.stop_sim_worker(); // its last days are in the date written below and in the profile
+				frame_profile << "# end_day " << state.current_date.value << '\n';
+				preview_sampler::instance().finish();
+				if(char state_path[512] = {}; GetEnvironmentVariableA("MERCATOR_STATE_DUMP", state_path, sizeof(state_path)))
+					view.write_state_dump(state_path);
 				std::vector<std::pair<double, std::string>> parts;
 				for(auto const& [name, ms] : preview_clock_profile::ms) parts.emplace_back(ms, name);
 				std::ranges::sort(parts, std::greater{});

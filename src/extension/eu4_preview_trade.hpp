@@ -30,6 +30,12 @@ struct preview_trade_result {
 	std::vector<std::unordered_map<unsigned, double>> node_collected, node_steered;
 };
 
+// The country a province's trade power counts for: its controller when another country occupies it, else its owner.
+inline unsigned preview_trade_power_holder(preview_catalog const& catalog, size_t p) {
+	const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+	const unsigned controller = p < catalog.controllers.size() ? catalog.controllers[p] : 0u;
+	return owner && controller && controller != owner && controller < catalog.countries.size() ? controller : owner;
+}
 inline double preview_province_trade_power(preview_catalog const& catalog, uint16_t p, double extra_flat = 0.0, double extra_modifier = 0.0) {
 	if(p >= catalog.province_profiles.size()) return 0;
 	auto const& profile = catalog.province_profiles[p];
@@ -50,7 +56,7 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 	const double base = .2 * development + center[std::min<size_t>(3, profile.center_of_trade)] + flat + extra_flat + profile.goods_trade_power_value;
 	// The owner's mercantilism (history; 10 by default): global_prov_trade_power_modifier 2.0 x mercantilism%. 1445 save:
 	// Memmingen (25) has 3.900 = 0.2 x 13 x 1.5.
-	const unsigned holder = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+	const unsigned holder = preview_trade_power_holder(catalog, p);
 	const double mercantilism = holder && holder < catalog.countries.size() ? catalog.countries[holder].mercantilism : 10.0;
 	// The trade good's province block: province_trade_power_modifier (fur, tobacco, dyes +0.1, cloves +0.2) and
 	// province_trade_power_value (silk +2). 1445 save: Swedish fur provinces 0.767, 8% above Mercator without it.
@@ -65,8 +71,20 @@ inline double preview_province_trade_power(preview_catalog const& catalog, uint1
 		for(auto const& [key, value] : catalog.in_trade_company_modifiers)
 			if(key == "province_trade_power_modifier") modifier += value;
 	// local_autonomy_multiplicative's province_trade_power_modifier (-0.5): x (1 - 0.5 x autonomy), a capital at 0.
-	const bool capital = holder && holder < catalog.countries.size() && catalog.countries[holder].capital == p;
-	return base * modifier * (1.0 - 0.5 * (capital ? 0.0 : profile.local_autonomy) / 100.0);
+	// The capital (autonomy 0) is the owner's, also while another country occupies it.
+	const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+	const bool capital = owner && owner < catalog.countries.size() && catalog.countries[owner].capital == p;
+	// The static modifiers occupied (-0.5) and under_siege (-0.25) add their province_trade_power_modifier to the sum, like
+	// every local modifier. An occupied province counts for its controller, with the controller's modifiers. Live
+	// observations in original EU4 1446 (Harbor #275, #277, #278; the code is not traced): KAZ occupying PRM's capital Perm
+	// (dev 8, centre 1, KAZ mercantilism 9) gains 6.6 x (1 + 0.18 - 0.5) = 4.488 and PRM loses its 7.920; four besieged
+	// provinces lose exactly 0.25 x their base (Novgorod, dev 20 and a level-2 centre: 0.25 x (4 + 10) = 3.5). The
+	// static modifier blockaded (-1, preview_update_blockades) adds the same way (inferred from the other two; not
+	// observed live), so a blockaded port with no other modifiers has none.
+	if(holder && holder != owner) modifier += catalog.occupied_trade_power;
+	if(std::ranges::any_of(catalog.sieges, [&](auto const& s) { return s.province == p; })) modifier += catalog.under_siege_trade_power;
+	if(p < catalog.province_blockaded.size() && catalog.province_blockaded[p]) modifier += catalog.blockaded_trade_power;
+	return base * std::max(0.0, modifier) * (1.0 - 0.5 * (capital ? 0.0 : preview_effective_autonomy(catalog, p)) / 100.0);
 }
 
 inline double preview_trade_efficiency(preview_country const& country) {
@@ -97,7 +115,7 @@ inline preview_trade_result preview_compute_trade(preview_catalog const& catalog
 		if(owner < countries) development[owner] += profile.development[0] + profile.development[1] + profile.development[2];
 		if(!node || node >= nodes) continue;
 		if(p < catalog.province_trade_value.size()) local[node] += catalog.province_trade_value[p] / 12.0;
-		if(owner && owner < countries) power[node][owner] += preview_province_trade_power(catalog, uint16_t(p));
+		if(const unsigned holder = preview_trade_power_holder(catalog, p); holder && holder < countries) power[node][holder] += preview_province_trade_power(catalog, uint16_t(p));
 	}
 	// Upstream propagation (FUN_140b5fd20): a country's province trade power in a node / TRADE_PROPAGATE_DIVIDER (5) is added
 	// to each node that sends trade into it, when at least TRADE_PROPAGATE_THRESHOLD (2); only province power propagates,
@@ -408,6 +426,35 @@ inline void preview_refresh_trade(preview_catalog& catalog) {
 // province to the node's location, as the trade page), a trade league leader's power taken off the total, the node flag
 // (+0xb4) that multiplies the steering value by 1.5, caravan power replacing the power bonus inland, the light-ship halving of the direction score and the protection of
 // merchants that feed another merchant from being moved.
+// The trade range (FUN_1403503d0): the diplomatic technology's trade_range (country +0x2440 +0x54) x (1 +
+// trade_range_modifier).
+inline double preview_trade_range(preview_catalog const& catalog, preview_country const& k) {
+	double range = 0;
+	if(catalog.technologies.size() > 1)
+		for(size_t i = 0; i <= k.tech[1] && i < catalog.technologies[1].size(); ++i)
+			for(auto const& [name, value] : catalog.technologies[1][i].modifiers) if(name == "trade_range") range += value;
+	return range * (1 + k.trade_range_bonus);
+}
+// Whether country c may reach node n (FUN_1403532c0's TRADER_NOT_DISCOVERED and TRADER_IN_RANGE): its home node or a node
+// holding one of its provinces always; otherwise the node's location province must be discovered by c and lie within
+// the range of one of c's provinces (map pixels). `own`: c's province positions in pixels; `compact_of`: original ids.
+inline bool preview_trade_node_reachable(preview_catalog const& catalog, unsigned c, size_t n, size_t home, double range,
+		std::vector<glm::vec2> const& own, std::unordered_map<uint16_t, uint16_t> const& compact_of) {
+	if(n == home) return true;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		if(catalog.owners[p] == c && catalog.province_profiles[p].trade_node_index == n) return true;
+	const auto found = n < catalog.trade_node_location.size() ? compact_of.find(catalog.trade_node_location[n]) : compact_of.end();
+	if(found == compact_of.end() || found->second >= catalog.army_positions.size() || catalog.army_positions[found->second].x < 0.f) return false;
+	// Discovery is taken from the history's discovered_by (technology group or tag) or ownership; discovery during play
+	// is not modelled.
+	auto const& loc = catalog.province_profiles[found->second];
+	auto const& k = catalog.countries[c];
+	const bool known = (found->second < catalog.owners.size() && catalog.owners[found->second] == c) ||
+		std::ranges::any_of(loc.discovered_by, [&](std::string const& d) { return d == k.tag || d == k.technology_group_key; });
+	if(!known) return false;
+	const auto at = glm::vec2(catalog.army_positions[found->second].x * 5632.f, catalog.army_positions[found->second].y * 2048.f);
+	return std::ranges::any_of(own, [&](glm::vec2 o) { return glm::distance(o, at) <= range; });
+}
 inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool start) {
 	const size_t nodes = catalog.trade_outgoing.size(), countries = catalog.countries.size();
 	if(nodes < 2 || catalog.trade_node_value.size() < nodes || catalog.trade_node_power.size() < nodes) return;
@@ -442,16 +489,12 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool
 	bool changed = false;
 	for(size_t c = 1; c < countries; ++c) {
 		auto& k = catalog.countries[c];
-		if(c == player || !k.owned || !k.capital || k.capital >= catalog.province_profiles.size()) continue;
+		if(preview_human(catalog, c, player) || !k.owned || !k.capital || k.capital >= catalog.province_profiles.size()) continue;
 		if(k.merchant_ai_next < 0) k.merchant_ai_next = int(catalog.today) + int((c * 7919u + catalog.today) % 25u);
 		if(!start && k.merchant_ai_next >= month_end) continue;
 		const uint16_t home = catalog.province_profiles[k.capital].trade_node_index;
 		if(!home || home >= nodes) continue;
-		double range = 0;
-		// The range (FUN_1403503d0): the diplomatic technology's trade_range (country +0x2440 +0x54) x (1 + trade_range_modifier).
-		for(size_t i = 0; i <= k.tech[1] && i < catalog.technologies[1].size(); ++i)
-			for(auto const& [name, value] : catalog.technologies[1][i].modifiers) if(name == "trade_range") range += value;
-		range *= 1 + k.trade_range_bonus;
+		const double range = preview_trade_range(catalog, k);
 		double tech_efficiency = 0;
 		for(size_t i = 0; i <= k.tech[1] && i < catalog.technologies[1].size(); ++i)
 			for(auto const& [name, value] : catalog.technologies[1][i].modifiers) if(name == "trade_efficiency") tech_efficiency += value;
@@ -506,24 +549,7 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool
 				// token 0x2873 in technology.cpp's parser FUN_140b6ec10), summed over the levels as trade_range.
 				return v * added * std::max(.5, 1.0 - (total[n] - P) / (1000.0 * (1.0 + tech_efficiency)));
 			};
-			const auto in_range = [&](size_t n) {
-				if(n == home) return true;
-				for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
-					if(catalog.owners[p] == c && catalog.province_profiles[p].trade_node_index == n) return true;
-				const auto found = n < catalog.trade_node_location.size() ? compact_of.find(catalog.trade_node_location[n]) : compact_of.end();
-				if(found == compact_of.end() || found->second >= catalog.army_positions.size() || catalog.army_positions[found->second].x < 0.f) return false;
-				// The node's location province must be discovered by the country (FUN_1403532c0: TRADER_NOT_DISCOVERED, the
-				// province's per-country discovered bits at +0x5e0), checked before the range. Taken from the history's
-				// discovered_by (technology group or tag) or ownership; discovery during play is not modelled.
-				{
-					auto const& loc = catalog.province_profiles[found->second];
-					const bool known = (found->second < catalog.owners.size() && catalog.owners[found->second] == c) ||
-						std::ranges::any_of(loc.discovered_by, [&](std::string const& d) { return d == k.tag || d == k.technology_group_key; });
-					if(!known) return false;
-				}
-				const auto at = pixels(found->second);
-				return std::ranges::any_of(own[c], [&](glm::vec2 o) { return glm::distance(o, at) <= range; });
-			};
+			const auto in_range = [&](size_t n) { return preview_trade_node_reachable(catalog, unsigned(c), n, home, range, own[c], compact_of); };
 			// Sendable (FUN_1401be790): steering when a link leads on to where c collects, else collecting with power there.
 			const auto steer_target = [&](size_t n) {
 				if(collects(n) || !feeds(n)) return false;
@@ -579,6 +605,78 @@ inline void preview_ai_merchants(preview_catalog& catalog, unsigned player, bool
 		}
 	}
 	if(changed) preview_refresh_trade(catalog);
+}
+
+// The player's merchant commands, as EU4's send_merchant_window offers them (interface/countrytradeview.gui: the node
+// row's Send button opens it, with office_list to Collect from Trade, transit_list to Transfer Trade Power toward each
+// downstream node, Cancel and Recall). Their availability is FUN_14101ccf0 over FUN_1403532c0. A merchant is never
+// taken from another node: with none free the send is refused ("Must have an available Merchant").
+enum class preview_merchant_refusal : uint8_t { none, no_country, home_transfer, already_collecting, already_transferring, only_one, no_free, unreachable, no_link };
+// The refusal's text, from EU4's localisation keys of the same checks.
+inline std::wstring_view preview_merchant_refusal_text(preview_merchant_refusal r) {
+	switch(r) {
+	case preview_merchant_refusal::none: return L"";
+	case preview_merchant_refusal::no_country: return L"Cannot send merchant here."; // NO_MERCHANT
+	case preview_merchant_refusal::home_transfer: return L"Your home node is permanently Collecting from Trade, you can't Transfer Trade Power from it."; // TRADE_TRANSIT_NODE_CAPITAL
+	case preview_merchant_refusal::already_collecting: return L"Your merchant is already collecting from trade here."; // TRADE_MERCHANT_ALREADY_COLLECTING
+	case preview_merchant_refusal::already_transferring: return L"Your merchant is already transferring Trade Power here."; // TRADE_MERCHANT_ALREADY_TRANSFERRING
+	case preview_merchant_refusal::only_one: return L"Only one Merchant allowed at any node."; // TRADER_ALLREADY_THERE
+	case preview_merchant_refusal::no_free: return L"Must have an available Merchant."; // TRADER_FREE_ENVOY
+	case preview_merchant_refusal::unreachable: return L"Trade node is not discovered or not in range."; // TRADER_NOT_DISCOVERED / TRADER_IN_RANGE
+	case preview_merchant_refusal::no_link: return L"Unable to send Merchant."; // TRADE_MERCHANT_UNABLE
+	}
+	return L"";
+}
+// Why country c cannot have its merchant at `node` collect (transfer = false) or transfer toward outgoing link `link`
+// (transfer = true); none when it can. A merchant already in the node may switch to the other task (FUN_14101ccf0: the
+// button of the task it already does is the one refused).
+inline preview_merchant_refusal preview_merchant_command_refusal(preview_catalog const& catalog, unsigned c, uint16_t node, bool transfer, size_t link = 0) {
+	if(!c || c >= catalog.countries.size() || !node || node >= catalog.trade_outgoing.size() || !catalog.countries[c].owned) return preview_merchant_refusal::no_country;
+	auto const& k = catalog.countries[c];
+	const size_t home = k.capital && k.capital < catalog.province_profiles.size() ? catalog.province_profiles[k.capital].trade_node_index : 0;
+	if(transfer && node == home) return preview_merchant_refusal::home_transfer;
+	if(transfer && link >= catalog.trade_outgoing[node].size()) return preview_merchant_refusal::no_link;
+	const auto here = std::ranges::find(k.merchants_placed, node, &preview_country::merchant::node);
+	if(here != k.merchants_placed.end()) {
+		if(!transfer && !here->steer) return preview_merchant_refusal::already_collecting;
+		if(transfer && here->steer && here->direction == link) return preview_merchant_refusal::already_transferring;
+		return preview_merchant_refusal::none;
+	}
+	if(double(k.merchants_placed.size()) + 1 > k.merchants) return preview_merchant_refusal::no_free;
+	std::unordered_map<uint16_t, uint16_t> compact_of;
+	std::vector<glm::vec2> own;
+	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+		compact_of.emplace(catalog.province_profiles[p].original_id, uint16_t(p));
+		if(p < catalog.owners.size() && catalog.owners[p] == c && p < catalog.army_positions.size() && catalog.army_positions[p].x >= 0.f)
+			own.emplace_back(catalog.army_positions[p].x * 5632.f, catalog.army_positions[p].y * 2048.f);
+	}
+	if(!preview_trade_node_reachable(catalog, c, node, home, preview_trade_range(catalog, k), own, compact_of)) return preview_merchant_refusal::unreachable;
+	return preview_merchant_refusal::none;
+}
+// Sends (or re-tasks) c's merchant at `node`; a new one travels from the capital (preview_merchant_days).
+inline preview_merchant_refusal preview_merchant_command(preview_catalog& catalog, unsigned c, uint16_t node, bool transfer, size_t link = 0) {
+	const auto refusal = preview_merchant_command_refusal(catalog, c, node, transfer, link);
+	if(refusal != preview_merchant_refusal::none) return refusal;
+	auto& placed = catalog.countries[c].merchants_placed;
+	auto here = std::ranges::find(placed, node, &preview_country::merchant::node);
+	if(here == placed.end()) {
+		placed.push_back({node, false, 0, preview_merchant_days(catalog, c, node)});
+		here = placed.end() - 1;
+	}
+	here->steer = transfer;
+	here->direction = transfer ? uint16_t(link) : 0;
+	preview_refresh_trade(catalog);
+	return refusal;
+}
+// Recall (send_merchant_window's recall_button): the merchant leaves the node and is free again.
+inline bool preview_merchant_recall(preview_catalog& catalog, unsigned c, uint16_t node) {
+	if(!c || c >= catalog.countries.size()) return false;
+	auto& placed = catalog.countries[c].merchants_placed;
+	const auto here = std::ranges::find(placed, node, &preview_country::merchant::node);
+	if(here == placed.end()) return false;
+	placed.erase(here);
+	preview_refresh_trade(catalog);
+	return true;
 }
 }
 }

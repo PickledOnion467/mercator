@@ -1097,7 +1097,13 @@ Ported in `src/extension/eu4_preview_institutions.hpp`. A province's presence of
     - It is at least 1.
   - **Effects:** embracing pays the cost, adds the institution and its `bonus` modifiers, and runs its `effect`.
   - The bonus of institutions embraced at the start is applied too (feudalism: free_leader_pool +1).
-  - Who embraces is the player's choice or the AI's; the AI's choice is not ported.
+  - Who embraces is the player's choice or the AI's. **The AI** (`FUN_14009d370`, monthly from `FUN_14009c0a0` in
+    the monthly update): the first spawned, unembraced institution it can embrace (treasury test off) is embraced
+    when its cost C <= q x ai_will_do x last month's regular income, q = (T + s/4) / (T + s), T the treasury, s the
+    shortfall; the shortfall is borrowed first (ceil(s / loan size) loans, at most half of FUN_14033eb70 less the
+    loans held). Not ported: the alternative pass on net cash >= country +0x5e8 (writer not identified) and the
+    `neighbors_tech_discount` trigger. The spenders also keep the next embrace's cost in reserve
+    (`FUN_140181b50`; not ported). `src/extension/eu4_preview_ai_institutions.hpp`, tests in eu4_sim_tests.cpp.
   - The technology page shows the eight institutions on its banner. Each shows "E" when embraced, or the share of the
     development that holds it. Its tooltip gives what blocks embracing or the cost, and clicking embraces.
   - The technology cost's `expects_institution` penalty now counts institutions that have spawned.
@@ -2518,6 +2524,63 @@ Scratchpad `cmptp.py` compares the `tp=` of the unrest lines with each province'
 
 `merchant_republic_mechanics_modifier` (`state_governing_cost` +0.25) applies to every country whose reforms have `can_form_trade_league` (`plutocratic_reform`, `veche_republic`, `merchants_reform` ...), not only `is_merchant_republic`. In the 1445 save (6 DLCs) many Asian monarchies were moved to `plutocratic_reform` at the start, and their capital states cost 0.25 × development (Lan Na 55 × 0.25 = 13.75, Pegu 47 → 11.75, Samboja 31 → 7.75). Novgorod's veche and Vijayanagar, Ayutthaya, Khmer and Lan Xang were about 30% low here. `MERCATOR_PROVINCE_DUMP=ALL` writes `gov TAG used capacity reforms...`; scratchpad `cmpgov.py` compares it with the save's `used_governing_capacity`. Within 1%: 664 of 665 (601); the last is Waikato (4 against 0.04).
 
+## Start army composition and placement (2026-12-15, partly traced)
+
+Composition (FUN_1403771b0, implemented): regiments = STARTING_ARMY_SIZE x the land force limit. The cavalry share is
+infantry cost / (infantry + cavalry cost). With an artillery type, artillery takes the next 100 thousandths. Without
+an infantry type, the infantry share goes to cavalry: Anbennar's centaurs raise only cavalry (Harbor #463). A
+regiment whose type the country lacks is not created. Each created regiment counts 400 toward the manpower draw.
+Each regiment's home comes from the linked list at country +0x14b0 -> +0x338, taken in turn and wrapping.
+
+Grouping and placement (FUN_1403763a0; implemented 2026-12-15 in generate_preview_armies, once the province graph
+exists):
+- Nothing happens below 1 regiment. The army size cap FUN_1403ed2f0 is 15 x (1 + country +0x2440 -> +0x8c) x
+  (1 + min(50, modifier at +0xd18) / 100). The armies needed number regiments / cap, rounded up.
+- The first army goes to the capital (+0x14b8) when the capital's owner is the country. Otherwise it goes to the first
+  owned province (+0x1348), and with none, nothing is placed. Its weight is the capital block's capacity (below).
+  The supply sum starts at the capital's supply limit.
+- Blocks are the country's controller areas (+0x13d8, written by FUN_14019b340 "SetControllerArea": contiguous
+  controlled provinces), in list order. They are visited until there are enough armies and the supply sum covers
+  the regiments.
+- A block takes part when it has more than 5 provinces, or when FUN_14019c850 holds: one of its provinces borders a
+  country that has this country in its +0x1548 list, or a REB/PIR/NAT side is involved (neighbour or self). The
+  +0x1548 list is taken to be the countries at war with it (not traced).
+- A taking-part block gets count / 8 armies (at least 1), one fewer for the capital's block (+0x14b0 -> +0x338).
+- Each army goes to FUN_140375de0's pick among the block's provinces not yet used (the capital counts as used), the
+  highest score:
+  - supply limit (FUN_1409fbce0, the TERRAIN_COLON tooltip) + 2000 x fort level (+0x2de0) + 1000;
+  - x 1.5 when the province's +0x468 tag (taken to be the controller) is not the country;
+  - + 10000 per non-sea neighbour (adjacency type != 3) whose owner is another country that has this country in its
+    +0x1548 list, or when a REB/PIR/NAT side is involved.
+  The army's weight is the block's summed base tax (province +0x3e4, "SetBaseTax"), plus at the capital a value from
+  the country object at +0x9a78 (+0x1c, unidentified), / 1000. It also adds the pick's supply limit when the block
+  borders a hostile country. The weight is divided by 10 when the picked province has no state (+0x2e0, "SetState":
+  a territory).
+- After each army the supply sum grows by its province's supply limit. A block also stops after one army when
+  regiments / the number of controller areas < 10. +0x13e8 is that count: FUN_14019b340 and FUN_140302d80 write it
+  with the +0x13d8 list, and FUN_140302e10 decrements it when an area is removed.
+- Armies still missing are added in the capital's block in the same way.
+- Regiments are then shared out (lines 350-560 of the decompile). Each army, in placement order, gets weight x
+  regiments / total weight, at most its location's supply limit and at least 1. It takes artillery while under the
+  artillery share, then cavalry while under the cavalry share, then infantry. When all three lists are empty it creates
+  a new regiment of the first type the country has. Regiments left after every army go to the country's first army
+  (country +0xd18).
+
+Still unidentified: the block list's order, the +0x1548 list (taken to be countries at war), and the
+capital value at +0x9a78.
+
+Mercator's assumptions:
+- areas are ordered by their lowest province, and a tie keeps the lowest province;
+- hostile means at war with the country, or REB/PIR/NAT;
+- the capital value is 0, and the army size cap is 15;
+- fort level is 2 per fort building tier, plus 1 at the capital (province fort_level modifiers are not counted);
+- regiment homes still go in descending base manpower.
+
+Against England1444_11_13 (MERCATOR_START_ARMY_DUMP) the save's army locations matched rose from 672 to 683 of 708.
+In countries with several armies they rose from 44 to 55 of 79 (France: Paris 14 and Narbonne 12, against 14 and 11).
+Remaining misses are 1-2 regiment stacks in the save, neighbouring provinces, and Morocco's two armies of 7, where
+Mercator's capital supply covers all 15 regiments.
+
 ## Army tradition: maintained forts, and rulers' skills in upper case
 
 **`maintained_forts`** (traced: `FUN_140933b90` / `FUN_1403eca90`; `FORT_PER_DEV_RATIO` 50) is a static scaled by min(1, 50 × Σ over owned, unmothballed fort provinces of min(1, fort level / the country's highest) / total development). It gives `army_tradition` +1 a year and `nobles_loyalty_modifier_forts` +0.1. Mercator had no such term, so army tradition only decayed: the 1445 save has Hungary 5 → 5.29 and Denmark 9 → 9.23. The country's highest level is taken from its own forts (eu4.exe: country +0x2020).
@@ -3532,3 +3595,67 @@ instead of dividing by 12; that path is the tooltip's month line. Booking it dro
 (1000 - trunc(autonomy x 10 / 1000)) / 1000) / 1000, summed with the flat term, then trunc(/ 12)) gives 517 against
 floating point's 521. So floating point stays; the remaining tax misses have other causes (England 11.23 against 11.671,
 Castile 10.28 against 10.03).
+
+## Rebel factions: progress and uprisings (2026-12-16)
+
+Traced in eu4.exe (rebelfaction.cpp, revolts.cpp). Fixed point: 1000 = 1.0. A faction holds its country (+0x30), its
+provinces (+0x168, a list), its progress (+0x148, 0..100000 = 0..100%) and a supporting country (+0x10c, flag +0x113).
+A province's faction is province +0x138.
+
+- **Monthly chance** (`FUN_140aa6f60`): 0 for a country with no provinces (+0x1344). Otherwise
+  S = sum over the faction's provinces that the faction's country owns of UNREST_REVOLT_FACTOR x unrest, for positive
+  unrest (FUN_140a07320, the province unrest with its local_unrest +0x2de4);
+  g = S x max(0.5, 2 - S / 25);
+  if overextension (country +0xe48) > 1.0: g x= 1 + 2 x overextension;
+  g = max(0, g); a supported faction adds SUPPORT_REBELS_EFFECT x (1 + the supporter's rebel_support_efficiency,
+  modifier 0xa5);
+  chance = min(750, g / 100) per mille.
+- **Monthly step** (`FUN_140a9afa0`, from the country update `FUN_1402f36c0` for each faction in country +0xe68):
+  skipped on the start date (gamestate +0x1dd0 == +0x1df4). r = rand % 1000 (rebelfaction.cpp line 0x611). If chance > r
+  and the block below does not hold: progress += UPRISING_INCREASE (10%), at most 100%. Otherwise, if chance < 1:
+  progress -= UPRISING_INCREASE, at least 0. Block: the gamestate's per-country table +0x1d48 (non-zero for human
+  players) is non-empty, the country's entry is 0 (an AI), and its last bankruptcy (+0xe00, written by GoBankrupt
+  `FUN_14033b770`) + BANKRUPTCY_DURATION years (x 8760 hours) is not past: recently bankrupt AI countries gain no
+  progress while a human plays.
+- **Rise** (`FUN_140a86000`, from `FUN_1402ee280`; same body as `FUN_140a855b0`): for a country that exists, is not
+  REB or the two other special tags, and owns provinces, each faction with progress >= 100% and positive
+  `FUN_140aa7230` (the sum of its owned provinces' unrest / 100, positive parts) rises (`FUN_140a85650`).
+- **Uprising size** (`FUN_140a85120`): REVOLT_SIZE_BASE (whole part), plus for each province the country owns
+  (+0x1338 list) that is not under siege (+0x3f8 < 1, or flag +0x958 & 0x10) and whose faction is this one, with unrest
+  > 0 (or a supported faction): the province's rebel size (`FUN_140a86f50` with size 1 and as_if_faction, see
+  spawn_rebels). The sum x (1 + military tech x REVOLT_TECH_IMPACT) x (1 + an extra share, 0 here), rounded up, in
+  regiments. The provinces are kept sorted by unrest.
+- **Uprising** (`FUN_140a85650`): every province of the uprising gets the recent-uprising modifier for
+  RECENT_UPRISING_IN_MONTHS x 30 days (`FUN_1409f9de0`). Then until the regiments are spent: pick the province with
+  the highest development (base tax + production + manpower) + rand % (development / 2) (revolts.cpp line 0x95),
+  remove it from the list, raise an army there (`FUN_140a87300`) of the rebel size for size 3 (`FUN_140a86f50`,
+  rounded up), or all the rest when it is the last province or the rest would be below REVOLT_SIZE_BASE. Then the
+  player is told (REVOLT message, "revolt" sound) and progress drops by its own value, to 0.
+- **A province's faction** (`CalculateRevoltRebelFaction`, `FUN_140a255d0`, from the monthly province update
+  `FUN_1409f35c0`): kept while its unrest is >= 0 and its faction's progress is above 20%; otherwise
+  `GetMostLikelyRebel` (`FUN_140a93950`) picks the type with the highest spawn_chance (deterministic, strict >: the
+  first on a tie), with ROOT the province. The matcher `FUN_14076bfc0` joins an existing faction of the same type
+  and key (mode +0x2cc: 0 one per type; 1 per target tag (nationalists) or culture; 2 per religion) or makes one.
+  Empty factions are dropped.
+- **Nationalism tag** (`CalcNationalismTag`, `FUN_140a91470`): candidates are, when the province's culture is not the
+  owner's primary culture, the countries in the gamestate's per-culture list (+0x2628, indexed by the province's
+  culture; existing countries only, as the 1445 save's targets show) whose capital (+0x14bc, else +0x14d4, else
+  +0x14b8) is on the province's continent (+0x560), plus every country with a core on the province; never the owner, its overlord or the special tags. Each candidate whose primary culture is in the
+  province culture's group scores 10,000, +50,000 when it is the culture's `primary` tag, +10,000 when it exists
+  (+0x1344, or tag type 7), +100,000 for the province's culture (else +50,000 for its group), +100,000 for the
+  province's religion (else +50,000 for its group), +200,000 for a core on the province and +99,000 when the province
+  is its capital. The highest score wins (strict >), and only if the candidate's revolt trigger holds for the province:
+  country +0x2190, set by `FUN_140285220` from common/revolt_triggers (a tag block of triggers; a second block for a
+  tag is reported as "Duplicate revolt trigger"), evaluated with the province as scope.
+- **Compared with eu4.exe** (France 1445.2.2 save, Mercator from 1444.11.11 with the same DLCs): 2,288 of 2,472
+  provinces in a faction of the same country and type (before the nationalism tag scoring above).
+- **The type order on ties is not the file order.** GetMostLikelyRebel keeps the earlier type on a tie (`iVar9 <= iVar8`)
+  in the order of the type database's vector (`FUN_140a929f0`: a 511-bucket hash table plus a vector at +0x10, filled
+  in insertion order). Ties in Mercator's 1445 run show EU4's choice (province counts): anti_tax over heretic 32 to 0,
+  anti_tax over noble 2 to 0, noble over nationalist 32 to 1 (Ming's Chinese-group provinces: nationalist 10 x 3 x 0.4
+  = noble 1 x 3 x 2 x 2 = 12). Alphabetical file order puts nationalist before noble, so the list is not in file order;
+  the loader was not traced (types named in common/ files loaded earlier do not explain it: heretic is named in
+  estate_agendas, anti_tax in no common/ file). Mercator keeps file order, so these 66 Ming provinces get nationalists.
+  The tie also supports the inferred empire rule (rank 3 accepts its culture group): without it Ming's nationalist
+  weight would be 30 and beat noble in any order.
+- **Open:** the type database's insertion order; demands, leaders and support rebels are not traced.

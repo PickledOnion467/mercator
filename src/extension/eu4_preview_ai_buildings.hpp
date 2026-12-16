@@ -117,7 +117,7 @@ inline preview_building_value preview_ai_building_value(preview_catalog const& c
 	const auto* old = preview_replaced_building(catalog, p, def);
 	const auto delta = [&](std::string_view key) { return preview_building_modifier(&def, key) - preview_building_modifier(old, key); };
 	const bool capital = k.capital == p;
-	const double kept = 1.0 - (capital ? 0.0 : profile.local_autonomy) / 100.0;
+	const double kept = 1.0 - (capital ? 0.0 : preview_effective_autonomy(catalog, p)) / 100.0;
 	const auto at = [](std::vector<double> const& v, size_t i) { return i < v.size() ? v[i] : 0.0; };
 	// Manpower (FUN_1401e7b00 via FUN_140a0b740), in thousands: 125 men per base manpower point per local_manpower_modifier,
 	// local_manpower in thousands.
@@ -306,6 +306,59 @@ inline void preview_ai_fort_choice(preview_catalog const& catalog, unsigned id, 
 		if(value > best) { best = value; chosen_b = fort_b; chosen_p = p; }
 	}
 }
+// A request on the pool fund (FUN_14011eda0: object, cost, desire). loan >= 0 is a repayment of that loan; -1 the
+// building spender's choice.
+struct preview_ai_request { double desire = 0, cost = 0; int loan = -1; };
+// FUN_14011ba80, the loan repayment requests, on every pass of FUN_14011dc00: one per loan (country +0xde8, n = +0xdf8),
+// cost = the loan's amount (+0x2c) + its interest still to pay (FUN_14086b4b0 / FUN_14086b690: amount x months left /
+// 100 x interest / 12, in Q15 fixed point there), desire = REPAY_LOAN_BASE_AI_DESIRE x n / cost. With 1000 loans or more a single request of another
+// kind (command 0x28b3) is made instead; not ported. Not ported either: its gate (+0x710 == -1, or +0x289b clear and
+// FUN_140359e20(country, 1) == 0), not identified, taken as passing.
+inline std::vector<preview_ai_request> preview_ai_loan_requests(preview_catalog const& catalog, unsigned id) {
+	std::vector<preview_ai_request> out;
+	auto const& loans = catalog.countries[id].military.loans;
+	if(loans.empty() || loans.size() >= 1000) return out;
+	const double base = catalog.defines.get("NAI.REPAY_LOAN_BASE_AI_DESIRE", 5.0) * double(loans.size());
+	for(size_t i = 0; i < loans.size(); ++i) {
+		auto const& l = loans[i];
+		const double cost = l.amount + l.amount * l.interest / 100.0 * double(l.months) / 12.0;
+		out.push_back({cost > 0 ? base / cost : -1.0, cost, int(i)});
+	}
+	return out;
+}
+// FUN_14011ee10: the requests sorted by desire are paid from the highest while their cost fits the allowance (a copy
+// of the pool fund +0x404); the first that does not fit ends the pass and the rest are dropped. A repayment pays the
+// loan's amount from the treasury (expense slot 16). Returns whether the building request (`building_cost`, loan -1)
+// was paid; the caller starts it.
+inline bool preview_ai_pay_requests(preview_catalog& catalog, unsigned id, std::vector<preview_ai_request>& requests, double building_cost = -1) {
+	auto& m = catalog.countries[id].military;
+	std::stable_sort(requests.begin(), requests.end(), [](auto const& a, auto const& b) { return a.desire > b.desire; });
+	double allowance = m.funds[0];
+	bool building = false;
+	std::vector<int> repaid;
+	for(auto const& r : requests) {
+		if(r.cost > allowance) break;
+		if(r.loan < 0) {
+			if(m.treasury < building_cost) break;
+			building = true;
+		} else {
+			const double amount = m.loans[size_t(r.loan)].amount;
+			if(m.treasury < amount) break;
+			m.treasury -= amount;
+			m.expense_book[16] += amount;
+			m.funds[0] = std::max(0.0, m.funds[0] - amount);
+			repaid.push_back(r.loan);
+		}
+		allowance -= r.cost;
+	}
+	std::sort(repaid.rbegin(), repaid.rend());
+	for(const int i : repaid) m.loans.erase(m.loans.begin() + i);
+	if(!repaid.empty()) {
+		static const bool debug = std::getenv("MERCATOR_AI_SPEND_DEBUG") != nullptr;
+		if(debug) std::fprintf(stderr, "ai spend %s repaid %zu loans\n", catalog.countries[id].tag.c_str(), repaid.size());
+	}
+	return building;
+}
 inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int year, std::mt19937& dice) {
 	auto& k = catalog.countries[id];
 	if(!k.owned || !k.capital || !k.economy.known) return false;
@@ -313,13 +366,16 @@ inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int 
 	if(!k.military.loans.empty()) k.military.ai_saving = true;
 	// FUN_14011dc00's schedule.
 	const unsigned span = 1u + unsigned(dice() % 3u);
+	// The pool fund's requests of this pass (FUN_14011eda0): the loan repayments of FUN_14011ba80 on every pass, the
+	// building spender's on its days. Paid by preview_ai_pay_requests (FUN_14011ee10).
+	std::vector<preview_ai_request> requests = preview_ai_loan_requests(catalog, id);
 	static constexpr std::array<int, 12> before{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
 	const int of_year = int((catalog.start_days + catalog.today) % 365);
 	int month = 0;
 	while(month < 11 && of_year >= before[size_t(month + 1)]) ++month;
 	const unsigned dom = unsigned(of_year - before[size_t(month)]);
 	const unsigned slot = id % 28u;
-	if(slot < dom || slot >= dom + span) return false;
+	if(slot < dom || slot >= dom + span) return preview_ai_pay_requests(catalog, id, requests);
 	// MERCATOR_AI_SPEND_DEBUG: how far the scheduled turns get (turns, past the loans gate, with a choice, funded),
 	// written every 30 days.
 	static const bool gate_debug = std::getenv("MERCATOR_AI_SPEND_DEBUG") != nullptr;
@@ -335,7 +391,7 @@ inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int 
 	double owed = 0;
 	for(auto const& loan : m.loans) owed += loan.amount + loan.amount * loan.interest / 100.0 * double(loan.months) / 12.0;
 	const double income = preview_ai_monthly_income(catalog, id);
-	if(owed > 60.0 * income) return false;
+	if(owed > 60.0 * income) return preview_ai_pay_requests(catalog, id, requests);
 	++gates[1];
 	auto& chosen_b = m.ai_build_building;
 	auto& chosen_p = m.ai_build_province;
@@ -382,14 +438,17 @@ inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int 
 				if(ratio > best) { best = ratio; chosen_b = int(b); chosen_p = uint16_t(p); }
 			}
 		}
+		m.ai_build_ratio = best;
 	}
 	// FUN_140119320: the saving flag (command 0x3002) follows the choice, so the fund split saves the treasury for it.
 	m.ai_saving = chosen_b >= 0 && chosen_p;
-	if(chosen_b < 0 || !chosen_p) return false;
+	if(chosen_b < 0 || !chosen_p) return preview_ai_pay_requests(catalog, id, requests);
 	++gates[2];
-	// The request on the pool fund (FUN_14011eda0 / FUN_14011ee10).
+	// The request on the pool fund (FUN_14011eda0 / FUN_14011ee10): desire = the value per ducat (+0xa60) x 100
+	// (141dc18c8). It goes into the queue with the loan repayments; this pass pays what fits before it.
 	const double cost = preview_building_cost(catalog, id, size_t(chosen_b), chosen_p);
-	if(m.funds[0] < cost || m.treasury < cost) {
+	requests.push_back({m.ai_build_ratio * 100.0, cost, -1});
+	if(!preview_ai_pay_requests(catalog, id, requests, cost)) {
 		if(static long shown = 0; gate_debug && m.treasury >= cost && !catalog.primitive_tech_groups.contains(k.technology_group_key) && shown++ < 60)
 			std::fprintf(stderr, "ai build unfunded %s %s cost %.1f pool %.1f land %.1f navy %.1f savings %.1f cap %.1f wants %d treasury %.1f income %.2f\n", k.tag.c_str(),
 				catalog.building_defs[size_t(chosen_b)].key.c_str(), cost, m.funds[0], m.funds[1], m.funds[2], m.funds[3], m.savings_cap, int(m.wants_regiments), m.treasury, income);

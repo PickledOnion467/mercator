@@ -115,7 +115,7 @@ inline bool preview_ai_rival_valid(preview_catalog const& catalog, preview_rival
 	// With from_list: B is one of A's candidates (+0x698) or rivals A (+0x2218).
 	if(from_list && !preview_rival_has(ca.ai_rival_candidates, b) && std::ranges::find(x.rivaled_by[a], b) == x.rivaled_by[a].end()) return false;
 	// FUN_1403d1e00: an AI does not rival a historical friend (+0x2148) unless the friend rivals it.
-	if(a != catalog.player && std::ranges::find(ca.historical_friends, cb.tag) != ca.historical_friends.end() && !preview_rival_has(cb.rivals, a))
+	if(!preview_human(catalog, a, catalog.player) && std::ranges::find(ca.historical_friends, cb.tag) != ca.historical_friends.end() && !preview_rival_has(cb.rivals, a))
 		return false;
 	if(ca.overlord == b || cb.overlord == a || !preview_rival_allowed(catalog, a, b)) return false;
 	// Each knows the other's capital (the +0x5e0 discovery bitmap of the capital province).
@@ -182,7 +182,7 @@ inline int64_t preview_ai_rival_candidate_value(preview_catalog const& catalog, 
 	const int64_t k = std::max<int64_t>(330, std::min(3000, rs));
 	v = rs < 1000 ? k * v / 1000 : v * 1000 / k;
 	// A rival already: x 1.25 for an AI (x 1.75 for a human).
-	if(preview_rival_has(ca.rivals, b)) v = v * (a == catalog.player ? 1750 : 1250) / 1000;
+	if(preview_rival_has(ca.rivals, b)) v = v * (preview_human(catalog, a, catalog.player) ? 1750 : 1250) / 1000;
 	if(v < 50000) return drop("low " + std::to_string(v) + " d " + std::to_string(d / 1000) + " rs " + std::to_string(rs));
 	if(why) *why = "ok";
 	return v;
@@ -261,7 +261,7 @@ inline void preview_ai_rival_remove(preview_catalog& catalog, preview_rival_cont
 inline void preview_ai_rivals_initial(preview_catalog& catalog, preview_rival_context& x, unsigned a, std::mt19937& dice) {
 	auto& ca = catalog.countries[a];
 	ca.rivals_initialized = true;
-	if(a == catalog.player) return;
+	if(preview_human(catalog, a, catalog.player)) return;
 	const int slots = preview_ai_rival_slots(catalog, x, a);
 	int picked = 0;
 	for(int attempt = 0; attempt < slots && picked < slots; ++attempt) {
@@ -271,9 +271,9 @@ inline void preview_ai_rivals_initial(preview_catalog& catalog, preview_rival_co
 			int v = value;
 			// n: the countries rivalling B, and B's human rivals.
 			int count = int(x.rivaled_by[b].size());
-			for(auto const& [r, day] : catalog.countries[b].rivals) if(r == catalog.player) ++count;
+			for(auto const& [r, day] : catalog.countries[b].rivals) if(preview_human(catalog, r, catalog.player)) ++count;
 			if(std::ranges::find(x.rivaled_by[a], b) != x.rivaled_by[a].end()) v *= 3;
-			if(b == catalog.player && count < 3) v *= 2;
+			if(preview_human(catalog, b, catalog.player) && count < 3) v *= 2;
 			if(std::ranges::find(ca.allies, b) != ca.allies.end()) v /= 10; // an ally (FUN_140a68d50)
 			if(count >= 5) v /= 10;
 			else if(count == 4) v /= 5;
@@ -298,7 +298,7 @@ inline bool preview_ai_rival_removable(preview_catalog const& catalog, unsigned 
 // FUN_14013f5e0, on the diplomat's tick: drop the weakest rival, add the best candidate, or swap them.
 inline void preview_ai_rival_tick(preview_catalog& catalog, preview_rival_context& x, unsigned a, std::mt19937& dice) {
 	auto& ca = catalog.countries[a];
-	if(a == catalog.player) return;
+	if(preview_human(catalog, a, catalog.player)) return;
 	const int slots = preview_ai_rival_slots(catalog, x, a);
 	if(slots < 1) return;
 	unsigned worst = 0;

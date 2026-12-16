@@ -6,6 +6,7 @@
 #include <charconv>
 #include <fstream>
 #include <iterator>
+#include <unordered_map>
 
 namespace extension {
 
@@ -101,6 +102,9 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		widget.font = read("font");
 		if(widget.font.empty()) widget.font = read("buttonfont");
 		widget.binding = read("mercator_binding");
+		widget.clicksound = read("clicksound");
+		widget.no_clicksound = read("no_clicksound") == "yes";
+		widget.default_clicksound = read("mercator_default_clicksound");
 		widget.action = read("mercator_action");
 		widget.argument = read("mercator_argument");
 		widget.condition = read("mercator_when");
@@ -198,6 +202,10 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		widget.repeat = read("mercator_repeat");
 		widget.scrollbar = read("scrollbartype");
 		widget.smooth_list = type == "smoothlistboxtype";
+		widget.slider_on_edge = read("mercator_slider_on_edge") == "yes";
+		widget.slider_always = read("mercator_slider_always") == "yes";
+		widget.repeat_across = read("mercator_repeat_across") == "yes" || read("mercator_repeat_across") == "left";
+		widget.repeat_from_left = read("mercator_repeat_across") == "left";
 		widget.shield = read("mercator_shield");
 		const auto flow = preview_ui_fold(read("mercator_flow"));
 		widget.flow = flow == "left" ? 1 : flow == "right" ? 2 : flow == "down" ? 3 : 0;
@@ -233,6 +241,33 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		parent.subtree_end = std::max(parent.subtree_end, node.subtree_end);
 	}
 	return layout;
+}
+
+inline void read_preview_sounds(mercator::eu4::DataFiles const& files, std::unordered_map<std::string, preview_sound>& sounds,
+		std::vector<std::string>& diagnostics) {
+	// Sound effects (sound/*.asset: sound = { name file volume }); a button's clicksound names one. The file is looked up
+	// in sound/ through the same overlay, so a mod can replace either the asset or the wave. Subfolders (amb/, battle/)
+	// hold the map's ambient and battle sounds, not the interface's.
+	sounds.clear();
+	for(auto const& path : files.list("sound", ".asset")) {
+		try {
+			const auto asset = read_ui_script(files.resolve(path));
+			for(uint32_t i = 1; i < asset.nodes.size(); ++i) {
+				if(preview_ui_fold(asset.nodes[i].key) != "sound" || !asset.nodes[i].block) continue;
+				const auto name = asset.scalar(i, "name");
+				// A repeated key overrides the earlier one (army_move lists old/army_move.wav, then give_army_move_order.wav).
+				std::string_view file;
+				for(const auto child : asset.children(i, "file"))
+					if(!asset.nodes[child].block) file = asset.nodes[child].value;
+				if(name.empty() || file.empty()) continue;
+				const auto relative = std::filesystem::path(std::u8string(file.begin(), file.end())).lexically_normal();
+				if(relative.has_root_path() || std::find(relative.begin(), relative.end(), std::filesystem::path(L"..")) != relative.end()) continue;
+				preview_sound sound{files.resolve(std::filesystem::path(L"sound") / relative), 1.0};
+				if(const auto volume = asset.scalar(i, "volume"); !volume.empty()) sound.volume = std::clamp(std::atof(std::string(volume).c_str()), 0.0, 1.0);
+				sounds.insert_or_assign(std::string(name), std::move(sound));
+			}
+		} catch(std::runtime_error const& error) { diagnostics.emplace_back(error.what()); }
+	}
 }
 
 } // namespace extension

@@ -8,7 +8,7 @@ param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Out, [i
 	[string]$Repo = '', [string]$Eu4 = 'D:\SteamLibrary\steamapps\common\Europa Universalis IV')
 if(-not $Repo) { $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path }
 Set-Location (Join-Path $Repo 'build-engine')
-$env:ALICE_NO_DIALOGS = '1'; $env:MERCATOR_DATA_DIR = "$PWD\preview-test"; $env:MERCATOR_PARITY_SIZE = '640x360'
+$env:ALICE_NO_DIALOGS = '1'; $env:MERCATOR_HIDDEN_WINDOW = '1'; $env:MERCATOR_DATA_DIR = "$PWD\preview-test"; $env:MERCATOR_PARITY_SIZE = '640x360'
 $env:MERCATOR_CLOCK_PROFILE = "$Days"; $env:MERCATOR_YEAR_LOG = "$Out-years.txt"
 $env:MERCATOR_UNITS_DUMP = "$Out-units.txt"; $env:MERCATOR_STATE_DUMP = "$Out-state.txt"
 if($Seed) { $env:MERCATOR_SEED = $Seed }

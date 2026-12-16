@@ -432,6 +432,27 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 			if(const auto clip = files.resolve(model.asset_path.parent_path() / "selection_idle.anim"); !clip.empty()) model.pose_animation = clip;
 			model.alpha_test = true; // the ring's texture is mostly transparent
 		}
+	// The trade boats (FUN_1413f7590 / FUN_1413f73a0 look up "<graphical culture>_traderoute_naval" / "_land" and fall back
+	// to westerngfx; a boat at sea or a cart over unowned land has no culture, so westerngfx is what they show). Their
+	// idle clips are the bindings' animation types Tradeship and Tradecart_idle (gfx/models/Mapitems/
+	// mapitemes_animation.asset: trade_ship_idle.anim, trade_cart_idle.anim).
+	for(size_t k = 0; k < 2; ++k)
+		if(const auto boat = model_for(k ? "westerngfx_traderoute_land" : "westerngfx_traderoute_naval"); boat != UINT_MAX) {
+			catalog.trade_boat_models[k] = boat;
+			auto& model = catalog.models[boat];
+			if(const auto clip = files.resolve(model.asset_path.parent_path() / (k ? "trade_cart_idle.anim" : "trade_ship_idle.anim"));
+					!clip.empty())
+				model.pose_animation = clip;
+		}
+	// The trade node markers (FUN_14132b650): "tradenode", the buoy with its buoy_idle clip (mapitemes_animation.asset:
+	// buoy_idle.anim), over water, "tradenode_terrain" over land.
+	for(size_t k = 0; k < 2; ++k)
+		if(const auto node = model_for(k ? "tradenode_terrain" : "tradenode"); node != UINT_MAX) {
+			catalog.trade_node_models[k] = node;
+			if(!k)
+				if(const auto clip = files.resolve(catalog.models[node].asset_path.parent_path() / "buoy_idle.anim"); !clip.empty())
+					catalog.models[node].pose_animation = clip;
+		}
 	if(const auto flag = model_for("flag"); flag != UINT_MAX) {
 		catalog.flag_model = flag;
 		// The binding's idle animation (interface/assets/mapitems.gfx: type flag_idle) is flag_idle.anim beside the mesh

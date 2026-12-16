@@ -5,6 +5,7 @@
 #include "eu4_ui_parse.hpp"
 #include "eu4_preview_trade.hpp"
 #include "eu4_preview_war.hpp"
+#include "eu4_preview_alerts.hpp"
 #include "eu4_preview_events.hpp"
 #include "eu4_preview_technology.hpp"
 #include "eu4_preview_institutions.hpp"
@@ -12,7 +13,9 @@
 #include "eu4_preview_development.hpp"
 #include "eu4_preview_ideas.hpp"
 #include "eu4_preview_buildings.hpp"
+#include "eu4_preview_great_projects.hpp"
 #include "eu4_preview_advisors.hpp"
+#include "eu4_preview_colonies.hpp"
 #include <set>
 #include "../gui/gui_text_bindings.hpp"
 #include <deque>
@@ -21,6 +24,11 @@
 #include <unordered_set>
 
 namespace extension {
+// A localisation key's text (catalog.event_texts, the keys registered in eu4_preview_import.hpp), else `fallback`.
+inline std::wstring preview_loc_or(preview_catalog const& catalog, std::string const& key, std::wstring const& fallback) {
+	const auto found = catalog.event_texts.find(key);
+	return found != catalog.event_texts.end() && !found->second.empty() ? found->second : fallback;
+}
 
 // Font audit (MERCATOR_FONT_AUDIT=<file>): every text that leaves the installed EU4 fonts ("fallback") or is cut
 // to fit its box ("truncated") is appended once, tab-separated with where it was drawn.
@@ -43,8 +51,9 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus, diplomacy_tab,
-	map_mode_slot, map_mode_category, map_mode_pick, map_mode_remove, map_mode_add, map_mode_list_close };
+enum class preview_ui_action { none, single_player, main_menu, random_country, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus, diplomacy_tab,
+	map_mode_slot, map_mode_category, map_mode_pick, map_mode_remove, map_mode_add, map_mode_list_close, diplomatic_action, toggle_shadows,
+	merchant_collect, merchant_transfer, merchant_recall, merchant_cancel, take_decision, reduce_war_exhaustion, army_goto, army_next, army_prev, army_disband, army_split, army_detach_siege, recruit_general, policy_slot, policy_choose, policy_close, leader_open, leader_choose, leader_none, leader_close, leader_dismiss, leader_detach, army_force_march, army_consolidate, religion_send, army_scorch, recruit_leader, culture_promote, culture_demote, culture_select, army_attach, army_allow_attach, army_merge, reorg_open, reorg_close, reorg_move, reorg_kind, reorg_select, army_detach_damaged, monarch_general, war_taxes, debase_currency, go_bankrupt, siege_view_close, siege_view_toggle, mothball_all_forts, activate_all_forts, promote_mercantilism, strengthen_government, upgrade_rank, complete_mission, send_colonist, colonial_ok, colonial_type, steer_trade, alert, message_popup_ok, message_popup_goto, message_settings_open, message_settings_toggle, message_settings_ok, message_settings_cancel, great_powers_open, great_powers_close };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -282,6 +291,8 @@ class preview_world_interface {
 	std::unordered_map<uint32_t, int> campaign_scroll;
 	preview_ui_target focused{};
 	hit_regions targets, navigation_hits, clock_hits;
+	hit_regions map_icon_hits; // the trade map mode's node panels and steer buttons, drawn over the map each frame
+	hit_regions alert_hits;    // the alert banners (draw_alerts), argument = alert id
 	preview_ui_target hovered{};
 	bool tooltip = false;
 	std::chrono::steady_clock::time_point hover_since{};
@@ -307,7 +318,7 @@ class preview_world_interface {
 	std::vector<preview_diplomacy_row> diplomacy_rows_live; // the relation rows, rebuilt with the values
 	// The action list: Declare War, then each category, its actions listed under it while it is open, as in EU4.
 	std::array<bool, 9> diplomacy_open_categories{};
-	struct diplomacy_action_row { int category = -1; bool action = false; std::wstring label; std::string sprite; };
+	struct diplomacy_action_row { int category = -1; bool action = false; std::wstring label; std::string sprite; int index = -1; }; // index: catalog.diplomatic_actions
 	std::vector<diplomacy_action_row> diplomacy_action_rows;
 	// The opinion list (diploopinion_list, countryactionentry rows filled by FUN_140ef3d70): every other country the
 	// player knows, by name; first that country's opinion of the viewed one (country_opinion), then the viewed one's of it
@@ -346,7 +357,12 @@ class preview_world_interface {
 	std::array<authored_control, 13> dashboard_controls{};
 	static constexpr size_t dashboard_required = 5;
 	std::unordered_map<std::string, image> authored_images;
+	// Button sounds: each painted button's sound by its target (clicksound, else its sprite's, else the nearest
+	// mercator_default_clicksound above it; none for no_clicksound), played when a click lands (play_click).
+	preview_catalog const* sound_catalog = nullptr;
+	std::map<std::pair<unsigned, unsigned>, std::string> click_sounds;
 	unsigned campaign_country = 0;
+	glm::vec2 map_texels{}; // the map's size in texels, for distances (set by the window before each draw)
 	bool inspect_province = false;
 	preview_management_page management_page = preview_management_page::inspector;
 	preview_ui_document const* menubar_layout = nullptr;
@@ -373,44 +389,44 @@ public:
 		{3, "GFX_mapmode_empire", "MAPMODE_EMPIRE", preview_map_mode::empire},
 		{4, "GFX_mapmode_trade", "MAPMODE_TRADE", preview_map_mode::trade},
 		{5, "GFX_mapmode_diplomatic", "MAPMODE_DIPLOMACY", preview_map_mode::relations},
-		{6, "GFX_mapmode_military_access", "MAPMODE_MILITARY_ACCESS", preview_map_mode::count},
-		{7, "GFX_mapmode_opinion", "MAPMODE_OPINION", preview_map_mode::count},
+		{6, "GFX_mapmode_military_access", "MAPMODE_MILITARY_ACCESS", preview_map_mode::military_access},
+		{7, "GFX_mapmode_opinion", "MAPMODE_OPINION", preview_map_mode::opinion},
 		{8, "GFX_mapmode_coalition", "MAPMODE_COALITION", preview_map_mode::coalition},
-		{9, "GFX_mapmode_truce", "MAPMODE_TRUCE", preview_map_mode::count},
+		{9, "GFX_mapmode_truce", "MAPMODE_TRUCE", preview_map_mode::truce},
 		{10, "GFX_mapmode_region", "MAPMODE_REGION", preview_map_mode::regions},
 		{11, "GFX_mapmode_culture", "MAPMODE_CULTURE", preview_map_mode::cultures},
-		{12, "GFX_mapmode_rebel", "MAPMODE_UNREST", preview_map_mode::count},
+		{12, "GFX_mapmode_rebel", "MAPMODE_UNREST", preview_map_mode::unrest},
 		{14, "GFX_mapmode_colonial", "MAPMODE_COLONIAL", preview_map_mode::count},
 		{15, "GFX_mapmode_tech", "MAPMODE_TECH_COST", preview_map_mode::count},
-		{16, "GFX_mapmode_supplylimit", "MAPMODE_SUPPLY_LIMIT", preview_map_mode::count},
+		{16, "GFX_mapmode_supplylimit", "MAPMODE_SUPPLY_LIMIT", preview_map_mode::supply_limit},
 		{17, "GFX_mapmode_buildings", "MAPMODE_BUILDINGS", preview_map_mode::count},
 		{18, "GFX_mapmode_players_small", "MAPMODE_PLAYERS", preview_map_mode::count},
-		{19, "GFX_mapmode_acceptedculture", "MAPMODE_ACCEPTEDCULTURES", preview_map_mode::count},
+		{19, "GFX_mapmode_acceptedculture", "MAPMODE_ACCEPTEDCULTURES", preview_map_mode::accepted_cultures},
 		{20, "GFX_mapmode_weather", "MAPMODE_WEATHER", preview_map_mode::count},
 		{21, "GFX_mapmode_climate", "MAPMODE_CLIMATE", preview_map_mode::climate},
 		{22, "GFX_mapmode_colonial_regions", "MAPMODE_COLONIALANDTRADECOMPANYREGIONS", preview_map_mode::count},
 		{23, "GFX_mapmode_trade_goods", "MAPMODE_TRADE_GOODS", preview_map_mode::goods},
-		{24, "GFX_mapmode_local_autonomy", "MAPMODE_LOCAL_AUTONOMY", preview_map_mode::count},
-		{25, "GFX_mapmode_fortlevel", "MAPMODE_FORTLEVEL", preview_map_mode::count},
+		{24, "GFX_mapmode_local_autonomy", "MAPMODE_LOCAL_AUTONOMY", preview_map_mode::local_autonomy},
+		{25, "GFX_mapmode_fortlevel", "MAPMODE_FORTLEVEL", preview_map_mode::fort_level},
 		{26, "GFX_mapmode_simple_terrain", "MAPMODE_SIMPLE_TERRAIN", preview_map_mode::terrain_types},
 		{27, "GFX_mapmode_areas", "MAPMODE_AREAS", preview_map_mode::areas},
 		{28, "GFX_mapmode_victorycards", "MAPMODE_VICTORYCARDS", preview_map_mode::count},
 		{29, "GFX_mapmode_institutions", "MAPMODE_INSTITUTIONS", preview_map_mode::institutions},
-		{30, "GFX_mapmode_overseas", "MAPMODE_OVERSEAS", preview_map_mode::count},
-		{31, "GFX_mapmode_government", "MAPMODE_GOVERNMENT", preview_map_mode::count},
+		{30, "GFX_mapmode_overseas", "MAPMODE_OVERSEAS", preview_map_mode::overseas},
+		{31, "GFX_mapmode_government", "MAPMODE_GOVERNMENT", preview_map_mode::government},
 		{32, "GFX_mapmode_rebeltypes", "MAPMODE_REBELTYPES", preview_map_mode::count},
 		{33, "GFX_mapmode_dynasty", "MAPMODE_DYNASTY", preview_map_mode::dynasty},
 		{34, "GFX_mapmode_loot", "MAPMODE_LOOT", preview_map_mode::count},
-		{35, "GFX_mapmode_states_territories", "MAPMODE_STATES_TERRITORIES", preview_map_mode::count},
+		{35, "GFX_mapmode_states_territories", "MAPMODE_STATES_TERRITORIES", preview_map_mode::states},
 		{36, "GFX_mapmode_states_edicts", "MAPMODE_STATES_EDICTS", preview_map_mode::count},
 		{52, "GFX_mapmode_federations", "MAPMODE_FEDERATIONS", preview_map_mode::count},
-		{53, "GFX_mapmode_rival", "MAPMODE_RIVALS", preview_map_mode::count},
+		{53, "GFX_mapmode_rival", "MAPMODE_RIVALS", preview_map_mode::rivals},
 		{54, "GFX_mapmode_economical", "MAPMODE_ECONOMY", preview_map_mode::development},
-		{55, "GFX_mapmode_manpower", "MAPMODE_MANPOWER", preview_map_mode::count},
-		{56, "GFX_mapmode_tradevalue", "MAPMODE_TRADE_VALUE", preview_map_mode::count},
+		{55, "GFX_mapmode_manpower", "MAPMODE_MANPOWER", preview_map_mode::manpower},
+		{56, "GFX_mapmode_tradevalue", "MAPMODE_TRADE_VALUE", preview_map_mode::trade_value},
 		{61, "GFX_mapmode_trade_leagues", "MAPMODE_TRADE_LEAGUES", preview_map_mode::count},
-		{62, "GFX_mapmode_great_powers", "MAPMODE_GREAT_POWERS", preview_map_mode::count},
-		{63, "GFX_mapmode_devastation", "MAPMODE_DEVASTATION", preview_map_mode::count},
+		{62, "GFX_mapmode_great_powers", "MAPMODE_GREAT_POWERS", preview_map_mode::great_powers},
+		{63, "GFX_mapmode_devastation", "MAPMODE_DEVASTATION", preview_map_mode::devastation},
 		{64, "GFX_mapmode_patriarchs", "MAPMODE_PATRIARCHS", preview_map_mode::count},
 		{67, "GFX_mapmode_super_region", "MAPMODE_SUPER_REGION", preview_map_mode::superregions},
 		{69, "GFX_mapmode_revolution", "MAPMODE_REVOLUTION", preview_map_mode::count},
@@ -499,9 +515,12 @@ private:
 	preview_map_mode rendered_navigation_mode = preview_map_mode::count;
 	preview_ui_document const* campaign_layout = nullptr;
 	uint32_t campaign_root = 0, lobby_root = 0;
+	// EU4's main menu (interface/frontend.gui "mainmenu"), shown before the country selection when Mercator starts.
+	uint32_t main_menu_root = 0;
+	bool main_menu = false;
 	// Authored mode: the campaign, or the country selection when the layout provides mercator_lobby.
 	bool authored() const { return campaign_country || lobby_root; }
-	uint32_t active_root() const { return campaign_country ? campaign_root : lobby_root; }
+	uint32_t active_root() const { return campaign_country ? campaign_root : in_main_menu() ? main_menu_root : lobby_root; }
 	std::vector<authored_control> campaign_controls;
 	std::vector<std::wstring> campaign_labels, campaign_tooltips;
 	struct bitmap_font;
@@ -534,11 +553,14 @@ private:
 		return nullptr;
 	}
 	std::unordered_map<unsigned, image> flag_cache;
+	std::unordered_map<unsigned, std::filesystem::path> flag_cache_paths; // the flag each cached slot was loaded from (change_tag swaps them)
 	image const* country_flag(preview_catalog const& catalog, unsigned id) {
 		if(!id || id >= catalog.countries.size()) return nullptr;
 		auto found = flag_cache.find(id);
+		if(found != flag_cache.end() && flag_cache_paths[id] != catalog.countries[id].flag) { flag_cache.erase(found); found = flag_cache.end(); }
 		if(found == flag_cache.end()) {
 			auto const& path = catalog.countries[id].flag;
+			flag_cache_paths[id] = path;
 			found = flag_cache.emplace(id, path.empty() ? image{} : load_tga(catalog.asset(path))).first;
 		}
 		return found->second.rgba.empty() ? nullptr : &found->second;
@@ -711,7 +733,9 @@ private:
 			const auto* rendered = style.replacement ? style.replacement : artwork(sprite_of(node));
 			const auto* backdrop = artwork(node.backdrop);
 			auto target = control->target;
+			// "row" passes the row's id; "row+N" the id plus N (a mission row's id is its row x 8, N its slot).
 			if(painting_row_id && node.argument == "row") target.argument = *painting_row_id;
+			else if(painting_row_id && node.argument.starts_with("row+")) target.argument = *painting_row_id + preview_ui_command_argument(std::string_view(node.argument).substr(4));
 			if(document == campaign_layout) painted_rects[i] = native_rect(visible);
 			const bool clickable = target.action != preview_ui_action::none && !tooltip_only(target);
 			const bool highlighted = clickable && (hovered == target || focused == target);
@@ -902,6 +926,20 @@ private:
 				RECT hit = clipped;
 				OffsetRect(&hit, offset.x, offset.y);
 				hits.push_back({logical_rect(hit), target});
+				if(node.kind == preview_widget_kind::button && sound_catalog) {
+					std::string sound;
+					if(!node.no_clicksound) {
+						sound = node.clicksound;
+						if(sound.empty())
+							if(const auto art = sound_catalog->interface_sprites.find(sprite_of(node)); art != sound_catalog->interface_sprites.end()) sound = art->second.clicksound;
+						// The nearest default up to the document's top (a list row or panel paints only a subtree of it).
+						for(uint32_t up = uint32_t(i), depth = 0; sound.empty() && up < widgets.size() && depth < 64; up = widgets[up].parent, ++depth) {
+							sound = widgets[up].default_clicksound;
+							if(!up) break;
+						}
+					}
+					click_sounds.insert_or_assign(std::pair{unsigned(target.action), target.argument}, std::move(sound));
+				}
 			}
 		}
 		for(const auto list : repeat_lists) {
@@ -912,6 +950,29 @@ private:
 			if(visible.empty()) continue;
 			const size_t count = repeat_count ? repeat_count(list_node.repeat) : 0;
 			const float unit = placement.scale > 0 ? placement.scale : zoom;
+			if(list_node.repeat_across) {
+				// Rows side by side at the template's width, the whole row centred in the list; no scrolling.
+				repeat_list_widgets[list_node.repeat] = list;
+				const int row_width = std::max(1, int(std::lround(widgets[list + 1].width * unit)));
+				const int first_left = placement.bounds.left + (list_node.repeat_from_left ? 0 : (placement.bounds.width() - int(count) * row_width) / 2);
+				for(size_t row = 0; row < count; ++row) {
+					painting_repeat = list_node.repeat;
+					painting_row = row;
+					painting_row_id = repeat_id ? std::optional<unsigned>(repeat_id(list_node.repeat, row)) : std::nullopt;
+					auto row_host = placement;
+					row_host.bounds.left = first_left + int(row) * row_width;
+					row_host.bounds.right = row_host.bounds.left + row_width;
+					row_host.clip = visible;
+					const auto previous_unscrolled = unscrolled_list;
+					unscrolled_list = list;
+					paint_widgets(out, document, list, bindings, row_host, unit, offset, hits, present, paint_text, ink);
+					unscrolled_list = previous_unscrolled;
+				}
+				painting_row.reset();
+				painting_row_id.reset();
+				painting_repeat.clear();
+				continue;
+			}
 			const int row_height = std::max(1, int(std::lround(widgets[list + 1].height * unit)));
 			const int limit = std::max(0, int(count) * row_height - visible.height());
 			auto& scrolled = campaign_scroll[list];
@@ -1051,7 +1112,11 @@ private:
 	}
 
 	template<class Dds>
-	static image load_image(preview_sprite const& sprite, Dds load_dds) {
+	static image load_image(preview_sprite const& requested, Dds load_dds) {
+		// EU4 loads a missing .tga from the .dds of the same name: eu3dialog.gfx's standarddialogshield names
+		// gfx/interface/shield_frame.tga, which the game ships only as shield_frame.dds.
+		preview_sprite sprite = requested;
+		if(std::error_code ec; sprite.path.extension() == L".tga" && !std::filesystem::exists(sprite.path, ec)) sprite.path.replace_extension(L".dds");
 		if(sprite.path.extension() == L".tga") {
 			auto bitmap = load_tga(sprite.path);
 			// Frames are width / noOfFrames wide; like EU4, spare columns past the last frame are ignored.
@@ -1575,6 +1640,8 @@ private:
 		const auto& profile = catalog.province_profiles.at(province_panel ? province : 0);
 		const bool province_land = province_panel && profile.kind == preview_province_kind::land;
 		const auto owner = province_panel ? catalog.owners.at(province) : 0u;
+		// An uncolonised land province opens EU4's colonisation panel (colonisationpanel.gui) in place of the province view.
+		const bool colonisation_panel = province_land && !owner && !(province < catalog.impassable.size() && catalog.impassable[province]);
 		const auto panel_country = province_panel ? owner : subject;
 		const image* panel_flag = nullptr;
 		if(panel_country == flag_country && !flag.rgba.empty()) panel_flag = &flag;
@@ -1769,6 +1836,12 @@ private:
 			return order;
 		};
 		const auto accepted_order = culture_order(nation.accepted_cultures), other_order = culture_order(nation.other_cultures);
+		for(size_t list = 0; list < 2; ++list) {
+			auto const& shares = list == 0 ? nation.accepted_cultures : nation.other_cultures;
+			auto const& order = list == 0 ? accepted_order : other_order;
+			culture_row_keys[list].clear();
+			for(const auto i : order) culture_row_keys[list].push_back(shares[i].key);
+		}
 		const auto count_text = [](auto v) { return v ? std::to_wstring(v) : std::wstring{}; };
 		const std::array<std::wstring, 3> nation_skills{count_text(nation.ruler_skills[0]), count_text(nation.ruler_skills[1]),
 			count_text(nation.ruler_skills[2])};
@@ -2176,6 +2249,11 @@ private:
 		// wars, leaders: the inspected realm's start-date records split into kind and name; provinces:
 		// the inspected realm's land provinces by development.
 		auto const& records = catalog.management.at(subject);
+		// The leaders the military view lists: the registry's living leaders and any still in command
+		// (preview_leader_listed); a row's argument is the registry index, one-based.
+		std::vector<int> leader_rows;
+		for(size_t l = 0; l < records.leaders.size() && l < records.leader_frames.size(); ++l)
+			if(preview_leader_listed(catalog, unsigned(subject), l)) leader_rows.push_back(int(l));
 		if(owned_cache_country != subject || owned_cache_size != catalog.owners.size()) {
 			owned_cache.clear();
 			for(size_t id = 1; id < catalog.owners.size() && id < catalog.province_profiles.size(); ++id)
@@ -2222,11 +2300,17 @@ private:
 		};
 		repeat_count = [&](std::string_view list) -> size_t {
 			if(list == "countries") return rows.size();
+			if(list == "merchant_transit") return merchant_node && merchant_node < catalog.trade_outgoing.size() ? catalog.trade_outgoing[merchant_node].size() : 0u;
+			if(list == "bookmarks") return catalog.bookmarks.size();
+			if(list == "bookmark_countries") return catalog.bookmark_countries.size();
 			if(list == "provinces") return owned_cache.size();
 			if(list == "ideas") return nation.ideas.size();
 			if(list == "missions") return nation.mission_rows;
 			if(list == "nations") return ledger_cache.size();
-			if(list == "regiments") return selected_army >= 0 && size_t(selected_army) < catalog.armies.size() ? catalog.armies[size_t(selected_army)].units.size() : 0;
+			if(list == "regiments" || list == "reorg_left" || list == "reorg_right") {
+				const int shown = list == "regiments" ? selected_army : !reorg_open ? -1 : list == "reorg_left" ? reorg_left : reorg_right;
+				return shown >= 0 && size_t(shown) < catalog.armies.size() ? catalog.armies[size_t(shown)].units.size() : 0;
+			}
 			if(list == "battle_attacker_ships" || list == "battle_defender_ships") return battle_ships(list == "battle_attacker_ships").size();
 			if(list == "subjects") return nation.subjects.size();
 			if(list == "decisions") return decision_rows.size();
@@ -2239,32 +2323,54 @@ private:
 			if(list == "diplomacy_rows") return diplomacy_rows_live.size();
 			if(list == "diplomacy_actions") return diplomacy_action_rows.size();
 			if(list == "diplomacy_opinions") return diplomacy_opinion_rows.size();
+			if(list == "great_powers") return great_powers_open ? great_power_rows(catalog).size() : 0u;
 			if(list == "diplomacy_interest") return interest_provinces().size();
 			if(list == "peace_provinces") return peace_rows.size();
 			if(list == "event_options") return event_option_rows.size();
 			if(list == "advisor_pool") return court_pool_country && court_pool_country < catalog.countries.size() ? catalog.countries[court_pool_country].advisor_pool.size() : 0u;
 			if(list.starts_with("idea_groups_")) return idea_select_open ? idea_select_category(list).size() : 0u;
+			if(list == "policies_select") return policy_select_rows.size();
+			if(list == "leaders_select") return leader_select_rows.size();
 			if(list == "build_options") return build_open ? build_rows.size() : 0u;
 			if(list == "reform_options") return reform_open ? reform_rows.size() : 0u;
 			if(list == "reform_view") return reform_open ? reform_view_rows.size() : 0u;
 			if(list == "state_provinces") return area_view_open ? state_province_rows.size() : 0u;
+			if(list == "leaders") return leader_rows.size();
 			if(const auto* items = record_list(list)) return items->size();
 			return 0;
 		};
 		repeat_id = [&](std::string_view list, size_t row) -> unsigned {
 			if(list == "countries") return row < rows.size() ? rows[row] : 0;
+			if(list == "bookmark_countries") return row < catalog.bookmark_countries.size() ? catalog.bookmark_countries[row].id : 0u;
 			if(list.starts_with("idea_groups_")) { auto const& rows_of = idea_select_category(list); return row < rows_of.size() ? unsigned(rows_of[row]) + 1 : 0u; }
+			// A policy row's argument is its index in catalog.policies, one-based.
+			if(list == "policies_select") return row < policy_select_rows.size() ? unsigned(policy_select_rows[row]) + 1 : 0u;
+			// A leader row's argument is its index in catalog.management[player].leaders, one-based.
+			if(list == "leaders_select") return row < leader_select_rows.size() ? unsigned(leader_select_rows[row]) + 1 : 0u;
+			if(list == "leaders") return row < leader_rows.size() ? unsigned(leader_rows[row]) + 1 : 0u;
 			if(list == "trade_nodes") return row < trade_row_nodes.size() ? trade_row_nodes[row] : 0u;
+			// A decision row's argument is its index in catalog.decisions, one-based.
+			if(list == "decisions") return row < decision_rows.size() ? unsigned(decision_rows[row].first + 1) : 0u;
 			if(list == "provinces") return row < owned_cache.size() ? owned_cache[row] : 0;
+			// A mission row's id is its row x 8; its buttons add their slot (mercator_argument "row+N").
+			if(list == "missions") return unsigned(row) * 8u;
 			if(list == "nations") return row < ledger_cache.size() ? ledger_cache[row] : 0;
+			// The reorganize window's right list: 1001 and up, so one action moves either way.
+			if(list == "reorg_right") return unsigned(row + 1001);
 			// A category row's argument is its category, one-based.
 			if(list == "reform_view") return row < reform_view_rows.size() ? reform_view_rows[row].option : 0u;
-			if(list == "diplomacy_actions")
-				return row < diplomacy_action_rows.size() && !diplomacy_action_rows[row].action ? unsigned(diplomacy_action_rows[row].category + 1) : 0u;
+			// A diplomacy category row's argument is its category, an action row's its index in catalog.diplomatic_actions,
+			// both one-based (their buttons differ: diplomacy_category and diplomatic_action).
+			if(list == "diplomacy_actions") {
+				if(row >= diplomacy_action_rows.size()) return 0u;
+				auto const& entry = diplomacy_action_rows[row];
+				if(entry.action) return entry.index >= 0 ? unsigned(entry.index + 1) : 0u;
+				return unsigned(entry.category + 1);
+			}
 			return unsigned(row + 1);
 		};
 		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, &decision_rows, &religion_other_rows, &religion_modifiers, home_node, battle_ships, this,
-			culture_state_development, state_core_development, accepted_order, other_order, interest_provinces](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			culture_state_development, state_core_development, accepted_order, other_order, interest_provinces, &leader_rows](std::string_view list, size_t row, std::string_view field) -> std::wstring {
 			if(list == "advisor_pool") {
 				if(!court_pool_country || court_pool_country >= catalog.countries.size()) return {};
 				auto const& nation_of = catalog.countries[court_pool_country];
@@ -2323,6 +2429,57 @@ private:
 				if(field == "row_tooltip") return def.name + L"\n" + def.effect;
 				return {};
 			}
+			if(list == "leaders_select") {
+				// unitpanel_sub.gui leader_entry; the tooltip as FUN_14145ddb0: LEADER, the unit it leads
+				// (LEADER_ASSIGNED_TO_UNIT), a refusal (FUN_140862a70), then SELECT_LEADER.
+				if(row >= leader_select_rows.size() || campaign_country >= catalog.management.size()) return {};
+				const int leader = leader_select_rows[row];
+				auto const& record = catalog.management[campaign_country];
+				const auto loc = [&](std::string_view key) {
+					const auto found = catalog.event_texts.find(std::string(key));
+					return found != catalog.event_texts.end() && !found->second.empty() ? found->second : preview_script_text(key);
+				};
+				const size_t from = preview_leader_army(catalog, campaign_country, leader);
+				const auto refusal = preview_leader_reassign_refusal(catalog, campaign_country, leader);
+				if(field == "row_name") {
+					std::wstring_view name = record.leaders[size_t(leader)];
+					const auto at = name.find(L" \u00b7 ");
+					return std::wstring(at == name.npos ? name : name.substr(at + 3));
+				}
+				static constexpr std::array<std::string_view, 5> frame_fields{
+					"row_leader_type", "row_leader_fire", "row_leader_shock", "row_leader_maneuver", "row_leader_siege"};
+				for(size_t i = 0; i < frame_fields.size(); ++i)
+					if(field == frame_fields[i]) return std::to_wstring(record.leader_frames[size_t(leader)][i]);
+				if(field == "row_allowed") return refusal.empty() ? L"yes" : L"";
+				if(field == "row_tooltip") {
+					std::wstring text = loc("LEADER");
+					if(from != SIZE_MAX) {
+						auto assigned = loc("LEADER_ASSIGNED_TO_UNIT");
+						if(const auto at = assigned.find(L"$NAME$"); at != assigned.npos) assigned.replace(at, 6, catalog.armies[from].name);
+						text += L"\n" + assigned;
+					}
+					if(!refusal.empty()) text += L"\n" + loc(refusal);
+					return text + L"\n\n" + loc("SELECT_LEADER");
+				}
+				return {};
+			}
+			if(list == "policies_select") {
+				if(row >= policy_select_rows.size()) return {};
+				auto const& policy = catalog.policies[policy_select_rows[row]];
+				const auto refusal = preview_policy_refusal(catalog, campaign_country, policy_select_rows[row], event_year);
+				if(field == "row_label") return policy.title;
+				if(field == "row_allowed") return refusal.empty() ? L"yes" : L"";
+				if(field == "row_tooltip") {
+					std::wstring text = policy.title + L"\n" + policy.effect_text;
+					if(!refusal.empty()) {
+						const auto found = catalog.event_texts.find(std::string(refusal));
+						text += L"\n" + (found != catalog.event_texts.end() && !found->second.empty() ? found->second : preview_script_text(refusal));
+						if(policy.allow) text += L"\n" + preview_policy_requirements(catalog, policy_select_rows[row], campaign_country, event_year);
+					}
+					return text;
+				}
+				return {};
+			}
 			if(list.starts_with("idea_groups_")) {
 				const auto rows_of = idea_select_category(list);
 				if(row >= rows_of.size()) return {};
@@ -2379,6 +2536,38 @@ private:
 				if(row >= provinces.size() || field != "row_name") return {};
 				return provinces[row] < catalog.names.size() ? catalog.names[provinces[row]] : std::wstring{};
 			}
+			if(list == "great_powers") {
+				// gp_entry (FUN_141152800): rank as a number and its ordinal suffix (FUN_14171f690: ST, ND, RD, else TH, 11-13
+				// TH), "~" off the list; the name; rating (country +0x2298) and development (FUN_1407cf0c0) / 1000 as whole
+				// numbers; "tech", the count of embraced institutions (non-zero entries of country +0xc68).
+				const auto listed = great_power_rows(catalog);
+				if(row >= listed.size()) return {};
+				const unsigned id = listed[row];
+				auto const& c = catalog.countries[id];
+				if(field == "row_tag") return simple_fs::utf8_to_native(c.tag);
+				if(field == "row_name") return c.name;
+				if(field == "row_rank") {
+					const auto at = std::ranges::find(catalog.great_powers, id);
+					if(at == catalog.great_powers.end()) return L"~";
+					const int rank = int(at - catalog.great_powers.begin()) + 1, last = rank % 10;
+					char const* suffix = rank % 100 - last == 10 ? "TH" : last == 1 ? "ST" : last == 2 ? "ND" : last == 3 ? "RD" : "TH";
+					return std::to_wstring(rank) + preview_loc_or(catalog, suffix, simple_fs::utf8_to_native(suffix));
+				}
+				if(field == "row_rating") return std::to_wstring((long long)preview_great_power_score(catalog, id));
+				if(field == "row_development") {
+					double d = 0;
+					for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+						if(catalog.owners[p] == id) { auto const& v = catalog.province_profiles[p].development; d += v[0] + v[1] + v[2]; }
+					return std::to_wstring((long long)d);
+				}
+				if(field == "row_tech") {
+					size_t embraced = 0;
+					for(size_t i = 0; i < catalog.institution_spawned.size() && i < catalog.institution_keys.size(); ++i)
+						if(std::ranges::find(c.institutions, catalog.institution_keys[i]) != c.institutions.end()) ++embraced;
+					return std::to_wstring(embraced);
+				}
+				return {};
+			}
 			if(list == "diplomacy_opinions") {
 				if(row >= diplomacy_opinion_rows.size()) return {};
 				auto const& entry = diplomacy_opinion_rows[row];
@@ -2413,6 +2602,12 @@ private:
 					for(const auto c : field.substr(9)) { if(c < '0' || c > '9') break; slot = slot * 10 + unsigned(c - '0'); }
 					if(!slot || slot > entry.countries.size()) return {};
 					const int width = entry.progress ? 32 : 28, count = int(std::min<size_t>(entry.countries.size(), 7));
+					if(!campaign_country) {
+						// The country selection's rows squeeze into 123 px with a fractional pitch (fe_lobby_fra.png: France's five
+						// appanage shields at 0, 23, 46, 68 and 91, measured).
+						const double lobby_pitch = count > 1 ? std::min(double(width + 1), double(123 - width) / double(count - 1)) : 0.0;
+						return std::to_wstring(int(std::lround(double(slot - 1) * lobby_pitch))) + L"," + (entry.progress ? L"1" : L"0");
+					}
 					int pitch = width + 1;
 					if(count > 1 && (count - 1) * pitch + width > 190) pitch = (190 - width) / (count - 1);
 					return std::to_wstring(int(slot - 1) * pitch) + L"," + (entry.progress ? L"1" : L"0");
@@ -2513,9 +2708,63 @@ private:
 				if(field == "row_can_promote") return !accepted_list ? L"yes" : L"";
 				if(field == "row_can_demote") return accepted ? L"yes" : L"";
 				if(field == "row_demote_frame") return brother ? L"2" : L"1";
-				// FUN_140f2eb00 enables demote_button for an accepted culture other than the primary when the country can pay
-				// its cost (FUN_1409526d0 against +0x264, not traced); EU4 shows it enabled at the start. Not simulated.
-				if(field == "row_demote_enabled") return accepted ? L"yes" : L"";
+				// Promote / demote (preview_promote_culture / preview_demote_culture), for the player's own country: the
+				// title, the cost line (ADD_ACCEPTED_CULTURE_COST / REM_ACCEPTED_CULTURE_COST with the demote's unrest), the refusal.
+				const bool own = campaign_country && nation_country == unsigned(campaign_country);
+				const auto loc = [&](std::string_view k) {
+					const auto f = catalog.event_texts.find(std::string(k));
+					return f != catalog.event_texts.end() && !f->second.empty() ? f->second : preview_script_text(k);
+				};
+				const auto put = [](std::wstring text, std::wstring_view name, std::wstring const& v) {
+					for(size_t at; (at = text.find(name)) != text.npos;) {
+						const size_t close = text.find(L'$', at + 1);
+						text.replace(at, close == text.npos ? name.size() : close + 1 - at, v);
+					}
+					return text;
+				};
+				if(field == "row_promote_enabled") return own && preview_promote_culture_refusal(catalog, nation_country, share.key).empty() ? L"yes" : L"";
+				if(field == "row_demote_enabled") return own && preview_demote_culture_refusal(catalog, nation_country, share.key).empty() ? L"yes" : L"";
+				if(field == "row_select_enabled") return own && preview_primary_culture_refusal(catalog, nation_country, share.key).empty() ? L"yes" : L"";
+				if(field == "row_select_tooltip") {
+					const std::wstring cost = std::to_wstring(int(preview_primary_culture_cost(catalog, nation)));
+					std::wstring tip = put(put(loc("SET_PRIMARY_CULTURE_COST"), L"$NAME", share.name), L"$COST", cost);
+					if(!own) return tip;
+					const auto refusal = preview_primary_culture_refusal(catalog, nation_country, share.key);
+					if(refusal.empty() || refusal == "NO_COUNTRY") return tip;
+					std::wstring line = loc(refusal);
+					line = put(line, L"$NAME", share.name);
+					line = put(line, L"$GROUP", nation.culture_group);
+					line = put(line, L"$NEED", L"50");
+					line = put(line, L"$VAL|", std::to_wstring(int(std::floor(nation.military.power[1]))));
+					line = put(line, L"$COST", cost);
+					line = put(line, L"$VAL", refusal == "SET_PRIMARY_CULTURE_TOO_WEAK" ? std::to_wstring(preview_culture_state_share(catalog, nation_country, share.key) / 10) : std::to_wstring(int(std::floor(nation.military.power[1]))));
+					return tip + L"\n" + line;
+				}
+				if(field == "row_promote_tooltip" || field == "row_demote_tooltip") {
+					const bool promote = field == "row_promote_tooltip";
+					const std::wstring cost = std::to_wstring(int(preview_culture_change_cost(catalog, nation, promote)));
+					std::wstring tip = loc(promote ? "PROMOTE_CULTURE" : "DEMOTE_CULTURE") + L"\n" +
+						put(put(loc(promote ? "ADD_ACCEPTED_CULTURE_COST" : "REM_ACCEPTED_CULTURE_COST"), L"$NAME", share.name), L"$COST", cost);
+					if(!promote) {
+						double unrest = 0;
+						if(const auto m = catalog.named_modifiers.find("accepted_culture_demoted"); m != catalog.named_modifiers.end())
+							for(auto const& [k, v] : m->second) if(k == "local_unrest") unrest += v;
+						tip += L"\n" + put(put(loc("REM_ACC_CUL_UNREST_HIT"), L"$CULTURE", share.name), L"$VAL", std::to_wstring(int(unrest)));
+						tip += L"\n" + put(loc("REM_ACC_CULT_UNREST_DECAY_TIME"), L"$YEARS", std::to_wstring(int(catalog.defines.get("NCountry.PS_REMOVE_ACCEPTED_CULTURE_UNREST_DURATION", 5.0))));
+					}
+					if(!own) return tip;
+					const auto refusal = promote ? preview_promote_culture_refusal(catalog, nation_country, share.key) : preview_demote_culture_refusal(catalog, nation_country, share.key);
+					if(refusal.empty() || refusal == "NO_COUNTRY") return tip;
+					std::wstring line = loc(refusal);
+					line = put(line, L"$NAME", share.name);
+					line = put(line, L"$NEED", std::to_wstring(int(catalog.defines.get("NCountry.CULTURE_MIN_DEVELOPMENT_TO_PROMOTE", 20.0))));
+					line = put(line, L"$VAL|", std::to_wstring(preview_culture_state_development(catalog, nation_country, share.key)));
+					line = put(line, L"$CURR", std::to_wstring(nation.accepted_cultures.empty() ? 0 : nation.accepted_cultures.size() - 1));
+					line = put(line, L"$MAX", std::to_wstring(int(std::floor(preview_country_modifier(nation, "num_accepted_cultures") + 1e-9))));
+					line = put(line, L"$COST", cost);
+					line = put(line, L"$VAL", std::to_wstring(int(std::floor(nation.military.power[1]))));
+					return tip + L"\n" + line;
+				}
 				return {};
 			}
 			if(list == "trade_nodes") {
@@ -2561,7 +2810,7 @@ private:
 					return field == "row_leader" ? simple_fs::utf8_to_native(catalog.countries[leader].tag) : catalog.countries[leader].name;
 				}
 				if(field == "row_trader_frame") return merchant ? (merchant->steer ? L"3" : L"2") : L"1";
-				if(field == "row_send_text") return merchant ? L"Change" : L"Send";
+				if(field == "row_send_text") return L"Send"; // countrytradeview.gui send_merchant: buttonText SEND
 				if(field == "row_indicator_frame" || field == "row_income") {
 					const auto collected = held_in(catalog.trade_node_collected, country);
 					const auto steered = collected ? std::nullopt : held_in(catalog.trade_node_steered, country);
@@ -2583,6 +2832,17 @@ private:
 				}
 				return {};
 			}
+			// send_merchant_window's transit_list: one Transfer Trade Power row per outgoing link of the open node.
+			if(list == "merchant_transit") {
+				if(!merchant_node || merchant_node >= catalog.trade_outgoing.size() || row >= catalog.trade_outgoing[merchant_node].size()) return {};
+				const auto to = catalog.trade_outgoing[merchant_node][row];
+				const auto refusal = preview_merchant_command_refusal(catalog, country, merchant_node, true, row);
+				if(field == "row_label") return trade_node_display(catalog, to);
+				if(field == "row_allowed") return refusal == preview_merchant_refusal::none ? L"yes" : L"";
+				if(field == "row_reason") return refusal == preview_merchant_refusal::none ? L"Send Merchant to Transfer Trade Power." :
+					std::wstring(preview_merchant_refusal_text(refusal));
+				return {};
+			}
 			if(list == "religion_modifiers") {
 				if(!religion_modifiers || row >= religion_modifiers->size()) return {};
 				if(field == "row_picture") return (*religion_modifiers)[row].picture;
@@ -2602,8 +2862,9 @@ private:
 				auto const& decision = catalog.decisions[decision_rows[row].first];
 				if(field == "row_title") return decision.title;
 				if(field == "row_major") return decision.major ? L"yes" : L"";
+				if(field == "row_tooltip") return preview_decision_tooltip(catalog, decision_rows[row].first, nation_country, event_year);
 				if(field == "row_minor") return decision.major ? L"" : L"yes";
-				if(field == "row_allowed") return decision_rows[row].second ? L"yes" : L"";
+				if(field == "row_allowed") return decision_rows[row].second && campaign_country && campaign_country == nation_country ? L"yes" : L"";
 				if(field == "row_color") {
 					// FUN_141062710: the decision's colour, else NGui DECISION_COLOR / MAJOR_DECISION_COLOR.
 					const std::string prefix = decision.major ? "NGui.MAJOR_DECISION_COLOR_" : "NGui.DECISION_COLOR_";
@@ -2662,9 +2923,10 @@ private:
 				if(field == "row_str") return std::to_wstring(int(std::lround(unit.strength * 100.f))) + L"%";
 				return {};
 			}
-			if(list == "regiments") {
-				if(selected_army < 0 || size_t(selected_army) >= catalog.armies.size()) return {};
-				auto const& army = catalog.armies[size_t(selected_army)];
+			if(list == "regiments" || list == "reorg_left" || list == "reorg_right") {
+				const int shown = list == "regiments" ? selected_army : !reorg_open ? -1 : list == "reorg_left" ? reorg_left : reorg_right;
+				if(shown < 0 || size_t(shown) >= catalog.armies.size()) return {};
+				auto const& army = catalog.armies[size_t(shown)];
 				if(row >= army.units.size()) return {};
 				auto const& unit = army.units[row];
 				if(field == "row_name") {
@@ -2729,15 +2991,20 @@ private:
 				if(field.size() < 6 || field[4] < '1' || field[4] > '5' || field[5] != '_') return {};
 				const unsigned slot = unsigned(field[4] - '0');
 				const auto suffix = field.substr(6);
-				for(auto const& cell : nation.missions) {
+				for(size_t index = 0; index < nation.missions.size(); ++index) {
+					auto const& cell = nation.missions[index];
 					if(cell.slot != slot || cell.row != row + 1) continue;
 					if(suffix == "icon") return simple_fs::utf8_to_native(cell.icon);
 					if(suffix == "title") return cell.name;
 					if(suffix == "required") return cell.required.empty() ? std::wstring{} : L"Requires: " + cell.required;
 					if(suffix == "present") return L"yes";
-					// At the start date no mission is complete, so only missions without prerequisites are
-					// available; EU4 draws the others in greyscale.
-					if(suffix == "available") return cell.required.empty() ? L"yes" : std::wstring{};
+					// EU4 draws a mission whose prerequisites are not all completed in greyscale.
+					if(suffix == "available") return cell.completed || preview_mission_unlocked(nation, cell) ? L"yes" : std::wstring{};
+					if(suffix == "completed") return cell.completed ? L"yes" : std::wstring{};
+					// The complete button: the player's own missions only.
+					if(suffix == "can_complete")
+						return campaign_country && campaign_country == nation_country && preview_mission_ready(catalog, nation_country, index, event_year) ? L"yes" : std::wstring{};
+					if(suffix == "tooltip") return preview_mission_tooltip(catalog, nation_country, index, event_year);
 					if(suffix == "shield") return cell.shield ? simple_fs::utf8_to_native(catalog.countries[nation_country].tag) : std::wstring{};
 				}
 				// Arrow pieces: row_<slot>_arrow_<piece> is "yes" when the cell carries that piece.
@@ -2761,6 +3028,26 @@ private:
 				if(field == "row_effect") return idea.effect;
 				if(field == "row_picture") return idea.picture;
 				if(field == "row_number") return std::to_wstring(row + 1);
+				return {};
+			}
+			// The country selection's bookmark list (frontend.gui bookmark_entry: title and date). Only the bookmarks on the
+			// imported scenario's date can start a game.
+			if(list == "bookmark_countries") {
+				if(row >= catalog.bookmark_countries.size()) return {};
+				auto const& entry = catalog.bookmark_countries[row];
+				auto const& nation_of = catalog.countries[entry.id];
+				if(field == "row_tag") return simple_fs::utf8_to_native(nation_of.tag);
+				if(field == "row_name") return nation_of.name;
+				if(field == "row_easy") return entry.easy ? L"yes" : L"";
+				if(field == "row_selected") return entry.id == country ? L"yes" : L"";
+				return {};
+			}
+			if(list == "bookmarks") {
+				if(row >= catalog.bookmarks.size()) return {};
+				auto const& mark = catalog.bookmarks[row];
+				if(field == "row_name") return mark.name;
+				if(field == "row_date") return mark.date;
+				if(field == "row_available") return mark.at_start ? L"yes" : L"";
 				return {};
 			}
 			if(list == "countries") {
@@ -2809,17 +3096,64 @@ private:
 				if(field == "row_religion_icon") return catalog.province_profiles[id].religion_icon ?
 					std::to_wstring(catalog.province_profiles[id].religion_icon) : std::wstring{};
 				if(field == "row_true_faith") return religion == catalog.countries[subject].religion ? L"yes" : L"";
+				// The religion view's SEND button (preview_send_missionary for the row's province), the player's own only.
+				const bool own_country = campaign_country && unsigned(subject) == unsigned(campaign_country);
+				if(field == "row_can_send") return own_country && preview_can_send_missionary(catalog, unsigned(campaign_country), id) ? L"yes" : L"";
+				if(field == "row_send_tooltip") {
+					if(!own_country) return L"Send a missionary";
+					if(preview_missionary_at(catalog, id)) {
+						const double progress = id < catalog.province_conversion_progress.size() ? catalog.province_conversion_progress[id] : 0.0;
+						return L"A missionary is at work here: " + std::to_wstring(int(std::floor(progress))) + L"% converted.";
+					}
+					const double strength = preview_missionary_strength(catalog, unsigned(campaign_country), id);
+					std::wstring tip = L"Send a missionary\nMissionary strength here: " + std::to_wstring(int(std::lround(strength * 100.0))) + L"%";
+					tip += preview_can_send_missionary(catalog, unsigned(campaign_country), id) ? L"\nClick to send a missionary." :
+						L"\nCannot send a missionary now (same religion, no free missionary, no strength, or something else at work here).";
+					return tip;
+				}
+				return {};
+			}
+			if(list == "leaders") {
+				// The military view's leader rows (FUN_140fabbe0 draws them, FUN_140fac140 their tooltips).
+				if(row >= leader_rows.size()) return {};
+				const size_t index = size_t(leader_rows[row]);
+				const unsigned owner = unsigned(subject);
+				const auto loc = [&](std::string_view key) {
+					const auto found = catalog.event_texts.find(std::string(key));
+					return found != catalog.event_texts.end() && !found->second.empty() ? found->second : preview_script_text(key);
+				};
+				static constexpr std::array<std::string_view, 5> frame_fields{
+					"row_leader_type", "row_leader_fire", "row_leader_shock", "row_leader_maneuver", "row_leader_siege"};
+				for(size_t i = 0; i < frame_fields.size(); ++i)
+					if(field == frame_fields[i]) return std::to_wstring(records.leader_frames[index][i]);
+				const size_t from = preview_leader_army(catalog, owner, int(index));
+				// The leader's unit (leader_assignment), "---" with none.
+				if(field == "row_assignment") return from == SIZE_MAX ? std::wstring(L"---") : catalog.armies[from].name;
+				const bool own = owner == campaign_country;
+				if(field == "row_can_dismiss") return own && preview_dismiss_leader_refusal(catalog, owner, index).empty() ? L"yes" : L"";
+				if(field == "row_dismiss_tooltip") {
+					const auto refusal = preview_dismiss_leader_refusal(catalog, owner, index);
+					return loc(refusal.empty() ? std::string_view("DISMISS") : refusal);
+				}
+				if(field == "row_can_detach") return own && from != SIZE_MAX && preview_detach_leader_refusal(catalog, owner, index).empty() ? L"yes" : L"";
+				if(field == "row_detach_tooltip") {
+					if(from == SIZE_MAX) return loc("CV_MILITARY_DETACH_LEADER_NOATTACHED");
+					auto text = loc("CV_MILITARY_DETACH");
+					if(const auto at = text.find(L"$ARMY$"); at != text.npos) text.replace(at, 6, catalog.armies[from].name);
+					const auto location = catalog.armies[from].location;
+					if(const auto at = text.find(L"$LOCATION$"); at != text.npos && location < catalog.names.size()) text.replace(at, 10, catalog.names[location]);
+					const auto refusal = preview_detach_leader_refusal(catalog, owner, index);
+					if(!refusal.empty()) text += L"\n" + loc(refusal);
+					return text;
+				}
+				std::wstring_view record = records.leaders[index];
+				const auto at = record.find(L" \u00b7 ");
+				if(field == "row_kind") return at == record.npos ? std::wstring{} : std::wstring(record.substr(0, at));
+				if(field == "row_name") return std::wstring(at == record.npos ? record : record.substr(at + 3));
 				return {};
 			}
 			const auto* items = record_list(list);
 			if(!items || row >= items->size()) return {};
-			if(list == "leaders" && field.starts_with("row_leader_") && row < records.leader_frames.size()) {
-				static constexpr std::array<std::string_view, 5> frame_fields{
-					"row_leader_type", "row_leader_fire", "row_leader_shock", "row_leader_maneuver", "row_leader_siege"};
-				for(size_t i = 0; i < frame_fields.size(); ++i)
-					if(field == frame_fields[i]) return std::to_wstring(records.leader_frames[row][i]);
-				return {};
-			}
 			std::wstring_view record = (*items)[row];
 			const auto at = record.find(L" · ");
 			if(field == "row_kind") return at == record.npos ? std::wstring{} : std::wstring(record.substr(0, at));
@@ -2957,6 +3291,13 @@ private:
 				L" development\r\n" + entry.profile;
 		}
 		std::vector<std::pair<std::string, std::wstring>> reform_owned; // values that must outlive `values` (it holds views)
+		// The country selection's banner (frontend.gui lobby/top year_label): WORLD_YEAR with the start date's year.
+		std::wstring world_year = localised_text("WORLD_YEAR"), start_year, start_day_month;
+		if(const auto space = current_date_text.rfind(L' '); space != std::wstring::npos) {
+			start_year = current_date_text.substr(space + 1);
+			start_day_month = current_date_text.substr(0, space); // the date widget's year box and daymonth line
+			if(const auto at = world_year.find(L"$YEAR$"); at != std::wstring::npos) world_year.replace(at, 6, start_year);
+		}
 		std::vector<std::pair<std::string_view, std::wstring_view>> values{
 			std::pair<std::string_view, std::wstring_view>{"province_capital_name", province_land ? label(profile.capital_name) : std::wstring_view{}},
 			std::pair<std::string_view, std::wstring_view>{"province_trade_node", province_land ? label(profile.trade_node) : std::wstring_view{}},
@@ -2970,6 +3311,11 @@ private:
 			std::pair<std::string_view, std::wstring_view>{"current_age", catalog.current_age},
 			std::pair<std::string_view, std::wstring_view>{"current_age_index", current_age_index},
 			std::pair<std::string_view, std::wstring_view>{"current_date", current_date_text},
+			std::pair<std::string_view, std::wstring_view>{"bookmark_name", catalog.bookmark_name},
+			std::pair<std::string_view, std::wstring_view>{"world_year", world_year},
+			std::pair<std::string_view, std::wstring_view>{"start_year", start_year},
+			std::pair<std::string_view, std::wstring_view>{"start_day_month", start_day_month},
+			std::pair<std::string_view, std::wstring_view>{"bookmark_description", catalog.bookmark_description},
 			std::pair<std::string_view, std::wstring_view>{"province_id", province_id},
 			std::pair<std::string_view, std::wstring_view>{"numbered_province", numbered_province},
 			std::pair<std::string_view, std::wstring_view>{"outliner_relations", relations},
@@ -3097,7 +3443,10 @@ private:
 		diplomacy_rows_live.clear();
 		// Only the diplomacy page lists these rows; its casus belli scan tests every CB type against every country, too
 		// slow for each repaint of the running game's top bar (about 90 ms a day at the 1444 start).
-		if(management_page == preview_management_page::diplomacy && nation_country && nation_country < catalog.countries.size()) {
+		// The country selection's diplomatic_listbox (frontend.gui singleplayer) lists the same rows without the casus belli
+		// and military access ones (fe_lobby_fra.png: France's alliance, appanages and guarantee, not its CBs or access).
+		const bool lobby_relations = !campaign_country && lobby_root;
+		if((management_page == preview_management_page::diplomacy || lobby_relations) && nation_country && nation_country < catalog.countries.size()) {
 			auto const& k = catalog.countries[nation_country];
 			std::vector<char> holds(catalog.countries.size(), 0);
 			for(const auto holder : catalog.owners) if(holder < holds.size()) holds[holder] = 1;
@@ -3124,7 +3473,7 @@ private:
 			if(k.overlord) add(sprites(k.subject_type).second, L"Overlord", k.overlord);
 			for(const auto spouse : k.royal_marriages) add("GFX_diplomacy_royalmarriage", L"Royal marriages", spouse);
 			const int year = int((catalog.start_days + catalog.today) / 365);
-			for(unsigned c = 1; c < catalog.countries.size(); ++c) {
+			for(unsigned c = 1; c < catalog.countries.size() && !lobby_relations; ++c) {
 				if(c == nation_country || !alive(c)) continue;
 				for(auto const& [type, def] : catalog.cb_types)
 					if(preview_has_casus_belli(catalog, nation_country, c, type, year).value_or(false)) { add("GFX_diplomacy_casusbellis", L"Casus belli on", c); break; }
@@ -3134,6 +3483,7 @@ private:
 				if(std::ranges::find(catalog.countries[c].guaranteed_by, nation_country) != catalog.countries[c].guaranteed_by.end())
 					add("GFX_diplomacy_guaranting", L"Guaranteeing", c);
 			for(const auto access : {"GFX_diplomacy_giveaccess", "GFX_diplomacy_hasaccess"}) {
+				if(lobby_relations) break;
 				const std::wstring access_label = std::string_view(access) == "GFX_diplomacy_giveaccess" ? L"Gives military access to" : L"Has military access in";
 				if(k.overlord) add(access, access_label, k.overlord);
 				for(const auto c : subjects) add(access, access_label, c);
@@ -3201,9 +3551,11 @@ private:
 			diplomacy_action_rows.push_back({int(c), false, catalog.diplomatic_categories[c], std::string(category_sprites[c])});
 			if(!diplomacy_open_categories[c]) continue;
 			// Actions the player's country cannot see at the start date are left out, as EU4 hides them.
-			for(auto const& action : catalog.diplomatic_actions)
+			for(size_t i = 0; i < catalog.diplomatic_actions.size(); ++i) {
+				auto const& action = catalog.diplomatic_actions[i];
 				if(action.category == c && !(country < action.hidden.size() && action.hidden[country]))
-					diplomacy_action_rows.push_back({int(c), true, action.name, {}});
+					diplomacy_action_rows.push_back({int(c), true, action.name, {}, int(i)});
+			}
 		}
 		// The military view's land header: EU4 writes the technology group before UNIT_TECH ("Western Unit Tech").
 		// unit_types_label (FUN_140fb2d90): "\u00a7Y" + the technology group's name + " " + UNIT_TECH + "\u00a7!".
@@ -3225,6 +3577,50 @@ private:
 			nation.gov_republic || nation.gov_dictatorship ? 4 : nation.gov_monarchy ? 5 : 0);
 		values.emplace_back("nation_government_name", nation_government_name);
 		values.emplace_back("nation_government_frame", nation_government_frame);
+		// strengthen_government (FUN_1403f78e0): the player's own country only; STR_GOV_DO_IT with the cost and the gain
+		// line, or the refusal (STR_GOV_NO_POINTS with the cost and the military power); no tooltip without a value.
+		{
+			const char* refusal = preview_strengthen_government_refusal(catalog, nation);
+			const auto gov_text = [&](char const* key) { const auto f = catalog.event_texts.find(key); return f != catalog.event_texts.end() ? f->second : std::wstring{}; };
+			const auto gov_replace = [](std::wstring s, std::wstring const& token, std::wstring const& value) {
+				for(size_t at = s.find(token); at != std::wstring::npos; at = s.find(token, at + value.size())) s.replace(at, token.size(), value);
+				return s;
+			};
+			const std::wstring cost = std::to_wstring(int(preview_strengthen_government_cost(catalog, nation)));
+			std::wstring tip;
+			if(std::string_view(refusal) != "-") {
+				const auto v = preview_strengthen_government_value(catalog, nation);
+				std::wstring line;
+				if(!*refusal) {
+					wchar_t gain[32];
+					std::swprintf(gain, 32, L"%g", preview_strengthen_government_gain(catalog, v));
+					line = gov_replace(gov_replace(gov_text("STR_GOV_DO_IT"), L"$COST$", cost), L"$EFFECT$", gov_replace(gov_text(preview_government_value_keys(v)[2]), L"$VAL$", gain));
+				} else
+					line = gov_replace(gov_replace(gov_text(refusal), L"$COST$", cost), L"$VAL$", std::to_wstring(int(nation.military.power[2])));
+				tip = gov_text("STRENGTHEN_GOVERNMENT");
+				if(!line.empty()) tip += L"\n" + line;
+			}
+			// government_upgrade (FUN_1403167b0): UPGRADE_GOV_RANK and the refusal (development: $AMT$ needed, $CUR$ held;
+			// prestige: $AMT$ needed); nothing more at the maximum rank.
+			{
+				const char* rank_refusal = preview_rank_upgrade_refusal(catalog, nation_country);
+				std::wstring rank_tip = gov_text("UPGRADE_GOV_RANK");
+				if(std::string_view(rank_refusal) != "-" && *rank_refusal) {
+					const int next = int(nation.rank) + 1;
+					std::wstring line = gov_text(rank_refusal);
+					line = gov_replace(line, L"$AMT$", std::to_wstring(int(std::string_view(rank_refusal) == "CANNOT_UPGRADE_RANK_NEED_PRESTIGE" ?
+						preview_rank_min_prestige(catalog, next) : preview_rank_min_development(catalog, next))));
+					line = gov_replace(line, L"$CUR$", std::to_wstring(nation.total_development));
+					if(nation.overlord) line = gov_replace(line, L"$SUBJECTTYPE$", gov_text(nation.subject_type.c_str()));
+					while(line.ends_with(L"\n") || line.ends_with(L"\\n")) line.resize(line.size() - (line.ends_with(L"\n") ? 1 : 2));
+					if(!line.empty()) rank_tip += L"\n" + line;
+				}
+				values.emplace_back("nation_can_upgrade_rank", nation_country == campaign_country && campaign_country && !*rank_refusal ? L"yes" : L"");
+				values.emplace_back("nation_upgrade_rank_tooltip", rank_tip);
+			}
+			values.emplace_back("nation_can_strengthen_government", nation_country == campaign_country && campaign_country && !*refusal ? L"yes" : L"");
+			values.emplace_back("nation_strengthen_government_tooltip", tip);
+		}
 		values.emplace_back("nation_religion", nation.religion);
 		values.emplace_back("nation_religion_icon", nation_religion_icon);
 		values.emplace_back("nation_culture", nation.culture);
@@ -3256,6 +3652,47 @@ private:
 		values.emplace_back("nation_ruler_dip", nation_skills[1]);
 		values.emplace_back("nation_ruler_mil", nation_skills[2]);
 		values.emplace_back("nation_ideas", nation.national_ideas);
+		// The country selection (frontend.gui singleplayer; eu4.exe gamesetup.cpp, its strings beside the widget names):
+		// selected_nation_status_label is INDEPENDANT, or SUBJECT_OF with the subject type and overlord; selected_ruler the
+		// ruler's title, name and dynasty; fort_value the fort levels summed (FRONTEND_COUNTRY_FORTS_DESC); and
+		// national_ideagroup_name the idea group's name with a colon (fe_lobby_fra.png: "French Ideas:").
+		const auto text_of = [&](std::string const& key) -> std::wstring {
+			const auto found = catalog.event_texts.find(key);
+			return found != catalog.event_texts.end() ? found->second : std::wstring{};
+		};
+		std::wstring lobby_status = text_of("INDEPENDANT");
+		if(nation.overlord && nation.overlord < catalog.countries.size()) {
+			lobby_status = text_of("SUBJECT_OF");
+			auto subject_type = text_of(nation.subject_type);
+			if(subject_type.empty()) subject_type = simple_fs::utf8_to_native(nation.subject_type);
+			for(auto [mark, value] : {std::pair<std::wstring_view, std::wstring>{L"$SUBJECTTYPE$", subject_type}, {L"$LORD$", catalog.countries[nation.overlord].name}})
+				for(size_t at; (at = lobby_status.find(mark)) != std::wstring::npos;) lobby_status.replace(at, mark.size(), value);
+		}
+		values.emplace_back("nation_status", lobby_status);
+		std::wstring lobby_ruler = nation.ruler;
+		if(!nation.ruler_dynasty.empty() && !lobby_ruler.empty()) lobby_ruler += L" " + nation.ruler_dynasty;
+		if(const auto title = preview_court_title(catalog, nation_country, preview_court_member::ruler, nation.ruler_female); !title.empty() && !lobby_ruler.empty())
+			lobby_ruler = title + L" " + lobby_ruler;
+		values.emplace_back("nation_ruler_titled", lobby_ruler);
+		const std::wstring lobby_fort_level = std::to_wstring(int(std::lround(nation.fort_level_total)));
+		values.emplace_back("nation_fort_level", lobby_fort_level);
+		std::wstring lobby_techgroup_frame;
+		if(const auto group = std::ranges::find(catalog.tech_group_order, nation.technology_group_key); group != catalog.tech_group_order.end())
+			lobby_techgroup_frame = std::to_wstring(group - catalog.tech_group_order.begin() + 1);
+		values.emplace_back("nation_techgroup_frame", lobby_techgroup_frame);
+		// The count icons' tooltips: FRONTEND_COUNTRY_<X> over FRONTEND_COUNTRY_<X>_DESC with $COUNTRY$.
+		const auto lobby_tip = [&](std::string const& key) {
+			std::wstring desc = text_of(key + "_DESC");
+			for(size_t at; (at = desc.find(L"$COUNTRY$")) != std::wstring::npos;) desc.replace(at, 9, nation.name);
+			return text_of(key) + L"\n" + desc;
+		};
+		const std::wstring lobby_tip_provinces = lobby_tip("FRONTEND_COUNTRY_PROVINCES"), lobby_tip_economy = lobby_tip("FRONTEND_COUNTRY_ECONOMY"),
+			lobby_tip_forts = lobby_tip("FRONTEND_COUNTRY_FORTS");
+		values.emplace_back("lobby_tip_provinces", lobby_tip_provinces);
+		values.emplace_back("lobby_tip_economy", lobby_tip_economy);
+		values.emplace_back("lobby_tip_forts", lobby_tip_forts);
+		const std::wstring lobby_ideas_label = nation.national_ideas.empty() ? std::wstring{} : nation.national_ideas + L":";
+		values.emplace_back("nation_ideas_label", lobby_ideas_label);
 		values.emplace_back("nation_traditions", nation.traditions);
 		values.emplace_back("ledger_nation_count", ledger_count);
 		values.emplace_back("nation_has_missions", nation.missions.empty() ? L"" : L"yes");
@@ -3263,24 +3700,41 @@ private:
 		values.emplace_back("nation_has_subjects", nation.subjects.empty() ? L"" : L"yes");
 		// Policies (countrydecisionsview.cpp FUN_140fcb190): per category the capacity (FUN_140959a80:
 		// NCountry.BASE_POSSIBLE_POLICIES + possible_policy + possible_<category>_policy), green while fewer policies are
-		// active than that, and the monthly cost of the active ones beyond the free (none are active: policies are not
-		// simulated, so 0). The slots show the free ones first (GFX_policy_icon_frame_free, BASE_FREE_POLICIES +
+		// active than that, and the monthly cost of the active ones beyond the free (preview_policy_cost). Active policies
+		// fill the first slots (repealed by a click); then the slots show the free ones (GFX_policy_icon_frame_free, BASE_FREE_POLICIES +
 		// free_<category>_policy), then empty frames up to the capacity.
 		{
 			auto const& policy_country = catalog.countries[nation_country];
 			static constexpr std::array<char const*, 3> categories{"adm", "dip", "mil"};
-			for(auto const* category : categories) {
-				const std::string c = category;
+			for(size_t kind = 0; kind < categories.size(); ++kind) {
+				const std::string c = categories[kind];
 				const int capacity = int(catalog.defines.get("NCountry.BASE_POSSIBLE_POLICIES", 3) +
 					preview_country_modifier(policy_country, "possible_policy") + preview_country_modifier(policy_country, "possible_" + c + "_policy"));
 				const int free = int(catalog.defines.get("NCountry.BASE_FREE_POLICIES", 1) + preview_country_modifier(policy_country, "free_" + c + "_policy"));
-				const int active_policies = 0;
+				std::vector<preview_country::active_policy> enacted;
+				for(auto const& a : policy_country.active_policies) if(a.category == kind) enacted.push_back(a);
+				const int active_policies = int(enacted.size());
 				tech_values.emplace_back("policy_" + c + "_capacity", (active_policies < capacity ? L"\u00a7G" : L"\u00a7Y") + std::to_wstring(capacity) + L"\u00a7!");
-				tech_values.emplace_back("policy_" + c + "_cost", L"\u00a7Y0\u00a7!"); // FUN_1414be9f0 writes zero as §Y0§!
+				const long long cost = std::llround(preview_policy_cost(catalog.defines, policy_country, kind));
+				tech_values.emplace_back("policy_" + c + "_cost", (cost ? L"\u00a7R" : L"\u00a7Y") + std::to_wstring(cost) + L"\u00a7!"); // FUN_1414be9f0 writes zero as §Y0§!
+				const bool own = nation_country == campaign_country;
 				for(int k = 1; k <= 5; ++k) {
 					const std::string slot = "policy_" + c + "_slot_" + std::to_string(k);
+					if(k <= active_policies) {
+						// An active policy: its name, and the repeal (locked until preview_policy_repeal_day).
+						auto const& a = enacted[size_t(k - 1)];
+						auto const& policy = catalog.policies[a.policy];
+						tech_values.emplace_back(slot + "_active", L"yes");
+						tech_values.emplace_back(slot + "_name", policy.title);
+						const int from = preview_policy_repeal_day(catalog, policy_country, a.policy);
+						std::wstring tip = policy.title + L"\n" + policy.effect_text;
+						if(own) tip += int(catalog.today) >= from ? L"\nClick to repeal." : L"\nLocked for " + std::to_wstring((from - int(catalog.today) + 364) / 365) + L" more years.";
+						tech_values.emplace_back(slot + "_tip", tip);
+						continue;
+					}
 					if(k <= std::min(capacity, free)) tech_values.emplace_back(slot + "_free", L"yes");
 					else if(k <= capacity) tech_values.emplace_back(slot + "_empty", L"yes");
+					if(own && k <= capacity) tech_values.emplace_back(slot + "_open", L"yes");
 				}
 			}
 		}
@@ -3348,6 +3802,9 @@ private:
 			// stay disabled: those actions and disaster progress are not simulated.
 			if(k.stability < 3.0 && preview_stability_cost(catalog.defines, k) <= k.military.power[0]) tech_values.emplace_back("stab_can_boost", L"yes");
 			if(k.overextension > 0) tech_values.emplace_back("stab_can_manage", L"yes");
+			if(nation_country == campaign_country && preview_can_reduce_war_exhaustion(catalog, k)) tech_values.emplace_back("stab_can_reduce", L"yes");
+			tech_values.emplace_back("stab_reduce_cost", std::to_wstring(std::llround(preview_reduce_war_exhaustion_cost(catalog, k))));
+			tech_values.emplace_back("stab_reduce_amount", fixed(catalog.defines.get("NCountry.WAREXHAUSTION_REDUCTION", 2.0), 0));
 			tech_values.emplace_back("stab_checked_frame", L"2"); // show_subject_revolts starts on (frame = 2)
 			// disasters_box (FUN_140f86bd0): the disasters whose potential holds, in file order.
 			if(management_page == preview_management_page::stability) {
@@ -3358,8 +3815,27 @@ private:
 					disaster_rows.push_back(d);
 				}
 			}
-			for(size_t slot = 0; slot < 7 && slot < disaster_rows.size(); ++slot)
-				tech_values.emplace_back("stab_disaster_" + std::to_string(slot + 1), L"GFX_disaster_" + simple_fs::utf8_to_native(catalog.disasters[disaster_rows[slot]].key));
+			// Each slot: its icon, the progress bar (disaster_item's progress, disaster_progress.dds) and a tooltip with the
+			// progress and this month's change (DISASTER_PROGRESS_WHERE / _WHY are not built), or that it is running.
+			tech_values.emplace_back("stab_disaster_bar_texture", L"gfx/interface/disaster_progress.dds");
+			for(size_t slot = 0; slot < 7 && slot < disaster_rows.size(); ++slot) {
+				const auto d = disaster_rows[slot];
+				auto const& disaster = catalog.disasters[d];
+				const auto name = "stab_disaster_" + std::to_string(slot + 1);
+				tech_values.emplace_back(name, L"GFX_disaster_" + simple_fs::utf8_to_native(disaster.key));
+				const bool under_way = preview_disaster_running(k, int(d));
+				const int progress = under_way ? 100000 : preview_disaster_progress(k, int(d));
+				tech_values.emplace_back(name + "_fill", std::to_wstring(progress / 100000.0));
+				std::wstring tip = L"\u00a7Y" + localised_text(disaster.key) + L"\u00a7!\n";
+				if(under_way) tip += L"This disaster is under way.";
+				else {
+					const bool down = preview_disaster_block_true(catalog, nation_country, disaster, disaster.can_stop);
+					const int change = k.disaster_moving.size() > d && k.disaster_moving[d] ? preview_disaster_change(catalog, nation_country, disaster, down)
+						: (preview_disaster_holds(catalog, nation_country, disaster, disaster.can_start) && !down ? preview_disaster_change(catalog, nation_country, disaster, false) : 0);
+					tip += L"Progress: " + fixed(progress / 1000.0, 1) + L"% (" + (change >= 0 ? L"+" : L"") + fixed(change / 1000.0, 2) + L" monthly)";
+				}
+				tech_values.emplace_back(name + "_tip", std::move(tip));
+			}
 		}
 		// Military page with Cradle of Civilization (flag 0x14233ff24, FUN_140fbc0a0): the view moves down by the
 		// army_professionalism window's height (16) and shows CoCbackground; title and close button stay. Markers
@@ -3543,6 +4019,20 @@ private:
 			values.emplace_back(idea_picture_keys[i], nation.ideas[i].picture);
 			values.emplace_back(idea_name_keys[i], nation.ideas[i].name);
 			values.emplace_back(idea_effect_keys[i], nation.ideas[i].effect);
+			// Unlocked by ideas taken (preview_buy_idea: one per 3 ideas of the chosen groups).
+			static constexpr std::array<std::string_view, 7> idea_taken_keys{"nation_idea_1_taken", "nation_idea_2_taken", "nation_idea_3_taken",
+				"nation_idea_4_taken", "nation_idea_5_taken", "nation_idea_6_taken", "nation_idea_7_taken"};
+			static constexpr std::array<std::string_view, 7> idea_state_keys{"nation_idea_1_state", "nation_idea_2_state", "nation_idea_3_state",
+				"nation_idea_4_state", "nation_idea_5_state", "nation_idea_6_state", "nation_idea_7_state"};
+			const bool unlocked = i < nation.national_ideas_unlocked;
+			values.emplace_back(idea_taken_keys[i], unlocked ? L"yes" : L"");
+			values.emplace_back(idea_state_keys[i], unlocked ? L"Unlocked." : L"Locked: unlocked by every 3 ideas taken from idea groups.");
+		}
+		{
+			unsigned taken = 0;
+			for(auto const& choice : nation.idea_choices) taken += choice.taken;
+			tech_values.emplace_back("nation_ideas_progress_tip", L"National ideas unlocked: " + std::to_wstring(nation.national_ideas_unlocked) + L" of " + std::to_wstring(nation.national_idea_modifiers.size()) +
+				L"\nIdeas taken from idea groups: " + std::to_wstring(taken) + L" (each 3 unlock the next national idea).");
 		}
 		for(size_t i = 0; i < 3; ++i) {
 			values.emplace_back(idea_summary_picture_keys[i], nation.idea_summary_pictures[i]);
@@ -3556,8 +4046,9 @@ private:
 		values.emplace_back("nation_provinces", nation_provinces);
 		values.emplace_back("nation_development", nation_development);
 		values.emplace_back("nation_forts", nation_forts);
-		// The military view's fort count, active over total; every fort starts active.
-		const std::wstring nation_forts_active = nation_forts + L"/" + nation_forts;
+		// The military view's fort count, active over total (mothball_label: forts - mothballed, FUN_140116420 / FUN_14011ed70).
+		const auto [fort_total, fort_mothballed] = preview_fort_counts(catalog, unsigned(&nation - catalog.countries.data()));
+		const std::wstring nation_forts_active = std::to_wstring(fort_total - fort_mothballed) + L"/" + std::to_wstring(fort_total);
 		values.emplace_back("nation_forts_active", nation_forts_active);
 		// Start-date economy (eu4_preview_economy.hpp): incomes with two decimals as EU4's economy view shows them, force
 		// limits rounded down as the military view shows them, and the exact limits for the tooltips.
@@ -3690,6 +4181,176 @@ private:
 		values.emplace_back("fleet_light", fleet_ships[1]);
 		values.emplace_back("fleet_galley", fleet_ships[2]);
 		values.emplace_back("fleet_transport", fleet_ships[3]);
+		// The disband button: enabled for the player's own army when preview_disband_refusal allows it; the tooltip is the
+		// game's DISBAND_UNIT title and DRO text, or the refusal's localisation.
+		static std::wstring army_disband_ok, army_disband_tip, army_own;
+		army_own = army_shown && army_shown->owner == campaign_country ? L"yes" : L"";
+		army_disband_ok.clear();
+		army_disband_tip.clear();
+		if(army_shown && army_shown->owner == campaign_country) {
+			const auto loc = [&](std::string_view key) {
+				const auto found = catalog.event_texts.find(std::string(key));
+				return found != catalog.event_texts.end() && !found->second.empty() ? found->second : preview_script_text(key);
+			};
+			const auto refusal = preview_disband_refusal(catalog, size_t(army_shown - catalog.armies.data()));
+			army_disband_ok = refusal.empty() ? L"yes" : L"";
+			army_disband_tip = loc("DISBAND_UNIT") + L"\n" + (refusal.empty() ? loc(army_shown->navy ? "DISBAND_NAVY_DRO" : "DISBAND_UNIT_DRO") : loc(refusal));
+		}
+		values.emplace_back("army_own", army_own);
+		{
+			const auto found = catalog.event_texts.find("SELECT_LEADER");
+			values.emplace_back("select_leader_text", found != catalog.event_texts.end() ? found->second : std::wstring{});
+		}
+		values.emplace_back("army_can_disband", army_disband_ok);
+		values.emplace_back("army_disband_tooltip", army_disband_tip);
+		// Split in half: enabled when preview_split_refusal allows it; the game's UNIT_SPLIT_HALF title, then the refusal.
+		static std::wstring army_split_ok, army_split_tip;
+		army_split_ok.clear();
+		army_split_tip.clear();
+		if(army_shown && army_shown->owner == campaign_country) {
+			const auto loc = [&](std::string_view key) {
+				const auto found = catalog.event_texts.find(std::string(key));
+				return found != catalog.event_texts.end() && !found->second.empty() ? found->second : preview_script_text(key);
+			};
+			const auto refusal = preview_split_refusal(catalog, size_t(army_shown - catalog.armies.data()));
+			army_split_ok = refusal.empty() ? L"yes" : L"";
+			army_split_tip = loc("UNIT_SPLIT_HALF");
+			if(!refusal.empty() && refusal != "NO_UNIT") army_split_tip += L"\n" + loc(refusal);
+		}
+		values.emplace_back("army_can_split", army_split_ok);
+		values.emplace_back("army_split_tooltip", army_split_tip);
+		// Detach for siege: enabled when preview_detach_siege_refusal allows it; UNIT_DETACH_SIEGE, then DETSIEG_EXPL or the refusal.
+		static std::wstring army_detach_siege_ok, army_detach_siege_tip;
+		army_detach_siege_ok.clear();
+		army_detach_siege_tip.clear();
+		if(army_shown && army_shown->owner == campaign_country && !army_shown->navy) {
+			const auto loc = [&](std::string_view key) {
+				const auto found = catalog.event_texts.find(std::string(key));
+				return found != catalog.event_texts.end() && !found->second.empty() ? found->second : preview_script_text(key);
+			};
+			const auto refusal = preview_detach_siege_refusal(catalog, size_t(army_shown - catalog.armies.data()));
+			army_detach_siege_ok = refusal.empty() ? L"yes" : L"";
+			army_detach_siege_tip = loc("UNIT_DETACH_SIEGE") + L"\n" + loc(refusal.empty() ? "DETSIEG_EXPL"sv : refusal);
+		}
+		values.emplace_back("army_can_detach_siege", army_detach_siege_ok);
+		values.emplace_back("army_detach_siege_tooltip", army_detach_siege_tip);
+		// Forced march (FUN_14147dc70): FORCE_MARCH_IRO, or DISABLE_FORCE_MARCH while on, with $SPEED$ (100 + FORCE_MARCH_FACTOR
+		// x 100) and $COST$; the refusal (FUN_1403809e0) when it cannot be ordered; then FORCED_MARCH_STATIONARY.
+		static std::wstring army_force_march_ok, army_force_march_tip, army_force_march_on;
+		army_force_march_ok.clear();
+		army_force_march_tip.clear();
+		army_force_march_on.clear();
+		if(army_shown && army_shown->owner == campaign_country && !army_shown->navy && army_shown->owner < catalog.countries.size()) {
+			const auto loc = [&](std::string_view key) {
+				const auto found = catalog.event_texts.find(std::string(key));
+				return found != catalog.event_texts.end() && !found->second.empty() ? found->second : preview_script_text(key);
+			};
+			const auto fill = [](std::wstring text, std::wstring_view key, std::wstring const& value) {
+				if(const auto at = text.find(key); at != text.npos) text.replace(at, key.size(), value);
+				return text;
+			};
+			auto const& own = catalog.countries[army_shown->owner];
+			const auto cost = std::to_wstring((long long)preview_force_march_cost(catalog, own));
+			const auto speed = std::to_wstring((long long)std::lround(100.0 + catalog.defines.get("NMilitary.FORCE_MARCH_FACTOR", 0.5) * 100.0));
+			const auto refusal = preview_force_march_refusal(catalog, size_t(army_shown - catalog.armies.data()));
+			army_force_march_on = army_shown->forced_march ? L"yes" : L"";
+			army_force_march_ok = army_shown->forced_march || refusal.empty() ? L"yes" : L"";
+			army_force_march_tip = fill(fill(loc(army_shown->forced_march ? "DISABLE_FORCE_MARCH"sv : "FORCE_MARCH_IRO"sv), L"$SPEED$", speed), L"$COST$", cost);
+			if(!army_shown->forced_march && !refusal.empty())
+				army_force_march_tip += L"\n" + fill(fill(loc(refusal), L"$COST$", cost), L"$VAL$", std::to_wstring((long long)std::floor(own.military.power[2])));
+			army_force_march_tip += L"\n" + loc("FORCED_MARCH_STATIONARY");
+		}
+		values.emplace_back("army_can_force_march", army_force_march_ok);
+		values.emplace_back("army_force_march_on", army_force_march_on);
+		values.emplace_back("army_force_march_tooltip", army_force_march_tip);
+		// Consolidate regiments: CONSOLIDATE_BUTTON, CONSOLIDATE_BUTTON2, then the refusal (FUN_1401a5610).
+		static std::wstring army_consolidate_ok, army_consolidate_tip;
+		army_consolidate_ok.clear();
+		army_consolidate_tip.clear();
+		if(army_shown && army_shown->owner == campaign_country) {
+			const auto loc = [&](std::string_view key) {
+				const auto found = catalog.event_texts.find(std::string(key));
+				return found != catalog.event_texts.end() && !found->second.empty() ? found->second : preview_script_text(key);
+			};
+			const auto refusal = preview_consolidate_refusal(catalog, size_t(army_shown - catalog.armies.data()));
+			army_consolidate_ok = refusal.empty() ? L"yes" : L"";
+			army_consolidate_tip = loc("CONSOLIDATE_BUTTON") + L"\n" + loc("CONSOLIDATE_BUTTON2");
+			if(!refusal.empty()) army_consolidate_tip += L"\n" + loc(refusal);
+		}
+		values.emplace_back("army_can_consolidate", army_consolidate_ok);
+		// Scorched earth: SCORCH_EARTH_TITLE, UNIT_SCORCH_PROVINCE_IRO with the modifier's terms, then every refusal
+		// (FUN_140344a40 lists them all).
+		static std::wstring army_scorch_ok, army_scorch_tip;
+		army_scorch_ok.clear();
+		army_scorch_tip.clear();
+		if(army_shown && army_shown->owner == campaign_country && !army_shown->navy) {
+			const auto loc = [&](std::string_view key) {
+				const auto found = catalog.event_texts.find(std::string(key));
+				return found != catalog.event_texts.end() && !found->second.empty() ? found->second : preview_script_text(key);
+			};
+			const auto put = [](std::wstring text, std::wstring_view name, std::wstring const& value) {
+				for(size_t at; (at = text.find(name)) != text.npos;) {
+					const size_t close = text.find(L'$', at + 1);
+					text.replace(at, close == text.npos ? name.size() : close + 1 - at, value);
+				}
+				return text;
+			};
+			auto const& c = catalog.countries[army_shown->owner];
+			const std::wstring cost = std::to_wstring(int(preview_scorch_cost(catalog, c)));
+			std::wstring body = loc("UNIT_SCORCH_PROVINCE_IRO");
+			body = put(body, L"$COST", cost);
+			body = put(body, L"$NAME", std::wstring(catalog.province_name(army_shown->location)));
+			body = put(body, L"$MOD", loc("scorched_earth"));
+			body = put(body, L"$TIME", std::to_wstring(int(catalog.defines.get("NMilitary.SCORCHED_DURATION", 60.0))));
+			body = put(body, L"$AMOUNT", std::to_wstring(int(catalog.defines.get("NMilitary.SCORCHED_DEVASTATION_IMPACT", 10.0))));
+			army_scorch_tip = loc("SCORCH_EARTH_TITLE") + L"\n" + body;
+			if(const auto found = catalog.named_modifiers.find("scorched_earth"); found != catalog.named_modifiers.end())
+				for(auto const& [key, value] : found->second) {
+					std::string upper = "MODIFIER_" + key;
+					for(auto& ch : upper) ch = char(std::toupper((unsigned char)ch));
+					army_scorch_tip += L"\n" + loc(upper) + L": " + simple_fs::utf8_to_native(preview_tradition_value_text(key, value));
+				}
+			const auto refusals = preview_scorch_refusals(catalog, size_t(army_shown - catalog.armies.data()));
+			for(const auto key : refusals) {
+				std::wstring line = loc(key);
+				line = put(line, L"$VAL|", L"90"); // NO_SCORCH_HI_DEVASTATION: the exe's literal 90
+				line = put(line, L"$COST", cost);
+				line = put(line, L"$VAL", std::to_wstring(int(c.military.power[2])));
+				army_scorch_tip += L"\n" + line;
+			}
+			army_scorch_ok = refusals.empty() ? L"yes" : L"";
+		}
+		values.emplace_back("army_can_scorch", army_scorch_ok);
+		// Attach (preview_toggle_attach): UNIT_ATTACH and UNIT_ATTACH_DESC, UW_ATTACH_TO with the leader when attached, or
+		// NO_TARGETS_TO_ATTACH_TO; allow attach: ALLOWATTACH and TOOLTIP_TOGGLE_ALLOW_ATTACH_ARMY / _NAVY, lit when on.
+		static std::wstring army_attach_ok, army_attach_tip, army_allow_attach_on, army_allow_attach_tip, army_attached;
+		army_attach_ok.clear(); army_attach_tip.clear(); army_allow_attach_on.clear(); army_allow_attach_tip.clear(); army_attached.clear();
+		if(army_shown && army_shown->owner == campaign_country) {
+			const auto loc = [&](std::string_view key) {
+				const auto found = catalog.event_texts.find(std::string(key));
+				return found != catalog.event_texts.end() && !found->second.empty() ? found->second : preview_script_text(key);
+			};
+			const size_t index = size_t(army_shown - catalog.armies.data());
+			army_attach_tip = loc("UNIT_ATTACH");
+			if(army_shown->attached_to < catalog.armies.size()) {
+				std::wstring line = loc("UW_ATTACH_TO");
+				if(const auto at = line.find(L"$NAME$"); at != line.npos) line.replace(at, 6, catalog.armies[army_shown->attached_to].name);
+				army_attach_tip += L"\n" + line;
+				army_attach_ok = army_attached = L"yes";
+			} else if(preview_attach_target(catalog, index) != SIZE_MAX) {
+				army_attach_tip += L"\n" + loc("UNIT_ATTACH_DESC");
+				army_attach_ok = L"yes";
+			} else army_attach_tip += L"\n" + loc("NO_TARGETS_TO_ATTACH_TO");
+			army_allow_attach_on = army_shown->allow_attach ? L"yes" : L"";
+			army_allow_attach_tip = loc("ALLOWATTACH") + L"\n" + loc(army_shown->navy ? "TOOLTIP_TOGGLE_ALLOW_ATTACH_NAVY" : "TOOLTIP_TOGGLE_ALLOW_ATTACH_ARMY");
+		}
+		values.emplace_back("army_can_attach", army_attach_ok);
+		values.emplace_back("army_attached", army_attached);
+		values.emplace_back("army_attach_tooltip", army_attach_tip);
+		values.emplace_back("army_allow_attach_on", army_allow_attach_on);
+		values.emplace_back("army_allow_attach_tooltip", army_allow_attach_tip);
+		values.emplace_back("army_scorch_tooltip", army_scorch_tip);
+		values.emplace_back("army_consolidate_tooltip", army_consolidate_tip);
 		static std::wstring fleet_selected, fleet_protecting, fleet_trade_power;
 		fleet_selected = army_shown && army_shown->navy && army_shown->owner == campaign_country ? L"yes" : L"";
 		fleet_protecting = army_shown && army_shown->navy && army_shown->protect_trade ? L"Protecting trade" : L"Not on a mission";
@@ -3776,6 +4437,18 @@ private:
 					{"siege_attrition", [&] { std::wostringstream o; o.imbue(std::locale::classic()); o << std::fixed << std::setprecision(1) << army.attrition << L"%"; return o.str(); }()},
 				};
 			}
+		}
+		// The siege view's own close button hides it for this army; the army panel's goto_siege_button ("Siege View",
+		// OPEN_SIEGE_VIEW_UNIT) shows it again (the button's click object, unit panel +0x4f8, not traced: inferred).
+		if(!siege_values.empty()) {
+			values.emplace_back("army_has_siege", L"yes");
+			if(siege_closed_army == selected_army) std::erase_if(siege_values, [](auto const& v) { return v.first == "siege_shown"; });
+		}
+		{
+			static std::wstring siege_view_tip;
+			const auto found = catalog.event_texts.find("OPEN_SIEGE_VIEW_UNIT");
+			siege_view_tip = found != catalog.event_texts.end() && !found->second.empty() ? found->second : L"Siege View";
+			values.emplace_back("army_siege_view_tooltip", siege_view_tip);
 		}
 		for(auto const& [key, value] : siege_values) values.emplace_back(key, value);
 		// The battle window (EU4 combat.gui) for the selected army's land battle: per side its shield, best general, the
@@ -4034,12 +4707,34 @@ private:
 			for(const auto g : idea_select_rows) idea_select_by_category[catalog.idea_groups[g].category].push_back(g);
 			values.emplace_back("idea_select_shown", L"yes");
 		}
+		policy_select_rows.clear();
+		if(policy_select_category >= 0 && campaign_country) {
+			const preview_trigger_scope scope{&catalog, campaign_country, event_year};
+			for(size_t p = 0; p < catalog.policies.size(); ++p) {
+				auto const& policy = catalog.policies[p];
+				if(policy.category != policy_select_category) continue;
+				auto const& doc = *catalog.event_documents[policy.document];
+				if(policy.potential && preview_eval_trigger(doc, policy.potential, scope) != true) continue;
+				policy_select_rows.push_back(uint16_t(p));
+			}
+			values.emplace_back("policy_select_shown", L"yes");
+			if(policy_select_rows.empty()) values.emplace_back("policy_select_none", L"yes");
+		}
 		event_option_rows.clear();
 		event_option_tooltips.clear();
 		event_option_indices.clear();
-		// The first pending event that is due (country_event = { days = N } waits).
-		const auto due = std::ranges::find_if(catalog.pending_events, [&](auto const& p) { return p.day <= catalog.today; });
-		if(campaign_country && due != catalog.pending_events.end())
+		// The first pending event that is due (country_event = { days = N } waits). A secondary seat (the interface's
+		// country is not the simulation's player) shows its own due event from catalog.seat_events.
+		event_seat_index = SIZE_MAX;
+		const bool secondary_seat = campaign_country && catalog.player && unsigned(campaign_country) != catalog.player;
+		auto due = std::ranges::find_if(catalog.pending_events, [&](auto const& p) { return p.day <= catalog.today; });
+		if(secondary_seat) {
+			const auto seat_due = std::ranges::find_if(catalog.seat_events,
+				[&](auto const& p) { return p.country == unsigned(campaign_country) && p.day <= catalog.today; });
+			due = seat_due;
+			if(seat_due != catalog.seat_events.end()) event_seat_index = size_t(seat_due - catalog.seat_events.begin());
+		}
+		if(campaign_country && due != (secondary_seat ? catalog.seat_events.end() : catalog.pending_events.end()))
 			if(const auto* e = preview_find_event(catalog, due->id)) {
 				auto shown = preview_present_event(catalog, *e, campaign_country, event_year, true, due->from, due->province);
 				event_window_texts = {std::move(shown.title), std::move(shown.desc), simple_fs::utf8_to_native(shown.picture)};
@@ -4052,11 +4747,239 @@ private:
 				values.emplace_back("event_desc", event_window_texts[1]);
 				values.emplace_back("event_picture", event_window_texts[2]);
 			}
-		// The regiment list in the troop panel gives way to the siege or battle window in the lower left.
-		if(std::ranges::any_of(values, [](auto const& v) { return v.first == "siege_shown" || v.first == "battle_shown"; }))
+		// EU4's DefaultPopup (eu3dialog.gui) for the campaign country's oldest waiting message: <TYPE>_HEADER, _1 .. _6 and
+		// _BTN1 with the message's tokens. $MONARCHTITLE$ is "MY" + " " + the ruler's title (eu4.exe FUN_140317b30 with
+		// FUN_140315ad0; a regent's title is not modelled). Tokens Mercator does not fill ($MESSENGER$, $CASUS$, casualty
+		// counts...) are left out of the line.
+		{
+			const auto popup = std::ranges::find(catalog.message_popups, unsigned(campaign_country), &preview_catalog::log_message::country);
+			message_popup_shown = campaign_country && popup != catalog.message_popups.end();
+			if(message_popup_shown) {
+				auto tokens = popup->tokens;
+				const auto title = preview_court_title(catalog, unsigned(campaign_country), preview_court_member::ruler, catalog.countries[campaign_country].ruler_female);
+				tokens.emplace_back(L"$MONARCHTITLE$", preview_localised(catalog, "MY") + (title.empty() ? std::wstring{} : L" " + title));
+				const auto line = [&](char const* suffix) {
+					std::wstring text = preview_localised(catalog, popup->type + suffix);
+					for(auto const& [token, value] : tokens) preview_replace_token(text, token, value);
+					for(size_t at = text.find(L'$'); at != std::wstring::npos; at = text.find(L'$', at)) {
+						const size_t close = text.find(L'$', at + 1);
+						if(close == std::wstring::npos) break;
+						const bool token = close > at + 1 && std::all_of(text.begin() + long(at) + 1, text.begin() + long(close),
+							[](wchar_t c) { return (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9') || c == L'_' || c == L'|'; });
+						if(token) text.erase(at, close - at + 1);
+						else at = close;
+					}
+					return text;
+				};
+				auto& t = message_popup_texts;
+				t[0] = line("_HEADER");
+				for(size_t i = 1; i <= 6; ++i) t[i] = line(("_" + std::to_string(i)).c_str());
+				t[7] = line("_BTN1");
+				if(t[7].empty()) t[7] = preview_loc_or(catalog, "OK", L"OK");
+				values.emplace_back("message_popup_shown", L"yes");
+				values.emplace_back("message_popup_header", t[0]);
+				static constexpr std::array<char const*, 6> line_names{"message_popup_line1", "message_popup_line2", "message_popup_line3",
+					"message_popup_line4", "message_popup_line5", "message_popup_line6"};
+				for(size_t i = 1; i <= 6; ++i) values.emplace_back(line_names[i - 1], t[i]);
+				values.emplace_back("message_popup_ok", t[7]);
+				// The shields: the player's on the left, the message's other country (if any) on the right.
+				const auto tag_of = [&](unsigned id) {
+					std::wstring tag;
+					if(id && id < catalog.countries.size()) for(const char c : catalog.countries[id].tag) tag.push_back(wchar_t(c));
+					return tag;
+				};
+				t[10] = tag_of(unsigned(campaign_country));
+				t[11] = tag_of(popup->other);
+				values.emplace_back("message_popup_left_tag", t[10]);
+				if(!message_settings_type.empty()) {
+					auto& m = message_settings_texts;
+					m[0] = preview_localised(catalog, message_settings_type + "_TITLE");
+					if(m[0].empty()) m[0] = std::wstring(message_settings_type.begin(), message_settings_type.end());
+					static constexpr std::array<char const*, 5> labels{"LOG_SETTING_LOG", "LOG_SETTING_POPUP", "LOG_SETTING_MAP", "LOG_SETTING_PAUSE", "LOG_SETTING_ICON"};
+					static constexpr std::array<char const*, 5> label_names{"message_settings_log", "message_settings_popup", "message_settings_onmap", "message_settings_pause", "message_settings_icon"};
+					static constexpr std::array<char const*, 5> frame_names{"message_settings_log_frame", "message_settings_popup_frame", "message_settings_onmap_frame", "message_settings_pause_frame", "message_settings_icon_frame"};
+					for(size_t i = 0; i < 5; ++i) {
+						m[1 + i] = preview_localised(catalog, labels[i]);
+						m[6 + i] = message_settings_edit[i] ? L"2" : L"1";
+						values.emplace_back(label_names[i], m[1 + i]);
+						values.emplace_back(frame_names[i], m[6 + i]);
+					}
+					m[11] = preview_loc_or(catalog, "CANCEL", L"Cancel");
+					values.emplace_back("message_settings_shown", L"yes");
+					values.emplace_back("message_settings_title", m[0]);
+					values.emplace_back("message_settings_cancel", m[11]);
+				}
+				if(!t[11].empty()) values.emplace_back("message_popup_right_tag", t[11]);
+				// eu4.exe FUN_1408c7790: with its flag at the message's +0x60 set, CenterOK is hidden and AgreeButton (_BTN2) and
+				// DeclineButton (_BTN3, "Go to") are shown. The flag is taken to be "the message has a place" (not traced).
+				t[8] = line("_BTN2");
+				t[9] = line("_BTN3");
+				if(popup->province && !t[9].empty()) {
+					if(t[8].empty()) t[8] = t[7];
+					values.emplace_back("message_popup_place", L"yes");
+					values.emplace_back("message_popup_agree", t[8]);
+					values.emplace_back("message_popup_goto", t[9]);
+				} else values.emplace_back("message_popup_center", L"yes");
+			}
+		}
+		// EU4's NewColonialCountryPopup (new_colonial_country_message.gui) for the player's first new colonial new_nation:
+		// NEWCOLONIALCOUNTRY_1..5, the name in Line2's edit box (the region's suggested name until the player types), and
+		// the colonial subject types as checkboxes. Line1 header's $MESSENGER$ is not modelled.
+		{
+			unsigned new_nation = 0;
+			for(const auto id : catalog.new_colonial_popups)
+				if(id < catalog.countries.size() && campaign_country && catalog.countries[id].overlord == unsigned(campaign_country)) { new_nation = id; break; }
+			if(new_nation != colonial_popup_nation) {
+				colonial_popup_nation = new_nation;
+				colonial_name_edit = new_nation ? catalog.countries[new_nation].name : std::wstring{};
+			}
+			if(new_nation) {
+				auto const& k = catalog.countries[new_nation];
+				auto& t = colonial_popup_texts;
+				const auto loc = [&](char const* key) { return preview_event_text(catalog, key, unsigned(campaign_country)); };
+				t[0] = loc("NEWCOLONIALCOUNTRY_1");
+				t[1] = colonial_name_edit + L"|";
+				t[2] = loc("NEWCOLONIALCOUNTRY_3");
+				t[3] = loc("NEWCOLONIALCOUNTRY_4");
+				const auto fill = [](std::wstring& text, std::wstring_view from, std::wstring const& to) {
+					for(size_t at; (at = text.find(from)) != text.npos;) text.replace(at, from.size(), to);
+				};
+				fill(t[3], L"$COUNTRY$", catalog.countries[campaign_country].name);
+				fill(t[3], L"$REGION$", preview_loc_or(catalog, k.colonial_nation_region, preview_script_text(k.colonial_nation_region)));
+				t[4] = loc("NEWCOLONIALCOUNTRY_5");
+				t[5] = preview_loc_or(catalog, "OK", L"OK");
+				values.emplace_back("colonial_popup_shown", L"yes");
+				values.emplace_back("colonial_popup_title", t[0]);
+				values.emplace_back("colonial_popup_name", t[1]);
+				values.emplace_back("colonial_popup_line3", t[2]);
+				values.emplace_back("colonial_popup_line4", t[3]);
+				values.emplace_back("colonial_popup_line5", t[4]);
+				values.emplace_back("colonial_popup_ok", t[5]);
+				static constexpr std::array<std::string_view, 4> type_names{"colonial_type_1_name", "colonial_type_2_name", "colonial_type_3_name", "colonial_type_4_name"};
+				static constexpr std::array<std::string_view, 4> type_checked{"colonial_type_1_frame", "colonial_type_2_frame", "colonial_type_3_frame", "colonial_type_4_frame"};
+				for(size_t i = 0; i < type_names.size() && i < catalog.colonial_subject_types.size(); ++i) {
+					auto const& type = catalog.colonial_subject_types[i];
+					const auto info = catalog.subject_types.find(type);
+					t[6 + i] = preview_loc_or(catalog, type, info == catalog.subject_types.end() ? preview_script_text(type) : info->second.title);
+					values.emplace_back(type_names[i], t[6 + i]);
+					values.emplace_back(type_checked[i], k.subject_type == type ? L"2" : L"1"); // buttonCheckbox_gold: frame 2 is ticked
+				}
+			}
+		}
+		// The leader picker (unitpanel_sub.gui leader_selection_panel) for the selected army of the player's: the
+		// player's leaders that fit it, in their list order.
+		leader_select_rows.clear();
+		if(leader_select_army >= 0 && leader_select_army == selected_army && size_t(leader_select_army) < catalog.armies.size() && campaign_country &&
+				catalog.armies[size_t(leader_select_army)].owner == campaign_country && campaign_country < catalog.management.size()) {
+			auto const& army = catalog.armies[size_t(leader_select_army)];
+			for(size_t l = 0; l < catalog.management[campaign_country].leader_frames.size(); ++l)
+				if(int(l) != army.leader && preview_leader_fits(catalog, army, int(l))) leader_select_rows.push_back(int(l));
+			values.emplace_back("leader_select_shown", L"yes");
+			// The panel's Recruit General button (recruit_general), for the player's country.
+			auto const& own = catalog.countries[campaign_country];
+			if(preview_can_recruit_general(catalog, own)) values.emplace_back("leader_select_can_recruit", L"yes");
+			const auto tip = catalog.event_texts.find("RECRUIT_GENERAL_IRO");
+			std::wstring recruit_tip = tip != catalog.event_texts.end() ? tip->second : std::wstring{};
+			if(const auto at = recruit_tip.find(L"$COST$"); at != recruit_tip.npos) recruit_tip.replace(at, 6, std::to_wstring((long long)preview_recruit_general_cost(catalog, own)));
+			values.emplace_back("leader_select_recruit_tooltip", recruit_tip);
+			if(!army.general.empty()) values.emplace_back("leader_select_has_leader", L"yes");
+		}
+		// The regiment list in the troop panel gives way to the siege or battle window, or the leader picker, in the lower left.
+		if(std::ranges::any_of(values, [](auto const& v) { return v.first == "siege_shown" || v.first == "battle_shown" || v.first == "leader_select_shown"; }))
 			values.emplace_back("lower_window_shown", L"yes");
 		values.emplace_back("army_supply", army_supply);
 		values.emplace_back("army_selection", army_selection);
+		// The reorganize window: each side's name, and per kind (infantry, cavalry, artillery, or heavy, light, galley,
+		// transport) its regiments and men (ships), with the transfer-all buttons lit when that side has the kind.
+		if(reorg_open && reorg_left >= 0 && size_t(reorg_left) < catalog.armies.size()) {
+			auto const& left = catalog.armies[size_t(reorg_left)];
+			const bool right_ok = reorg_right >= 0 && size_t(reorg_right) < catalog.armies.size();
+			values.emplace_back("reorg_shown", L"yes");
+			values.emplace_back(left.navy ? "reorg_naval" : "reorg_land", L"yes");
+			values.emplace_back("reorg_name_left", left.name);
+			static std::wstring next_name;
+			next_name = right_ok ? catalog.armies[size_t(reorg_right)].name : preview_next_unit_name(catalog, left.owner, left.navy);
+			values.emplace_back("reorg_name_right", next_name);
+			if(right_ok && !catalog.armies[size_t(reorg_right)].units.empty()) values.emplace_back("reorg_right_exists", L"yes");
+			static constexpr std::array<std::string_view, 4> land_kinds{"infantry", "cavalry", "artillery", ""}, naval_kinds{"heavy_ship", "light_ship", "galley", "transport"};
+			// [side * 4 + kind] for _count, _men and _any.
+			static const std::array<std::array<std::string, 3>, 8> keys = [] {
+				std::array<std::array<std::string, 3>, 8> k;
+				for(size_t i = 0; i < 8; ++i) {
+					const auto base = std::string(i < 4 ? "reorg_left_" : "reorg_right_") + std::to_string(i % 4 + 1);
+					k[i] = {base + "_count", base + "_men", base + "_any"};
+				}
+				return k;
+			}();
+			static std::array<std::wstring, 8> counts, men;
+			for(size_t side = 0; side < 2; ++side) {
+				const int index = side == 0 ? reorg_left : reorg_right;
+				for(size_t k = 0; k < 4; ++k) {
+					auto const kind = (left.navy ? naval_kinds : land_kinds)[k];
+					int n = 0;
+					double strength = 0.0;
+					if(index >= 0 && size_t(index) < catalog.armies.size() && !kind.empty())
+						for(auto const& r : catalog.armies[size_t(index)].units)
+							if(r.type < catalog.unit_types.size() && catalog.unit_types[r.type].kind == kind) { ++n; strength += r.strength; }
+					counts[side * 4 + k] = std::to_wstring(n);
+					men[side * 4 + k] = left.navy ? std::wstring{} : std::to_wstring(std::lround(strength * 1000.0));
+					values.emplace_back(keys[side * 4 + k][0], counts[side * 4 + k]);
+					values.emplace_back(keys[side * 4 + k][1], men[side * 4 + k]);
+					if(n > 0) values.emplace_back(keys[side * 4 + k][2], L"yes");
+				}
+			}
+		}
+		// The reorganize buttons: the unit panel's (REORGANIZE_UNITS; a unit fighting or retreating cannot) and the selection
+		// bar's (REORGANISE_UNITS and its description, two units under the merge check, else the refusal).
+		static std::wstring reorg_tip, reorg_two_tip;
+		reorg_tip.clear(); reorg_two_tip.clear();
+		const auto loc_text = [&](std::string_view key) {
+			const auto found = catalog.event_texts.find(std::string(key));
+			return found != catalog.event_texts.end() && !found->second.empty() ? found->second : preview_script_text(key);
+		};
+		if(army_shown && army_shown->owner == campaign_country) {
+			reorg_tip = loc_text("REORGANIZE_UNITS");
+			if(army_shown->state == preview_army::activity::fighting) reorg_tip += L"\n" + loc_text("NO_REORGANISE_UNIT_IN_COMBAT");
+			else if(army_shown->state == preview_army::activity::retreating) reorg_tip += L"\n" + loc_text("NO_REORGANISE_UNIT_RETREATING");
+			else values.emplace_back("army_can_reorg", L"yes");
+		}
+		values.emplace_back("army_reorg_tooltip", reorg_tip);
+		// The military view's leader pip icons (countrymilitaryview.gui icon_leader_*): EU4 shows their hints
+		// (hints/hints.txt hint_leaderfire ... : HINT_LEADER*_TITLE and _TEXT).
+		static std::array<std::wstring, 4> pip_hints;
+		static constexpr std::array<std::string_view, 4> pip_keys{"FIRE", "SHOCK", "MANEUVER", "SIEGE"};
+		static constexpr std::array<std::string_view, 4> pip_bindings{"hint_leader_fire", "hint_leader_shock", "hint_leader_maneuver", "hint_leader_siege"};
+		for(size_t k = 0; k < 4; ++k) {
+			const std::string base = "HINT_LEADER" + std::string(pip_keys[k]);
+			pip_hints[k] = loc_text(base + "_TITLE") + L"\n" + loc_text(base + "_TEXT");
+			values.emplace_back(pip_bindings[k], pip_hints[k]);
+		}
+		// Detach damaged (preview_detach_damaged): UNIT_DETACH_DAMAGED, or the refusal; lit with a unit below full strength.
+		static std::wstring detach_damaged_tip;
+		detach_damaged_tip.clear();
+		if(army_shown && army_shown->owner == campaign_country) {
+			const auto refusal = preview_detach_damaged_refusal(catalog, size_t(army_shown - catalog.armies.data()));
+			detach_damaged_tip = loc_text("UNIT_DETACH_DAMAGED");
+			if(refusal.empty()) values.emplace_back("army_can_detach_damaged", L"yes");
+			else if(refusal == "CANT_DETACH_IN_COMBAT") detach_damaged_tip += L"\n" + loc_text(refusal);
+		}
+		values.emplace_back("army_detach_damaged_tooltip", detach_damaged_tip);
+		if(selected_count >= 2) {
+			reorg_two_tip = loc_text("REORGANISE_UNITS");
+			const auto refusal = selected_count != 2 || selected_list.size() != 2 ? std::string("REORGANIZE_WRONG_NUMBER_OF_UNITS") : preview_merge_refusal(catalog, selected_list);
+			if(refusal.empty()) values.emplace_back("army_can_reorg_two", L"yes");
+			reorg_two_tip += L"\n" + loc_text(refusal.empty() ? std::string_view("REORGANISE_UNITS_DRO") : std::string_view(refusal));
+		}
+		values.emplace_back("army_reorg_two_tooltip", reorg_two_tip);
+		// The selection bar's merge (preview_merge_armies): MERGE_UNITS and MERGE_UNITS_DRO, or the refusal.
+		if(selected_count >= 2) {
+			const auto& loc = loc_text;
+			const auto refusal = preview_merge_refusal(catalog, selected_list);
+			if(refusal.empty()) values.emplace_back("army_can_merge", L"yes");
+			static std::wstring merge_tip;
+			merge_tip = loc("MERGE_UNITS") + L"\n" + loc(refusal.empty() ? std::string_view("MERGE_UNITS_DRO") : std::string_view(refusal));
+			values.emplace_back("army_merge_tooltip", merge_tip);
+		}
 		values.emplace_back("army_leader", army_leader);
 		values.emplace_back("army_location", army_location);
 		values.emplace_back("army_morale_share", army_morale_share);
@@ -4238,6 +5161,17 @@ private:
 			const bool great = std::ranges::find(catalog.great_powers, country) != catalog.great_powers.end();
 			reform_owned.emplace_back("great_power_dlc", dlc ? L"1" : L"");
 			reform_owned.emplace_back("player_great_power_glow", dlc && great ? L"1" : L"");
+			if(great_powers_open) {
+				great_powers_texts[0] = preview_loc_or(catalog, "GREATPOWERWIN_TITLE", L"The Great Powers of the World");
+				great_powers_texts[1] = preview_loc_or(catalog, "HEGEMONS_TITLE_WIN", L"Hegemons");
+				great_powers_texts[2] = preview_loc_or(catalog, "PAPACY_CLOSE", L"Close");
+				great_powers_texts[3] = preview_loc_or(catalog, "GREATPOWERWIN_NAME", L"Name");
+				reform_owned.emplace_back("great_powers_shown", L"yes");
+				reform_owned.emplace_back("great_powers_title", great_powers_texts[0]);
+				reform_owned.emplace_back("great_powers_hegemons", great_powers_texts[1]);
+				reform_owned.emplace_back("great_powers_close", great_powers_texts[2]);
+				reform_owned.emplace_back("great_powers_name_header", great_powers_texts[3]);
+			}
 		}
 		{
 			// The outliner's sections for the player (FUN_1412adbc0 order), at most eight rows each.
@@ -4360,6 +5294,25 @@ private:
 		values.emplace_back("ship_title", ship_title);
 		values.emplace_back("recruit_title", recruit_title);
 		values.emplace_back("recruit_message", recruit_message);
+		values.emplace_back("diplomacy_message", diplomacy_message);
+		// send_merchant_window: the open node, whether Collect and Recall are available and why not.
+		const auto merchant_collect_refusal = merchant_node ? preview_merchant_command_refusal(catalog, country, merchant_node, false) : preview_merchant_refusal::no_country;
+		const std::wstring merchant_title = merchant_node ? trade_node_display(catalog, merchant_node) : std::wstring{};
+		const std::wstring merchant_open = merchant_node ? L"yes" : L"";
+		const std::wstring merchant_collect_allowed = merchant_collect_refusal == preview_merchant_refusal::none ? L"yes" : L"";
+		const std::wstring merchant_collect_reason = merchant_collect_refusal == preview_merchant_refusal::none ? L"Send Merchant to Collect from Trade." :
+			std::wstring(preview_merchant_refusal_text(merchant_collect_refusal));
+		const std::wstring merchant_recall_allowed = merchant_node && country < catalog.countries.size() &&
+			std::ranges::any_of(catalog.countries[country].merchants_placed, [&](auto const& m) { return m.node == merchant_node; }) ? L"yes" : L"";
+		values.emplace_back("merchant_open", merchant_open);
+		values.emplace_back("merchant_title", merchant_title);
+		values.emplace_back("merchant_collect_allowed", merchant_collect_allowed);
+		values.emplace_back("merchant_collect_reason", merchant_collect_reason);
+		values.emplace_back("merchant_recall_allowed", merchant_recall_allowed);
+		values.emplace_back("merchant_message", merchant_message);
+		// GFX_checkbox frames: 1 unticked, 2 ticked.
+		const std::wstring shadows_frame = shadows_on ? L"2" : L"1";
+		values.emplace_back("shadows_frame", shadows_frame);
 		// Values the start economy and military already compute (docs/UI_AUDIT_FROM_EXE.md, list A).
 		std::vector<std::pair<std::string, std::wstring>> owned_values;
 		{
@@ -4430,22 +5383,21 @@ private:
 			}
 			// ARMY_LEADER_LABEL / NAVY_LEADER_LABEL (FUN_140fb2010): leaders of each side against the leader pool
 			// (FUN_1403841b0: free_leader_pool + free_land_leader_pool; FUN_140384450 the navy's), whole numbers.
-			unsigned land_leaders = 0, navy_leaders = 0;
-			for(auto const& frames : records.leader_frames) (frames[0] == 1 || frames[0] == 3 ? land_leaders : navy_leaders) += 1;
-			const int pool = int(preview_country_modifier(nation, "free_leader_pool") + 1e-9);
-			const auto leader_label = [&](char const* key, unsigned current, char const* own) {
+			// The counts and pools are the leader upkeep's (preview_leader_count / preview_leader_pool): living leaders.
+			const unsigned land_leaders = unsigned(preview_leader_count(catalog, viewed, false)), navy_leaders = unsigned(preview_leader_count(catalog, viewed, true));
+			const auto leader_label = [&](char const* key, unsigned current, bool navy) {
 				const auto found = catalog.event_texts.find(key);
 				std::wstring text = found != catalog.event_texts.end() ? found->second : std::wstring{};
 				const auto put = [&](std::wstring_view mark, std::wstring const& value) {
 					for(size_t at; (at = text.find(mark)) != std::wstring::npos;) text.replace(at, mark.size(), value);
 				};
 				put(L"$CURR$", std::to_wstring(current));
-				put(L"$FREE$", std::to_wstring(pool + int(preview_country_modifier(nation, own) + 1e-9)));
+				put(L"$FREE$", std::to_wstring(preview_leader_pool(catalog, viewed, navy)));
 				put(L"$MISSION$", L""); // the leaders on missions: none at the start
 				return text;
 			};
-			owned_values.emplace_back("military_army_label", leader_label("ARMY_LEADER_LABEL", land_leaders, "free_land_leader_pool"));
-			owned_values.emplace_back("military_navy_label", leader_label("NAVY_LEADER_LABEL", navy_leaders, "free_navy_leader_pool"));
+			owned_values.emplace_back("military_army_label", leader_label("ARMY_LEADER_LABEL", land_leaders, false));
+			owned_values.emplace_back("military_navy_label", leader_label("NAVY_LEADER_LABEL", navy_leaders, true));
 			const auto& e = nation.economy;
 			// The stats column (FUN_140fafb40). Traditions "§G" + one decimal; morale two decimals, green (red below 0);
 			// discipline one decimal "%", red below 100%, yellow at it, green above; tactics one decimal, green above the
@@ -4498,7 +5450,16 @@ private:
 				// mothball_all is enabled while some fort is active (mothballed < forts, FUN_14011ed70), activate_all while
 				// one is mothballed: every fort starts active. automatic_full_maintenance_checkbox: frame 2 when the
 				// country's flag (+0x2871) is set, as the 1444 start has it; slacken_button frame 1 (not slackened).
-				owned_values.emplace_back("mil_forts_can_mothball", nation.forts > 0 ? L"yes" : L"");
+				{
+					// mothball_all / activate_all tooltips (FUN_140fb4d30): MOTHBALL_ALL or ACTIVATE_ALL, and while disabled
+					// NO_FORTS, ALL_MOTHBALLED or ALL_ACTIVATED.
+					const auto [forts, mothballed] = preview_fort_counts(catalog, viewed);
+					const auto fort_text = [&](char const* key) { const auto f = catalog.event_texts.find(key); return f != catalog.event_texts.end() ? f->second : std::wstring{}; };
+					owned_values.emplace_back("mil_forts_can_mothball", mothballed < forts ? L"yes" : L"");
+					owned_values.emplace_back("mil_forts_can_activate", mothballed > 0 ? L"yes" : L"");
+					owned_values.emplace_back("mil_mothball_all_tooltip", fort_text("MOTHBALL_ALL") + (mothballed < forts ? L"" : L"\n" + fort_text(forts ? "ALL_MOTHBALLED" : "NO_FORTS")));
+					owned_values.emplace_back("mil_activate_all_tooltip", fort_text("ACTIVATE_ALL") + (mothballed > 0 ? L"" : L"\n" + fort_text(forts ? "ALL_ACTIVATED" : "NO_FORTS")));
+				}
 				owned_values.emplace_back("mil_auto_maintenance_frame", L"2");
 				owned_values.emplace_back("mil_slacken_frame", L"1");
 				// Subjects income panel (FUN_140f50d20): the efficiencies are the vassal_income and global_tariffs modifiers in
@@ -4590,19 +5551,61 @@ private:
 				// conquistador need may_explore and not can_not_build_colonies. The ruler and heir buttons follow
 				// FUN_140307600 / FUN_140307810: a man (female leaders need a flag), not already a leader.
 				{
-					const auto cost = [&](char const* define, char const* kind) {
-						return catalog.defines.get(define, 50.0) * (1.0 + preview_country_modifier(nation, "leader_cost") +
-							(kind ? preview_country_modifier(nation, kind) : 0.0));
+					// The general: preview_can_recruit_general (FUN_140951980 type 3, finished with all_power_cost), for the
+					// player's own country; the tooltip is RECRUIT_GENERAL_IRO with the cost, then RECRUIT_GENERAL_DRO.
+					owned_values.emplace_back("mil_can_recruit_general", viewed == campaign_country && preview_can_recruit_general(catalog, nation) ? L"yes" : L"");
+					{
+						const auto loc = [&](std::string key) {
+							const auto found = catalog.event_texts.find(key);
+							return found != catalog.event_texts.end() && !found->second.empty() ? found->second : simple_fs::utf8_to_native(key);
+						};
+						std::wstring tip = loc("RECRUIT_GENERAL_IRO");
+						if(const auto at = tip.find(L"$COST$"); at != tip.npos) tip.replace(at, 6, std::to_wstring((long long)preview_recruit_general_cost(catalog, nation)));
+						owned_values.emplace_back("mil_recruit_general_tooltip", tip + L"\n" + loc("RECRUIT_GENERAL_DRO"));
+					}
+					// Admiral, conquistador, explorer (preview_recruit_leader): RECRUIT_<KIND>_IRO with the cost, then _DRO.
+					for(const auto [kind, key] : {std::pair{preview_leader_kind::admiral, "ADMIRAL"}, std::pair{preview_leader_kind::conquistador, "CONQUISTADOR"},
+							std::pair{preview_leader_kind::explorer, "EXPLORER"}}) {
+						const auto loc = [&](std::string k) {
+							const auto found = catalog.event_texts.find(k);
+							return found != catalog.event_texts.end() && !found->second.empty() ? found->second : simple_fs::utf8_to_native(k);
+						};
+						std::string lower = key;
+						for(auto& ch : lower) ch = char(std::tolower((unsigned char)ch));
+						owned_values.emplace_back("mil_can_recruit_" + lower, viewed == campaign_country && preview_can_recruit_leader(catalog, nation, kind) ? L"yes" : L"");
+						std::wstring tip = loc(std::string("RECRUIT_") + key + "_IRO");
+						if(const auto at = tip.find(L"$COST$"); at != tip.npos) tip.replace(at, 6, std::to_wstring((long long)preview_recruit_leader_cost(catalog, nation, kind)));
+						owned_values.emplace_back("mil_recruit_" + lower + "_tooltip", tip + L"\n" + loc(std::string("RECRUIT_") + key + "_DRO"));
+					}
+					// The ruler / heir as general (preview_convert_monarch_to_general), with FUN_140b7caf0's tooltip: the
+					// title and description, NO_MIL_COST_MAINT and the tradition the pips roll with; or the refusal.
+					const auto loc = [&](std::string_view k) {
+						const auto found = catalog.event_texts.find(std::string(k));
+						return found != catalog.event_texts.end() && !found->second.empty() ? found->second : simple_fs::utf8_to_native(std::string(k));
 					};
-					const double military = std::floor(nation.military.power[2]), diplomatic = std::floor(nation.military.power[1]);
-					const bool explore = preview_country_modifier(nation, "may_explore") > 0 && preview_country_modifier(nation, "can_not_build_colonies") <= 0;
-					owned_values.emplace_back("mil_can_recruit_general", military >= cost("NCountry.PS_BUY_GENERAL", "general_cost") ? L"yes" : L"");
-					owned_values.emplace_back("mil_can_recruit_admiral", std::floor(nation.economy.naval_force_limit) >= 1 &&
-						diplomatic >= cost("NCountry.PS_BUY_ADMIRAL", "admiral_cost") ? L"yes" : L"");
-					owned_values.emplace_back("mil_can_recruit_explorer", explore && diplomatic >= cost("NCountry.PS_BUY_EXPLORER", nullptr) ? L"yes" : L"");
-					owned_values.emplace_back("mil_can_recruit_conquistador", explore && military >= cost("NCountry.PS_BUY_CONQUISTADOR", nullptr) ? L"yes" : L"");
-					owned_values.emplace_back("mil_can_ruler_general", !nation.ruler.empty() && !nation.ruler_female ? L"yes" : L"");
-					owned_values.emplace_back("mil_can_heir_general", !nation.heir.empty() && !nation.heir_female ? L"yes" : L"");
+					for(const bool heir : {false, true}) {
+						const auto refusal = preview_monarch_general_refusal(catalog, unsigned(viewed), heir);
+						std::wstring tip;
+						if(refusal.empty()) {
+							tip = loc(heir ? "CONVHEIR_IRO" : "CONVERT_RULER_IRO");
+							if(!tip.empty() && tip.back() != L'\n') tip += L"\n";
+							tip += loc(heir ? "CONVERT_HEIR_DRO" : "CONVERT_RULER_DRO") + L"\n";
+							std::wstring maint = loc("NO_MIL_COST_MAINT");
+							if(const auto at = maint.find(L"$TYPE$"); at != maint.npos) maint.erase(at, 6);
+							std::wstring effect = loc(heir ? "CONVERT_HEIR_TO_GENERAL_EFFECT" : "CONVERT_RULER_TO_GENERAL_EFFECT");
+							wchar_t power[32];
+							std::swprintf(power, 32, L"%.1f", double(preview_monarch_general_power(nation, heir)) / 1000.0);
+							if(const auto at = effect.find(L"$POWER$"); at != effect.npos) effect.replace(at, 7, power);
+							tip += maint + effect;
+						} else {
+							tip = loc(refusal);
+							std::string more(refusal);
+							if(more.ends_with("_IRO")) more.replace(more.size() - 4, 4, "_DRO"); else more += "_DESC";
+							if(const auto extra = loc(more); !extra.empty() && extra != simple_fs::utf8_to_native(more)) tip += L"\n" + extra;
+						}
+						owned_values.emplace_back(heir ? "mil_can_heir_general" : "mil_can_ruler_general", viewed == campaign_country && refusal.empty() ? L"yes" : L"");
+						owned_values.emplace_back(heir ? "mil_heir_general_tooltip" : "mil_ruler_general_tooltip", tip);
+					}
 				}
 				owned_values.emplace_back("military_naval_support_value", support(fleet, nation.economy.naval_force_limit));
 			}
@@ -4626,6 +5629,75 @@ private:
 			// The inflation arrow's frame: the yearly change is not modelled (no gold or inflation_reduction yet), so stable.
 			owned_values.emplace_back("economy_inflation_trend", L"3");
 			owned_values.emplace_back("economy_has_loans", catalog.countries[viewed].military.loans.empty() ? L"" : L"yes");
+			// War taxes (preview_set_war_taxes): GFX_raise_war_tax frame 2 while raised; the tooltip after FUN_140ec1aa0's
+			// raise_wartaxes case: DOMESTIC_WAR_TAXES, WAR_TAXES_TOOLTIP_START with the war_taxes static's effects, then
+			// WAR_TAXES_TOOLTIP_COST with the cost (FUN_14033ce70) and its base (NCountry.PS_RAISE_WAR_TAXES).
+			{
+				auto const& taxer = catalog.countries[viewed];
+				const auto loc = [&](std::string_view k) {
+					const auto found = catalog.event_texts.find(std::string(k));
+					return found != catalog.event_texts.end() && !found->second.empty() ? found->second : simple_fs::utf8_to_native(std::string(k));
+				};
+				owned_values.emplace_back("economy_war_taxes_frame", taxer.war_taxes ? L"2" : L"1");
+				owned_values.emplace_back("economy_can_war_taxes", viewed == campaign_country ? L"yes" : L"");
+				std::wstring tip = loc("DOMESTIC_WAR_TAXES") + L"\n" + loc("WAR_TAXES_TOOLTIP_START");
+				if(const auto def = catalog.named_modifiers.find("war_taxes"); def != catalog.named_modifiers.end())
+					for(auto const& line : preview_estate_modifier_lines(catalog, taxer, def->second, 1.0)) tip += line.second + L"\n";
+				std::wstring cost = loc("WAR_TAXES_TOOLTIP_COST");
+				const auto put = [&](std::wstring_view key, std::wstring const& value) {
+					for(const auto pattern : {std::wstring(L"$") + std::wstring(key) + L"|Y$", std::wstring(L"$") + std::wstring(key) + L"$"})
+						if(const auto at = cost.find(pattern); at != cost.npos) { cost.replace(at, pattern.size(), value); return; }
+				};
+				put(L"COST", std::to_wstring(preview_war_taxes_cost(catalog, taxer)));
+				put(L"VAL", std::to_wstring((long long)catalog.defines.get("NCountry.PS_RAISE_WAR_TAXES", 2.0)));
+				put(L"MODIFIERS", L"");
+				tip += cost;
+				owned_values.emplace_back("economy_war_taxes_tooltip", tip);
+				// Debase currency (preview_debase_currency), the tooltip after FUN_140ec1aa0's debase_currency case:
+				// DOMESTIC_DEBASE_CURRENCY; refused: CAN_DEBASE_EARLIEST (the date the next charge is stored) or
+				// NO_MORE_DEBASING; else DEBASE_CURRENCY (one charge's AMOUNT, CORRUPTION, the stored charges as FACTOR,
+				// MAX_CORRUPTION) and DEBASE_CURRENCY_MORE (the most at once); then DEBASE_CURRENCY_EXPLAIN.
+				const auto fill = [](std::wstring text, std::wstring_view key, std::wstring const& value) {
+					for(const auto pattern : {std::wstring(L"$") + std::wstring(key) + L"|Y$", std::wstring(L"$") + std::wstring(key) + L"$"})
+						for(size_t at; (at = text.find(pattern)) != text.npos;) text.replace(at, pattern.size(), value);
+					return text;
+				};
+				const auto whole = [](double v) { return std::to_wstring((long long)std::llround(v)); };
+				const int per = std::max(1, catalog.defines.get_int("NEconomy.DEBASE_MONTHS_PER_CHARGE", 12));
+				const int stored = catalog.defines.get_int("NEconomy.DEBASE_MAX_STORED_MONTHS", 60);
+				const std::wstring max_corruption = whole(catalog.defines.get("NEconomy.DEBASE_MAX_CORRUPTION", 90.0));
+				std::wstring debase = loc("DOMESTIC_DEBASE_CURRENCY") + L"\n";
+				const bool can_debase = preview_can_debase(catalog, taxer);
+				if(!can_debase && preview_debase_charges(catalog, taxer) < 1) {
+					// Today plus the months until a whole charge is stored, as "11 November 1469".
+					const int now = catalog.start_days + int(catalog.today);
+					static constexpr std::array<int, 13> before{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365};
+					static constexpr std::array<char const*, 12> months{"January", "February", "March", "April", "May", "June",
+						"July", "August", "September", "October", "November", "December"};
+					int year = now / 365, day_of_year = now % 365, month = 0;
+					while(month < 11 && day_of_year >= before[size_t(month) + 1]) ++month;
+					const int day = day_of_year - before[size_t(month)] + 1;
+					const int total = month + (taxer.debase_months - stored + per);
+					year += total / 12;
+					month = total % 12;
+					debase += fill(fill(loc("CAN_DEBASE_EARLIEST"), L"DATE", std::to_wstring(day) + L" " + loc(months[size_t(month)]) + L" " + std::to_wstring(year)),
+						L"MAX_CORRUPTION", max_corruption);
+				} else if(!can_debase) {
+					debase += fill(loc("NO_MORE_DEBASING"), L"MAX_CORRUPTION", max_corruption);
+				} else {
+					debase += fill(fill(fill(fill(loc("DEBASE_CURRENCY"), L"AMOUNT", whole(preview_debase_amount(catalog, unsigned(viewed)))),
+						L"CORRUPTION", whole(catalog.defines.get("NEconomy.DEBASE_ADDED_CORRUPTION", 2.0))), L"FACTOR", std::to_wstring(preview_debase_charges(catalog, taxer))),
+						L"MAX_CORRUPTION", max_corruption);
+					debase += L"\n" + fill(loc("DEBASE_CURRENCY_MORE"), L"FACTOR", std::to_wstring(preview_debase_most(catalog, taxer)));
+				}
+				debase += L"\n" + fill(fill(loc("DEBASE_CURRENCY_EXPLAIN"), L"MONTHS", std::to_wstring(per)), L"MAX_USES", std::to_wstring(stored / per));
+				owned_values.emplace_back("economy_debase_tooltip", debase);
+				owned_values.emplace_back("economy_can_debase", viewed == campaign_country && can_debase ? L"yes" : L"");
+				// Declare bankruptcy (preview_go_bankrupt): DOMESTIC_GO_BANKRUPT and FUN_14033b600's text.
+				const auto bankruptcy = preview_bankruptcy_check(catalog, unsigned(viewed));
+				owned_values.emplace_back("economy_bankrupt_tooltip", loc("DOMESTIC_GO_BANKRUPT") + L"\n" + loc(bankruptcy));
+				owned_values.emplace_back("economy_can_bankrupt", viewed == campaign_country && bankruptcy == "VOLUNTEER_BANKRUPT" ? L"yes" : L"");
+			}
 			owned_values.emplace_back("economy_inflation_info", e.known ? fixed2(catalog.countries[viewed].military.inflation) + L"%" : L"-");
 			{
 				std::wostringstream exhaustion;
@@ -4688,6 +5760,23 @@ private:
 						wchar_t body[32];
 						std::swprintf(body, 32, L"%lld.%lld%%", tenths / 10, std::llabs(tenths) % 10);
 						owned_values.emplace_back("tv_mercantilism", e.known ? tinted(tenths, body) : L"-");
+						// promote_mercantilism (FUN_1403f47a0): the player's own country only; PROMOTE_MERC_IRO with the
+						// increase and the cost, or the refusal.
+						const bool own = viewed == campaign_country && campaign_country;
+						const char* refusal = preview_promote_mercantilism_refusal(catalog, rc);
+						const auto merc_text = [&](char const* key) { const auto f = catalog.event_texts.find(key); return f != catalog.event_texts.end() ? f->second : std::wstring{}; };
+						const auto replace_all = [](std::wstring text, std::wstring const& token, std::wstring const& value) {
+							for(size_t at = text.find(token); at != std::wstring::npos; at = text.find(token, at + value.size())) text.replace(at, token.size(), value);
+							return text;
+						};
+						const std::wstring cost = std::to_wstring(int(preview_promote_mercantilism_cost(catalog, rc)));
+						std::wstring tip = merc_text("PROMOTE_MERCANTILISM");
+						const double step = catalog.defines.get("NCountry.PROMOTE_MERCANTILISM_INCREASE", 1.0);
+						std::wstring line = !*refusal ? merc_text("PROMOTE_MERC_IRO") : merc_text(refusal);
+						line = replace_all(replace_all(line, L"$VAL$", !*refusal ? std::to_wstring(int(step)) : std::to_wstring(int(rc.military.power[1]))), L"$COST$", cost);
+						if(!line.empty()) tip += L"\n" + line;
+						owned_values.emplace_back("tv_can_promote_mercantilism", own && !*refusal ? L"yes" : L"");
+						owned_values.emplace_back("tv_promote_mercantilism_tooltip", tip);
 					}
 					{
 						// Inland bonus: the caravan power preview_compute_trade gives in an inland node (development / 3,
@@ -4773,6 +5862,62 @@ private:
 					} else tip += L"\nCannot send a missionary now (no free missionary, no strength, or something else at work here).";
 				}
 				owned_values.emplace_back("province_missionary_tip", tip);
+			}
+			// Colonisation (eu4_preview_colonies.hpp): an unowned land province shows the colonist button
+			// (colonisationpanel.gui send_colonist_button) with the colony under way, or why one cannot be sent.
+			if(has && campaign_country && !province_owner && province < catalog.owners.size() && province < catalog.province_profiles.size() &&
+					catalog.province_profiles[province].kind == preview_province_kind::land && !(province < catalog.impassable.size() && catalog.impassable[province])) {
+				const auto here = uint16_t(province);
+				owned_values.emplace_back("province_colonisable", L"yes");
+				std::wstring tip;
+				const auto colony = std::ranges::find_if(catalog.colonies, [&](auto const& col) { return col.province == here && col.owner; });
+				if(const auto key = catalog.province_profiles[here].terrain_key; key && key < catalog.province_labels.size())
+					owned_values.emplace_back("colony_terrain_sprite", L"GFX_colony_terrain_" + catalog.province_labels[key]);
+				// colonisationpanel.gui: natives_window (native_size x 100, ferocity, aggressiveness = native_hostileness).
+				auto const& natives = catalog.province_profiles[here];
+				if(natives.native_size > 0) {
+					owned_values.emplace_back("colony_natives", std::to_wstring(natives.native_size * 100));
+					owned_values.emplace_back("colony_ferocity", std::to_wstring(natives.native_ferocity));
+					owned_values.emplace_back("colony_aggressiveness", std::to_wstring(natives.native_hostileness));
+				}
+				if(colony != catalog.colonies.end()) {
+					// present_envoy_window: the colonist on its way (colonist_progress), then colonist_window's settlers.
+					owned_values.emplace_back("colony_present", L"yes");
+					owned_values.emplace_back("colony_owner_name", catalog.countries[colony->owner].name);
+					if(colony->travel_days > 0) {
+						owned_values.emplace_back("colony_travelling", L"yes");
+						owned_values.emplace_back("colony_status", L"Arrives in " + std::to_wstring(colony->travel_days) + L" days");
+					} else {
+						owned_values.emplace_back("colony_settled", L"yes");
+						// Settlers are kept in thousandths (1,000,000 = 1,000 settlers, when the colony becomes a city).
+						owned_values.emplace_back("colony_settlers", std::to_wstring(colony->settlers / 1000));
+						// GFX_provinceView_progressbar is a progressbartype: its green textureFile1, cut to the settlers.
+						owned_values.emplace_back("colony_settlers_texture", L"gfx/interface/provinceView_progressbar_w92_h11_green.dds");
+						owned_values.emplace_back("colony_settlers_fill", std::to_wstring(std::clamp(colony->settlers / 1000000.0, 0.0, 1.0)));
+						owned_values.emplace_back("colony_status", std::to_wstring(colony->settlers / 1000) + L" of 1000 settlers");
+					}
+					tip = L"Colony of " + catalog.countries[colony->owner].name + L": ";
+					tip += colony->travel_days > 0 ? L"the colonist arrives in about " + std::to_wstring(colony->travel_days) + L" days."
+						: L"settlers " + std::to_wstring(colony->settlers / 1000) + L" of 1000.";
+				} else {
+					double distance = 1e30; // unmeasured when refused before the range test
+					const auto refusal = preview_send_colonist_refusal(catalog, unsigned(campaign_country), here, map_texels, &distance);
+					const double range = preview_colonial_range(catalog, catalog.countries[campaign_country]);
+					owned_values.emplace_back("colony_absent", L"yes");
+					if(distance < 1e29) // send_envoy_window time_value: the travel preview_send_colonist would set.
+						owned_values.emplace_back("colony_travel_time", std::to_wstring(preview_colonist_travel_days(catalog, unsigned(campaign_country), distance)) + L" days");
+					tip = refusal.empty() ? preview_loc_or(catalog, "SEND_COLONIST", L"Send colonist") : preview_loc_or(catalog, "COLONIZE_PROVINCE", L"Colonize province");
+					tip += L"\nColonists free: " + std::to_wstring(std::max(0, preview_free_colonists(catalog, unsigned(campaign_country))));
+					if(distance < 1e29) tip += L"\nDistance " + std::to_wstring(int(distance)) + L", colonial range " + std::to_wstring(int(range));
+					if(refusal.empty()) {
+						owned_values.emplace_back("province_colonist_can", L"yes");
+						tip += L"\nClick to send a colonist.";
+					} else if(refusal == "NOCOLONISTS") tip += L"\n" + preview_loc_or(catalog, "NOCOLONISTS", L"You have no colonists to send.");
+					else if(refusal == "COLONIAL_RANGE") tip += L"\nOutside the colonial range.";
+					else if(refusal == "[not discovered]") tip += L"\nNot discovered.";
+					else tip += L"\nCannot be colonised.";
+				}
+				owned_values.emplace_back("province_colonist_tip", tip);
 			}
 			// Raising / lowering autonomy (preview_change_autonomy).
 			if(land_province && campaign_country && province_owner == campaign_country) {
@@ -4911,10 +6056,11 @@ private:
 								!preview_has_core(catalog, uint16_t(p), unsigned(campaign_country))) { owned_values.emplace_back("area_core_all_enabled", L"yes"); break; }
 					// Edicts and prosperity (FUN_141350e10, FUN_14134ddd0): with Mandate of Heaven (0x14233ff2c) on a state.
 					// (A country term at +0x9a78 that also hides them is not identified.) No edict is simulated, so the box reads
-					// NO_CURRRENT_EDICT with GFX_no_edict; View Edicts is enabled for the player's own state. Prosperity is not
-					// simulated (0): its strip shows frame 3 (prospering) when FUN_140abc470 holds -- the owner's stability is
-					// at least 1 (NO_PROSP_NO_POSSTABI) and, taken here as its province test, no owned province there is
-					// devastated -- else frame 1; frame 2 (declining, FUN_140abc610) needs prosperity above 0, frame 4 100.
+					// NO_CURRRENT_EDICT with GFX_no_edict; View Edicts is enabled for the player's own state. Prosperity
+					// (preview_prosperity_month) fills the progress bar; its strip shows frame 4 at 100, frame 3 (growing) when
+					// FUN_140abc470 holds -- the owner's stability is at least 1 (NO_PROSP_NO_POSSTABI) and, taken here as its
+					// province test, no owned province there is devastated -- frame 2 when it declines (FUN_140abc610, above 0),
+					// else frame 1. (Frame order as Mercator read it before; FUN_14134ddd0's choice is not re-read.)
 					if(has_dlc("Mandate of Heaven") && is_state) {
 						owned_values.emplace_back("area_edicts_shown", L"yes");
 						const auto edict_text = catalog.event_texts.find("NO_CURRRENT_EDICT");
@@ -4924,7 +6070,13 @@ private:
 						for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p)
 							if(catalog.province_profiles[p].area_key == area_key && catalog.owners[p] == province_owner &&
 								p < catalog.province_devastation.size() && catalog.province_devastation[p] > 0.0) devastated = true;
-						owned_values.emplace_back("area_prosperity_frame", owner_nation.stability >= 1.0 && !devastated ? L"3" : L"1");
+						const auto found = catalog.state_prosperity.find(area_key + "|" + std::to_string(province_owner));
+						const double prosperity = found == catalog.state_prosperity.end() ? 0.0 : found->second;
+						const bool growing = owner_nation.stability >= 1.0 && !devastated;
+						owned_values.emplace_back("area_prosperity_frame", prosperity >= 100.0 ? L"4" : growing ? L"3" :
+							prosperity > 0.0 && (devastated || owner_nation.stability < 0.0) ? L"2" : L"1");
+						owned_values.emplace_back("area_prosperity_fill", std::to_wstring(prosperity / 100.0));
+						owned_values.emplace_back("area_prosperity_texture", L"gfx/interface/institutions/institution_progress_bar.dds");
 					}
 					double income = 0;
 					state_province_rows.clear();
@@ -5328,6 +6480,13 @@ private:
 				owned_values.emplace_back("diplomacy_accepted_cultures", std::to_wstring(nation.accepted_cultures.empty() ? 0 : nation.accepted_cultures.size() - 1));
 				const long long stability = (long long)nation.stability;
 				owned_values.emplace_back("diplomacy_stability_text", (stability > 0 ? L"+" : L"") + std::to_wstring(stability));
+				{
+					// The icon's tooltip: DIPLO_STABILITY ("Stability of $WHO$: ") and the value.
+					const auto found = catalog.event_texts.find("DIPLO_STABILITY");
+					std::wstring tip = found != catalog.event_texts.end() && !found->second.empty() ? found->second : std::wstring(L"Stability of $WHO$: ");
+					if(const auto at = tip.find(L"$WHO$"); at != tip.npos) tip.replace(at, 5, nation.name);
+					owned_values.emplace_back("diplomacy_stability_tip", tip + (stability > 0 ? L"+" : L"") + std::to_wstring(stability));
+				}
 				owned_values.emplace_back("diplomacy_prestige_text", std::to_wstring((long long)nation.prestige));
 				// techgroup_icon: the technology group's frame (group +0x34), the strip's order being technology.txt's.
 				if(const auto group = std::ranges::find(catalog.tech_group_order, nation.technology_group_key); group != catalog.tech_group_order.end())
@@ -5544,7 +6703,8 @@ private:
 				if(condition == "province_selected") return province;
 				if(condition == "terrain_available") return terrain_available;
 				if(condition == "country_inspector") return !management && !province_panel;
-				if(condition == "province_inspector") return province_panel;
+				if(condition == "province_inspector") return province_panel && !colonisation_panel;
+				if(condition == "colonisation_panel") return colonisation_panel;
 				if(condition == "management_open") return management;
 				if(condition.starts_with("page_")) return management && condition.substr(5) == page_key;
 				if(condition == "archive_inspector") return !province_panel;
@@ -5663,9 +6823,9 @@ private:
 		}
 		paint_widgets(out, campaign_layout, active_root(), campaign_controls, host, zoom, {}, targets, present, text, ink);
 		for(auto const& region : campaign_scroll_regions) {
-			if(!region.limit) continue;
+			if(!region.limit && !campaign_layout->widgets[region.widget].slider_always) continue;
 			const auto current = campaign_scroll.find(region.widget);
-			const int offset = current == campaign_scroll.end() ? 0 : std::clamp(current->second, 0, region.limit);
+			const int offset = current == campaign_scroll.end() || !region.limit ? 0 : std::clamp(current->second, 0, region.limit);
 			// A list naming EU4's standardlistbox_slider (interface/core.gui; scrollbartype): GFX_scroll_up at the list's top, GFX_scroll_down at its
 			// bottom, GFX_scroll_track between them and the GFX_scroll_drager knob, 16 px wide. Placed as measured on
 			// EU4's day-zero captures (the diplomacy opinion list and the trade node list): 10 px right of a listboxType; a
@@ -5675,14 +6835,15 @@ private:
 			const auto* track = named_artwork("GFX_scroll_track");
 			const auto* knob = named_artwork("GFX_scroll_drager");
 			if(up && down && track && knob && campaign_layout->widgets[region.widget].scrollbar == "standardlistbox_slider") {
-				const int w = scale(16), left = region.bounds.right + (campaign_layout->widgets[region.widget].smooth_list ? 0 : scale(10));
+				auto const& list_widget = campaign_layout->widgets[region.widget];
+				const int w = scale(16), left = region.bounds.right + (list_widget.smooth_list || list_widget.slider_on_edge ? 0 : scale(10));
 				const RECT top_arrow{left, region.bounds.top, left + w, region.bounds.top + w};
 				const RECT bottom_arrow{left, region.bounds.bottom - w, left + w, region.bounds.bottom};
 				const RECT rail{left + scale(2), top_arrow.bottom, left + scale(14), bottom_arrow.top};
 				if(rail.bottom - rail.top >= w) {
-					out.blit(*track, rail, 255, &rail);
+					out.blit(*track, rail, 255, &rail, 0, zoom); // corneredTileSpriteType: its 4 px borders keep their size
 					const int travel = rail.bottom - rail.top - w;
-					const int y = rail.top + int((long long)travel * offset / region.limit);
+					const int y = rail.top + (region.limit ? int((long long)travel * offset / region.limit) : 0);
 					const RECT grip{left, y, left + w, y + w};
 					out.blit(*knob, grip, 255, &grip);
 				}
@@ -5690,6 +6851,7 @@ private:
 				out.blit(*down, bottom_arrow, 255, &bottom_arrow);
 				continue;
 			}
+			if(!region.limit) continue;
 			const int span = region.bounds.height(), grip = std::clamp(span * span / (span + region.limit), std::min(span, scale(10)), span);
 			const int x = region.bounds.right - scale(3);
 			const int top = region.bounds.top + (span - grip) * offset / region.limit;
@@ -5707,10 +6869,12 @@ private:
 				}
 		if(tooltip) {
 			const auto source = std::ranges::find(campaign_controls, hovered, &authored_control::target);
-			if(source != campaign_controls.end()) {
-				const auto help = expand_bindings(campaign_tooltips[source->widget], values);
-				const auto region = std::ranges::find(targets, hovered, &ui::target_region<preview_ui_target>::token);
-				if(!help.empty() && region != targets.end() && !eu4_tooltip_art.rgba.empty() && eu4_tooltip_max_width > 2 * eu4_tooltip_border) {
+			const bool alert_tip = hovered.action == preview_ui_action::alert && hovered.argument < alert_tooltips.size();
+			if(source != campaign_controls.end() || alert_tip) {
+				const auto help = alert_tip ? alert_tooltips[hovered.argument] : expand_bindings(campaign_tooltips[source->widget], values);
+				auto const& hit_list = alert_tip ? alert_hits : targets;
+				const auto region = std::ranges::find(hit_list, hovered, &ui::target_region<preview_ui_target>::token);
+				if(!help.empty() && region != hit_list.end() && !eu4_tooltip_art.rgba.empty() && eu4_tooltip_max_width > 2 * eu4_tooltip_border) {
 					// EU4's tooltip box: the text in the ToolTip font, wrapped at maxWidth less both borders, the box as wide
 					// as its widest line plus the borders and its texture sliced by the border; wrapped at maxWidth less four borders. A colour code holds across
 					// line breaks until §! (each drawn line starts again with the colour in force).
@@ -5794,7 +6958,7 @@ private:
 						goto tooltip_done;
 					}
 				}
-				if(!help.empty() && region != targets.end()) {
+				if(!alert_tip && !help.empty() && region != targets.end()) {
 					const auto& node = campaign_layout->widgets[source->widget];
 					const auto body = present(*source);
 					// Tooltip-only icons explain themselves in the body; titles belong to labelled controls.
@@ -5881,7 +7045,8 @@ private:
 		campaign_surfaces.clear();
 		campaign_opaque.clear();
 		campaign_floating.clear();
-		if(!campaign_country) {
+		// Only the drawn country rail has a backdrop; EU4's authored lobby and menu float their art over the map.
+		if(!campaign_country && !in_main_menu() && !lobby_root) {
 			out.fill({0, 0, panel_width, panel_height}, panel);
 			out.fill({panel_width - 1, 0, panel_width, panel_height}, line);
 		}
@@ -6007,11 +7172,20 @@ private:
 
 public:
 	int selected_army = -1; // the army the troop panel shows (index into the catalog's armies)
+	int siege_closed_army = -1; // the army whose siege view was closed (siege_view_close); its panel button reopens it
+	// The reorganize window (reorg_window_main.gui): its two units, the right one -1 while it is a new unit not yet made.
+	bool reorg_open = false;
+	int reorg_left = -1, reorg_right = -1;
 	unsigned selected_count = 1; // armies in the selection (a drag box can select several)
+	std::vector<int> selected_list; // their indices, when a drag box selected several
 	// The peace window (EU4's peace_view, simplified): the country the player is offering peace to; 0 when closed.
 	unsigned peace_target = 0;
 	// The idea group selection list (EU4's idea group picker): open while choosing a group for the next slot.
 	bool idea_select_open = false;
+	int policy_select_category = -1; // the policy picker's category (0 adm, 1 dip, 2 mil), -1 while closed
+	std::vector<uint16_t> policy_select_rows; // catalog.policies indices it lists
+	int leader_select_army = -1; // the army whose leader picker is open, -1 while closed
+	std::vector<int> leader_select_rows; // the player's leaders (catalog.management indices) that fit that unit
 	std::array<std::wstring, 4> court_texts; // owned storage for the court page's advisor and consort lines
 	unsigned court_pool_country = 0; // the country whose advisor pool the court page lists (the player's)
 	// The build list (buildings the player may start in the selected province); open after clicking a free slot.
@@ -6061,18 +7235,61 @@ public:
 		return idea_select_by_category[list.ends_with("dip") ? 1 : list.ends_with("mil") ? 2 : 0];
 	}
 	std::vector<size_t> event_option_indices; // the event's option index for each row
+	// The shown event's index in catalog.seat_events when this interface is a secondary seat (not catalog.player);
+	// SIZE_MAX: the primary's pending_events.
+	size_t event_seat_index = SIZE_MAX;
+	// NewColonialCountryPopup: the colonial nation it is for (0: closed), the name being typed (filled with the region's
+	// suggested name when it opens) and the texts its bindings show.
+	unsigned colonial_popup_nation = 0;
+	std::wstring colonial_name_edit;
+	std::array<std::wstring, 12> colonial_popup_texts;
+	bool colonial_popup_open() const { return colonial_popup_nation != 0; }
+	bool message_popup_shown = false; // a DefaultPopup message is open for the campaign country
+	std::array<std::wstring, 12> message_popup_texts;
+	// messagesettings.gui MessageSettingWindow, opened by the popup's Settings button for the popup's message type: the
+	// edited log, popup, onmap, pause and icon settings (applied by OK) and the texts the UI values refer to.
+	std::string message_settings_type;
+	std::array<bool, 5> message_settings_edit{};
+	std::array<std::wstring, 12> message_settings_texts; // header, Line1 .. Line6, CenterOK, AgreeButton, DeclineButton (the UI values refer to them)
+	// great_powers.gui's great_powers window, opened by the top bar's great_power_button.
+	bool great_powers_open = false;
+	std::array<std::wstring, 4> great_powers_texts; // title, hegemons label, close, name header (the UI values refer to them)
+	// The window's rows (FUN_141153450): each country on the great-power list (gamestate +0x1e58 +0x10), then the player when
+	// not on it.
+	std::vector<unsigned> great_power_rows(preview_catalog const& from) const {
+		std::vector<unsigned> listed(from.great_powers.begin(), from.great_powers.end());
+		const unsigned player = playing_country();
+		if(player && player < from.countries.size() && std::ranges::find(listed, player) == listed.end()) listed.push_back(player);
+		return listed;
+	}
 	int event_year = 1444; // the year triggers are evaluated in (set by the monthly tick)
 	std::vector<uint16_t> peace_selected; // the provinces ticked in the peace window
 	std::vector<uint16_t> peace_row_provinces; // the window's rows: the enemy leader's provinces, dearest first
 	unsigned peace_gold_steps = 0; // loans of gold demanded
 	bool peace_suggest_pending = false; // fill the selection with the suggestion when the window next draws
 	std::wstring recruit_message; // the last recruitment's result, shown in the recruit chooser
+	std::wstring diplomacy_message; // the answer to the last diplomatic action, shown in the diplomacy view until it changes country
+	bool shadows_on = true; // the graphics setting the settings window's Shadows checkbox shows (preview_graphics_settings)
+	uint16_t merchant_node = 0; // the node whose send_merchant_window is open (0: closed)
+	// A trade node's localised name, as the trade page's rows show it: its location province's node label.
+	static std::wstring trade_node_display(preview_catalog const& catalog, uint16_t n) {
+		if(n < catalog.trade_node_location.size())
+			for(size_t p = 1; p < catalog.province_profiles.size(); ++p)
+				if(catalog.province_profiles[p].original_id == catalog.trade_node_location[n]) {
+					const auto label = catalog.province_profiles[p].trade_node;
+					if(label && label < catalog.province_labels.size()) return catalog.province_labels[label];
+					break;
+				}
+		return n < catalog.trade_node_names.size() ? catalog.trade_node_names[n] : std::wstring(L"?");
+	}
+	std::wstring merchant_message; // the last merchant command's refusal, shown in that window
 	bool active = false;
 	preview_ui_target pressed{};
 	bool tracking_press = false;
 
 	template<class Dds>
 	void initialize(preview_catalog const& catalog, Dds load_dds) {
+		sound_catalog = &catalog;
 		for(unsigned id = 1; id < catalog.countries.size(); ++id)
 			if(catalog.countries[id].owned) rows.push_back(id);
 		std::ranges::sort(rows, [&](unsigned lhs, unsigned rhs) {
@@ -6113,6 +7330,8 @@ public:
 			}
 			if(name.find("..") != name.npos || name.front() == '/' || name.find(':') != name.npos) return;
 			auto bitmap = load_image({catalog.asset(name), 1}, load_dds);
+			// EU4 takes a missing .tga from the .dds of the same name (standarddialogshield's shield_frame.tga).
+			if(bitmap.rgba.empty() && name.ends_with(".tga")) bitmap = load_image({catalog.asset(name.substr(0, name.size() - 4) + ".dds"), 1}, load_dds);
 			if(!bitmap.rgba.empty()) authored_images.emplace(name, std::move(bitmap));
 		};
 		campaign_button = load_image(catalog.ui_campaign_button, load_dds);
@@ -6187,19 +7406,21 @@ public:
 			campaign_layout = &found->second;
 			campaign_root = campaign_layout->find(0, "mercator_campaign");
 			lobby_root = campaign_layout->find(0, "mercator_lobby");
+			main_menu_root = campaign_layout->find(0, "mercator_main_menu");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech}, std::pair{"embrace_institution", preview_ui_action::embrace_institution}, std::pair{"make_core", preview_ui_action::make_core}, std::pair{"buy_development", preview_ui_action::buy_development}, std::pair{"idea_slot", preview_ui_action::idea_slot}, std::pair{"idea_choose", preview_ui_action::idea_choose}, std::pair{"idea_select_close", preview_ui_action::idea_select_close}, std::pair{"build_open", preview_ui_action::build_open}, std::pair{"build_choose", preview_ui_action::build_choose}, std::pair{"build_close", preview_ui_action::build_close}, std::pair{"advisor_hire", preview_ui_action::advisor_hire}, std::pair{"advisor_fire", preview_ui_action::advisor_fire}, std::pair{"reform_open", preview_ui_action::reform_open}, std::pair{"reform_choose", preview_ui_action::reform_choose}, std::pair{"reform_close", preview_ui_action::reform_close}, std::pair{"add_trade_company", preview_ui_action::add_trade_company}, std::pair{"area_view", preview_ui_action::area_view}, std::pair{"invest", preview_ui_action::invest}, std::pair{"make_state", preview_ui_action::make_state}, std::pair{"abandon_state", preview_ui_action::abandon_state}, std::pair{"send_missionary", preview_ui_action::send_missionary}, std::pair{"change_autonomy", preview_ui_action::change_autonomy}, std::pair{"state_sort", preview_ui_action::state_sort}, std::pair{"idea_abandon", preview_ui_action::idea_abandon}, std::pair{"building_demolish", preview_ui_action::building_demolish}, std::pair{"advisor_promote", preview_ui_action::advisor_promote}, std::pair{"root_out", preview_ui_action::root_out}, std::pair{"maintenance", preview_ui_action::maintenance}, std::pair{"diplomacy_sort", preview_ui_action::diplomacy_sort}, std::pair{"set_focus", preview_ui_action::set_focus}, std::pair{"diplomacy_tab", preview_ui_action::diplomacy_tab},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech}, std::pair{"embrace_institution", preview_ui_action::embrace_institution}, std::pair{"make_core", preview_ui_action::make_core}, std::pair{"buy_development", preview_ui_action::buy_development}, std::pair{"idea_slot", preview_ui_action::idea_slot}, std::pair{"idea_choose", preview_ui_action::idea_choose}, std::pair{"idea_select_close", preview_ui_action::idea_select_close}, std::pair{"build_open", preview_ui_action::build_open}, std::pair{"build_choose", preview_ui_action::build_choose}, std::pair{"build_close", preview_ui_action::build_close}, std::pair{"advisor_hire", preview_ui_action::advisor_hire}, std::pair{"advisor_fire", preview_ui_action::advisor_fire}, std::pair{"reform_open", preview_ui_action::reform_open}, std::pair{"reform_choose", preview_ui_action::reform_choose}, std::pair{"reform_close", preview_ui_action::reform_close}, std::pair{"add_trade_company", preview_ui_action::add_trade_company}, std::pair{"area_view", preview_ui_action::area_view}, std::pair{"invest", preview_ui_action::invest}, std::pair{"make_state", preview_ui_action::make_state}, std::pair{"abandon_state", preview_ui_action::abandon_state}, std::pair{"send_missionary", preview_ui_action::send_missionary}, std::pair{"change_autonomy", preview_ui_action::change_autonomy}, std::pair{"state_sort", preview_ui_action::state_sort}, std::pair{"idea_abandon", preview_ui_action::idea_abandon}, std::pair{"building_demolish", preview_ui_action::building_demolish}, std::pair{"advisor_promote", preview_ui_action::advisor_promote}, std::pair{"root_out", preview_ui_action::root_out}, std::pair{"maintenance", preview_ui_action::maintenance}, std::pair{"diplomacy_sort", preview_ui_action::diplomacy_sort}, std::pair{"set_focus", preview_ui_action::set_focus}, std::pair{"diplomacy_tab", preview_ui_action::diplomacy_tab}, std::pair{"diplomatic_action", preview_ui_action::diplomatic_action}, std::pair{"toggle_shadows", preview_ui_action::toggle_shadows}, std::pair{"merchant_collect", preview_ui_action::merchant_collect}, std::pair{"merchant_transfer", preview_ui_action::merchant_transfer}, std::pair{"merchant_recall", preview_ui_action::merchant_recall}, std::pair{"merchant_cancel", preview_ui_action::merchant_cancel}, std::pair{"take_decision", preview_ui_action::take_decision}, std::pair{"reduce_war_exhaustion", preview_ui_action::reduce_war_exhaustion}, std::pair{"army_goto", preview_ui_action::army_goto}, std::pair{"army_next", preview_ui_action::army_next}, std::pair{"army_prev", preview_ui_action::army_prev}, std::pair{"army_disband", preview_ui_action::army_disband}, std::pair{"army_split", preview_ui_action::army_split}, std::pair{"army_detach_siege", preview_ui_action::army_detach_siege}, std::pair{"recruit_general", preview_ui_action::recruit_general}, std::pair{"policy_slot", preview_ui_action::policy_slot}, std::pair{"policy_choose", preview_ui_action::policy_choose}, std::pair{"policy_close", preview_ui_action::policy_close}, std::pair{"leader_open", preview_ui_action::leader_open}, std::pair{"leader_choose", preview_ui_action::leader_choose}, std::pair{"leader_none", preview_ui_action::leader_none}, std::pair{"leader_close", preview_ui_action::leader_close}, std::pair{"leader_dismiss", preview_ui_action::leader_dismiss}, std::pair{"leader_detach", preview_ui_action::leader_detach}, std::pair{"army_force_march", preview_ui_action::army_force_march}, std::pair{"army_consolidate", preview_ui_action::army_consolidate}, std::pair{"religion_send", preview_ui_action::religion_send}, std::pair{"army_scorch", preview_ui_action::army_scorch}, std::pair{"recruit_leader", preview_ui_action::recruit_leader}, std::pair{"culture_promote", preview_ui_action::culture_promote}, std::pair{"culture_demote", preview_ui_action::culture_demote}, std::pair{"culture_select", preview_ui_action::culture_select}, std::pair{"army_attach", preview_ui_action::army_attach}, std::pair{"army_allow_attach", preview_ui_action::army_allow_attach}, std::pair{"army_merge", preview_ui_action::army_merge}, std::pair{"reorg_open", preview_ui_action::reorg_open}, std::pair{"reorg_close", preview_ui_action::reorg_close}, std::pair{"reorg_move", preview_ui_action::reorg_move}, std::pair{"reorg_kind", preview_ui_action::reorg_kind}, std::pair{"reorg_select", preview_ui_action::reorg_select}, std::pair{"army_detach_damaged", preview_ui_action::army_detach_damaged}, std::pair{"monarch_general", preview_ui_action::monarch_general}, std::pair{"war_taxes", preview_ui_action::war_taxes}, std::pair{"debase_currency", preview_ui_action::debase_currency}, std::pair{"go_bankrupt", preview_ui_action::go_bankrupt}, std::pair{"siege_view_close", preview_ui_action::siege_view_close}, std::pair{"siege_view_toggle", preview_ui_action::siege_view_toggle}, std::pair{"mothball_all_forts", preview_ui_action::mothball_all_forts}, std::pair{"activate_all_forts", preview_ui_action::activate_all_forts}, std::pair{"promote_mercantilism", preview_ui_action::promote_mercantilism}, std::pair{"strengthen_government", preview_ui_action::strengthen_government}, std::pair{"upgrade_rank", preview_ui_action::upgrade_rank}, std::pair{"complete_mission", preview_ui_action::complete_mission}, std::pair{"send_colonist", preview_ui_action::send_colonist}, std::pair{"colonial_ok", preview_ui_action::colonial_ok}, std::pair{"colonial_type", preview_ui_action::colonial_type}, std::pair{"message_popup_ok", preview_ui_action::message_popup_ok}, std::pair{"message_popup_goto", preview_ui_action::message_popup_goto}, std::pair{"message_settings_open", preview_ui_action::message_settings_open}, std::pair{"message_settings_toggle", preview_ui_action::message_settings_toggle}, std::pair{"message_settings_ok", preview_ui_action::message_settings_ok}, std::pair{"message_settings_cancel", preview_ui_action::message_settings_cancel}, std::pair{"great_powers_open", preview_ui_action::great_powers_open}, std::pair{"great_powers_close", preview_ui_action::great_powers_close},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},
 					std::pair{"close", preview_ui_action::close}, std::pair{"campaign", preview_ui_action::campaign},
-					std::pair{"country", preview_ui_action::country}, std::pair{"quit", preview_ui_action::quit}};
+					std::pair{"country", preview_ui_action::country}, std::pair{"quit", preview_ui_action::quit},
+					std::pair{"map_mode", preview_ui_action::map_mode}, std::pair{"random_country", preview_ui_action::random_country}, std::pair{"single_player", preview_ui_action::single_player}, std::pair{"main_menu", preview_ui_action::main_menu}};
 				campaign_labels.resize(campaign_layout->widgets.size());
 				campaign_tooltips.resize(campaign_labels.size());
 				constexpr std::array page_names{"inspector", "government", "diplomacy", "economy", "military", "technology", "ideas", "religion", "missions", "court", "subjects", "trade", "stability", "decisions", "estates"};
 				static_assert(page_names.size() == management_page_labels.size());
-				for(const auto authored_root : {campaign_root, lobby_root}) for(uint32_t i = authored_root + 1;
+				for(const auto authored_root : {campaign_root, lobby_root, main_menu_root}) for(uint32_t i = authored_root + 1;
 						authored_root && i < campaign_layout->widgets[authored_root].subtree_end; ++i) {
 					const auto& node = campaign_layout->widgets[i];
 					if(node.start_collapsed) { start_collapsed_widgets.insert(i); collapsed_widgets.insert(i); }
@@ -6312,13 +7533,17 @@ public:
 				// The unit counters' strength font (mapicons.gui unit_strength: Arial12, interface/core.gfx path gfx/fonts/Arial12),
 				// which no campaign widget may name.
 				// mapmode_list_window's titles and rows (minimappanel.gui: vic_22) likewise.
-				for(std::string const name : {"Arial12", "vic_22"}) {
+				// The trade map mode's node panels (mapicons.gui trade_mapicon: standard_18) too.
+				for(std::string const name : {"Arial12", "vic_22", "standard_18"}) {
 					if(campaign_fonts.contains(name)) continue;
 					const auto alias = font_aliases.find(name);
 					const auto font_file = alias != font_aliases.end() && !alias->second.empty()
 						? std::filesystem::path(simple_fs::utf8_to_native(alias->second + ".fnt")) : std::filesystem::path(L"gfx/fonts/" + simple_fs::utf8_to_native(name) + L".fnt");
 					bitmap_font extra_font;
-					if(extra_font.load(catalog, font_file, load_dds)) campaign_fonts.emplace(name, std::move(extra_font));
+					if(extra_font.load(catalog, font_file, load_dds)) {
+						if(name == "standard_18") extra_font.attach_coin(font_coin(catalog, load_dds)); // the node panels' value
+						campaign_fonts.emplace(name, std::move(extra_font));
+					}
 				}
 				load_authored_image(catalog, campaign_layout->widgets[campaign_root].backdrop, load_dds);
 				if(lobby_root) load_authored_image(catalog, campaign_layout->widgets[lobby_root].backdrop, load_dds);
@@ -6687,16 +7912,583 @@ void main() {
 	// modifier picture over it. The picture's drawn size is measured in mm_3_trade (London: about 24 px, as the frame), not
 	// traced: the item's 0.42 "icon" scale would give 27 px over GFX_idea_unknown's 64 px template.
 	std::unordered_map<unsigned, army_counter_texture> trade_icon_textures;
+	// EU4's trade node panels in the trade map mode (FUN_141336550, mapicons.gui "trade_mapicon"): a 128 x 128 window centred
+	// on the node's anchor whose child, trade_small_mapicon or trade_big_mapicon, sits at (-64, -64). The big one (where the
+	// player has trade power) writes "influence" (the player's power and its share of the node's) over "total_value"; the
+	// small one only total_value, beside GFX_icon_font_gold. Under either, flag_list holds the countries with the most power
+	// (NDiplomacy MAX_TRADE_NODE_FLAGS_SHOWN). The flags' drawn size (13 x 9 inside a 1 px dark rim, 16 px apart) is
+	// measured on mm_3_trade's Leipzig panel, not traced.
+	struct trade_node_panel {
+		unsigned node = 0;
+		POINT at{};
+		bool big = false, inland = false, merchant = false, port = false;
+		float scale = 1.f; // FUN_14132e300's depth scale, as the goods icons (about the anchor)
+		std::wstring influence, value;
+		unsigned ships = 0;
+		std::vector<unsigned> flags;
+	};
+	std::unordered_map<unsigned, army_counter_texture> trade_panel_textures;
+	void draw_trade_node_panels(int viewport_width, int viewport_height, preview_catalog const& catalog,
+			std::span<const trade_node_panel> panels) {
+		if(!active || !program || panels.empty()) return;
+		const float z = float(layout_dpi) / 96.f;
+		const auto u = [z](float v) { return long(std::lround(v * z)); };
+		const auto* font = installed_font("standard_18");
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		// The canvas covers the child window from (0, -16) to (160, 144): the art starts at y = -5 and the port icon at -12.
+		constexpr float top = -16.f;
+		for(auto const& panel : panels) {
+			const int w = int(u(160.f)), h = int(u(160.f));
+			const auto s = [&](float v) { return long(std::lround(v * z * panel.scale)); };
+			const long left = panel.at.x - s(64.f), canvas_top = panel.at.y - s(64.f) + s(top);
+			const int dw = std::max(1, int(s(160.f))), dh = std::max(1, int(s(160.f)));
+			if(left + dw < 0 || canvas_top + dh < 0 || left >= viewport_width || canvas_top >= viewport_height) continue;
+			std::wstring key = (panel.big ? L"B" : L"S") + panel.influence + L"|" + panel.value + L"|" + std::to_wstring(panel.ships) +
+				(panel.inland ? L"i" : L"") + (panel.merchant ? L"m" : L"") + (panel.port ? L"p" : L"");
+			for(const auto c : panel.flags) key += L"," + std::to_wstring(c);
+			auto& entry = trade_panel_textures[panel.node];
+			if(!entry.texture) {
+				glGenTextures(1, &entry.texture);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			if(entry.key != key || entry.width != w || entry.height != h) {
+				canvas out(w, h, true);
+				if(!out.pixels) continue;
+				const auto at = [&](float x, float y, float width, float height) {
+					return RECT{u(x), u(y - top), u(x + width), u(y - top + height)};
+				};
+				const auto sprite = [&](std::string const& name, float x, float y, float scale = 1.f) {
+					if(const auto* art = named_artwork(name)) {
+						const float fw = float(art->width) / float(std::max(1u, art->frames));
+						const auto r = at(x, y, fw * scale, float(art->height) * scale);
+						out.blit(*art, r, 255, &r);
+					}
+				};
+				const auto text = [&](std::wstring const& t, float x, float y, float width, ui::alignment align) {
+					if(!font || t.empty()) return;
+					RECT r = at(x, y, width, 18.f);
+					font->draw(out, t, r, scale(font->line_height), align, RGB(255, 255, 255));
+				};
+				if(panel.big) {
+					sprite("GFX_tradenode_bg", 20.f, -5.f);
+					if(panel.inland) sprite("GFX_inland_icon", 125.f, 4.f);
+					// trade_port_icon: the player's home node (country +0x14c8's node, FUN_1413db0e0).
+					if(panel.port) sprite("GFX_port_icon", 67.f, -12.f);
+					text(panel.influence, 42.f, 14.f, 80.f, ui::alignment::centered);
+					text(panel.value, 42.f, 33.f, 85.f, ui::alignment::centered);
+					if(panel.merchant) sprite("GFX_icon_merchant", 95.f, 49.f, .75f);
+					sprite("GFX_icon_trade_ship", 44.f, 49.f);
+					text(std::to_wstring(panel.ships), 60.f, 52.f, 32.f, ui::alignment::right);
+				} else {
+					sprite("GFX_tradenode_bg2", 20.f, -5.f);
+					sprite("GFX_icon_font_gold", 95.f, 24.f);
+					if(panel.inland) sprite("GFX_inland_icon", 116.f, 11.f);
+					text(panel.value, 22.f, 25.f, 70.f, ui::alignment::right);
+				}
+				const float flags_y = panel.big ? 77.f : 67.f;
+				for(size_t i = 0; i < panel.flags.size(); ++i) {
+					const auto* flag_art = country_flag(catalog, panel.flags[i]);
+					if(!flag_art) continue;
+					const float x = 43.f + 16.f * float(i);
+					out.fill(at(x, flags_y, 15.f, 11.f), RGB(16, 16, 16));
+					const auto inner = at(x + 1.f, flags_y + 1.f, 13.f, 9.f);
+					out.blit(*flag_art, inner, 255, &inner);
+				}
+				GdiFlush();
+				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+				glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+				glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+				glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+				entry.key = std::move(key);
+				entry.width = w;
+				entry.height = h;
+			}
+			glViewport(left, viewport_height - (canvas_top + dh), dw, dh);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			// expand_interface: the panel's background is a button. EU4 opens the node's trade view; Mercator opens the node's
+			// send_merchant_window, which offers what that view's merchant row does.
+			if(const auto* bg = named_artwork(panel.big ? "GFX_tradenode_bg" : "GFX_tradenode_bg2")) {
+				const long bx = panel.at.x - s(64.f) + s(20.f), by = panel.at.y - s(64.f) - s(5.f);
+				map_icon_hits.push_back({logical_rect(RECT{bx, by, bx + s(float(bg->frame_width())), by + s(float(bg->height))}),
+					{preview_ui_action::merchant, panel.node}, true});
+			}
+		}
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
+	// EU4's alerts (graphics/alertmanager.cpp, interface/alerts.gui alerticon_window), drawn under the top bar.
+	// - Slots: alerticon_startposition (140, 78), alerticon_offset 45 px apart, 450 / 45 = 10 to a row (FUN_140df20f0,
+	//   param +0x10), rows 51 px apart (FUN_140df5860). A new alert takes the slot after the last one shown whose
+	//   category is the same or higher, and the ones after it move up a slot (FUN_140e06fb0); a removed one's followers
+	//   move down (FUN_140e0d650).
+	// - Motion (FUN_140df5860, dt = the frame's seconds): a new alert starts at its column, y = -64, at rest. Falling:
+	//   vy += 65 dt, clamped to +-30, y += 5 vy dt; on reaching its row it bounces (vy x -0.4) once, then stops there.
+	//   Sideways it eases to its column: the speed grows 140 / s to at most 170 px/s, and within 25 px drops 120 / s to
+	//   no less than 20 px/s, stopping on the column.
+	// - Window: alerticon_banner (the category's banner from common/alerts.txt; GFX_alerticon_banner is 20 frames at
+	//   20 fps that pauses 2 s after each loop) at (10, 1), alerticon (GFX_alerticons, frame = the id) at (19, 11).
+	// - Right-click dismisses for now, Shift+right-click disables it (FUN_140e02120; EU4 keeps disabled alerts in its
+	//   settings, Mercator for the session). A dismissed alert shows again once its condition has lapsed and returns.
+	struct alert_view { unsigned id = 0; uint8_t category = 2; int slot = 0; float x = 0, y = -64.f, vy = 0, vx = 0; bool landed = false; std::chrono::steady_clock::time_point shown{}; };
+	std::vector<alert_view> alerts_shown;
+	std::array<bool, 114> alert_dismissed{}, alert_disabled{};
+	std::array<std::wstring, 114> alert_tooltips;
+	std::array<std::vector<std::pair<std::wstring, std::wstring>>, 114> alert_bindings; // $NUM$, $LIST$ ... per alert, set by the view // set by the view: "<name>_instant\n<name>_delayed\n\nALERT_RIGHTCLICK"
+	std::chrono::steady_clock::time_point alerts_tick{};
+	std::unordered_map<unsigned, army_counter_texture> alert_textures;
+	static constexpr float alert_start_x = 140.f, alert_start_y = 78.f, alert_offset = 45.f, alert_row = 51.f;
+	static constexpr int alerts_per_row = 450 / 45;
+	float alert_column(int slot) const { return float(slot % alerts_per_row) * alert_offset + alert_start_x; }
+	float alert_row_y(int slot) const { return float(slot / alerts_per_row) * alert_row + alert_start_y; }
+	// Brings the shown alerts in line with today's: returns the ids that just appeared (for their sound).
+	std::vector<unsigned> set_alerts(std::span<const unsigned> current, std::array<uint8_t, 114> const& categories) {
+		std::vector<unsigned> added;
+		std::array<bool, 114> on{};
+		for(const auto id : current) if(id < on.size()) on[id] = true;
+		for(unsigned id = 0; id < on.size(); ++id) if(!on[id]) alert_dismissed[id] = false;
+		for(size_t i = 0; i < alerts_shown.size();) {
+			const auto id = alerts_shown[i].id;
+			if(on[id] && !alert_dismissed[id] && !alert_disabled[id]) { ++i; continue; }
+			remove_alert_at(i);
+		}
+		for(const auto id : current) {
+			if(id >= on.size() || alert_dismissed[id] || alert_disabled[id] || categories[id] > 2) continue;
+			if(std::ranges::any_of(alerts_shown, [&](auto const& a) { return a.id == id; })) continue;
+			alert_view a;
+			a.id = id;
+			a.category = categories[id];
+			int slot = 0;
+			for(auto const& b : alerts_shown) if(b.category <= a.category) slot = std::max(slot, b.slot + 1);
+			for(auto& b : alerts_shown) if(b.slot >= slot) ++b.slot;
+			a.slot = slot;
+			a.x = alert_column(slot);
+			a.shown = std::chrono::steady_clock::now();
+			alerts_shown.push_back(a);
+			added.push_back(id);
+		}
+		for(auto const& a : alerts_shown) {
+			const std::string name(preview_alert_names[a.id]);
+			auto text = localised_text(name + "_instant") + L"\n" + localised_text(name + "_delayed");
+			for(auto const& [key, value] : alert_bindings[a.id])
+				for(size_t at = text.find(key); at != text.npos; at = text.find(key, at + value.size())) text.replace(at, key.size(), value);
+			alert_tooltips[a.id] = text + L"\n\n" + localised_text("ALERT_RIGHTCLICK");
+		}
+		return added;
+	}
+	void remove_alert_at(size_t i) {
+		const int slot = alerts_shown[i].slot;
+		alerts_shown.erase(alerts_shown.begin() + std::ptrdiff_t(i));
+		for(auto& b : alerts_shown) if(b.slot > slot) --b.slot;
+	}
+	bool dismiss_alert(unsigned id, bool disable) {
+		const auto it = std::ranges::find(alerts_shown, id, &alert_view::id);
+		if(it == alerts_shown.end()) return false;
+		(disable ? alert_disabled : alert_dismissed)[id] = true;
+		remove_alert_at(size_t(it - alerts_shown.begin()));
+		return true;
+	}
+	// One frame of FUN_140df5860's motion. dt is capped so a stalled frame does not throw an alert past its row.
+	void animate_alerts(float dt) {
+		dt = std::clamp(dt, 0.f, .1f);
+		for(auto& a : alerts_shown) {
+			a.vy = std::clamp(a.vy, -30.f, 30.f);
+			const float row = alert_row_y(a.slot);
+			float base = a.y;
+			if(row <= a.y) {
+				a.vy = a.landed ? 0.f : a.vy * -.4f;
+				a.landed = true;
+				base = row;
+			} else a.vy += dt * 65.f;
+			a.y = a.vy * dt * 5.f + base;
+			const float column = alert_column(a.slot);
+			if(a.x != column) {
+				const float gap = std::abs(column - a.x);
+				a.vx = gap <= 25.f ? std::max(20.f, a.vx - dt * 120.f) : std::min(170.f, a.vx + dt * 140.f);
+				const float step = a.vx * dt;
+				if(step >= gap) { a.x = column; a.vx = 0; }
+				else a.x += column > a.x ? step : -step;
+			}
+		}
+	}
+	bool alerts_moving() const {
+		return std::ranges::any_of(alerts_shown, [&](auto const& a) {
+			return !a.landed || a.vy != 0.f || a.x != alert_column(a.slot) || a.category == 0; // the HIGH banner animates
+		});
+	}
+	// The message log (menubar.gui messagelog_window in the full-screen menubar window, LOWER_RIGHT): 770 x 100 at
+	// (-1325, -100) from the screen's lower right when shown, (-1325, 10) when hidden, sliding between them in 1000 ms
+	// (animation_type decelerated). GFX_log_bg at (0, -10); the messagelog listbox at (120, 10), 715 x 90, rows the logtext
+	// window (700 x 18, spacing 5) with messagelogbutton's text (vic_18, left) at (10, -6). Mercator's choices, not traced:
+	// shown while the cursor is over the window or the 12 px screen strip below it; newest message first.
+	float message_log_shown = 0.f; // 0 hidden .. 1 shown
+	std::chrono::steady_clock::time_point message_log_tick{};
+	army_counter_texture message_log_texture;
+	RECT message_log_rect{};
+	int message_log_scroll = 0; // rows scrolled back from the newest (the wheel over the log, as EU4's listbox)
+	// messagelog_window's filter checkboxes (menubar.gui). The five category buttons hide messages whose
+	// messagetypes.txt msg_icontype is combat, diplo, gov, trade or event (inferred from their sprites' names,
+	// GFX_msg_log_<icontype>; EU4's own mapping is not traced); frame 0 shows, frame 1 (crossed out) hides.
+	// logfilter_me (frame 1 on) shows the player's own messages, the only ones Mercator logs; logfilter_interesting
+	// and logfilter_other are drawn off, with no messages behind them yet.
+	static constexpr std::array<char const*, 5> message_log_icons{"combat", "diplo", "gov", "trade", "event"};
+	std::array<bool, 5> message_log_hidden{};
+	bool message_log_me = true;
+	std::vector<std::pair<RECT, int>> message_log_boxes; // screen rect, 0..4 a category, 5 logfilter_me
+	bool message_log_click(int x, int y) {
+		for(auto const& [rect, which] : message_log_boxes)
+			if(PtInRect(&rect, {x, y})) {
+				if(which < 5) message_log_hidden[size_t(which)] = !message_log_hidden[size_t(which)];
+				else message_log_me = !message_log_me;
+				message_log_scroll = 0;
+				return true;
+			}
+		return false;
+	}
+	bool message_log_painted() const { return !IsRectEmpty(&message_log_rect); }
+	void draw_message_log(int viewport_width, int viewport_height, preview_catalog const& catalog, POINT cursor) {
+		if(!active || !program || !campaign_country) return;
+		std::vector<std::wstring const*> lines;
+		const auto listed = [&](preview_catalog::log_message const& m) {
+			if(m.country != campaign_country || !message_log_me) return false;
+			const auto type = catalog.message_types.find(m.type);
+			if(type == catalog.message_types.end()) return true;
+			for(size_t i = 0; i < message_log_icons.size(); ++i)
+				if(message_log_hidden[i] && type->second.icon == message_log_icons[i]) return false;
+			return true;
+		};
+		const int total = int(std::ranges::count_if(catalog.message_log, listed));
+		message_log_scroll = std::clamp(message_log_scroll, 0, std::max(0, total - 4));
+		int skip = message_log_scroll;
+		for(auto at = catalog.message_log.rbegin(); at != catalog.message_log.rend() && lines.size() < 4; ++at)
+			if(listed(*at) && skip-- <= 0) lines.push_back(&at->text);
+		const float z = float(layout_dpi) / 96.f;
+		const auto u = [z](float v) { return long(std::lround(v * z)); };
+		const long left = viewport_width - u(1325.f), shown_top = viewport_height - u(100.f), hidden_top = viewport_height + u(10.f);
+		const RECT shown_rect{left, shown_top - u(10.f), left + u(770.f), viewport_height};
+		const RECT strip{left, viewport_height - u(12.f), left + u(770.f), viewport_height};
+		const bool want = PtInRect(&strip, cursor) || (message_log_shown > 0.5f && PtInRect(&shown_rect, cursor)) ||
+			(message_log_shown > 0.f && PtInRect(&message_log_rect, cursor));
+		const auto now = std::chrono::steady_clock::now();
+		const float dt = message_log_tick.time_since_epoch().count() ? std::chrono::duration<float>(now - message_log_tick).count() : 0.f;
+		message_log_tick = now;
+		message_log_shown = std::clamp(message_log_shown + (want ? dt : -dt) / 1.f, 0.f, 1.f);
+		static const bool settle = GetEnvironmentVariableW(L"MERCATOR_HIDDEN_WINDOW", nullptr, 0) > 1;
+		if(settle) message_log_shown = std::ranges::find(catalog.message_log, campaign_country, &preview_catalog::log_message::country) == catalog.message_log.end() ? 0.f : 1.f;
+		message_log_rect = {};
+		message_log_boxes.clear();
+		if(message_log_shown <= 0.f) return;
+		const float eased = 1.f - (1.f - message_log_shown) * (1.f - message_log_shown); // decelerated
+		const long top = long(std::lround(float(hidden_top) + float(shown_top - hidden_top) * eased));
+		const auto* log_bg = named_artwork("GFX_log_bg");
+		const auto* font = installed_font("vic_18");
+		const int w = int(u(log_bg ? std::max(770.f, float(log_bg->frame_width())) : 770.f));
+		const int h = int(u(log_bg ? std::max(110.f, float(log_bg->height)) : 110.f));
+		std::wstring key = std::to_wstring(w) + L"|" + std::to_wstring(h) + L"|" + std::to_wstring(int(message_log_me));
+		for(const bool hidden : message_log_hidden) key += hidden ? L"1" : L"0";
+		// The checkboxes, in canvas coordinates (window y + 10): LOWER_LEFT positions from the window's bottom (100).
+		struct box { image const* art; long x, y; unsigned frame; int which; };
+		std::vector<box> boxes;
+		static constexpr std::array<char const*, 5> category_sprites{"GFX_msg_log_combat", "GFX_msg_log_diplo", "GFX_msg_log_gov", "GFX_msg_log_trade", "GFX_msg_log_event"};
+		static constexpr std::array<long, 5> category_x{225, 200, 175, 150, 125};
+		for(size_t i = 0; i < 5; ++i)
+			if(const auto* art = named_artwork(category_sprites[i])) boxes.push_back({art, category_x[i], 100 - 110 + 10, message_log_hidden[i] ? 1u : 0u, int(i)});
+		if(const auto* art = named_artwork("GFX_checkbox_logfilter_me")) boxes.push_back({art, 96, 100 - 101 + 10, message_log_me ? 1u : 0u, 5});
+		if(const auto* art = named_artwork("GFX_checkbox_logfilter_interesting")) boxes.push_back({art, 96, 100 - 68 + 10, 0u, -1});
+		if(const auto* art = named_artwork("GFX_checkbox_logfilter_other")) boxes.push_back({art, 96, 100 - 35 + 10, 0u, -1});
+		for(auto const* line : lines) key += L"|" + *line;
+		auto& entry = message_log_texture;
+		if(!entry.texture) {
+			glGenTextures(1, &entry.texture);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		}
+		if(entry.key != key) {
+			canvas out(w, h, true);
+			if(!out.pixels) return;
+			if(log_bg) {
+				const RECT r{0, 0, u(float(log_bg->frame_width())), u(float(log_bg->height))};
+				out.blit(*log_bg, r, 255, &r, 0);
+			}
+			for(auto const& b : boxes) {
+				const RECT r{u(float(b.x)), u(float(b.y)), u(float(b.x + b.art->frame_width())), u(float(b.y + b.art->height))};
+				out.blit(*b.art, r, 255, nullptr, b.frame);
+			}
+			// The canvas starts at the window's y - 10 (log_bg's offset), so window coordinates are y + 10.
+			for(size_t i = 0; i < lines.size(); ++i) {
+				const float row = 10.f + 10.f + float(i) * 23.f;
+				const RECT r{u(120.f + 10.f), u(row - 6.f), u(120.f + 10.f + 700.f), u(row - 6.f + 16.f)};
+				if(font) font->draw(out, *lines[i], r, int(u(float(font->line_height))), ui::alignment::left, RGB(255, 255, 255));
+			}
+			GdiFlush();
+			glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+			glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+			glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+			entry.key = key;
+			entry.width = w;
+			entry.height = h;
+		}
+		const long canvas_top = top - u(10.f);
+		message_log_rect = {left, canvas_top, left + w, canvas_top + h};
+		for(auto const& b : boxes)
+			if(b.which >= 0)
+				message_log_boxes.push_back({RECT{left + u(float(b.x)), canvas_top + u(float(b.y)), left + u(float(b.x + b.art->frame_width())),
+					canvas_top + u(float(b.y + b.art->height))}, b.which});
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		glViewport(left, viewport_height - (canvas_top + h), w, h);
+		glBindTexture(GL_TEXTURE_2D, entry.texture);
+		glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
+	void draw_alerts(int viewport_width, int viewport_height, preview_catalog const& catalog) {
+		alert_hits.clear();
+		if(!active || !program || !campaign_country) return;
+		const auto now = std::chrono::steady_clock::now();
+		const float dt = alerts_tick.time_since_epoch().count() ? std::chrono::duration<float>(now - alerts_tick).count() : 0.f;
+		alerts_tick = now;
+		animate_alerts(dt);
+		// A hidden-window test capture draws one frame per picture: the alerts are shown where they come to rest.
+		static const bool settle = GetEnvironmentVariableW(L"MERCATOR_HIDDEN_WINDOW", nullptr, 0) > 1;
+		if(settle)
+			for(auto& a : alerts_shown) { a.x = alert_column(a.slot); a.y = alert_row_y(a.slot); a.vx = a.vy = 0; a.landed = true; }
+		if(alerts_shown.empty()) return;
+		const auto* icons = named_artwork("GFX_alerticons");
+		if(!icons) return;
+		const float z = float(layout_dpi) / 96.f;
+		const auto u = [z](float v) { return long(std::lround(v * z)); };
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		const int w = int(u(64.f)), h = int(u(64.f));
+		for(auto const& a : alerts_shown) {
+			const auto* banner = named_artwork(catalog.alert_banners[std::min<size_t>(a.category, 2)]);
+			unsigned frame = 0;
+			if(banner && banner->frames > 1) {
+				// 20 frames at 20 fps (GFX_alerticon_banner), then 2 s on the first frame (pause_on_loop), from when shown.
+				const float t = std::fmod(std::chrono::duration<float>(now - a.shown).count(), float(banner->frames) / 20.f + 2.f);
+				frame = t < float(banner->frames) / 20.f ? std::min(banner->frames - 1, unsigned(t * 20.f)) : 0u;
+			}
+			const std::wstring key = std::to_wstring(a.id) + L"|" + std::to_wstring(a.category) + L"|" + std::to_wstring(frame);
+			auto& entry = alert_textures[a.id];
+			if(!entry.texture) {
+				glGenTextures(1, &entry.texture);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			if(entry.key != key || entry.width != w || entry.height != h) {
+				canvas out(w, h, true);
+				if(!out.pixels) continue;
+				if(banner) {
+					const RECT r{u(10.f), u(1.f), u(10.f + float(banner->frame_width())), u(1.f + float(banner->height))};
+					out.blit(*banner, r, 255, &r, frame);
+				}
+				if(a.id < std::max(1u, icons->frames)) {
+					const RECT r{u(19.f), u(11.f), u(19.f + float(icons->frame_width())), u(11.f + float(icons->height))};
+					out.blit(*icons, r, 255, &r, a.id);
+				}
+				GdiFlush();
+				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+				glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+				glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+				glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+				entry.key = key;
+				entry.width = w;
+				entry.height = h;
+			}
+			const long left = u(a.x), top = u(a.y);
+			glViewport(left, viewport_height - (top + h), w, h);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			if(banner)
+				alert_hits.push_back({logical_rect(RECT{left + u(10.f), top + u(1.f), left + u(10.f + float(banner->frame_width())),
+					top + u(1.f + float(banner->height))}), {preview_ui_action::alert, a.id}, true});
+		}
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
+	// EU4's trade route branch panels (FUN_1410a6ec0 -> FUN_1413378c0, mapicons.gui "trade_route_branch"), one per trade
+	// link whose source node's location the player has discovered, in the trade map mode: an 80 x 40 window centred on the
+	// route's anchor. GFX_trade_branch_panel_bg at (0, -45); branch_income, the value sent along the link (link +0x10, in
+	// thousandths cut to two decimals), centred in 50 px at (0, -28) beside GFX_icon_font_gold at (43, -28); steer_button
+	// (GFX_trade_steer_button, two frames) at (20, -7), frame 1 where the player's merchant steers down this link and 2
+	// otherwise (FUN_1413fcd80); director_flags at (-17, 13), 100 px wide and centred, the countries whose merchants steer
+	// down it, strongest first.
+	struct trade_branch_panel {
+		unsigned node = 0, link = 0;
+		POINT at{};
+		std::wstring income;
+		unsigned steer_frame = 2;
+		float scale = 1.f;
+		std::vector<unsigned> directors;
+	};
+	std::unordered_map<unsigned, army_counter_texture> trade_branch_textures;
+	void draw_trade_branch_panels(int viewport_width, int viewport_height, preview_catalog const& catalog,
+			std::span<const trade_branch_panel> panels) {
+		if(!active || !program || panels.empty()) return;
+		const float z = float(layout_dpi) / 96.f;
+		const auto u = [z](float v) { return long(std::lround(v * z)); };
+		const auto* font = installed_font("standard_18");
+		const auto* steer = named_artwork("GFX_trade_steer_button");
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		// The canvas spans the window's children: x from -20 to 100, y from -45 to 45 (window coordinates).
+		constexpr float left_edge = -20.f, top_edge = -45.f;
+		for(auto const& panel : panels) {
+			const int w = int(u(120.f)), h = int(u(90.f));
+			const auto s = [&](float v) { return long(std::lround(v * z * panel.scale)); };
+			const long origin_x = panel.at.x - s(40.f), origin_y = panel.at.y - s(20.f);
+			const long left = origin_x + s(left_edge), top = origin_y + s(top_edge);
+			const int dw = std::max(1, int(s(120.f))), dh = std::max(1, int(s(90.f)));
+			if(left + dw < 0 || top + dh < 0 || left >= viewport_width || top >= viewport_height) continue;
+			std::wstring key = panel.income + L"|" + std::to_wstring(panel.steer_frame);
+			for(const auto c : panel.directors) key += L"," + std::to_wstring(c);
+			auto& entry = trade_branch_textures[panel.node * 64u + panel.link];
+			if(!entry.texture) {
+				glGenTextures(1, &entry.texture);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			if(entry.key != key || entry.width != w || entry.height != h) {
+				canvas out(w, h, true);
+				if(!out.pixels) continue;
+				const auto at = [&](float x, float y, float width, float height) {
+					return RECT{u(x - left_edge), u(y - top_edge), u(x - left_edge + width), u(y - top_edge + height)};
+				};
+				const auto sprite = [&](std::string const& name, float x, float y) {
+					if(const auto* art = named_artwork(name)) {
+						const auto r = at(x, y, float(art->frame_width()), float(art->height));
+						out.blit(*art, r, 255, &r);
+					}
+				};
+				sprite("GFX_trade_branch_panel_bg", 0.f, -45.f);
+				if(font) {
+					RECT r = at(0.f, -28.f, 50.f, 18.f);
+					font->draw(out, panel.income, r, scale(font->line_height), ui::alignment::centered, RGB(255, 255, 255));
+				}
+				sprite("GFX_icon_font_gold", 43.f, -28.f);
+				if(steer && steer->frames >= 1 && panel.steer_frame >= 1) {
+					const auto frame = std::min(panel.steer_frame - 1, steer->frames - 1);
+					const auto r = at(20.f, -7.f, float(steer->frame_width()), float(steer->height));
+					out.blit(*steer, r, 255, &r, frame);
+				}
+				// director_flags: an overlapping box, centred in its 100 px; flags as the node panels draw them.
+				const float count = float(panel.directors.size());
+				const float start = -17.f + std::max(0.f, (100.f - 16.f * count) * .5f);
+				for(size_t i = 0; i < panel.directors.size(); ++i) {
+					const auto* flag_art = country_flag(catalog, panel.directors[i]);
+					if(!flag_art) continue;
+					const float x = start + 16.f * float(i);
+					out.fill(at(x, 13.f, 15.f, 11.f), RGB(16, 16, 16));
+					const auto inner = at(x + 1.f, 14.f, 13.f, 9.f);
+					out.blit(*flag_art, inner, 255, &inner);
+				}
+				GdiFlush();
+				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+				glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+				glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+				glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+				entry.key = std::move(key);
+				entry.width = w;
+				entry.height = h;
+			}
+			glViewport(left, viewport_height - (top + dh), dw, dh);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			if(steer) {
+				const long sx = origin_x + s(20.f), sy = origin_y + s(-7.f);
+				map_icon_hits.push_back({logical_rect(RECT{sx, sy, sx + s(float(steer->frame_width())), sy + s(float(steer->height))}),
+					{preview_ui_action::steer_trade, panel.node * 64u + panel.link + 1u}, true});
+			}
+		}
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
 	// EU4's trade goods map icons (FUN_14132e860, mapicons.gui "tradegoods_mapicon"): a 64 x 64 window holding the
 	// GFX_resource_icon_transparent frame of the province's good at (0, 0). FUN_14132e300 places the window's top-left
 	// 32 px above and left of the anchor; the icon is scaled by `scale` and moved by (1 - scale) x 32 on both axes
 	// (DAT_141dc1868), so it stays centred, and drawn at `alpha` (0-255).
-	std::unordered_map<unsigned, army_counter_texture> goods_icon_textures;
+	// The same placement draws the religion mode's cardinal icons (mapicons.gui "cardinal_mapicon", a 48 x 48 window
+	// holding GFX_cardinal_icon at (0, 0)): `sprite`, `window` and their own texture cache.
+	std::unordered_map<unsigned, army_counter_texture> goods_icon_textures, cardinal_icon_textures;
 	void draw_goods_icons(int viewport_width, int viewport_height,
-			std::span<const std::tuple<unsigned, POINT, unsigned, float, unsigned>> placed) {
+			std::span<const std::tuple<unsigned, POINT, unsigned, float, unsigned>> placed, char const* sprite = "GFX_resource_icon_transparent",
+			float window = 64.f) {
 		if(!active || !program || placed.empty()) return;
-		const auto* strip = named_artwork("GFX_resource_icon_transparent");
+		const auto* strip = named_artwork(sprite);
 		if(!strip) return;
+		auto& textures = window == 64.f ? goods_icon_textures : cardinal_icon_textures;
 		const float z = float(layout_dpi) / 96.f;
 		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
 		glDisable(GL_FRAMEBUFFER_SRGB);
@@ -6710,14 +8502,14 @@ void main() {
 		glUniform1i(panel_alpha, 1);
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-		const int side = int(std::lround(64.f * z));
+		const int side = int(std::lround(window * z));
 		for(auto const& [province, at, frame, scale, alpha] : placed) {
-			if(frame >= strip->frames || alpha == 0) continue;
-			const int drawn = std::max(1, int(std::lround(64.f * z * scale)));
-			const long left = at.x - long(std::lround(32.f * z * scale)), top = at.y - long(std::lround(32.f * z * scale));
+			if(frame >= std::max(1u, strip->frames) || alpha == 0) continue;
+			const int drawn = std::max(1, int(std::lround(window * z * scale)));
+			const long left = at.x - long(std::lround(window * .5f * z * scale)), top = at.y - long(std::lround(window * .5f * z * scale));
 			if(left + drawn < 0 || top + drawn < 0 || left >= viewport_width || top >= viewport_height) continue;
 			const std::wstring key = std::to_wstring(frame) + L"|" + std::to_wstring(alpha);
-			auto& entry = goods_icon_textures[province];
+			auto& entry = textures[province];
 			if(!entry.texture) {
 				glGenTextures(1, &entry.texture);
 				glBindTexture(GL_TEXTURE_2D, entry.texture);
@@ -6729,7 +8521,9 @@ void main() {
 			if(entry.key != key || entry.width != side) {
 				canvas out(side, side, true);
 				if(!out.pixels) continue;
-				const RECT cell{0, 0, side, side};
+				const int fw = window == 64.f ? side : int(std::lround(float(strip->frame_width()) * z));
+				const int fh = window == 64.f ? side : int(std::lround(float(strip->height) * z));
+				const RECT cell{0, 0, fw, fh};
 				out.blit(*strip, cell, alpha, &cell, frame);
 				GdiFlush();
 				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
@@ -6811,6 +8605,87 @@ void main() {
 		glViewport(0, 0, viewport_width, viewport_height);
 		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
 	}
+	// "Show on map": the campaign country's new map messages (catalog.map_messages), each shown for 3 s from when the view
+	// first sees it, rising 40 px and fading out over its last second (timings Mercator's), in vic_22 over a dark shadow.
+	struct map_text { std::wstring text; uint16_t province = 0; std::chrono::steady_clock::time_point born; };
+	std::vector<map_text> map_texts;
+	uint32_t map_texts_seen = 0;
+	std::unordered_map<std::wstring, army_counter_texture> map_text_textures;
+	static constexpr float map_text_seconds = 3.f;
+	void sync_map_texts(preview_catalog const& catalog) {
+		const auto now = std::chrono::steady_clock::now();
+		if(catalog.map_message_count < map_texts_seen) map_texts_seen = 0; // a new campaign
+		const size_t fresh = std::min<size_t>(catalog.map_message_count - map_texts_seen, catalog.map_messages.size());
+		for(size_t i = catalog.map_messages.size() - fresh; i < catalog.map_messages.size(); ++i)
+			if(auto const& m = catalog.map_messages[i]; campaign_country && m.country == unsigned(campaign_country)) map_texts.push_back({m.text, m.province, now});
+		map_texts_seen = catalog.map_message_count;
+		std::erase_if(map_texts, [&](auto const& t) { return std::chrono::duration<float>(now - t.born).count() > map_text_seconds; });
+	}
+	void draw_map_texts(int viewport_width, int viewport_height, std::span<const std::pair<size_t, POINT>> placed) {
+		if(!active || !program || placed.empty()) return;
+		const float z = float(layout_dpi) / 96.f;
+		const auto u = [z](float v) { return long(std::lround(v * z)); };
+		const auto* font = installed_font("vic_22");
+		if(!font) return;
+		const auto now = std::chrono::steady_clock::now();
+		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_FRAMEBUFFER_SRGB);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glUseProgram(program);
+		glBindVertexArray(vao);
+		glActiveTexture(GL_TEXTURE0);
+		glBindSampler(0, 0);
+		glUniform2f(panel_extent, 1.f, 1.f);
+		glUniform1i(panel_alpha, 1);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		for(auto const& [index, at] : placed) {
+			if(index >= map_texts.size()) continue;
+			auto const& t = map_texts[index];
+			const float age = std::chrono::duration<float>(now - t.born).count();
+			const int w = int(u(240.f)), h = int(u(30.f));
+			const long left = at.x - w / 2, top = at.y - h / 2 - u(40.f * std::clamp(age / map_text_seconds, 0.f, 1.f));
+			if(left + w < 0 || top + h < 0 || left >= viewport_width || top >= viewport_height) continue;
+			auto& entry = map_text_textures[t.text];
+			if(!entry.texture) {
+				glGenTextures(1, &entry.texture);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			if(entry.width != w || entry.height != h) {
+				canvas out(w, h, true);
+				if(!out.pixels) continue;
+				const RECT shadow{2, 2, w + 2, h + 2}, face{0, 0, w, h};
+				font->draw(out, t.text, shadow, int(u(float(font->line_height))), ui::alignment::centered, RGB(0, 0, 0));
+				font->draw(out, t.text, face, int(u(float(font->line_height))), ui::alignment::centered, RGB(255, 255, 255));
+				GdiFlush();
+				glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+				glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+				glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+				glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+				glBindTexture(GL_TEXTURE_2D, entry.texture);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, out.pixels);
+				entry.width = w;
+				entry.height = h;
+			}
+			// The last second fades out: the premultiplied texture drawn with a constant blend factor.
+			const float fade = std::clamp(map_text_seconds - age, 0.f, 1.f);
+			glBlendColor(fade, fade, fade, fade);
+			glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+			glViewport(left, viewport_height - (top + h), w, h);
+			glBindTexture(GL_TEXTURE_2D, entry.texture);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		}
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		glDisable(GL_BLEND);
+		glUniform1i(panel_alpha, 0);
+		glViewport(0, 0, viewport_width, viewport_height);
+		if(srgb) glEnable(GL_FRAMEBUFFER_SRGB);
+	}
 	void draw_trade_modifier_icons(int viewport_width, int viewport_height,
 			std::span<const std::tuple<unsigned, POINT, std::vector<std::string>>> placed) {
 		if(!active || !program || placed.empty()) return;
@@ -6887,6 +8762,8 @@ void main() {
 		battle_counter_textures.clear();
 		for(auto& [index, entry] : trade_icon_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
 		trade_icon_textures.clear();
+		for(auto& [index, entry] : trade_panel_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
+		trade_panel_textures.clear();
 		for(auto& [index, entry] : goods_icon_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
 		goods_icon_textures.clear();
 		for(auto& [index, entry] : fort_icon_textures) if(entry.texture) glDeleteTextures(1, &entry.texture);
@@ -6908,7 +8785,17 @@ void main() {
 		return glm::vec2(u, v);
 	}
 	unsigned playing_country() const { return campaign_country; }
+	std::wstring text_for(std::string const& key) const { return localised_text(key); }
+	void set_map_texels(glm::vec2 size) { map_texels = size; }
+	// The province of a row of the owned-province lists (religion view), 0 when out of range.
+	uint16_t owned_row_province(size_t row) const { return row < owned_cache.size() ? owned_cache[row] : uint16_t(0); }
+	// The culture key of a row of the government view's accepted (0) / other (1) culture lists, as last drawn.
+	std::string culture_row_key(size_t list, size_t row) const { return list < 2 && row < culture_row_keys[list].size() ? culture_row_keys[list][row] : std::string{}; }
+	std::array<std::vector<std::string>, 2> culture_row_keys;
 	void enter_campaign(unsigned country) { collapsed_widgets = start_collapsed_widgets; campaign_country = country; inspected_country = 0; inspect_province = false; management_page = preview_management_page::inspector; focused = {}; campaign_scroll.clear(); hover({}); invalidate(); }
+	bool in_main_menu() const { return main_menu && main_menu_root && !campaign_country; }
+	void open_main_menu() { main_menu = true; focused = {}; hover({}); invalidate(); }
+	void leave_main_menu() { main_menu = false; focused = {}; hover({}); invalidate(); }
 	void exit_campaign() { collapsed_widgets = start_collapsed_widgets; campaign_country = 0; inspected_country = 0; inspect_province = false; management_page = preview_management_page::inspector; focused = {}; navigation_hits.clear(); clock_hits.clear(); minimap_bounds = {}; hover({}); invalidate(); }
 	unsigned inspection_subject() const { return inspected_country ? inspected_country : campaign_country; }
 	void inspect_owner(unsigned country) {
@@ -6990,6 +8877,7 @@ void main() {
 		if(!campaign_country) return;
 		open_management(preview_management_page::diplomacy);
 		diplomacy_target = target == campaign_country ? 0 : target;
+		diplomacy_message.clear();
 	}
 	unsigned diplomacy_subtab() const { return diplomacy_tab; }
 	void select_diplomacy_tab(unsigned tab) {
@@ -7006,6 +8894,13 @@ void main() {
 		return category < diplomacy_open_categories.size() && diplomacy_open_categories[category];
 	}
 	unsigned diplomacy_country() const { return diplomacy_target ? diplomacy_target : campaign_country; }
+	size_t sounded_buttons() const { return click_sounds.size(); }
+	// The sound name the button with this target plays ("" for none), as recorded when it was last painted.
+	std::string const& click_sound_of(preview_ui_target target) const {
+		static const std::string none;
+		const auto found = click_sounds.find({unsigned(target.action), target.argument});
+		return found == click_sounds.end() ? none : found->second;
+	}
 	void open_management(preview_management_page page) {
 		if(!campaign_country || page >= preview_management_page::count) return;
 		diplomacy_target = 0;
@@ -7100,12 +8995,16 @@ void main() {
 		dirty = true;
 		targets.clear();
 	}
+	void clear_map_icon_hits() { map_icon_hits.clear(); }
 	void invalidate() { dirty = true; navigation_dirty = true; clock_dirty = true; }
 	void select(unsigned country) { reveal(country); pending_reveal = country; invalidate(); }
 	bool covers(int x, int y) const {
 		if(!active) return false;
 		const POINT cursor{x, y};
+		if(campaign_country && ui::hit_test<preview_ui_target>(map_icon_hits, x, y, true).action != preview_ui_action::none) return true;
+		if(campaign_country && ui::hit_test<preview_ui_target>(alert_hits, x, y, true).action != preview_ui_action::none) return true;
 		if(PtInRect(&clock_bounds, cursor)) return true;
+		if(campaign_country && PtInRect(&message_log_rect, cursor)) return true;
 		if(authored()) {
 			const auto inside = [&](RECT const& rect) { return PtInRect(&rect, cursor) != FALSE; };
 			const bool solid = std::ranges::any_of(campaign_surfaces, [&](RECT const& rect) {
@@ -7121,7 +9020,8 @@ void main() {
 		return x >= 0 && y >= 0 && x < panel_width && y < panel_height;
 	}
 	preview_ui_target hit(int x, int y) const {
-		const auto clock_control = ui::hit_test<preview_ui_target>(clock_hits, x, y, true);
+		// EU4's main menu and country selection have no clock.
+		const auto clock_control = !campaign_country ? preview_ui_target{} : ui::hit_test<preview_ui_target>(clock_hits, x, y, true);
 		if(clock_control.action != preview_ui_action::none) return clock_control;
 		if(campaign_country) {
 			if(mapmode_list && PtInRect(&mapmode_list_bounds, {x, y})) {
@@ -7130,7 +9030,10 @@ void main() {
 			const auto nav = ui::hit_test<preview_ui_target>(navigation_hits, x, y, true);
 			if(nav.action != preview_ui_action::none) return nav;
 		}
-		return ui::hit_test<preview_ui_target>(targets, x, y, true);
+		const auto panel = ui::hit_test<preview_ui_target>(targets, x, y, true);
+		if(panel.action != preview_ui_action::none || !campaign_country) return panel;
+		if(const auto alert = ui::hit_test<preview_ui_target>(alert_hits, x, y, true); alert.action != preview_ui_action::none) return alert;
+		return ui::hit_test<preview_ui_target>(map_icon_hits, x, y, true);
 	}
 	std::optional<POINT> point(preview_ui_target target) const {
 		const auto locate = [target](hit_regions const& regions) -> std::optional<POINT> {
@@ -7139,12 +9042,17 @@ void main() {
 					(region.area.top + region.area.bottom) / 2};
 			return std::nullopt;
 		};
-		if(const auto point = locate(clock_hits)) return point;
+		if(campaign_country)
+			if(const auto point = locate(clock_hits)) return point;
 		if(campaign_country && mapmode_list)
 			if(const auto point = locate(mapmode_list_hits)) return point;
 		if(campaign_country)
 			if(const auto point = locate(navigation_hits)) return point;
-		return locate(targets);
+		if(const auto point = locate(targets)) return point;
+		if(campaign_country)
+			if(const auto point = locate(alert_hits)) return point;
+		if(campaign_country) return locate(map_icon_hits);
+		return std::nullopt;
 	}
 	void cycle_focus(bool backwards) {
 		hit_regions choices = clock_hits;
@@ -7166,6 +9074,10 @@ void main() {
 	}
 	void scroll(int delta, int x, int y) {
 		if(PtInRect(&clock_bounds, {x, y})) return;
+		if(campaign_country && PtInRect(&message_log_rect, {x, y})) { // wheel up: older messages
+			message_log_scroll += delta > 0 ? 1 : -1;
+			return;
+		}
 		if(mapmode_list && PtInRect(&mapmode_list_bounds, {x, y})) {
 			mapmode_list_scroll += delta > 0 ? -1 : 1;
 			mapmode_list_dirty = true;
@@ -7238,7 +9150,7 @@ void main() {
 		} else glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 		glDisable(GL_BLEND);
 		glUniform1i(panel_alpha, 0);
-		if(!IsRectEmpty(&clock_bounds)) {
+		if(!IsRectEmpty(&clock_bounds) && campaign_country) {
 			if(clock_dirty) { const preview_clock_profile _p("ui: clock"); paint_clock(date, running, speed); }
 			glViewport(clock_bounds.left, height - clock_bounds.bottom,
 				clock_bounds.right - clock_bounds.left, clock_bounds.bottom - clock_bounds.top);

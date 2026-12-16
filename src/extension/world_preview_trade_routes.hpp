@@ -46,39 +46,57 @@ public:
 		return .5f * ((-t + 2.f * t2 - t3) * a + (2.f - 5.f * t2 + 3.f * t3) * b + (t + 4.f * t2 - 3.f * t3) * c + (t3 - t2) * d);
 	}
 
-	// Points are (x, EU4 height, map y from the top); heights from the top-down raw heightmap codes.
+	// A map position's height as EU4 lifts route points: heightmap code x 0.2, at least sea level (FUN_1413f6220).
+	static float lift_height(glm::vec2 p, std::span<const uint8_t> heights, unsigned width, unsigned height) {
+		if(heights.size() < size_t(width) * height || !width || !height) return sea_level;
+		const int w = int(width);
+		const int x = ((int(p.x + .5f) % w) + w) % w;
+		const int y = std::clamp(int(p.y + .5f), 0, int(height) - 1);
+		return std::max(float(heights[size_t(y) * width + x]) * height_scale, sea_level);
+	}
+	// A route's point list (FUN_1413f6220): points are (x, EU4 height, map y from the top); empty when unusable.
+	static std::vector<glm::vec3> route_points(preview_catalog::trade_route_curve const& route, std::span<const glm::vec2> node_positions,
+			std::span<const uint8_t> heights, unsigned width, unsigned height) {
+		std::vector<glm::vec3> points;
+		if(!width || !height || route.from >= node_positions.size() || route.to >= node_positions.size() || route.control.empty())
+			return points;
+		const auto start = node_positions[route.from], end = node_positions[route.to];
+		if(start.x < 0.f || end.x < 0.f) return points;
+		const auto lift = [&](glm::vec2 p) {
+			const int x = std::clamp(int(p.x + .5f), 0, int(width) - 1);
+			return glm::vec3(p.x, lift_height({float(x), p.y}, heights, width, height), p.y);
+		};
+		const auto push = [&](glm::vec3 p) {
+			if(!points.empty()) {
+				const float half = float(width / 2);
+				while(std::abs(points.back().x - p.x) > half) p.x += points.back().x - p.x >= 0.f ? float(width) : -float(width);
+			}
+			points.push_back(p);
+		};
+		// The guard points extend each end along its first control point; across the map's seam that point is a world-width
+		// away, so it is taken on the node's side first (otherwise the guard flings the curve across the whole map).
+		const auto beside = [&](glm::vec3 p, glm::vec3 anchor) {
+			const float half = float(width / 2);
+			while(std::abs(p.x - anchor.x) > half) p.x += anchor.x > p.x ? float(width) : -float(width);
+			return p;
+		};
+		const auto from = lift(start), to = lift(end);
+		const auto first = beside(lift(route.control.front()), from), last = beside(lift(route.control.back()), to);
+		push(from + guard_scale * (from - first));
+		push(from);
+		for(auto const& c : route.control) push(lift(c));
+		push(to);
+		push(to + guard_scale * (to - last));
+		return points;
+	}
+
 	static std::vector<vertex> build(std::span<const preview_catalog::trade_route_curve> routes, std::span<const glm::vec2> node_positions,
 			std::span<const uint8_t> heights, unsigned width, unsigned height) {
 		std::vector<vertex> mesh;
 		if(!width || !height) return mesh;
-		const auto lift = [&](glm::vec2 p) {
-			float h = sea_level;
-			if(heights.size() >= size_t(width) * height) {
-				const int x = std::clamp(int(p.x + .5f), 0, int(width) - 1);
-				const int y = std::clamp(int(p.y + .5f), 0, int(height) - 1);
-				h = std::max(float(heights[size_t(y) * width + x]) * height_scale, sea_level);
-			}
-			return glm::vec3(p.x, h, p.y);
-		};
 		for(auto const& route : routes) {
-			if(route.from >= node_positions.size() || route.to >= node_positions.size() || route.control.empty()) continue;
-			const auto start = node_positions[route.from], end = node_positions[route.to];
-			if(start.x < 0.f || end.x < 0.f) continue;
-			std::vector<glm::vec3> points;
-			const auto push = [&](glm::vec3 p) {
-				if(!points.empty()) {
-					const float half = float(width / 2);
-					while(std::abs(points.back().x - p.x) > half) p.x += points.back().x - p.x >= 0.f ? float(width) : -float(width);
-				}
-				points.push_back(p);
-			};
-			const auto first = lift(route.control.front()), last = lift(route.control.back());
-			const auto from = lift(start), to = lift(end);
-			push(from + guard_scale * (from - first));
-			push(from);
-			for(auto const& c : route.control) push(lift(c));
-			push(to);
-			push(to + guard_scale * (to - last));
+			const auto points = route_points(route, node_positions, heights, width, height);
+			if(points.empty()) continue;
 			const size_t first_vertex = mesh.size();
 			float travelled = 0.f;
 			glm::vec3 previous_side{};

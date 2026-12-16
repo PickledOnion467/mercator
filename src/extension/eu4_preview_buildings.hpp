@@ -54,7 +54,9 @@ inline bool preview_start_building(preview_catalog& catalog, uint16_t p, unsigne
 	const double cost = preview_building_cost(catalog, country, b, p);
 	if(c.military.treasury < cost) return false;
 	c.military.treasury -= cost;
-	c.military.expense_book[14] += cost;
+	// The ledger books a fort building (the fort flag +0x778, `influencing_fort`) as fort construction, slot 13, and
+	// every other building in slot 14 (the saves' expense tables: docs/EU4_AI_TRACE.md "Where the AI builds forts").
+	c.military.expense_book[catalog.building_defs[b].influencing_fort ? 13 : 14] += cost;
 	catalog.constructions.push_back({p, uint16_t(b), uint16_t(preview_building_months(catalog, country, b, p)), country});
 	return true;
 }
@@ -74,6 +76,7 @@ inline void preview_apply_building(preview_catalog& catalog, uint16_t p, preview
 	};
 	const double before = old_manpower();
 	if(p < catalog.province_local_tax.size()) catalog.province_local_tax[p] += value("local_tax_modifier");
+	if(p < catalog.province_local_manpower.size()) catalog.province_local_manpower[p] += value("local_manpower_modifier");
 	if(p < catalog.province_local_efficiency.size()) catalog.province_local_efficiency[p] += value("local_production_efficiency");
 	if(p < catalog.province_local_goods.size()) catalog.province_local_goods[p] += value("trade_goods_size_modifier");
 	if(p < catalog.province_raw_goods.size()) catalog.province_raw_goods[p] += catalog.manufactory_goods_factor * value("trade_goods_size");

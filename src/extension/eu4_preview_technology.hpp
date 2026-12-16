@@ -52,6 +52,44 @@ inline double preview_technology_cost(preview_catalog const& catalog, unsigned c
 	const auto terms = preview_technology_cost_multiplier(catalog, country, tree, year);
 	return terms.total > 0 ? std::floor(catalog.defines.get("NCountry.PS_ADVANCE_TECH", 600.0) * terms.total) : 0.0;
 }
+// The neighbour technology bonus (eu4.exe). FUN_14093ba00 builds, for each technology category (the list FUN_14009b240:
+// adm, dip, mil), the greatest number of levels another country is ahead (a byte per category, starting at 0) over
+// - every country in the game's country list (gamestate +0x1d08, no existence test) of the same technology group
+//   (+0x2448), and
+// - the countries listed by the capital province's +0x338 group (+0x20 list) of another technology group: not ported,
+//   since what that group is (a landmass-like object, compared for "same" in FUN_1402d2520) is not identified.
+// FUN_14093d130 (the country's modifier refresh) rebuilds it once two months have passed since it last did (its stamp
+// +0x6e2c). FUN_1409373e0 -> FUN_140936f40 then sets, in the country's neighbour-bonus modifier source (+0x3508), each
+// category's cost modifier (category +0x58: adm/dip/mil_tech_cost_modifier) to max(lead x NEIGHBOURBONUS,
+// NEIGHBOURBONUS_CAP), and yearly_corruption (0xb1) to NEIGHBOURBONUS_CORRUPTION when some lead is 2 or more, else 0.
+// Applied here as the change since the last time, like the other monthly modifier terms.
+inline void preview_neighbor_tech_month(preview_catalog& catalog) {
+	static constexpr std::array<char const*, 3> category{"adm_tech_cost_modifier", "dip_tech_cost_modifier", "mil_tech_cost_modifier"};
+	const double bonus = catalog.defines.get("NCountry.NEIGHBOURBONUS", -0.05);
+	const double cap = catalog.defines.get("NCountry.NEIGHBOURBONUS_CAP", -0.75);
+	const double corruption = catalog.defines.get("NCountry.NEIGHBOURBONUS_CORRUPTION", 0.0);
+	for(auto& c : catalog.countries) {
+		if(!c.owned) continue;
+		if(c.neighbor_tech_months >= 0 && ++c.neighbor_tech_months < 2) continue;
+		c.neighbor_tech_months = 0;
+		std::array<int, 3> lead{};
+		for(auto const& other : catalog.countries) {
+			if(&other == &c || other.technology_group_key != c.technology_group_key) continue;
+			for(size_t k = 0; k < 3; ++k) lead[k] = std::max(lead[k], int(other.tech[k]) - int(c.tech[k]));
+		}
+		bool lagging = false;
+		for(size_t k = 0; k < 3; ++k) {
+			c.neighbor_tech_lead[k] = uint8_t(std::min(lead[k], 255));
+			lagging = lagging || c.neighbor_tech_lead[k] > 1;
+			const double value = std::max(double(c.neighbor_tech_lead[k]) * bonus, cap);
+			if(value != c.neighbor_tech_applied[k]) c.start_modifiers[category[k]] += value - c.neighbor_tech_applied[k];
+			c.neighbor_tech_applied[k] = value;
+		}
+		const double yearly = lagging ? corruption : 0.0;
+		if(yearly != c.neighbor_corruption_applied) c.start_modifiers["yearly_corruption"] += yearly - c.neighbor_corruption_applied;
+		c.neighbor_corruption_applied = yearly;
+	}
+}
 // A country's land unit of a kind (0 infantry, 1 cavalry, 2 artillery) changes (eu4.exe FUN_140341fd0): its regiments of
 // that kind become the new unit, their morale at most NMilitary.UNIT_TYPE_CHANGE_MAX_MORALE (0.51: "Changing a unit type
 // will reduce morale to min(UNIT_TYPE_CHANGE_MAX_MORALE, current morale)"), and its queued regiments of the kind are

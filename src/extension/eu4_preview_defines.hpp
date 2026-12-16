@@ -1,7 +1,10 @@
 #pragma once
 // EU4 defines (common/defines.lua and the common/defines/ overrides) as a table; read through the mod overlay by
 // read_preview_defines (eu4_preview_definitions.hpp).
+#include <algorithm>
 #include <charconv>
+#include <cstdint>
+#include <cstring>
 #include <cctype>
 #include <cmath>
 #include <functional>
@@ -11,6 +14,39 @@
 #include <vector>
 
 namespace extension {
+// EU4 reads its logical operators in any case: vanilla writes `not = { ... }` 212 times and `or` 92 times besides NOT and
+// OR (FlavorGEO.txt's flavor_geo.1 trigger, which original EU4 fires on_startup). `op` is the upper-case name.
+inline bool preview_logic_key(std::string_view key, std::string_view op) {
+	if(key.size() != op.size()) return false;
+	for(size_t i = 0; i < key.size(); ++i)
+		if((key[i] >= 'a' && key[i] <= 'z' ? char(key[i] - 32) : key[i]) != op[i]) return false;
+	return true;
+}
+// String-keyed tables looked up with string_view keys, without building a string. preview_string_hash gives the same
+// values as std::hash<std::string> (the standard requires it), so a table keeps its buckets and iteration order;
+// preview_fast_hash reads only the length and up to 24 bytes, for tables that are never iterated where order matters.
+struct preview_string_hash {
+	using is_transparent = void;
+	size_t operator()(std::string_view key) const noexcept { return std::hash<std::string_view>{}(key); }
+};
+struct preview_fast_hash {
+	using is_transparent = void;
+	size_t operator()(std::string_view key) const noexcept {
+		const auto load = [&](size_t at) {
+			uint64_t v = 0;
+			std::memcpy(&v, key.data() + at, std::min<size_t>(8, key.size() - at));
+			return v;
+		};
+		constexpr uint64_t k = 0x9E3779B97F4A7C15ull;
+		uint64_t h = (uint64_t(key.size()) + 1) * k;
+		if(!key.empty()) h = (h ^ load(0)) * k;
+		if(key.size() > 8) h = (h ^ load(key.size() - 8)) * k;
+		if(key.size() > 16) h = (h ^ load(key.size() / 2 - 4)) * k;
+		h ^= h >> 32;
+		h *= 0xff51afd7ed558ccdull;
+		return size_t(h ^ (h >> 29));
+	}
+};
 // The game's defines, as eu4.exe reads them: common/defines.lua (`NDefines = { NAI = { NAME = value, ... }, ... }`),
 // then every file of common/defines/ (`NDefines.NAI.NAME = value` overrides) in the data files' layer order (the SDK's
 // DataFiles::list: base game first, each mod after it in load order, replace_path and same-name files honoured; within a
@@ -19,10 +55,7 @@ namespace extension {
 // are kept. Callers pass the base game's value as the fallback for a define the files do not hold.
 struct preview_defines {
 	// Looked up with string_view keys without building a string (the AI reads defines inside its loops).
-	struct key_hash {
-		using is_transparent = void;
-		size_t operator()(std::string_view key) const noexcept { return std::hash<std::string_view>{}(key); }
-	};
+	using key_hash = preview_fast_hash;
 	std::unordered_map<std::string, double, key_hash, std::equal_to<>> values;
 	double get(std::string_view key, double fallback) const {
 		const auto found = values.find(key);

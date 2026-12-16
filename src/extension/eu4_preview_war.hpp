@@ -392,6 +392,51 @@ inline bool preview_ai_debase(preview_catalog& catalog, unsigned country, int to
 	c.military.treasury += preview_loan_size(catalog, country);
 	c.corruption = std::min(100.0, c.corruption + 2.0);
 	c.last_debase = today;
+	c.debase_months += catalog.defines.get_int("NEconomy.DEBASE_MONTHS_PER_CHARGE", 12);
+	return true;
+}
+// The player's debase_currency (the economy view's button; FUN_1405d4900, the command's count 1, or the most with Shift).
+//  - Stored charges: (DEBASE_MAX_STORED_MONTHS - debase_months) / DEBASE_MONTHS_PER_CHARGE. Recharging is a month off
+//    debase_months each month (preview_advance_military_month; the rate from DEBASE_CURRENCY_EXPLAIN, "takes $MONTHS$
+//    months to recharge", inferred).
+//  - Allowed (FUN_14033e360) with a whole charge stored and corruption at most DEBASE_MAX_CORRUPTION.
+//  - At most (FUN_1403f6e60) ceil((DEBASE_MAX_CORRUPTION - corruption) / DEBASE_ADDED_CORRUPTION) + 1 charges, and the
+//    stored ones.
+//  - n charges give n x the whole loan size in ducats (+0xe3c x 6, truncated; income kind 9 as loans, FUN_140338540)
+//    and n x DEBASE_ADDED_CORRUPTION corruption (clamped to 0..100), and use n charges.
+// Not ported: the multiplayer nation-ruining rule's block (FUN_1403ed490) and a modifier 0x346b term (FUN_1402a0a20).
+inline int preview_debase_charges(preview_catalog const& catalog, preview_country const& c) {
+	const int per = std::max(1, catalog.defines.get_int("NEconomy.DEBASE_MONTHS_PER_CHARGE", 12));
+	return std::max(0, catalog.defines.get_int("NEconomy.DEBASE_MAX_STORED_MONTHS", 60) - c.debase_months) / per;
+}
+inline bool preview_can_debase(preview_catalog const& catalog, preview_country const& c) {
+	return preview_debase_charges(catalog, c) >= 1 && c.corruption <= catalog.defines.get("NEconomy.DEBASE_MAX_CORRUPTION", 90.0);
+}
+inline int preview_debase_most(preview_catalog const& catalog, preview_country const& c) {
+	const long long room = std::llround((catalog.defines.get("NEconomy.DEBASE_MAX_CORRUPTION", 90.0) - c.corruption) * 1000.0);
+	const long long added = std::llround(catalog.defines.get("NEconomy.DEBASE_ADDED_CORRUPTION", 2.0) * 1000.0);
+	int most = -1;
+	if(added != 0) {
+		const long long q = room * 1000 / added;
+		most = int(q / 1000) + (q % 1000 != 0 && q > 0 ? 1 : 0);
+	}
+	return std::min(most + 1, preview_debase_charges(catalog, c));
+}
+inline double preview_debase_amount(preview_catalog const& catalog, unsigned country) {
+	return std::floor(preview_loan_size(catalog, country));
+}
+inline bool preview_debase_currency(preview_catalog& catalog, unsigned country, int requested) {
+	if(!country || country >= catalog.countries.size()) return false;
+	auto& c = catalog.countries[country];
+	if(!preview_can_debase(catalog, c)) return false;
+	const int n = std::min(requested, preview_debase_most(catalog, c));
+	if(n <= 0) return false;
+	const double amount = preview_debase_amount(catalog, country) * n;
+	c.military.treasury += amount;
+	c.military.income_book[9] += amount;
+	c.corruption = std::clamp(c.corruption + n * catalog.defines.get("NEconomy.DEBASE_ADDED_CORRUPTION", 2.0), 0.0, 100.0);
+	c.debase_months += n * catalog.defines.get_int("NEconomy.DEBASE_MONTHS_PER_CHARGE", 12);
+	c.last_debase = int(catalog.today);
 	return true;
 }
 // GoBankrupt (eu4.exe FUN_14033b770): the date is kept (+0xe00), the `bankruptcy` static modifier is added (FUN_140337a40
@@ -401,6 +446,17 @@ inline bool preview_ai_debase(preview_catalog& catalog, unsigned country, int to
 // buildings of the last BANKRUPTCY_BUILDING_DESTRUCTION_THRESHOLD years destroyed, BANKRUPTCY_PROVINCE_DEVASTATION_GAIN
 // devastation, and the units disbanded; when the last bankruptcy is over 5 years old, +0xbd4 also loses a quarter
 // (not identified).
+// Whether the player may declare bankruptcy (the economy view's go_bankrupt button; FUN_14033b600): not within
+// NEconomy.BANKRUPTCY_DURATION years of the last one (+0xe00; VOLUNTEER_BANKRUPT_IN_BANKRUPT) and with a loan (+0xdf8;
+// VOLUNTEER_BANKRUPT_NO_LOANS). Returns the refusal key, or VOLUNTEER_BANKRUPT when allowed. A scripted trigger it also
+// evaluates (FUN_140acd3a0 +0x88, not identified) is taken as passing.
+inline std::string_view preview_bankruptcy_check(preview_catalog const& catalog, unsigned country) {
+	auto const& c = catalog.countries[country];
+	if(c.last_bankruptcy != INT_MIN && !(c.last_bankruptcy + catalog.defines.get_int("NEconomy.BANKRUPTCY_DURATION", 5) * 365 < int(catalog.today)))
+		return "VOLUNTEER_BANKRUPT_IN_BANKRUPT";
+	if(c.military.loans.empty()) return "VOLUNTEER_BANKRUPT_NO_LOANS";
+	return "VOLUNTEER_BANKRUPT";
+}
 inline void preview_go_bankrupt(preview_catalog& catalog, unsigned country) {
 	auto& c = catalog.countries[country];
 	c.last_bankruptcy = int(catalog.today);
@@ -431,7 +487,7 @@ inline void preview_advance_loans(preview_catalog& catalog) {
 		// least 1); _VASSAL (0.5) for a subject (eu4.exe also needs the subject's AI personality +0x11b unset and the
 		// overlord's government attribute FUN_1407ae260 not to hold; not identified, so every subject takes 0.5).
 		// Mercator's regular income: tax, production, gold and trade (the slots it books).
-		if(id != catalog.player && c.military.loans.size() > 4 && (c.last_bankruptcy == INT_MIN || int(catalog.today) - c.last_bankruptcy >= catalog.defines.get_int("NEconomy.BANKRUPTCY_DURATION", 5) * 365)) {
+		if(!preview_human(catalog, id, catalog.player) && c.military.loans.size() > 4 && (c.last_bankruptcy == INT_MIN || int(catalog.today) - c.last_bankruptcy >= catalog.defines.get_int("NEconomy.BANKRUPTCY_DURATION", 5) * 365)) {
 			const double trade = id < catalog.country_trade_income.size() ? catalog.country_trade_income[id] : 0.0;
 			const double income = std::max(1.0, c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold + trade);
 			const double acceptable = c.overlord ? catalog.defines.get("NAI.ACCEPTABLE_FRACTION_OF_INTEREST_PAYMENTS_VASSAL", 0.5) :
@@ -698,7 +754,32 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 		for(auto const& [who, amount] : gained)
 			catalog.countries[who].revanchism = std::clamp(catalog.countries[who].revanchism + amount, 0.0, 100.0);
 	}
-	for(const auto p : taken) { catalog.owners[p] = winner; catalog.controllers[p] = winner; }
+	// Conquest autonomy (the province's SetOwner FUN_140a020f0, with the conquest flags a peace cession passes,
+	// peacetreatyimplementation.cpp:824/856): local autonomy rises to NEconomy.AUTONOMY_AT_CONQUEST (50), or
+	// AUTONOMY_AT_CONQUEST_CLAIM (40) with the new owner's claim, AUTONOMY_AT_CONQUEST_CORE (0) with its core; never lowered
+	// (FUN_140a1a630 adds the difference). Manpower and sailors, computed with (1 - autonomy), are rescaled as
+	// add_local_autonomy does.
+	for(const auto p : taken) {
+		auto& profile = catalog.province_profiles[p];
+		const bool core = std::ranges::find(profile.core_countries, winner) != profile.core_countries.end();
+		const bool claim = std::ranges::find(profile.claim_countries, winner) != profile.claim_countries.end();
+		const double target = core ? catalog.defines.get("NEconomy.AUTONOMY_AT_CONQUEST_CORE", 0.0) :
+			claim ? catalog.defines.get("NEconomy.AUTONOMY_AT_CONQUEST_CLAIM", 40.0) : catalog.defines.get("NEconomy.AUTONOMY_AT_CONQUEST", 50.0);
+		const double before = profile.local_autonomy;
+		if(before >= target) continue;
+		profile.local_autonomy = std::clamp(target, 0.0, 100.0);
+		if(before < 100.0) {
+			const double ratio = (100.0 - profile.local_autonomy) / (100.0 - before);
+			if(p < catalog.province_manpower.size()) catalog.province_manpower[p] *= ratio;
+			if(p < catalog.province_sailors.size()) catalog.province_sailors[p] *= ratio;
+		}
+	}
+	{
+		std::vector<unsigned> ceders;
+		for(const auto p : taken) if(std::ranges::find(ceders, catalog.owners[p]) == ceders.end()) ceders.push_back(catalog.owners[p]);
+		for(const auto p : taken) { catalog.owners[p] = winner; catalog.controllers[p] = winner; }
+		for(const auto ceder : ceders) preview_drop_stale_states(catalog, ceder);
+	}
 	for(const auto t : terms.vassals)
 		if(t < catalog.countries.size() && catalog.countries[t].owned && !catalog.countries[t].overlord) {
 			const auto& types = catalog.subject_types;
@@ -719,6 +800,17 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 		if(ours_held || theirs_held) { catalog.controllers[p] = catalog.owners[p]; taken.push_back(uint16_t(p)); }
 	}
 	catalog.wars.erase(catalog.wars.begin() + std::ptrdiff_t(war_index));
+	// Sieges between countries no longer at war end with the peace (the next day's siege pass would only lift them after
+	// the day's earlier steps had read them; Harbor #232: PRM's siege of 1077, ceded to KAZ, outlived the peace).
+	std::erase_if(catalog.sieges, [&](auto const& s) {
+		const unsigned holder = s.province < catalog.controllers.size() ? catalog.controllers[s.province] : 0u;
+		if(!holder || !s.besieger || holder == s.besieger) return true;
+		return !std::ranges::any_of(catalog.wars, [&](auto const& w) {
+			const bool a_att = std::ranges::find(w.attackers, s.besieger) != w.attackers.end(), a_def = std::ranges::find(w.defenders, s.besieger) != w.defenders.end();
+			const bool b_att = std::ranges::find(w.attackers, holder) != w.attackers.end(), b_def = std::ranges::find(w.defenders, holder) != w.defenders.end();
+			return (a_att && b_def) || (a_def && b_att);
+		});
+	});
 	return taken;
 }
 }

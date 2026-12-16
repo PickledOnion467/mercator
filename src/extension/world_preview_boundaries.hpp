@@ -1,9 +1,16 @@
 #pragma once
 #include <unordered_set>
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <execution>
+#include <future>
+#include <memory>
 
 #include <queue>
 #include <unordered_map>
 #include "world_preview_rivers.hpp"
+#include "world_preview_map_glsl.hpp"
 
 namespace extension {
 namespace {
@@ -162,14 +169,6 @@ public:
 		if(!defer_strips) flush_strips(owners);
 		return result;
 	}
-	void flush_strips(std::span<const unsigned> owners) {
-		if(ribbon_dirty && ribbon_vao) ribbon_vertices = upload_strips(ribbon_vbo, build_strips(owners, false, ribbon_half));
-		if(state_dirty && state_vao) state_vertices = upload_strips(state_vbo, build_strips(owners, true, state_half));
-		// EU4's kind 1, 6 and 7 strips follow the same changes (FUN_1412dd0c0 re-kinds every border).
-		if(ribbon_dirty || state_dirty)
-			for(const int set : {int(plain_strips), int(state_strips), int(occupied_strips)}) build_eu4_strips(set, owners);
-		ribbon_dirty = state_dirty = false;
-	}
 	bool ribbon_dirty = false, state_dirty = false;
 
 	size_t land_index_bytes() const {
@@ -180,6 +179,7 @@ public:
 	preview_river_material river_material;
 
 	void release() {
+		if(strip_job.valid()) strip_job.wait();
 		river_material.release();
 		glDeleteProgram(program);
 		glDeleteBuffers(1, &indirect);
@@ -211,6 +211,7 @@ public:
 			std::vector<unsigned> const& owners, std::vector<uint8_t> const& lakes,
 			unsigned first_water, std::vector<unsigned char> const* rivers, preview_lighting const& lighting,
 			std::vector<uint8_t> const* heightmap = nullptr, float sea_level = 94.7f) {
+		if(strip_job.valid()) strip_job.wait(); // a strip build reads the segments rebuilt here
 		if(width >= UINT16_MAX / 2 || height >= UINT16_MAX / 2)
 			throw std::runtime_error("Preview boundary coordinates exceed the supported raster size");
 		using batches = std::array<std::vector<segment>, kinds>;
@@ -619,8 +620,8 @@ public:
 			}
 			for(auto& batch : tiles)
 				if(batch.land.count) partition_land(batch, owners, std::span(lines[province_line]).subspan(batch.land.first));
-			ribbon_mesh = build_strips(owners, false, ribbon_half);
-			state_mesh = build_strips(owners, true, state_half);
+			ribbon_mesh = build_strips(owners, false, ribbon_half, 0, -1, province_controllers);
+			state_mesh = build_strips(owners, true, state_half, 0, -1, province_controllers);
 		}
 		std::partial_sum(province_tile_offsets.begin(), province_tile_offsets.end(), province_tile_offsets.begin());
 		auto next = province_tile_offsets;
@@ -718,6 +719,8 @@ uniform int river_pass;
 uniform bool use_river_material;
 uniform vec2 map_vertical_clip;
 uniform float river_taper; // texels from a source over which a river widens to full width (0: off)
+uniform sampler2D river_sea_height; // the relief's sea-height codes (R8), as the map shader's water reads them
+uniform bool river_sea_clip;
 out vec4 frag_color;
 void main() {
 	if(gl_FragCoord.y < map_vertical_clip.x || gl_FragCoord.y >= map_vertical_clip.y) discard;
@@ -744,6 +747,14 @@ void main() {
 		}
 	}
 	float coverage = 1.0 - smoothstep(max(0.0, width - 0.55), width + 0.55, distance_to_line);
+	// EU4's river meshes follow the terrain below the water plane (river.shader has no fade at the mouth), and
+	// rivers.bmp runs them a few texels out to sea, so the water hides their ends. Mercator strokes rivers over the
+	// finished map, so it fades them by the map's own water opacity at each fragment.
+	if(river_segment && river_sea_clip) {
+		vec2 at = mix(river_endpoints.xy, river_endpoints.zw, clamp(line_pos.x / max(line_length, .001), 0.0, 1.0));
+		coverage *= 1.0 - sea_surface_opacity(textureLod(river_sea_height, at / map_size, 0.0).r * 255.0);
+		if(coverage <= .001) discard;
+	}
 	// River pass 1 draws only fully covered pixels and marks them in the stencil; pass 2 adds the antialiased
 	// fringe outside them. Each covered pixel is blended once, so segment joints do not darken into beads.
 	if(river_pass == 1 && coverage < .999) discard;
@@ -762,7 +773,7 @@ void main() {
 }
 )GLSL";
 		program = ogl::create_program(std::string(preview_camera_glsl) + relief_glsl + preview_contour_raster_glsl + vertex,
-			std::string(preview_lighting_glsl) + preview_river_glsl + fragment);
+			std::string(preview_lighting_glsl) + preview_sea_opacity_glsl + preview_river_glsl + fragment);
 		{
 			constexpr char ribbon_vertex_glsl[] = R"GLSL(
 layout(location=0) in vec4 point_uv;
@@ -1013,27 +1024,38 @@ void main() {
 		return GLsizei(mesh.size());
 	}
 	// The province's controller (its owner where none is recorded).
-	unsigned controller(unsigned id, std::span<const unsigned> owners) const {
-		return id < province_controllers.size() ? province_controllers[id] : owners[id];
+	static unsigned controller(unsigned id, std::span<const unsigned> owners, std::span<const unsigned> controllers) {
+		return id < controllers.size() ? controllers[id] : owners[id];
 	}
+	unsigned controller(unsigned id, std::span<const unsigned> owners) const { return controller(id, owners, province_controllers); }
 	// FUN_1412dbfc0: an edge whose sides differ in owner or controller is kind 7 when either side's controller is set
 	// (occupied), and kind 4/5 (the country ribbon) otherwise.
-	bool occupied_edge(segment const& edge, std::span<const unsigned> owners) const {
+	static bool occupied_edge(segment const& edge, std::span<const unsigned> owners, std::span<const unsigned> controllers) {
 		const auto [a, b] = edge.attributes;
 		if(std::max(a, b) >= owners.size()) return false;
-		if(owners[a] == owners[b] && controller(a, owners) == controller(b, owners)) return false;
-		const auto occupied = [&](unsigned id) { return owners[id] && controller(id, owners) != owners[id]; };
+		if(owners[a] == owners[b] && controller(a, owners, controllers) == controller(b, owners, controllers)) return false;
+		const auto occupied = [&](unsigned id) { return owners[id] && controller(id, owners, controllers) != owners[id]; };
 		return occupied(a) || occupied(b);
 	}
-	bool state_edge(segment const& edge, std::span<const unsigned> owners) const {
+	bool occupied_edge(segment const& edge, std::span<const unsigned> owners) const { return occupied_edge(edge, owners, province_controllers); }
+	// Whether occupied edges get their own kind (7, border7.dds: the toothed strip). Off: the owner reports base EU4 draws
+	// no teeth on occupied provinces (2026-12-16, Girona under occupation), so they keep their plain or country edge and
+	// the occupation shows by its stripes alone. Which texture eu4.exe binds for pass 7 (FUN_1412d9b70 builds the names
+	// from "map/terrain/border") is not traced.
+	bool toothed_occupation = false;
+	bool occupied_kind(segment const& edge, std::span<const unsigned> owners, std::span<const unsigned> controllers) const {
+		return toothed_occupation && occupied_edge(edge, owners, controllers);
+	}
+	bool state_edge(segment const& edge, std::span<const unsigned> owners, std::span<const unsigned> controllers) const {
 		const auto [a, b] = edge.attributes;
 		if(std::max(a, b) >= province_areas.size() || !owners[a] || owners[a] != owners[b]) return false;
-		if(occupied_edge(edge, owners)) return false;
+		if(occupied_kind(edge, owners, controllers)) return false;
 		return province_areas[a] && province_areas[b] && province_areas[a] != province_areas[b];
 	}
+	bool state_edge(segment const& edge, std::span<const unsigned> owners) const { return state_edge(edge, owners, province_controllers); }
 	// eu4_set: the strips run along one of EU4's untinted border kinds instead (see eu4_strip_set).
-	std::vector<ribbon_vertex> build_strips(std::span<const unsigned> owners, bool state, float half, uint16_t selection = 0,
-			int eu4_set = -1) const {
+	std::vector<ribbon_vertex> build_strips(std::span<const unsigned> owners, bool state, float half, uint16_t selection,
+			int eu4_set, std::span<const unsigned> controllers) const {
 		const bool sea_zones = eu4_set == sea_strips;
 		std::vector<ribbon_vertex> mesh;
 		const auto key = [](point p) { return (uint32_t(p.x) << 16) | p.y; };
@@ -1044,7 +1066,7 @@ void main() {
 		const auto edge_key = [](uint32_t a, uint32_t b) { return a < b ? (uint64_t(a) << 32) | b : (uint64_t(b) << 32) | a; };
 		const auto wanted = [&](segment const& edge) {
 			if(selection) return edge.attributes[0] == selection || edge.attributes[1] == selection;
-			return state ? state_edge(edge, owners) : international(edge, owners) && !occupied_edge(edge, owners);
+			return state ? state_edge(edge, owners, controllers) : international(edge, owners) && !occupied_kind(edge, owners, controllers);
 		};
 		for(auto const& edge : selection ? std::span(shore_segments) : std::span<const segment>()) {
 			if(!wanted(edge) || key(edge.a) == key(edge.b)) continue;
@@ -1061,11 +1083,11 @@ void main() {
 		}
 		for(auto const& edge : sea_zones ? std::span(sea_segments) : std::span(land_segments)) {
 			if(eu4_set == plain_strips) {
-				if(international(edge, owners) || state_edge(edge, owners) || occupied_edge(edge, owners)) continue;
+				if(international(edge, owners) || state_edge(edge, owners, controllers) || occupied_kind(edge, owners, controllers)) continue;
 			} else if(eu4_set == occupied_strips) {
-				if(!occupied_edge(edge, owners)) continue;
+				if(!occupied_kind(edge, owners, controllers)) continue;
 			} else if(eu4_set == state_strips) {
-				if(!state_edge(edge, owners)) continue;
+				if(!state_edge(edge, owners, controllers)) continue;
 			} else if(!sea_zones && !wanted(edge)) continue;
 			if(key(edge.a) == key(edge.b)) continue;
 			next[key(edge.a)].push_back(key(edge.b));
@@ -1169,6 +1191,10 @@ void main() {
 public:
 	std::vector<uint16_t> province_areas; // EU4 area per compact province (0 for none), for state borders; set before initialize
 	bool ribbon_available = false; // EU4's border textures loaded (the map pass binds them)
+	// EU4's main menu: province lines, shores, rivers and straits only; no country ribbon, state, occupation or sea lines.
+	bool province_lines_only = false;
+	static constexpr GLint sea_height_unit = 40;
+	GLuint sea_height_texture = 0; // the relief's sea heights: river ends fade under the water (0: no fade)
 	// EU4's untinted border kinds, each a strip set with its own texture pair. FUN_1412dd0c0 gives every border a kind
 	// once (FUN_1412dbfc0) and FUN_1412ddf00 draws pass i with border{i}; passes 4, 5 and 7 are tinted, these are not:
 	//   sea_strips   kind 0, border0: both sides sea;
@@ -1185,7 +1211,7 @@ public:
 	void build_eu4_strips(int set, std::span<const unsigned> owners) {
 		auto& strips = eu4_strips[set];
 		strips.vertices = strips.material[0] && strips.material[1] && strips.vao
-			? upload_strips(strips.vbo, build_strips(owners, false, eu4_half, 0, set)) : 0;
+			? upload_strips(strips.vbo, build_strips(owners, false, eu4_half, 0, set, province_controllers)) : 0;
 	}
 	// Sets the texture pairs (diffuse, data) and half width after initialize, and builds the strips.
 	void set_eu4_borders(std::array<std::array<GLuint, 2>, eu4_strip_sets> const& materials, float half) {
@@ -1194,6 +1220,69 @@ public:
 			eu4_strips[set].material = materials[set];
 			build_eu4_strips(set, selection_owners);
 		}
+	}
+	// The ribbon, the state strips and EU4's kind 1, 6 and 7 strips (FUN_1412dd0c0 re-kinds every border) are each
+	// rebuilt whole after an owner or controller change. A build reads its own copy of the owners and controllers and
+	// the segments (fixed after initialize), so its five strip sets are built side by side and, with async_strips, off
+	// the drawing thread: the frame keeps drawing the previous strips until the build is uploaded (collect_strips).
+	struct strip_build {
+		std::vector<unsigned> owners, controllers;
+		std::array<bool, 5> wanted{};
+		bool rebuild = false;
+		std::array<std::vector<ribbon_vertex>, 5> built;
+	};
+	static constexpr std::array<int, 3> strip_build_eu4_sets{int(plain_strips), int(state_strips), int(occupied_strips)};
+	std::future<std::unique_ptr<strip_build>> strip_job;
+	bool async_strips = false; // set by the interface while the simulation runs on its own thread
+	void run_strip_build(strip_build& b) const {
+		std::array<size_t, 5> jobs{0, 1, 2, 3, 4};
+		std::for_each(std::execution::par, jobs.begin(), jobs.end(), [&](size_t job) {
+			if(!b.wanted[job]) return;
+			if(job == 0) b.built[job] = build_strips(b.owners, false, ribbon_half, 0, -1, b.controllers);
+			else if(job == 1) b.built[job] = build_strips(b.owners, true, state_half, 0, -1, b.controllers);
+			else b.built[job] = build_strips(b.owners, false, eu4_half, 0, strip_build_eu4_sets[job - 2], b.controllers);
+		});
+	}
+	void upload_strip_build(strip_build const& b) {
+		if(b.wanted[0]) ribbon_vertices = upload_strips(ribbon_vbo, b.built[0]);
+		if(b.wanted[1]) state_vertices = upload_strips(state_vbo, b.built[1]);
+		if(b.rebuild)
+			for(size_t i = 0; i < strip_build_eu4_sets.size(); ++i) {
+				auto& strips = eu4_strips[strip_build_eu4_sets[i]];
+				strips.vertices = b.wanted[2 + i] ? upload_strips(strips.vbo, b.built[2 + i]) : 0;
+			}
+	}
+	// Uploads a finished background build; wait: also one still running.
+	void collect_strips(bool wait) {
+		if(!strip_job.valid()) return;
+		if(!wait && strip_job.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+		const auto b = strip_job.get();
+		upload_strip_build(*b);
+	}
+	void flush_strips(std::span<const unsigned> owners) {
+		collect_strips(!async_strips);
+		if(!ribbon_dirty && !state_dirty) return;
+		// One build at a time: with one still running the flags stay set, and the next flush builds the newest owners.
+		if(strip_job.valid()) return;
+		auto b = std::make_unique<strip_build>();
+		b->rebuild = true;
+		b->wanted = {ribbon_dirty && ribbon_vao != 0, state_dirty && state_vao != 0};
+		for(size_t i = 0; i < strip_build_eu4_sets.size(); ++i) {
+			auto const& strips = eu4_strips[strip_build_eu4_sets[i]];
+			b->wanted[2 + i] = strips.material[0] && strips.material[1] && strips.vao;
+		}
+		b->owners.assign(owners.begin(), owners.end());
+		b->controllers = province_controllers;
+		ribbon_dirty = state_dirty = false;
+		if(!async_strips) {
+			run_strip_build(*b);
+			upload_strip_build(*b);
+			return;
+		}
+		strip_job = std::async(std::launch::async, [this, b = std::move(b)]() mutable {
+			run_strip_build(*b);
+			return std::move(b);
+		});
 	}
 	bool eu4_strips_drawn(int set) const { return eu4_strips[set].vertices != 0; }
 	// Each province's controller (compact ids), and the controller colour the occupied strips are tinted with.
@@ -1357,12 +1446,18 @@ public:
 			// Where EU4's ribbon is drawn it is the country border at every zoom; the plain stroke would double it.
 			if(i == nation_line && ribbon_vertices && ribbon_available) ink.a = 0.f;
 			// EU4's border0 and border1 strips draw these lines; the fitted strokes would double them.
-			if(i == sea && eu4_strips_drawn(sea_strips)) ink.a = 0.f;
+			if(i == sea && (eu4_strips_drawn(sea_strips) || province_lines_only)) ink.a = 0.f;
 			if((i == province_line || i == coast || i == lake) && eu4_strips_drawn(plain_strips)) ink.a = 0.f;
 			if(ink.a < .01f && (river || (!selected && !country))) continue;
 			glUniform1i(shade_river_loc, river && river_lighting);
 			glUniform1i(river_segment_loc, river);
 			glUniform1i(use_river_material_loc, river && textured_river);
+			glUniform1i(glGetUniformLocation(program, "river_sea_clip"), river && sea_height_texture != 0);
+			if(river && sea_height_texture) {
+				glActiveTexture(GL_TEXTURE0 + sea_height_unit);
+				glBindTexture(GL_TEXTURE_2D, sea_height_texture);
+				glUniform1i(glGetUniformLocation(program, "river_sea_height"), sea_height_unit);
+			}
 			// Measured on the Manzanares's upper end by Segovia (about 22 px per texel): a line about 2-3 px wide for
 			// a little over a texel, widening to full width by about 3 texels.
 			static const float taper_texels = [] {
@@ -1483,7 +1578,7 @@ public:
 		};
 		// FUN_1412ddda0 draws passes 1 up to the last, then pass 0.
 		draw_eu4_strips(plain_strips);
-		if(state_vertices && borders && !eu4_strips_drawn(state_strips)) {
+		if(state_vertices && borders && !eu4_strips_drawn(state_strips) && !province_lines_only) {
 			// State borders fade in from 1 to 2 px per texel, where the band is still about a pixel wide.
 			const float strength = glm::smoothstep(1.f, 2.f, pose.pixels_per_texel);
 			if(strength > .01f) {
@@ -1507,7 +1602,7 @@ public:
 				glUseProgram(program);
 			}
 		}
-		if(ribbon_vertices && borders && ribbon_available) {
+		if(ribbon_vertices && borders && ribbon_available && !province_lines_only) {
 			// Country borders are EU4's ribbon at every zoom, as in EU4: it keeps its map-space width, so from a distance it
 			// narrows with the map and its mipmaps blend the bands, edges and centre into a thin owner-tinted line.
 			const float strength = 1.f;
@@ -1537,9 +1632,11 @@ public:
 				glUseProgram(program);
 			}
 		}
-		draw_eu4_strips(state_strips);
-		draw_eu4_strips(occupied_strips);
-		draw_eu4_strips(sea_strips);
+		if(!province_lines_only) {
+			draw_eu4_strips(state_strips);
+			draw_eu4_strips(occupied_strips);
+			draw_eu4_strips(sea_strips);
+		}
 		if(strait_count && borders) {
 			// Measured on EU4's Fyn-Sjaelland crossing at about 20.5 px per texel: 18 px dashes every 25.5 px, 14 px
 			// wide, a deep red at 0.8 opacity (the texture's alpha).
@@ -1563,7 +1660,7 @@ public:
 			glUniform1i(strait_loc, 0);
 		}
 		if(selection_vao && selected != selection_built) {
-			selection_vertices = selected ? upload_strips(selection_vbo, build_strips(selection_owners, false, selection_half, selected)) : 0;
+			selection_vertices = selected ? upload_strips(selection_vbo, build_strips(selection_owners, false, selection_half, selected, -1, province_controllers)) : 0;
 			selection_built = selected;
 		}
 		if(selection_program && selected && selection_vertices) {

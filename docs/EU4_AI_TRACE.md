@@ -224,6 +224,16 @@ The functions:
 ## Estate privileges (ai.cpp `FUN_1400a00e0`)
 
 **When it runs.** On the country's day of a 64-day cycle (days since year 0 mod 64 = country id mod 64), and on the days after while its flag (+0x3a) is set. Only countries with provinces.
+- Days since year 0: the date's hours less 43800000, / 24 (FUN_1400cfd70 year x 365 + FUN_1400cfe10 day of year).
+- The cycle day sets the flag. A pass that grants nothing, revokes nothing and finds no interaction above
+  ESTATE_INTERACTION_THRESHOLD (DAT_14233db24) clears it. One that does leaves it set, so the country runs again the
+  next day. Each pass makes at most one grant and one revoke.
+- The flag is taken to start set (inferred, not traced). By 1444.11.15 nearly every AI in the saves holds three
+  privileges granted on consecutive days, which a pass every 64 days could not give.
+- Mercator (`preview_ai_estate_pass`, daily, 2026-12-15) replaces the monthly six-round privilege pass and the daily
+  interactions. Against France1445_02_02 at 83 days, privileges and land seizures are unchanged (1682 privileges
+  matched; seizures 493 of 495). Countries close to the save: stability 503 -> 517, legitimacy 586 -> 588, treasury
+  363 -> 356, prestige 554 -> 545. 1100 days took 84.7 s before and 71.1 s after.
 
 **Granting.**
 - For each estate (country +0x21b0, stride 0xa8) and each privilege of its type (estate type +0x528), the privilege's conditions are tested (+0x590, vtable +0x30).
@@ -1853,6 +1863,25 @@ went from 151 to 1,535 and feasible ones from 35 to 210.
 | m3 (core fixed, war without CB) | 164 / 218 / 142 / 89 | 219 / 330 / 201 / 161 | 60 / 84 / 33 / 20 | 472 | |
 | m5 (claim fixed, CB required) | 160 / 240 / 148 / 105 | 199 / 340 / 270 / 218 | 45 / 87 / 36 / 13 | 490 | 317 |
 | m6 (+ war exits, treasury factor, deal builder) | 171 / 210 / 149 / 71 | 157 / 189 / 157 / 84 | 51 / 72 / 50 / 6 | 487 | 393 |
+| aiwar_game5 (2026-12-14, 00f955a) | 70 / 70 / 39 / 20 | 71 / 103 / 62 / 61 | 32 / 71 / 25 / 5 | 534 | 443 |
+
+**aiwar_game5 (2026-12-14).** The same campaign on build 00f955a with `MERCATOR_WAR_LOG` and `MERCATOR_AI_WAR_DEBUG`
+(`D:/mercator_runs/aiwar_game5`). Countries follow the EU4 study until about 1465 (EU4 / Mercator: 637 / 629 in 1450,
+566 / 561 in 1460), then stall (494 / 532 in 1477). Wars started per year after 1465 are 1 - 4 (EU4 3 - 6). The
+decision stages, per six years from 1444 to 1474:
+
+| Years | Rolled | Candidates | Feasible | Declared |
+|---|---|---|---|---|
+| 1444-1450 | 3,901 | 4,605 | 98 | 93 |
+| 1450-1456 | 3,665 | 4,581 | 42 | 39 |
+| 1456-1462 | 3,364 | 4,169 | 32 | 28 |
+| 1462-1468 | 3,307 | 4,545 | 21 | 22 |
+| 1468-1474 | 3,420 | 4,695 | 22 | 23 |
+
+Candidates do not fall; feasibility does. After 1466, 81 of 8,234 candidates are possible, and the median land share L
+is 0.26. Every feasible plan is declared, so the declaration gate is not the cause. Next: log the components of r for
+refused candidates (our side, their side with allies, the weak test) to see which term grows. The `morale 0.00` in
+the candidate lines is maximum morale x the maintenance slider, 0 in peace as FUN_1400b5700 sets it: not a fault.
 
 The EU4 study's own year table (study/eu4-years.txt) for 1475: 499 countries, 475 alliances, 9 active wars, treasury
 74k, development 20,184, 3,750 regiments; m6 1475: 487, 393, 47, 220k, 22,948, 4,299. Countries now follow EU4's
@@ -2622,6 +2651,17 @@ building it chose. Ported as `ai_saving` (both the default cycle and `MERCATOR_F
 
 **Loans, not subjects.** `FUN_14018e5f0`'s and the share halving's +0xde8 test is the loans list (`FUN_14033d690`
 counts it, `FUN_14011dc00` repays from it); the port had read it as subjects. Fixed in both cycles.
+
+**Loan repayment (ported 2026-12-14).** (`FUN_14011ba80`, one of the pool fund's requesters in `FUN_14011dc00`, every pass): one
+request per loan (country +0xde8, n = +0xdf8 loans), cost = the amount (+0x2c) plus the interest still due
+(`FUN_14086b4b0`: the months left to the due date, then `FUN_14086b690` = amount x months / 100 x interest / 12 in
+Q15 fixed point, at least 0), desire = REPAY_LOAN_BASE_AI_DESIRE (5) x n / cost. The
+queue `FUN_14011ee10` sorts every request of the pass by desire and pays from the highest while the cost fits a copy
+of the pool fund (+0x404), stopping at the first that does not. A building's desire is its value per ducat (+0xa60)
+x 100 (`141dc18c8`), so a chosen building normally comes first. Not ported: the gate (+0x710 == -1, or +0x289b clear
+and `FUN_140359e20(country, 1) == 0`; not identified, taken as passing) and the single request (command 0x28b3)
+made with 1000 loans or more. `preview_ai_loan_requests` / `preview_ai_pay_requests` in
+`src/extension/eu4_preview_ai_buildings.hpp`, tests in eu4_sim_tests.cpp.
 
 **Forts in the same choice.** The EU4 saves (1446 - 1455) show 1 - 5 new forts a year; every builder had at least half
 its allowance (round(development / 75) + 1) built already, as `FUN_1401174d0`'s count term requires (negative below

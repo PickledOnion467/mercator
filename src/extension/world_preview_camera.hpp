@@ -10,6 +10,7 @@ struct preview_camera_profile {
 	// against DRAW_TRADEROUTES_CUTOFF, or DRAW_TRADEROUTES_CUTOFF_TRADE_MAPMODE in the trade map mode. Each changes
 	// by the frame time, so a crossing fades over one second.
 	float routes_cutoff = 400.f, trade_routes_cutoff = 3000.f;
+	float trade_goods_speed = .02f, trade_goods_rotate_speed = .2f; // the trade boats' pace (FUN_14048c940 binds both)
 
 	static preview_camera_profile from_defines(std::string_view source) {
 		const auto value = [&](std::string_view key, float fallback) {
@@ -31,6 +32,8 @@ struct preview_camera_profile {
 				profile.minimum_height >= 1.f && profile.maximum_height <= 100000.f)) profile = preview_camera_profile{};
 		profile.routes_cutoff = value("DRAW_TRADEROUTES_CUTOFF", 400.f);
 		profile.trade_routes_cutoff = value("DRAW_TRADEROUTES_CUTOFF_TRADE_MAPMODE", 3000.f);
+		profile.trade_goods_speed = value("TRADE_GOODS_SPEED", .02f);
+		profile.trade_goods_rotate_speed = value("TRADE_GOODS_ROTATE_SPEED", .2f);
 		return profile;
 	}
 };

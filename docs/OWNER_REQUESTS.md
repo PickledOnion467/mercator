@@ -1,0 +1,50 @@
+# Owner requests
+
+The owner's direct requests, in the order given, so none is lost. `[x]` done and verified in a test or capture,
+`[~]` done but only partly verified or partly traced, `[ ]` open. Newest at the bottom.
+
+## 2026-12-16
+
+- [x] Diplomacy popups used the wrong shields (f0e6ccd)
+- [x] Desktop shortcut to start Mercator (574cf12, tools/play-mercator.ps1)
+- [ ] Military access mechanics (map mode done in 574cf12; passage rules, diplomatic actions, AI acceptance still open)
+- [x] Remove the white capital dots from every map mode (574cf12)
+- [x] Rivers enter the ocean as EU4's do (fade under the water)
+- [ ] Lobby world view: unit counters everywhere when zoomed out, and political colours missing after changing the start date
+- [~] Army/navy counters in the lobby: armies and navies are no longer shown before a country is played ("should not be loaded in the country select lobby")
+- [x] Flag shadows off by default
+- [x] Gold selection ring spins
+- [x] Units walk facing the way they go
+- [x] Order arrows for the selected army only, with the grow animation (rate traced: half a second)
+- [~] Arrow fill shows the day-by-day progress ahead of the army; arrow starts at the army and updates per province
+- [~] Smooth unit movement between provinces (the model walks to the new province at LAND_UNIT_MOVEMENT_SPEED)
+- [x] Escape only works menus in a campaign, never leaves the country
+- [x] Escape closes the army window before opening the menu
+- [x] Province names sit under the models
+- [x] Right-clicking water does not open the map mode list
+- [~] Lines across the map while panning (trade route and label wrap at the map seam fixed; not reproduced in a capture)
+- [x] Province click sound (player_province / click_enemyprovince)
+- [x] Move order sound was Vic2's old one (sound/*.asset: a repeated `file` keeps the last)
+- [x] Alerts open their screens when clicked (all alerts, per FUN_140e01070)
+- [x] Trees only in the terrain map mode
+- [~] Idle animations choppy (baked poses now blend into the next one)
+- [x] Clicking off an army clears its ring
+- [x] Dynasty map mode names dynasties, spanning bordering countries of one dynasty
+- [x] Diplomacy map mode follows the clicked nation (its cores, claims and relations)
+- [~] Great projects: investigate, then make them work (vanilla and mods, all from common/great_projects and defines)
+  - [x] The whole definition read from the files (every vanilla and mod project): tiers' costs, months, province / area /
+        region / country / conditional modifiers, triggers, on_upgraded
+  - [x] Area and region modifiers for the owner's provinces there; conditional modifiers (traced: FUN_14095dff0)
+  - [x] Upgrading: price and months with the upgrade modifiers, can_upgrade_trigger, tier rises, on_upgraded runs
+  - [x] add_great_project_tier effect (Chinese missions)
+  - [x] Synthetic mod project test (mercator_sim_overrides)
+  - [ ] Province window monument panel and its upgrade button
+  - [ ] Great projects map mode
+  - [ ] Building and moving projects (canals, moving monuments); AI upgrades
+  - [ ] Upgrades under way are not kept in saves yet (nor are building constructions)
+- [ ] Tiny trade ships face backwards and sit off the route line
+- [~] Armies fade when zoomed out: traced, EU4 removes unit counters past map-icon depth 0.995 (about 800 units from the eye; FUN_14132e300), models stay
+- [~] No toothed border on occupied provinces (border7 kind off; edges keep their ordinary kind)
+- [~] Rebel-held provinces show occupation stripes (REB colour 30 30 30; test added)
+- [~] Navies sail backwards (half turn now applied to ships as to land units)
+- [~] Arrow centre fill glides through each day (clock share of the day) instead of jumping daily

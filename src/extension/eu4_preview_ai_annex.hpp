@@ -82,6 +82,7 @@ inline std::vector<uint16_t> preview_complete_annexation(preview_catalog& catalo
 			if(p < catalog.controllers.size()) catalog.controllers[p] = overlord;
 			changed.push_back(uint16_t(p));
 		}
+	preview_drop_stale_states(catalog, subject);
 	auto& o = catalog.countries[overlord];
 	std::erase_if(o.subjects, [&](auto const& x) { return x.first == subject; });
 	auto& s = catalog.countries[subject];
@@ -118,13 +119,13 @@ inline std::vector<uint16_t> preview_ai_annex_month(preview_catalog& catalog, un
 	}
 	for(unsigned o = 1; o < catalog.countries.size(); ++o) {
 		auto& c = catalog.countries[o];
-		if(o == player || o == catalog.rolled_player || !c.owned) { c.annexing = 0; continue; }
+		if(preview_human(catalog, o, player) || o == catalog.rolled_player || !c.owned) { c.annexing = 0; c.annex_started = 0; continue; }
 		if(c.annexing) {
 			const unsigned s = c.annexing;
 			auto const& k = catalog.countries[s];
 			const int cost = preview_annex_cost(catalog, o, s) * 1000;
 			if(s >= catalog.countries.size() || k.overlord != o || !preview_can_annex_type(catalog, k.subject_type) || c.annex_progress < 0) {
-				c.annexing = 0; c.annex_progress = 0; continue;
+				c.annexing = 0; c.annex_progress = 0; c.annex_started = 0; continue;
 			}
 			const int p = preview_annex_progress(catalog, o, s);
 			if(p * 1000 > 100 && c.annex_progress < cost) {
@@ -137,7 +138,7 @@ inline std::vector<uint16_t> preview_ai_annex_month(preview_catalog& catalog, un
 				const auto out = preview_complete_annexation(catalog, o, s);
 				changed.insert(changed.end(), out.begin(), out.end());
 				if(debug) std::fprintf(stderr, "ai annex %s %s done cost %d\n", c.tag.c_str(), catalog.countries[s].tag.c_str(), cost / 1000);
-				c.annexing = 0; c.annex_progress = 0;
+				c.annexing = 0; c.annex_progress = 0; c.annex_started = 0;
 			}
 			continue;
 		}
@@ -155,7 +156,7 @@ inline std::vector<uint16_t> preview_ai_annex_month(preview_catalog& catalog, un
 			if(dev > best_dev) { best_dev = dev; best = s; }
 		}
 		if(best) {
-			c.annexing = best; c.annex_progress = 0;
+			c.annexing = best; c.annex_progress = 0; c.annex_started = catalog.today;
 			if(debug) std::fprintf(stderr, "ai annex %s %s start cost %d\n", c.tag.c_str(), catalog.countries[best].tag.c_str(), preview_annex_cost(catalog, o, best));
 		}
 	}

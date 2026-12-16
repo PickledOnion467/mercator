@@ -1,6 +1,7 @@
 #include "eu4_ui_parse.hpp"
 #include "eu4_preview_history.hpp"
 #include "eu4_preview_definitions.hpp"
+#include "eu4_preview_graphics_settings.hpp"
 #include "gui_bitmap_font.hpp"
 #include "gui_text_bindings.hpp"
 #include <iostream>
@@ -58,6 +59,47 @@ int main(int argc, char** argv) {
 		const auto hidden = original.find(toolbar, "hidden_card");
 		const auto hidden_child = original.find(hidden, "label");
 		expect(!positions[hidden_child - toolbar].visible, "Child visibility ignored the parent");
+		{
+			// Graphics settings: EU4's `shadows=yes/no`, default on, a run's MERCATOR_MODEL_SHADOWS override, a round trip.
+			std::istringstream none(""), off("# comment\nfoo = bar\nshadows = no\r\n"), bad("shadows=maybe\n");
+			expect(preview_read_graphics_settings(none).shadows && preview_read_graphics_settings(bad).shadows &&
+				!preview_read_graphics_settings(off).shadows, "Shadows setting not read");
+			preview_graphics_settings run; run.shadows = false;
+			preview_apply_graphics_override(run, "1");
+			expect(run.shadows && run.overridden, "MERCATOR_MODEL_SHADOWS=1 did not override");
+			preview_graphics_settings kept; kept.shadows = false;
+			preview_apply_graphics_override(kept, nullptr);
+			preview_apply_graphics_override(kept, "x");
+			expect(!kept.shadows && !kept.overridden, "An absent or unknown override changed the setting");
+			const auto file = std::filesystem::temp_directory_path() / "mercator_settings_test.txt";
+			preview_graphics_settings saved; saved.shadows = false;
+			saved.messages["MILALLACCEPT"] = {true, false, false, true, false};
+			expect(preview_write_graphics_settings(file, saved) && !preview_read_graphics_settings(file).shadows, "Settings did not round-trip");
+			const auto messages = preview_read_graphics_settings(file).messages;
+			expect(messages.size() == 1 && messages.at("MILALLACCEPT") == std::array<bool, 5>{true, false, false, true, false}, "Message settings did not round-trip");
+			std::istringstream broken("message.X=yes,maybe,no,no,no\nmessage.=yes,no,no,no,no\n");
+			expect(preview_read_graphics_settings(broken).messages.empty(), "A malformed message setting was read");
+			std::filesystem::remove(file);
+			expect(preview_read_graphics_settings(file).shadows, "A missing settings file did not keep the default");
+		}
+		{
+			// Button sounds: sound/*.asset names (a mod's file replacing the game's file of that name), no paths outside
+			// sound/, and a widget's clicksound, no_clicksound and mercator_default_clicksound.
+			std::unordered_map<std::string, preview_sound> base_sounds, mod_sounds; std::vector<std::string> sound_notes;
+			read_preview_sounds(vanilla, base_sounds, sound_notes);
+			read_preview_sounds(layered, mod_sounds, sound_notes);
+			expect(base_sounds.size() == 2 && base_sounds.at("click").path.filename() == "general_button_click.wav" &&
+				base_sounds.at("click").volume == 1.0 && base_sounds.at("ok_click").volume == 0.5 &&
+				!base_sounds.contains("escape"), "Sound assets not read");
+			expect(mod_sounds.at("click").path.filename() == "modded_click.wav" && mod_sounds.at("click").volume == 0.25 &&
+				!mod_sounds.contains("ok_click"), "A mod's sound file did not replace the game's file of the same name");
+			const auto gui = parse_preview_ui(script::parse("guiTypes = { windowType = { name = \"w\" mercator_default_clicksound = \"click\" "
+				"guiButtonType = { name = \"a\" clicksound = ok_click } guiButtonType = { name = \"b\" no_clicksound = yes } } }", "sounds.gui"));
+			const auto w = gui.find(0, "w");
+			const auto a = gui.find(w, "a"), b = gui.find(w, "b");
+			expect(w && a && b && gui.widgets[w].default_clicksound == "click" && gui.widgets[a].clicksound == "ok_click" &&
+				!gui.widgets[a].no_clicksound && gui.widgets[b].no_clicksound, "Button sound fields not parsed");
+		}
 		const auto base_art = read_ui_script(vanilla.resolve("interface/synthetic.gfx"));
 		const auto overlay_art = read_ui_script(layered.resolve("interface/synthetic.gfx"));
 		expect(base_art.source != overlay_art.source && overlay_art.scalar(2, "texturefile") == "gfx/interface/replacement.tga" &&
@@ -212,6 +254,12 @@ int main(int argc, char** argv) {
 			expect(with_modifiers.city && with_modifiers.modifiers == std::vector<std::string>{"estuary", "harbour"} &&
 				historical_province_record(modified, 15000101, buildings).modifiers == std::vector<std::string>{"harbour"},
 				"Permanent province modifiers or the city flag were not replayed");
+			// Event targets in province history, dated ones up to the start (Anbennar's holohana_target_* provinces).
+			const auto targeted = mercator::eu4::script::parse(
+				"save_global_event_target_as = forest_target 1444.1.1 = { save_event_target_as = dated_target } "
+				"1500.1.1 = { save_global_event_target_as = later_target }", "targets");
+			expect(historical_province_record(targeted, 14441111, buildings).event_targets == std::vector<std::string>{"forest_target", "dated_target"},
+				"Province history event targets were not read up to the start date");
 		}
 		{
 			// Installed rules: fort level and building slots derive from definitions, not from constants.
@@ -286,6 +334,13 @@ int main(int argc, char** argv) {
 			expect(country_history.reforms == std::vector<std::string>{"feudalism_reform"} &&
 				country_history.accepted_cultures == std::vector<std::string>{"gascon", "occitain"},
 				"Country history reforms or accepted cultures replayed incorrectly");
+			// Event targets in country history run with its effects, dated ones up to the start (Anbennar's R51
+			// raj_raja_global_target at 1444.1.1), before on_startup.
+			const auto targets_doc = mercator::eu4::script::parse(
+				"1444.1.1 = { save_global_event_target_as = raja_target } 1500.1.1 = { save_global_event_target_as = later_target }", "targets");
+			const auto country_targets = historical_country_record(targets_doc, 14441111);
+			expect(country_targets.effects.size() == 1 && targets_doc.nodes[country_targets.effects[0]].value == "raja_target",
+				"Country history event targets are not run as start effects");
 			std::vector<preview_subject_relation> subjects;
 			read_preview_subject_relations(mercator::eu4::script::parse(
 				"dependency = { subject_type = appanage first = FRA second = ORL start_date = 1444.1.1 end_date = 1532.8.3 } "
@@ -381,6 +436,22 @@ int main(int argc, char** argv) {
 				preview_evaluate_start_condition(estate_list[1].trigger, frank) == std::optional<bool>(false) &&
 				preview_evaluate_start_condition(estate_list[2].trigger, frank) == std::optional<bool>(false),
 				"Estate triggers evaluated incorrectly");
+			// History flags and modifiers (a mod's estate unlocked by add_country_modifier in the country history).
+			{
+				std::vector<preview_estate> modded;
+				read_preview_estates(mercator::eu4::script::parse(
+					"estate_tribes = { icon = 5 trigger = { OR = { has_country_modifier = enable_tribes has_country_flag = tribes_flag } } }", "estates"), modded);
+				auto ctx = frank;
+				ctx.country_flags = nullptr; ctx.country_modifiers = nullptr;
+				expect(!preview_evaluate_start_condition(modded[0].trigger, ctx), "without the history a country modifier stays undecided");
+				const std::vector<std::string> none, modifier{"enable_tribes"}, flag{"tribes_flag"};
+				ctx.country_flags = &none; ctx.country_modifiers = &none;
+				expect(preview_evaluate_start_condition(modded[0].trigger, ctx) == std::optional<bool>(false), "no history flag or modifier: the estate is absent");
+				ctx.country_modifiers = &modifier;
+				expect(preview_evaluate_start_condition(modded[0].trigger, ctx) == std::optional<bool>(true), "a history country modifier enables the estate");
+				ctx.country_modifiers = &none; ctx.country_flags = &flag;
+				expect(preview_evaluate_start_condition(modded[0].trigger, ctx) == std::optional<bool>(true), "a history country flag enables the estate");
+			}
 			const auto without = preview_select_missions(series, "FRA", {});
 			expect(without[0].size() == 1 && without[0][0]->key == "old_fra", "Mission series selection ignored a missing DLC");
 			// Generic series: the last loaded first, and only outside the span of rows already filled; a scripted trigger

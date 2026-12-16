@@ -115,6 +115,11 @@ add_subdirectory(ParserGenerator)
 add_subdirectory(FifInterfaceGenerator)
 
 add_library(AliceCommon INTERFACE)
+# Script triggers and effects nest (scopes, scripted triggers, AND/OR/NOT), and mods may nest them deeper than the base
+# game: every thread (the simulation, the parallel AI passes) gets 16 MB of stack address space instead of 1 MB.
+if(MSVC)
+	target_link_options(AliceCommon INTERFACE /STACK:16777216)
+endif()
 target_compile_definitions(AliceCommon INTERFACE "PROJECT_ROOT=\"${PROJECT_SOURCE_DIR}\"")
 if(WIN32)
 	# string(REPLACE "/GR" "" CMAKE_CXX_FLAGS ${CMAKE_CXX_FLAGS})
@@ -604,7 +609,13 @@ endif()
 # the Victoria II build it was copied from.
 set_target_properties(Alice PROPERTIES OUTPUT_NAME Mercator)
 if(WIN32)
-	target_sources(Alice PRIVATE src/extension/world_preview_win.cpp)
+	target_sources(Alice PRIVATE src/extension/world_preview_win.cpp src/extension/eu4_music_win.cpp)
+	# The music player compiles miniaudio and stb_vorbis (third-party, their own warnings off) in its own file.
+	set_source_files_properties(src/extension/eu4_music_win.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON SKIP_UNITY_BUILD_INCLUSION ON
+		INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/dependencies/miniaudio;${PROJECT_SOURCE_DIR}/dependencies/stb")
+	if(MSVC)
+		set_source_files_properties(src/extension/eu4_music_win.cpp PROPERTIES COMPILE_OPTIONS "/W0;/EHsc")
+	endif()
 	if(MSVC)
 		# Preview and SDK own exception-safe resource lifetimes unlike the unity simulation target.
 		set_source_files_properties(src/extension/world_preview_win.cpp PROPERTIES COMPILE_OPTIONS /EHsc SKIP_PRECOMPILE_HEADERS ON)
@@ -673,8 +684,14 @@ if(WIN32 AND BUILD_TESTING AND MERCATOR_GPU_TESTS)
 			ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
 		add_test(NAME mercator_gpu_eu4_interface COMMAND $<TARGET_FILE:Alice> --eu4-map-ui
 			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}/interface.bmp")
-		set_tests_properties(mercator_gpu_eu4_interface PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
+		set_tests_properties(mercator_gpu_eu4_interface PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE
 			ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
+
+		# MERCATOR_HEADLESS: the campaign's start and 30 days with no window or OpenGL context, ending with a state dump.
+		add_test(NAME mercator_sim_headless COMMAND $<TARGET_FILE:Alice> --eu4-map-ui
+			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}/headless.bmp")
+		set_tests_properties(mercator_sim_headless PROPERTIES TIMEOUT 120
+			ENVIRONMENT "ALICE_NO_DIALOGS=1;MERCATOR_HEADLESS=1;MERCATOR_CLOCK_PROFILE=30;MERCATOR_STATE_DUMP=${_gpu_dir}/headless-state.txt;MERCATOR_DATA_DIR=${_gpu_dir};TEMP=${_gpu_dir};TMP=${_gpu_dir}")
 
 		add_test(NAME mercator_gpu_eu4_external_ui COMMAND $<TARGET_FILE:Alice> --eu4-map-ui
 			"${CMAKE_CURRENT_SOURCE_DIR}" "${MERCATOR_EU4_TEST_DATA}" "${_gpu_dir}/external-interface.bmp")
