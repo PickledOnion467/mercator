@@ -100,6 +100,9 @@ inline preview_country_record historical_country_record(mercator::eu4::script::D
 					record.country_modifiers.push_back(document.nodes[child].value);
 		if(node.key == "add_prestige" || node.key == "add_army_tradition" || node.key == "change_estate_land_share" || node.key == "add_truce_with" ||
 				node.key == "set_country_flag" || node.key == "clr_country_flag" || node.key == "add_country_modifier" || node.key == "remove_country_modifier" ||
+				// Event targets (Anbennar's R51 raj_raja_global_target, R52 raj_vizier_global_target, P22 mangrove_leader):
+				// on_startup and the missions read them (Harbor #505).
+				node.key == "save_event_target_as" || node.key == "save_global_event_target_as" ||
 				(node.key == "if" && node.block) || (node.block && node.key.ends_with("_land_share_effect")) ||
 				// Area and region scopes (Aragon's 1443 catalonia_area = { add_local_autonomy = 90 }: the 1444 save has 91-92
 				// in Girona, Barcelona, Urgell, Rosello and Tarragona).
@@ -252,6 +255,9 @@ struct preview_province_record {
 	bool parliament = false, city = false, hre = false;
 	std::vector<std::string> discovered_by; // technology groups or tags (`discovered_by`) up to the start date
 	int native_size = 0, native_ferocity = 0, native_hostileness = 0; // natives of an uncolonised province (history)
+	// save_event_target_as / save_global_event_target_as names up to the start date, in history order (Anbennar's 20
+	// holohana_target_* provinces; set at import, before on_startup reads them).
+	std::vector<std::string> event_targets;
 };
 
 inline preview_province_record historical_province_record(mercator::eu4::script::Document const& document, uint32_t date,
@@ -303,6 +309,8 @@ inline preview_province_record historical_province_record(mercator::eu4::script:
 			record.native_ferocity = std::atoi(node.value.c_str());
 		} else if(node.key == "native_hostileness") {
 			record.native_hostileness = std::atoi(node.value.c_str());
+		} else if((node.key == "save_event_target_as" || node.key == "save_global_event_target_as") && !node.value.empty()) {
+			record.event_targets.push_back(node.value);
 		} else if(node.key == "seat_in_parliament" && (yes || no)) {
 			record.parliament = yes;
 		} else if(yes || no) {

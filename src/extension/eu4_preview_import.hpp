@@ -3641,6 +3641,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				};
 				const auto emperor_id = by_tag.contains(emperor) ? by_tag.at(emperor) : 0u;
 				if(emperor_id) catalog.countries[emperor_id].is_emperor = true;
+				// Event targets saved in province history (the province itself; country history's run with its effects).
+				for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+					const auto original = catalog.province_profiles[p].original_id;
+					if(original < province_records.size())
+						for(auto const& name : province_records[original].event_targets) catalog.event_targets[name] = {0u, uint16_t(p)};
+				}
 				double states = 0, free_cities = 0;
 				for(unsigned c = 1; c < catalog.countries.size(); ++c) {
 					auto const& country = catalog.countries[c];

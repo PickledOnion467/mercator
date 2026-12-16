@@ -249,6 +249,12 @@ int main(int argc, char** argv) {
 			expect(with_modifiers.city && with_modifiers.modifiers == std::vector<std::string>{"estuary", "harbour"} &&
 				historical_province_record(modified, 15000101, buildings).modifiers == std::vector<std::string>{"harbour"},
 				"Permanent province modifiers or the city flag were not replayed");
+			// Event targets in province history, dated ones up to the start (Anbennar's holohana_target_* provinces).
+			const auto targeted = mercator::eu4::script::parse(
+				"save_global_event_target_as = forest_target 1444.1.1 = { save_event_target_as = dated_target } "
+				"1500.1.1 = { save_global_event_target_as = later_target }", "targets");
+			expect(historical_province_record(targeted, 14441111, buildings).event_targets == std::vector<std::string>{"forest_target", "dated_target"},
+				"Province history event targets were not read up to the start date");
 		}
 		{
 			// Installed rules: fort level and building slots derive from definitions, not from constants.
@@ -323,6 +329,13 @@ int main(int argc, char** argv) {
 			expect(country_history.reforms == std::vector<std::string>{"feudalism_reform"} &&
 				country_history.accepted_cultures == std::vector<std::string>{"gascon", "occitain"},
 				"Country history reforms or accepted cultures replayed incorrectly");
+			// Event targets in country history run with its effects, dated ones up to the start (Anbennar's R51
+			// raj_raja_global_target at 1444.1.1), before on_startup.
+			const auto targets_doc = mercator::eu4::script::parse(
+				"1444.1.1 = { save_global_event_target_as = raja_target } 1500.1.1 = { save_global_event_target_as = later_target }", "targets");
+			const auto country_targets = historical_country_record(targets_doc, 14441111);
+			expect(country_targets.effects.size() == 1 && targets_doc.nodes[country_targets.effects[0]].value == "raja_target",
+				"Country history event targets are not run as start effects");
 			std::vector<preview_subject_relation> subjects;
 			read_preview_subject_relations(mercator::eu4::script::parse(
 				"dependency = { subject_type = appanage first = FRA second = ORL start_date = 1444.1.1 end_date = 1532.8.3 } "

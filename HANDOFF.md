@@ -79,6 +79,14 @@ Questions the owner hasn't answered yet:
 ## 3. State now
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
+- **History event targets; parallel missions; start-army placement trace (2026-12-15).**
+  - `save_event_target_as` / `save_global_event_target_as` in country history run with the start effects. Province
+    history ones go into `catalog.event_targets` at import. Both happen before on_startup. Anbennar has 24 such
+    declarations (Harbor #505/#506: R51/R52 Raj targets, P22, 20 holohana provinces); vanilla has none.
+  - AI mission readiness runs on all cores through `preview_parallel_picks`: missions took 3.9 s, now 2.0 s per 1100
+    days, with identical results.
+  - Start-army grouping and placement (FUN_1403763a0) is traced in docs/EU4_DECOMPILED_RULES.md, "Start army
+    composition and placement". It is not implemented: two province capacity fields and the +0x1548 list remain.
 - **Event auto-select, hidden events, self-targeted casus belli.**
   - Auto-select (traced): TriggerEvent FUN_1406f4f40 gives each event with options a deadline of the firing date +
     NGui.AUTO_SELECT_EVENT_MONTHS (4) months (FUN_140756f00, list at gamestate +0x1e98). Past the deadline the event
