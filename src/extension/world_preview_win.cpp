@@ -4117,6 +4117,21 @@ struct preview {
 		const auto c = t >= .5f ? blend(yellow, green, (t - .5f) * 2.f) : blend(red, yellow, t * 2.f);
 		return eu4_float_color(c.r, c.g, c.b);
 	}
+	// EU4's states and territories map mode (button GFX_mapmode_states_territories): case 0x23 of FUN_1412f0b40. The
+	// player's (FUN_140904a40) provinces: a state (province +0x2e0 set, FUN_1400987a0) in its capital's area (+0x28 ->
+	// +0x40, FUN_1400987c0, the area the peace texts name as STATE) 141fd5618 (0.2, 0.85, 0.2); another state that green
+	// scaled by 0.5 (FUN_1413065d0); a territory (no state, FUN_1400987b0) 141fd55a8 (0.85, 0.85, 0.2). All else grey 0.5.
+	uint32_t state_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		const unsigned player = frontend.playing_country();
+		if(!player || id >= catalog.owners.size() || catalog.owners[id] != player || id >= catalog.province_profiles.size() || player >= catalog.countries.size())
+			return eu4_float_color(0.5f, 0.5f, 0.5f);
+		auto const& area = catalog.province_profiles[id].area_key;
+		if(!catalog.states.contains(area + "|" + std::to_string(player))) return eu4_float_color(0.85f, 0.85f, 0.2f);
+		const auto capital = catalog.countries[player].capital;
+		const bool capital_area = capital && capital < catalog.province_profiles.size() && catalog.province_profiles[capital].area_key == area;
+		return capital_area ? eu4_float_color(0.2f, 0.85f, 0.2f) : eu4_float_color(0.1f, 0.425f, 0.1f);
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
@@ -4125,7 +4140,7 @@ struct preview {
 		if(data.synthetic || (map_mode != preview_map_mode::relations && map_mode != preview_map_mode::coalition &&
 			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty && map_mode != preview_map_mode::devastation &&
 			map_mode != preview_map_mode::local_autonomy && map_mode != preview_map_mode::fort_level && map_mode != preview_map_mode::unrest &&
-			map_mode != preview_map_mode::supply_limit)) return;
+			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4165,6 +4180,7 @@ struct preview {
 			if(map_mode == preview_map_mode::local_autonomy) { colors[id] = autonomy_color(id); continue; }
 			if(map_mode == preview_map_mode::fort_level) { colors[id] = fort_color(id); continue; }
 			if(map_mode == preview_map_mode::unrest) { colors[id] = unrest_color(id); continue; }
+			if(map_mode == preview_map_mode::states) { colors[id] = state_color(id); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
 			if(focus && coalition && id < stripes.size()) stripes[id] = coalition_stripe(id, focus);
@@ -10074,6 +10090,17 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									const int paris_supply = int(preview_supply_limit(cat, uint16_t(paris), unsigned(france)));
 									require(high > low && supply_palette[paris] == view.supply_color(float(paris_supply - low) / float(high - low)), "The supply limit map mode's colours are wrong");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-supply.bmp"));
+								}
+								// States and territories: Paris (the capital's state) bright green, England's provinces grey.
+								view.select_map_mode(preview_map_mode::states);
+								view.draw();
+								{
+									auto const& state_palette = cat.palettes[unsigned(preview_map_mode::states) - 2];
+									size_t english = 1;
+									while(english < cat.owners.size() && cat.owners[english] != unsigned(england)) ++english;
+									require(state_palette[paris] == view.eu4_float_color(0.2f, 0.85f, 0.2f) && state_palette[english] == view.eu4_float_color(0.5f, 0.5f, 0.5f),
+										"The states and territories map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-states.bmp"));
 								}
 								view.select_map_mode(preview_map_mode::political);
 								cat.province_devastation[*rouen] = saved_devastation;

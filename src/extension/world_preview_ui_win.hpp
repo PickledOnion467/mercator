@@ -416,7 +416,7 @@ public:
 		{32, "GFX_mapmode_rebeltypes", "MAPMODE_REBELTYPES", preview_map_mode::count},
 		{33, "GFX_mapmode_dynasty", "MAPMODE_DYNASTY", preview_map_mode::dynasty},
 		{34, "GFX_mapmode_loot", "MAPMODE_LOOT", preview_map_mode::count},
-		{35, "GFX_mapmode_states_territories", "MAPMODE_STATES_TERRITORIES", preview_map_mode::count},
+		{35, "GFX_mapmode_states_territories", "MAPMODE_STATES_TERRITORIES", preview_map_mode::states},
 		{36, "GFX_mapmode_states_edicts", "MAPMODE_STATES_EDICTS", preview_map_mode::count},
 		{52, "GFX_mapmode_federations", "MAPMODE_FEDERATIONS", preview_map_mode::count},
 		{53, "GFX_mapmode_rival", "MAPMODE_RIVALS", preview_map_mode::count},
