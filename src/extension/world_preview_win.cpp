@@ -2149,6 +2149,17 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::war_icon:
+			// A war icon (argument: the enemy war leader): EU4's left click opens the War Overview, its right click Sue for Peace
+			// (WAR_PROGRESS_ICON_D). Mercator has no War Overview yet, so the click opens the enemy's diplomacy view with the
+			// peace offer, as Sue for Peace there does.
+			if(const auto enemy = target.argument; enemy && enemy < data.catalog.countries.size() && frontend.playing_country()) {
+				frontend.open_diplomacy(enemy);
+				frontend.open_peace(enemy);
+				refresh_peace_map();
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::declare_war:
 			if(const auto player = frontend.playing_country(), target_country = frontend.diplomacy_country();
 					player && target_country && target_country != player && target_country < data.catalog.countries.size()) {
@@ -11282,6 +11293,23 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					};
 					require(truce_between("TUR", "HUN") && truce_between("TUR", "KAR") && truce_between("MLO", "VEN") && !truce_between("HUN", "SER"),
 						"The start's history-war truces are wrong");
+				}
+				// The war icons beside the minimap: a war with England shows England's shield, the war score and an enthusiasm icon.
+				{
+					preview_catalog::war probe;
+					probe.attackers = {unsigned(france)};
+					probe.defenders = {unsigned(england)};
+					probe.name = L"Test war";
+					data.catalog.wars.push_back(probe);
+					view.frontend.invalidate();
+					view.draw();
+					auto const& icons = view.frontend.war_icon_rows;
+					require(icons.size() == 1 && icons[0].enemy == unsigned(england) && icons[0].enthusiasm.starts_with("GFX_war_enthusiasm_"),
+						"The war icon for a war with England is missing");
+					if(view.width == 2560) view.capture(capture.parent_path() / (capture.stem().wstring() + L"-war-icons.bmp"));
+					data.catalog.wars.pop_back();
+					view.frontend.invalidate();
+					view.draw();
 				}
 				// Right-clicking a foreign country's land opens its diplomacy view, as in EU4; the capture shows it.
 				{

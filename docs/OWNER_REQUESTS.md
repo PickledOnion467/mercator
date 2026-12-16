@@ -58,7 +58,8 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
       TRUCE_YEARS); the other 21, all dated the start day, have no history war and their source is not found yet
 - [ ] The green Declare War button is never used in EU4 (diplomacy panel)
 - [ ] When at war with the country, the Declare War button becomes Sue for Peace
-- [ ] The player's war icons (enemy shield, war score %) at the bottom right, left of the minimap, beside the alert icons
+- [x] The player's war icons (enemy shield, war score %, war enthusiasm) at the bottom right (menubar.gui, FUN_1408137c0);
+      the click opens the peace offer until the war overview exists
 - [ ] Declare War screen before declaring: casus belli list, aggressive expansion, stability effects, war exhaustion,
       enemy allies and call allies lists with strength totals, Cancel / Confirm
 - [ ] War overview window (from the war icon): name and start year, war goal, both sides' participants with their columns,

@@ -104,6 +104,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   history/wars: leaving a war on or before the start gives a TRUCE_YEARS truce with each country then on the other side.
   This gives 33 of England1444_11_13's 54 with no false ones. The other 21 are all dated 1444.11.11 (KNI-MAM, HUN-POL,
   BRA-LUX, ARA-SIC, ...) and have no history war: their source is not found.
+- **War icons (2026-12-16):** menubar.gui waroverview_shieldItem in WarOverviewButtonList, filled by FUN_1408137c0: one
+  per enemy war leader, its shield, the war score %, and GFX_war_enthusiasm_high/_medium/_low by its desire for peace against
+  NAI.WAR_ENTHUSIASM_HIGH/LOW_THRESHOLD (DAT_14233f1a0 / 19c). campaign.gui war_overview_buttons, with
+  mercator_repeat_across = "right". Clicking opens the peace offer (the war overview is not built yet).
 - **Main menu launch view (2026-12-16):** open_main_menu now runs after the loading's fit (which had replaced the
   NFrontend camera with the whole flat map). MERCATOR_LAUNCH_CAPTURE=<file.bmp> (with MERCATOR_HIDDEN_WINDOW=1) saves a
   normal launch's first frame and exits.

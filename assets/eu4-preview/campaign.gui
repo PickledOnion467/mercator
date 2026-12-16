@@ -460,6 +460,58 @@ guiTypes = {
 				format = "center"
 			}
 		}
+		# The player's wars (menubar.gui WarOverviewButtonWindow at (-840, -65) from the lower right, 300 x 40; its
+		# WarOverviewButtonList at x -20, format right; each waroverview_shieldItem 60 x 40: the enemy leader's shield
+		# GFX_shield_medium at (-1, -14) under GFX_button_war_overview at (-3, -15), the war score "progress" (-3, 38) in vic_18,
+		# the war_enthusiasm_icon at (40, 20)).
+		containerWindowType = {
+			name = "war_overview_buttons"
+			position = { x = -860 y = -80 }
+			size = { x = 300 y = 82 }
+			orientation = "LOWER_RIGHT"
+			mercator_style = "floating"
+			listBoxType = {
+				name = "war_overview_button_list"
+				position = { x = 0 y = 0 }
+				size = { x = 300 y = 82 }
+				mercator_repeat = "war_icons"
+				mercator_repeat_across = "right"
+				containerWindowType = {
+					name = "waroverview_shieldItem"
+					position = { x = 0 y = 0 }
+					size = { x = 60 y = 82 } # EU4's 60 x 40 from 15 px lower; the art reaches 15 above and 26 below it
+					iconType = {
+						name = "waroverview_icon"
+						position = { x = -1 y = 1 }
+						size = { x = 64 y = 64 }
+						mercator_country_binding = "row_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_medium"
+					}
+					guiButtonType = {
+						name = "button_war_overview_item"
+						position = { x = -3 y = 0 }
+						quadTextureSprite = "GFX_button_war_overview"
+						mercator_action = "war_icon"
+						mercator_argument = "row"
+						mercator_tooltip = "{row_tip}"
+					}
+					instantTextBoxType = {
+						name = "progress"
+						position = { x = -3 y = 53 }
+						size = { x = 64 y = 24 }
+						font = "vic_18"
+						format = "center"
+						mercator_binding = "row_progress"
+					}
+					iconType = {
+						name = "war_enthusiasm_icon"
+						position = { x = 40 y = 35 }
+						mercator_sprite_binding = "row_enthusiasm"
+					}
+				}
+			}
+		}
 		# Ledger button and window (installed minimappanel.gui and ledger.gui geometry).
 		containerWindowType = {
 			name = "ledger"

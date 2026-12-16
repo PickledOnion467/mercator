@@ -204,8 +204,9 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		widget.smooth_list = type == "smoothlistboxtype";
 		widget.slider_on_edge = read("mercator_slider_on_edge") == "yes";
 		widget.slider_always = read("mercator_slider_always") == "yes";
-		widget.repeat_across = read("mercator_repeat_across") == "yes" || read("mercator_repeat_across") == "left";
+		widget.repeat_across = read("mercator_repeat_across") == "yes" || read("mercator_repeat_across") == "left" || read("mercator_repeat_across") == "right";
 		widget.repeat_from_left = read("mercator_repeat_across") == "left";
+		widget.repeat_from_right = read("mercator_repeat_across") == "right"; // OverlappingElementsBoxType format = right
 		widget.shield = read("mercator_shield");
 		const auto flow = preview_ui_fold(read("mercator_flow"));
 		widget.flow = flow == "left" ? 1 : flow == "right" ? 2 : flow == "down" ? 3 : 0;
