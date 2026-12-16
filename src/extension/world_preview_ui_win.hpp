@@ -6007,10 +6007,11 @@ private:
 								!preview_has_core(catalog, uint16_t(p), unsigned(campaign_country))) { owned_values.emplace_back("area_core_all_enabled", L"yes"); break; }
 					// Edicts and prosperity (FUN_141350e10, FUN_14134ddd0): with Mandate of Heaven (0x14233ff2c) on a state.
 					// (A country term at +0x9a78 that also hides them is not identified.) No edict is simulated, so the box reads
-					// NO_CURRRENT_EDICT with GFX_no_edict; View Edicts is enabled for the player's own state. Prosperity is not
-					// simulated (0): its strip shows frame 3 (prospering) when FUN_140abc470 holds -- the owner's stability is
-					// at least 1 (NO_PROSP_NO_POSSTABI) and, taken here as its province test, no owned province there is
-					// devastated -- else frame 1; frame 2 (declining, FUN_140abc610) needs prosperity above 0, frame 4 100.
+					// NO_CURRRENT_EDICT with GFX_no_edict; View Edicts is enabled for the player's own state. Prosperity
+					// (preview_prosperity_month) fills the progress bar; its strip shows frame 4 at 100, frame 3 (growing) when
+					// FUN_140abc470 holds -- the owner's stability is at least 1 (NO_PROSP_NO_POSSTABI) and, taken here as its
+					// province test, no owned province there is devastated -- frame 2 when it declines (FUN_140abc610, above 0),
+					// else frame 1. (Frame order as Mercator read it before; FUN_14134ddd0's choice is not re-read.)
 					if(has_dlc("Mandate of Heaven") && is_state) {
 						owned_values.emplace_back("area_edicts_shown", L"yes");
 						const auto edict_text = catalog.event_texts.find("NO_CURRRENT_EDICT");
@@ -6020,7 +6021,13 @@ private:
 						for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p)
 							if(catalog.province_profiles[p].area_key == area_key && catalog.owners[p] == province_owner &&
 								p < catalog.province_devastation.size() && catalog.province_devastation[p] > 0.0) devastated = true;
-						owned_values.emplace_back("area_prosperity_frame", owner_nation.stability >= 1.0 && !devastated ? L"3" : L"1");
+						const auto found = catalog.state_prosperity.find(area_key + "|" + std::to_string(province_owner));
+						const double prosperity = found == catalog.state_prosperity.end() ? 0.0 : found->second;
+						const bool growing = owner_nation.stability >= 1.0 && !devastated;
+						owned_values.emplace_back("area_prosperity_frame", prosperity >= 100.0 ? L"4" : growing ? L"3" :
+							prosperity > 0.0 && (devastated || owner_nation.stability < 0.0) ? L"2" : L"1");
+						owned_values.emplace_back("area_prosperity_fill", std::to_wstring(prosperity / 100.0));
+						owned_values.emplace_back("area_prosperity_texture", L"gfx/interface/institutions/institution_progress_bar.dds");
 					}
 					double income = 0;
 					state_province_rows.clear();

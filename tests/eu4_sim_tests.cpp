@@ -1907,6 +1907,10 @@ int main(int argc, char** argv) {
 			catalog.province_profiles.resize(4);
 			for(int p = 1; p < 4; ++p) catalog.province_profiles[p].area_key = p < 3 ? "home" : "other";
 			catalog.states["home|1"] = true;
+			std::mt19937 no_dlc(1);
+			preview_prosperity_month(catalog, no_dlc);
+			expect(catalog.state_prosperity.empty(), "Prosperity ran without Mandate of Heaven");
+			catalog.active_dlcs = {"Mandate of Heaven"};
 			auto& k = catalog.countries[1];
 			k.ruler = L"r"; k.ruler_skills = {6, 6, 6}; k.stability = 1;
 			k.start_modifiers["global_prosperity_growth"] = 1; // 2 a success

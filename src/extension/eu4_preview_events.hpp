@@ -9155,11 +9155,14 @@ inline void preview_devastation_month(preview_catalog& catalog) {
 // - Otherwise, when a province of the state has devastation or stability is negative (FUN_140abc610), it changes by
 //   PROSPERITY_MONTHLY_DECLINE (-2). With stability in 0..1 and no devastation it holds.
 // - Crossing 100 refreshes the state's provinces' modifiers: at 100 they carry the prosperity static modifier.
+// It runs with Mandate of Heaven (FUN_140abbf00 opens on 0x14233ff2c, the flag the state view's prosperity gauge also
+// needs); without it states keep no prosperity.
 // The state's provinces are the owner's in the area (the state's owner check at +0x1c). Mercator drops the prosperity of
 // areas that stop being states; EU4's behaviour there is not read.
 inline void preview_prosperity_month(preview_catalog& catalog, std::mt19937& dice) {
 	const size_t provinces = std::min(catalog.owners.size(), catalog.province_profiles.size());
 	catalog.prosperity_applied.resize(provinces, 0);
+	if(std::ranges::find(catalog.active_dlcs, "Mandate of Heaven") == catalog.active_dlcs.end()) return;
 	catalog.province_devastation.resize(provinces, 0.0);
 	std::map<std::string, std::vector<uint16_t>> members; // ordered, so the dice are drawn in a fixed order
 	for(size_t p = 1; p < provinces; ++p) {

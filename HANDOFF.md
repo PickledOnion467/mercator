@@ -86,7 +86,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   At 100 the provinces carry the prosperity static modifier (catalog.prosperity_applied). The Celestial Mandate counts
   prosperous states. Inferred, not read: the per-province growth callback (taken as "no devastation", the game's own
   PROSPEROUS_HOW text) and dropping a lost state's prosperity. 1100 days: Turkey's states 24-28, none at 100; 53 ms.
-  Not yet: prosperity in the .eu4 save reader/writer (Codex), the province view's prosperity, the prosperity map mode.
+  Runs only with Mandate of Heaven (FUN_140abbf00's 0x14233ff2c check). The state view's gauge shows it: progress bar
+  filled to the value (institution_progress_bar.dds, shader tint not applied) and strip frames 4 / 3 / 2 / 1 (prosperous,
+  growing, declining, neither). Not yet: prosperity in the .eu4 save reader/writer (Codex), the prosperity map mode.
 - **Start manpower (2026-12-15).** Province manpower now follows eu4.exe (FUN_140a0b740): 250 x base manpower x
   max(0, summed efficiency) x (1 - autonomy), where the efficiency has no implicit 1 and includes the owner's
   global_manpower_modifier and the manpower_in_* terms. It is recomputed each aggregation, and add_devastation applies at

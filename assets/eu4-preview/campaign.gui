@@ -21275,8 +21275,18 @@ guiTypes = {
 					format = "right"
 					mercator_binding = "area_governing_value"
 				}
-				# EU4's prosperity gauge (320, 67) and strip (442, 73), with Mandate of Heaven on a state (FUN_14134ddd0).
-				# Prosperity is not simulated (0), so the progress bar (327, 79) has nothing to fill and is not drawn.
+				# EU4's prosperity gauge (320, 67), progress bar (327, 79) and strip (442, 73), with Mandate of Heaven on a state
+				# (FUN_14134ddd0). GFX_prosperity_progressbar is a progress.lua bar (115 x 20) over institution_progress_bar.dds,
+				# drawn here as that texture filled to the state's prosperity (the shader's red/white tint is not applied).
+				iconType = {
+					name = "prosperity_progress"
+					position = { x = 327 y = 79 }
+					size = { x = 115 y = 20 }
+					spriteType = "GFX_prosperity_progressbar"
+					mercator_sprite_binding = "area_prosperity_texture"
+					mercator_progress = "area_prosperity_fill"
+					mercator_when = "area_edicts_shown"
+				}
 				iconType = {
 					name = "prosperity_progress_frame"
 					position = { x = 320 y = 67 }

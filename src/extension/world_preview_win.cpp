@@ -9879,6 +9879,28 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								require(view.frontend.map_texts.size() == 1 && view.frontend.map_texts.front().text == L"Revolt!", "REVOLT did not show Revolt! on the map");
 								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-map-text.bmp"));
 							}
+							// The state view's prosperity gauge: Paris's state at 60, its bar filled to 60%.
+							{
+								auto& cat = view.data.catalog;
+								const auto paris = cat.countries[france].capital;
+								const auto key = cat.province_profiles[paris].area_key + "|" + std::to_string(unsigned(france));
+								const bool had_state = cat.states.contains(key);
+								cat.states[key] = true;
+								cat.state_prosperity[key] = 60.0;
+								const auto before = view.selected;
+								view.selected = paris;
+								view.frontend.show_province();
+								view.activate_ui({preview_ui_action::area_view, 1});
+								view.draw();
+								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-area-prosperity.bmp"));
+								view.activate_ui({preview_ui_action::area_view, 0});
+								cat.state_prosperity.erase(key);
+								if(!had_state) cat.states.erase(key);
+								view.selected = before;
+								view.frontend.show_province();
+								view.frontend.invalidate();
+								view.draw();
+							}
 							popups.erase(popups.begin() + 1, popups.end());
 						}
 						SendMessageW(view.hwnd, WM_KEYDOWN, VK_RETURN, 0);
