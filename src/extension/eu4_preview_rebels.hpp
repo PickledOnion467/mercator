@@ -597,6 +597,9 @@ inline void preview_uprising(preview_catalog& catalog, size_t faction, std::mt19
 		std::fprintf(stderr, "rebels rise day=%d %s %s key=%s\n", int(catalog.today), catalog.countries[f.country].tag.c_str(),
 			catalog.rebel_types[f.type].key.c_str(), f.key.c_str());
 	catalog.revolt_factions[faction].progress = 0;
+	// The player is told (REVOLT message, "revolt" sound): counted here, heard through preview_state_sound.
+	if(catalog.uprisings.size() < catalog.countries.size()) catalog.uprisings.resize(catalog.countries.size());
+	if(f.country < catalog.uprisings.size()) ++catalog.uprisings[f.country];
 }
 
 // Monthly: each province's faction (CalculateRevoltRebelFaction FUN_140a255d0), then each faction's progress

@@ -732,6 +732,7 @@ int main(int argc, char** argv) {
 			preview_revolts_day(catalog, dice);
 			expect(!catalog.armies.empty() && catalog.armies[0].owner == 2 && catalog.revolt_factions[faction].progress == 0,
 				"A faction at 100% with unrest did not rise");
+			expect(catalog.uprisings.size() > 1 && catalog.uprisings[1] == 1, "The uprising was not counted for its country");
 			expect(std::ranges::all_of(catalog.armies, [&](auto const& a) { return a.rebel_faction == catalog.armies[0].rebel_faction; }),
 				"An uprising's armies are not one faction");
 			expect(std::ranges::find(catalog.province_profiles[2].event_modifiers, std::string("recent_uprising"), &preview_province_profile::timed_modifier::name) !=
@@ -2455,6 +2456,12 @@ int main(int argc, char** argv) {
 				catalog.countries[2].stability = -1;
 				expect(preview_state_sound(catalog, 2, memory) == "stabilitydown", "no stabilitydown when the player's stability fell");
 				expect(preview_state_sound(catalog, 2, memory).empty(), "a state sound played with nothing changed");
+				catalog.uprisings.assign(catalog.countries.size(), 0);
+				catalog.uprisings[3] = 1;
+				expect(preview_state_sound(catalog, 2, memory).empty(), "revolt played for another country's uprising");
+				catalog.uprisings[2] = 1;
+				expect(preview_state_sound(catalog, 2, memory) == "revolt", "no revolt when the player's rebels rose");
+				catalog.uprisings.clear();
 				catalog.wars.clear();
 			}
 		}

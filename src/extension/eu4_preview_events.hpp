@@ -9446,13 +9446,16 @@ inline void preview_update_blockades(preview_catalog& catalog) {
 // - stabilityup / stabilitydown when the player's stability rises or falls (FUN_140337d20).
 // - declarewar when the player declares a war, declarewar_onus when a war is declared on the player. These come from the
 //   declaration (FUN_140501290) and cover only the declarer and its target, not allies called in.
+// - revolt when a rebel faction of the player's rises (the uprising FUN_140a85650 tells the player; the REVOLT message
+//   has no message log to go to yet).
 // - peace_accepted when a peace is made (FUN_140598ed0). It plays when the peace's party at param_1[3] is the player.
 //   Which party that field holds is not traced, so Mercator plays it whenever the player leaves a war.
 // EU4 skips each sound while it still plays (FUN_1405c3070); one sound a call here, the first of the list above that
-// applies in the order war, peace, stability. `memory` holds the previous call's state; a new player only resets it.
+// applies in the order war, revolt, peace, stability. `memory` holds the previous call's state; a new player only resets it.
 struct preview_state_sound_memory {
 	unsigned player = 0;
 	double stability = 0;
+	uint32_t uprisings = 0; // the player's risen rebel factions
 	std::vector<std::wstring> wars; // names of the wars the player is in
 };
 inline std::string preview_state_sound(preview_catalog const& catalog, unsigned player, preview_state_sound_memory& memory) {
@@ -9469,6 +9472,9 @@ inline std::string preview_state_sound(preview_catalog const& catalog, unsigned 
 			else if(!war.defenders.empty() && war.defenders.front() == player) sound = "declarewar_onus";
 		}
 		const double stability = catalog.countries[player].stability;
+		const uint32_t uprisings = player < catalog.uprisings.size() ? catalog.uprisings[player] : 0u;
+		if(known && sound.empty() && uprisings > memory.uprisings) sound = "revolt";
+		memory.uprisings = uprisings;
 		if(known && sound.empty()) {
 			if(std::ranges::any_of(memory.wars, [&](auto const& name) { return std::ranges::find(wars, name) == wars.end(); })) sound = "peace_accepted";
 			else if(stability > memory.stability) sound = "stabilityup";

@@ -996,6 +996,7 @@ struct preview_catalog {
 	struct revolt_faction_entry { uint16_t type = 0; unsigned country = 0; std::string key; int progress = 0; std::vector<uint16_t> provinces; };
 	std::vector<revolt_faction_entry> revolt_factions;
 	std::vector<uint32_t> province_revolt_faction;
+	std::vector<uint32_t> uprisings; // per country: factions risen so far (the player hears "revolt", preview_state_sound)
 	unsigned rebel_country = 0; // the REB country (controller of rebel-held provinces, owner of rebel armies); 0 when missing
 	// Per country, 1 while rebels rise in it (a rebel army of its faction, or a province of its held by REB): its armies
 	// and the rebels' are hostile (preview_armies_hostile) without a war between them.
