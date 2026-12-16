@@ -41,7 +41,7 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
   - [x] Province window monument panel: every project in the province, picture, tiers, upgrade and money / manpower
         boost buttons with EU4's tooltips, progress bar (upgrades now run in days, as eu4.exe dates them)
   - [ ] Boost confirmation dialog, cancelling an upgrade, overlords upgrading in subjects
-  - [ ] Great projects map mode
+  - [x] Great projects map mode (case 70: green 0.5 + sum of tier + 1 over the province's projects / 10, else grey)
   - [ ] Building and moving projects (canals, moving monuments); AI upgrades
   - [ ] Upgrades under way are not kept in saves yet (nor are building constructions)
 - [ ] Tiny trade ships face backwards and sit off the route line

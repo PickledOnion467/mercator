@@ -430,7 +430,7 @@ public:
 		{64, "GFX_mapmode_patriarchs", "MAPMODE_PATRIARCHS", preview_map_mode::count},
 		{67, "GFX_mapmode_super_region", "MAPMODE_SUPER_REGION", preview_map_mode::superregions},
 		{69, "GFX_mapmode_revolution", "MAPMODE_REVOLUTION", preview_map_mode::count},
-		{70, "GFX_mapmode_great_projects", "MAPMODE_GREAT_PROJECTS", preview_map_mode::count},
+		{70, "GFX_mapmode_great_projects", "MAPMODE_GREAT_PROJECTS", preview_map_mode::great_projects},
 		{74, "GFX_mapmode_religious_leagues", "MAPMODE_RELIGIOUS_LEAGUES", preview_map_mode::count},
 		{75, "GFX_mapmode_piracy", "MAPMODE_PIRACY", preview_map_mode::count},
 		{76, "GFX_mapmode_razing", "MAPMODE_RAZING", preview_map_mode::count},

@@ -4417,6 +4417,19 @@ struct preview {
 	// the overlord, empire and colony rules - 141fd7538 (1, 0.8, 0.3); else 141fd67f8 grey 0.5; impassable 0.37.
 	// Mercator models no military access agreements, so the dark green never shows; of the passage rules it applies war
 	// with the owner or controller and the player's own overlord.
+	// EU4's great projects map mode (button GFX_mapmode_great_projects): case 70 of FUN_1412f0b40, body 0x1412f60c0. Each
+	// province starts grey 141fd54c8 (0.5); one with great projects sums tier + 1 over them (the tier byte, FUN_1401163e0)
+	// = n, and sets blue (FUN_141513ad0) and red (FUN_141513a50) to 0.2 (141dc1540) and green (FUN_141513a90) to
+	// n / 10 (141dc181c) + 0.5 (141d99d94), clamped to 0..1. Every province, owned or not. (Its other branch, a prosperous
+	// state's green 141fd5618, only runs when the sum is 0, which a project cannot give.)
+	uint32_t great_projects_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		int n = 0;
+		if(id < catalog.province_profiles.size())
+			for(auto const& [key, tier] : catalog.province_profiles[id].great_projects) n += tier + 1;
+		if(n <= 0) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		return eu4_float_color(0.2f, std::clamp(float(n) / 10.f + 0.5f, 0.f, 1.f), 0.2f);
+	}
 	uint32_t military_access_color(size_t id) const {
 		auto const& catalog = data.catalog;
 		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
@@ -4440,7 +4453,8 @@ struct preview {
 			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states &&
 			map_mode != preview_map_mode::manpower && map_mode != preview_map_mode::trade_value && map_mode != preview_map_mode::rivals &&
 			map_mode != preview_map_mode::truce && map_mode != preview_map_mode::opinion &&
-			map_mode != preview_map_mode::great_powers && map_mode != preview_map_mode::government && map_mode != preview_map_mode::accepted_cultures && map_mode != preview_map_mode::overseas && map_mode != preview_map_mode::military_access)) return;
+			map_mode != preview_map_mode::great_powers && map_mode != preview_map_mode::government && map_mode != preview_map_mode::accepted_cultures && map_mode != preview_map_mode::overseas && map_mode != preview_map_mode::military_access &&
+			map_mode != preview_map_mode::great_projects)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4495,6 +4509,10 @@ struct preview {
 				if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) colors[id] = eu4_float_color(0.37f, 0.37f, 0.37f);
 				else if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::land)
 					colors[id] = supply_color(supply_high > supply_low ? float(supply[id] - supply_low) / float(supply_high - supply_low) : 0.f);
+				continue;
+			}
+			if(map_mode == preview_map_mode::great_projects) {
+				if(id >= catalog.water_province.size() || !catalog.water_province[id]) colors[id] = great_projects_color(id);
 				continue;
 			}
 			if(!catalog.owners[id]) continue;
@@ -10718,6 +10736,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										access_palette[english] == view.eu4_float_color(preview_at_war(cat, unsigned(france), unsigned(england)) ? 1.f : 0.5f, preview_at_war(cat, unsigned(france), unsigned(england)) ? 0.8f : 0.5f, preview_at_war(cat, unsigned(france), unsigned(england)) ? 0.3f : 0.5f),
 										"The military access map mode's colours are wrong");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-access.bmp"));
+								}
+								// Great projects: Paris (Notre-Dame and Versailles at their start tiers) green by the tiers' sum, a
+								// province without one grey.
+								view.select_map_mode(preview_map_mode::great_projects);
+								view.draw();
+								{
+									int n = 0;
+									for(auto const& project : cat.province_profiles[paris].great_projects) n += project.second + 1;
+									size_t plain = 1;
+									while(plain < cat.province_profiles.size() && (cat.water_province[plain] || !cat.province_profiles[plain].great_projects.empty())) ++plain;
+									auto const& projects_palette = cat.palettes[unsigned(preview_map_mode::great_projects) - 2];
+									require(n > 0 && projects_palette[paris] == view.eu4_float_color(0.2f, std::min(1.f, float(n) / 10.f + 0.5f), 0.2f) &&
+										projects_palette[plain] == view.eu4_float_color(0.5f, 0.5f, 0.5f), "The great projects map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-great-projects.bmp"));
 								}
 								// Movement arrows: a French army ordered two provinces on shows EU4's moveArrow along its path (the start
 								// armies come back from where this part of the run parks them).

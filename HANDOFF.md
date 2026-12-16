@@ -93,9 +93,11 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   the NCountry.GREAT_PROJECT_*_REQUIRED_FOR_CONSTRUCTION_BOOST defines (manpower an integer define, money fixed point)
   for *_BOOST_AMOUNT_IN_DAYS, shift up to 5. Province window: a great_projects list row per project
   (FUN_141399a20's rules). Chosen, not traced: an upgrade ends if the province changes hands.
-  Not done: boost confirmation, cancelling, overlord upgrades in subjects, the map mode, building and moving, AI
+  Not done: boost confirmation, cancelling, overlord upgrades in subjects, building and moving, AI
   upgrades, upgrades in saves. Tests: mercator_sim_overrides (a synthetic mod project), mercator_gpu_eu4_interface (Paris
   rows, the upgrade button, -great-projects.bmp).
+- **Great projects map mode (2026-12-16):** button 70, case 70 of FUN_1412f0b40 (0x1412f60c0): a province with
+  projects (0.2, min(1, 0.5 + sum(tier + 1) / 10), 0.2), any other grey 0.5. Test: -mapmode-great-projects.bmp.
 - **Main menu launch view (2026-12-16):** open_main_menu now runs after the loading's fit (which had replaced the
   NFrontend camera with the whole flat map). MERCATOR_LAUNCH_CAPTURE=<file.bmp> (with MERCATOR_HIDDEN_WINDOW=1) saves a
   normal launch's first frame and exits.
