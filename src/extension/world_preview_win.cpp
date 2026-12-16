@@ -4191,6 +4191,18 @@ struct preview {
 		const float k = 1.f - std::abs(o) * 0.005f;
 		return o > 0.f ? eu4_float_color(k, 1.f, 0.f) : eu4_float_color(1.f, k, 0.f);
 	}
+	// EU4's great powers map mode (button GFX_mapmode_great_powers): case 0x3e of FUN_1412f0b40, body 0x1412f4184. The
+	// province owner, or its overlord (FUN_14009a3b0) when it has one: a great power (FUN_1403f7450, country +0x288f)
+	// takes its map colour (FUN_140281290); others grey 0.5, impassable 0.37. Not done: a great power on the list at
+	// gamestate +0x1e58 +0x28 (FUN_1403f7490, tag and int entries, not identified) stays grey.
+	uint32_t great_power_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
+		unsigned c = id < catalog.owners.size() ? catalog.owners[id] : 0u;
+		if(c && c < catalog.countries.size() && catalog.countries[c].overlord) c = catalog.countries[c].overlord;
+		if(!c || c >= catalog.countries.size() || std::ranges::find(catalog.great_powers, c) == catalog.great_powers.end()) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		return catalog.countries[c].color | 0xff000000u;
+	}
 	// Rebuilt when the selected country or the day changes, or an ownership change marks it dirty.
 	unsigned relations_key_country = 0;
 	int relations_key_day = INT_MIN;
@@ -4201,7 +4213,8 @@ struct preview {
 			map_mode != preview_map_mode::local_autonomy && map_mode != preview_map_mode::fort_level && map_mode != preview_map_mode::unrest &&
 			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states &&
 			map_mode != preview_map_mode::manpower && map_mode != preview_map_mode::trade_value && map_mode != preview_map_mode::rivals &&
-			map_mode != preview_map_mode::truce && map_mode != preview_map_mode::opinion)) return;
+			map_mode != preview_map_mode::truce && map_mode != preview_map_mode::opinion &&
+			map_mode != preview_map_mode::great_powers)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4271,6 +4284,7 @@ struct preview {
 			if(map_mode == preview_map_mode::unrest) { colors[id] = unrest_color(id); continue; }
 			if(map_mode == preview_map_mode::states) { colors[id] = state_color(id); continue; }
 			if(map_mode == preview_map_mode::rivals) { colors[id] = rival_color(catalog.owners[id]); continue; }
+			if(map_mode == preview_map_mode::great_powers) { colors[id] = great_power_color(id); continue; }
 			if(map_mode == preview_map_mode::truce) { colors[id] = truce_color(catalog.owners[id]); continue; }
 			colors[id] = !focus ? eu4_float_color(0.5f, 0.5f, 0.5f) : coalition ? coalition_color(id, focus) : relations_color(id, focus);
 			if(focus && !coalition && id < stripes.size()) stripes[id] = relations_stripe(id, focus);
@@ -10241,6 +10255,22 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 									require(opinion_palette[paris] == view.eu4_float_color(0.f, 0.f, 1.f) && opinion_palette[english] == view.opinion_color(unsigned(england)),
 										"The opinion map mode's colours are wrong");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-opinion.bmp"));
+								}
+								// Great powers: a great power's province in its colour, one of a country outside them grey.
+								view.select_map_mode(preview_map_mode::great_powers);
+								view.draw();
+								{
+									auto const& gp_palette = cat.palettes[unsigned(preview_map_mode::great_powers) - 2];
+									bool seen_gp = false, seen_other = false;
+									for(size_t q = 1; q < cat.owners.size() && q < cat.province_profiles.size(); ++q) {
+										if(cat.province_profiles[q].kind != preview_province_kind::land || !cat.owners[q] || cat.countries[cat.owners[q]].overlord) continue;
+										const bool gp = std::ranges::find(cat.great_powers, cat.owners[q]) != cat.great_powers.end();
+										const uint32_t want = gp ? (cat.countries[cat.owners[q]].color | 0xff000000u) : view.eu4_float_color(0.5f, 0.5f, 0.5f);
+										require(gp_palette[q] == want, "The great powers map mode's colours are wrong");
+										(gp ? seen_gp : seen_other) = true;
+									}
+									require(seen_gp && seen_other, "The great powers map mode found no great power");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-greatpowers.bmp"));
 								}
 								view.select_map_mode(preview_map_mode::political);
 								cat.province_devastation[*rouen] = saved_devastation;

@@ -110,6 +110,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   (middle of preview_opinion_range), k = 1 - |o| x 0.005: o > 0 (k, 1, 0), else (1, k, 0). Not done: EU4's toggle to
   the player's opinion of them. 1 ms for all countries. The interface GPU test's timeout is now 120 s: its map-mode
   captures had taken it to 49-56 s against 60.
+- **Great powers map mode (2026-12-16)** (button 62, case 0x3e): a province whose owner (or its overlord) is a great
+  power in that country's map colour; others grey, impassable 0.37. Not done: the unidentified exclusion list at
+  gamestate +0x1e58 +0x28 (FUN_1403f7490).
 - **Prosperity (2026-12-16).** preview_prosperity_month, after devastation, from eu4.exe's state update FUN_140abbf00
   (states.cpp). Per state (catalog.states keys, the owner's provinces in the area), 0..100: with stability >= 1 and no
   devastation, a d20 under ADM + DIP + MIL adds PROSPERITY_INCREASE_SIZE + local_prosperity_growth (summed over the

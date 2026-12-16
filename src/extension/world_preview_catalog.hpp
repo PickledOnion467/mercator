@@ -648,13 +648,13 @@ struct preview_sprite {
 enum class preview_map_mode : unsigned {
 	political, terrain, province_ids, countries, cultures, religions, development, goods, areas, regions,
 	superregions, continents, trade, impassable, administrative, diplomatic, military, terrain_types,
-	climate, winter, monsoon, empire, relations, coalition, institutions, dynasty, devastation, local_autonomy, fort_level, unrest, supply_limit, states, manpower, trade_value, rivals, truce, opinion, count
+	climate, winter, monsoon, empire, relations, coalition, institutions, dynasty, devastation, local_autonomy, fort_level, unrest, supply_limit, states, manpower, trade_value, rivals, truce, opinion, great_powers, count
 };
 inline constexpr std::array preview_map_mode_names{
 	L"Political", L"Terrain", L"Province IDs", L"Countries", L"Culture", L"Religion", L"Development", L"Trade goods",
 	L"Areas", L"Regions", L"Superregions", L"Continents", L"Trade nodes", L"Impassable terrain",
 	L"Administrative development", L"Diplomatic development", L"Military development", L"Terrain categories",
-	L"Climate", L"Winter severity", L"Monsoon severity", L"Empire", L"Diplomacy", L"Coalition", L"Institutions", L"Dynasty", L"Devastation", L"Local autonomy", L"Fort level", L"Unrest", L"Supply limit", L"States and territories", L"Manpower", L"Trade value", L"Rivals", L"Truce", L"Opinion"};
+	L"Climate", L"Winter severity", L"Monsoon severity", L"Empire", L"Diplomacy", L"Coalition", L"Institutions", L"Dynasty", L"Devastation", L"Local autonomy", L"Fort level", L"Unrest", L"Supply limit", L"States and territories", L"Manpower", L"Trade value", L"Rivals", L"Truce", L"Opinion", L"Great powers"};
 static_assert(preview_map_mode_names.size() == unsigned(preview_map_mode::count));
 enum class preview_management_page : unsigned { inspector, government, diplomacy, economy, military, technology, ideas, religion, missions, court, subjects, trade, stability, decisions, estates, count };
 inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military", L"Technology", L"Ideas", L"Religion", L"Missions", L"Court", L"Subjects", L"Trade", L"Stability", L"Decisions", L"Estates"};
