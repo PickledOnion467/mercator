@@ -115,6 +115,16 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   gamestate +0x1e58 +0x28 (FUN_1403f7490).
 - **Government map mode (2026-12-16)** (button 31, case 0x1f): an owned province in its owner's government's colour
   (common/governments `color`, now imported as catalog.government_colors); unowned grey, impassable 0.37.
+- **Great powers window (2026-12-16)** (great_powers.gui `great_powers`, FUN_141153450 / FUN_141152800): the top bar's
+  great_power_button opens it; rows are the great powers in rank order then the player when not one (rank "~"): rank with
+  its ST/ND/RD/TH ordinal (FUN_14171f690), name, rating (country +0x2298 / 1000), development / 1000, embraced
+  institutions (+0xc68 non-zero entries). Escape and Close shut it. Test: the eight rows equal England1444_11_13's list
+  (MNG ENG TUR FRA MAM CAS TIM ARA, ratings 1102 338 320 315 313 281 274 272). Not done: hegemons strip, sorting, the
+  GP_RANK_TT / GP_RATING_TT tooltips.
+- **Dialog shields (2026-12-16)**: eu3dialog's standarddialogshield names shield_frame.tga, which EU4 ships only as
+  shield_frame.dds; the sprite loader now falls back from a missing .tga to the .dds (as EU4 does), so popups draw the gilt
+  frame with the flag masked inside instead of a bare flag over the whole 92 px. header_decoration now precedes the
+  shields as in eu3dialog.gui. (The parchment on the left shield is EU4's Settings button at 32, 32, drawn last there too.)
 - **Prosperity (2026-12-16).** preview_prosperity_month, after devastation, from eu4.exe's state update FUN_140abbf00
   (states.cpp). Per state (catalog.states keys, the owner's provinces in the area), 0..100: with stability >= 1 and no
   devastation, a d20 under ADM + DIP + MIL adds PROSPERITY_INCREASE_SIZE + local_prosperity_growth (summed over the

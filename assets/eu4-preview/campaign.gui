@@ -75,7 +75,7 @@ guiTypes = {
 				position = { x = 115 y = 84 }
 				quadTextureSprite = "GFX_great_power_button"
 				mercator_when = "great_power_dlc"
-				mercator_tooltip = "Great powers: not available yet."
+				mercator_action = "great_powers_open"
 			}
 			# government_reforms_progress (GFX_government_reforms_progress, progress.lua, vertical): the green texture over the
 			# red one for the share of the next reform's cost (FUN_141435530: progress x 100 / (GOVERNMENT_REFORM_BASE_COST +
@@ -18509,6 +18509,12 @@ guiTypes = {
 				position = { x = -15 y = 23 }
 				spriteType = "GFX_message_band"
 			}
+			# eu3dialog.gui draws header_decoration before the shields, which cover its lower ends.
+			iconType = {
+				name = "message_popup_header_decoration"
+				position = { x = -16 y = -60 }
+				spriteType = "gfx_header_decoration"
+			}
 			iconType = {
 				name = "message_popup_left_shield"
 				position = { x = -1 y = 19 }
@@ -18525,11 +18531,6 @@ guiTypes = {
 				mercator_style = "masked_shield"
 				mercator_shield = "standarddialogshield"
 				mercator_when = "message_popup_right_tag"
-			}
-			iconType = {
-				name = "message_popup_header_decoration"
-				position = { x = -16 y = -60 }
-				spriteType = "gfx_header_decoration"
 			}
 			instantTextBoxType = {
 				name = "message_popup_header"
@@ -18743,6 +18744,141 @@ guiTypes = {
 				buttonFont = "vic_18"
 				mercator_binding = "message_settings_cancel"
 				mercator_action = "message_settings_cancel"
+			}
+		}
+		# EU4's great_powers window (great_powers.gui, CENTER at (-274, -340), 548 x 691), opened by the top bar's
+		# great_power_button. gp_list's rows are gp_entry (FUN_141152800, FUN_141153450): the great powers in rank order,
+		# then the player when not one. Not done: the hegemons strip (OverlappingElementsBox "hegemons", hegemony_entry),
+		# sorting by the header icons, and the rank and rating tooltips (GP_RANK_TT, GP_RATING_TT).
+		containerWindowType = {
+			name = "great_powers"
+			position = { x = -274 y = -340 }
+			size = { x = 548 y = 691 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_when = "great_powers_shown"
+			iconType = {
+				name = "great_powers_bg"
+				position = { x = 0 y = 0 }
+				spriteType = "GFX_great_powers_bg"
+			}
+			instantTextBoxType = {
+				name = "gp_label"
+				position = { x = 126 y = 48 }
+				size = { x = 300 y = 30 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "great_powers_title"
+			}
+			iconType = {
+				name = "great_power_rank_sort"
+				position = { x = 49 y = 90 }
+				spriteType = "GFX_great_power_rank_sort"
+			}
+			iconType = {
+				name = "great_power_name_sort"
+				position = { x = 103 y = 90 }
+				spriteType = "GFX_great_power_name_sort"
+			}
+			instantTextBoxType = {
+				name = "great_power_name_label"
+				position = { x = 105 y = 93 }
+				size = { x = 196 y = 24 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "great_powers_name_header"
+			}
+			iconType = {
+				name = "great_power_rating_sort"
+				position = { x = 320 y = 90 }
+				spriteType = "GFX_great_power_rating_sort"
+			}
+			iconType = {
+				name = "great_power_development_sort"
+				position = { x = 392 y = 90 }
+				spriteType = "GFX_great_power_development_sort"
+			}
+			iconType = {
+				name = "great_power_tech_cost_sort"
+				position = { x = 464 y = 90 }
+				spriteType = "GFX_great_power_tech_cost_sort"
+			}
+			listBoxType = {
+				name = "gp_list"
+				position = { x = 60 y = 119 }
+				size = { x = 475 y = 360 }
+				mercator_repeat = "great_powers"
+				scrollbartype = "standardlistbox_slider"
+				clipping = "yes"
+				containerWindowType = {
+					name = "gp_entry"
+					position = { x = 0 y = 0 }
+					size = { x = 450 y = 37 } # 35 + the list's spacing of 2
+					iconType = {
+						name = "gp_entry_shield"
+						position = { x = 50 y = 1 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "row_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+					}
+					instantTextBoxType = {
+						name = "gp_entry_rank"
+						position = { x = 0 y = 6 }
+						size = { x = 60 y = 24 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_rank"
+					}
+					instantTextBoxType = {
+						name = "gp_entry_name"
+						position = { x = 80 y = 7 }
+						size = { x = 166 y = 24 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_name"
+					}
+					instantTextBoxType = {
+						name = "gp_entry_rating"
+						position = { x = 264 y = 7 }
+						size = { x = 65 y = 24 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_rating"
+					}
+					instantTextBoxType = {
+						name = "gp_entry_development"
+						position = { x = 335 y = 7 }
+						size = { x = 65 y = 24 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_development"
+					}
+					instantTextBoxType = {
+						name = "gp_entry_tech"
+						position = { x = 407 y = 7 }
+						size = { x = 45 y = 24 }
+						font = "vic_18"
+						format = "center"
+						mercator_binding = "row_tech"
+					}
+				}
+			}
+			instantTextBoxType = {
+				name = "hegemony_label"
+				position = { x = 126 y = 445 }
+				size = { x = 300 y = 30 }
+				font = "vic_18"
+				format = "center"
+				mercator_binding = "great_powers_hegemons"
+			}
+			guiButtonType = {
+				name = "great_powers_close_button"
+				position = { x = 200 y = 604 }
+				quadTextureSprite = "button_type_1"
+				buttonFont = "vic_18"
+				mercator_binding = "great_powers_close"
+				mercator_action = "great_powers_close"
 			}
 		}
 		# EU4's NewColonialCountryPopup (new_colonial_country_message.gui, eu3dialogtype, CENTER at (-225, -160), 500 wide):

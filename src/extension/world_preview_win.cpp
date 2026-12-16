@@ -1528,6 +1528,14 @@ struct preview {
 			frontend.message_settings_type.clear();
 			frontend.invalidate();
 			break;
+		case preview_ui_action::great_powers_open:
+			frontend.great_powers_open = !frontend.great_powers_open;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::great_powers_close:
+			frontend.great_powers_open = false;
+			frontend.invalidate();
+			break;
 		case preview_ui_action::message_popup_goto:
 			// DefaultPopup's DeclineButton ("Go to", <TYPE>_BTN3): closes the message and centres the map on its province.
 			if(const auto seat = frontend.playing_country()) {
@@ -6620,6 +6628,11 @@ LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LP
 			else if(key == VK_RETURN || key == VK_ESCAPE) view->activate_ui({preview_ui_action::colonial_ok});
 			return 0;
 		}
+		// The great powers window's close_button answers ESCAPE.
+		if(view->frontend.great_powers_open && key == VK_ESCAPE) {
+			view->activate_ui({preview_ui_action::great_powers_close});
+			return 0;
+		}
 		// MessageSettingWindow's OK answers RETURN and its Cancel ESCAPE; DefaultPopup's CenterOK answers RETURN.
 		if(view->frontend.message_popup_shown && !view->frontend.message_settings_type.empty() && (key == VK_RETURN || key == VK_ESCAPE)) {
 			view->activate_ui({key == VK_RETURN ? preview_ui_action::message_settings_ok : preview_ui_action::message_settings_cancel});
@@ -10296,6 +10309,35 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								}
 								view.select_map_mode(preview_map_mode::political);
 								cat.province_devastation[*rouen] = saved_devastation;
+								// The great powers window: the top bar's great_power_button opens it; its rows are the eight great powers,
+								// in the order England1444_11_13.eu4 lists them for Europe and beyond, France's row ranked 4th; Escape and
+								// the Close button close it.
+								if(catalog.interface_layouts.at("mercator_campaign").find(0, "great_powers")) {
+									const auto opener = view.frontend.point({preview_ui_action::great_powers_open});
+									require(opener.has_value(), "The top bar has no great powers button");
+									click(*opener);
+									view.draw();
+									require(view.frontend.great_powers_open, "The great powers button did not open the window");
+									const auto listed = view.frontend.great_power_rows(cat);
+									static constexpr std::array<char const*, 8> reference{"MNG", "ENG", "TUR", "FRA", "MAM", "CAS", "TIM", "ARA"};
+									std::string order;
+									for(const auto id : listed) order += cat.countries[id].tag + " ";
+									if(listed.size() != 8 || !std::ranges::equal(listed, reference, [&](unsigned id, char const* tag) { return cat.countries[id].tag == tag; }))
+										throw std::runtime_error("The great powers differ from the 1444 save's (MNG ENG TUR FRA MAM CAS TIM ARA): " + order);
+									require(listed[3] == unsigned(france) && preview_loc_or(cat, "ST", L"") == L"st" && preview_loc_or(cat, "TH", L"") == L"th",
+										"France's great powers row is wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-great-powers.bmp"));
+									SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
+									view.draw();
+									require(!view.frontend.great_powers_open, "Escape did not close the great powers window");
+									click(*opener);
+									view.draw();
+									const auto closer = view.frontend.point({preview_ui_action::great_powers_close});
+									require(view.frontend.great_powers_open && closer.has_value(), "The great powers window has no Close button");
+									click(*closer);
+									view.draw();
+									require(!view.frontend.great_powers_open, "The Close button did not close the great powers window");
+								}
 								cat.state_prosperity.erase(key);
 								if(!had_state) cat.states.erase(key);
 								view.selected = before;

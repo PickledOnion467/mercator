@@ -2662,6 +2662,8 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		// The popups' texts (eu3dialog.gui DefaultPopup): <TYPE>_HEADER, _1 .. _6 and _BTN1, and "MY" for $MONARCHTITLE$.
 		catalog.event_texts.try_emplace("MY");
 		for(auto key : {"LOG_SETTING_LOG", "LOG_SETTING_POPUP", "LOG_SETTING_MAP", "LOG_SETTING_PAUSE", "LOG_SETTING_ICON", "CANCEL"}) catalog.event_texts.try_emplace(key);
+		// The great powers window: its title, headers, close text and the rank ordinals (FUN_14171f690).
+		for(auto key : {"GREATPOWERWIN_TITLE", "GREATPOWERWIN_NAME", "HEGEMONS_TITLE_WIN", "PAPACY_CLOSE", "ST", "ND", "RD", "TH"}) catalog.event_texts.try_emplace(key);
 		for(auto const& [type, settings] : catalog.message_types)
 			if(settings.popup)
 				for(auto suffix : {"_HEADER", "_1", "_2", "_3", "_4", "_5", "_6", "_BTN1", "_BTN2", "_BTN3", "_TITLE"}) catalog.event_texts.try_emplace(type + suffix);
