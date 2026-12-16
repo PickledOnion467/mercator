@@ -4140,7 +4140,8 @@ struct preview {
 		if(data.synthetic || (map_mode != preview_map_mode::relations && map_mode != preview_map_mode::coalition &&
 			map_mode != preview_map_mode::institutions && map_mode != preview_map_mode::dynasty && map_mode != preview_map_mode::devastation &&
 			map_mode != preview_map_mode::local_autonomy && map_mode != preview_map_mode::fort_level && map_mode != preview_map_mode::unrest &&
-			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states)) return;
+			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states &&
+			map_mode != preview_map_mode::manpower)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4163,6 +4164,15 @@ struct preview {
 			}
 		}
 		for(size_t id = 1; id < catalog.owners.size() && id < colors.size(); ++id) {
+			// EU4's manpower map mode (button GFX_mapmode_manpower): case 0x37 of FUN_1412f0b40, body 0x1412f8ca0. A land
+			// province's manpower (FUN_140a0b740, thousands) / 5 (141dc17f4) on FUN_141513bf0's red-yellow-green ramp;
+			// impassable 0.37. Not done: with a selection of kind 2 the mode keeps only that selection's owner's provinces.
+			if(map_mode == preview_map_mode::manpower) {
+				if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) colors[id] = eu4_float_color(0.37f, 0.37f, 0.37f);
+				else if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::land)
+					colors[id] = supply_color(float((id < catalog.province_manpower.size() && catalog.owners[id] ? catalog.province_manpower[id] : 0.0) / 1000.0 / 5.0));
+				continue;
+			}
 			if(map_mode == preview_map_mode::supply_limit) {
 				if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) colors[id] = eu4_float_color(0.37f, 0.37f, 0.37f);
 				else if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::land)
@@ -10102,6 +10112,12 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										"The states and territories map mode's colours are wrong");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-states.bmp"));
 								}
+								// Manpower: Paris by its manpower in thousands / 5 on the ramp.
+								view.select_map_mode(preview_map_mode::manpower);
+								view.draw();
+								require(cat.palettes[unsigned(preview_map_mode::manpower) - 2][paris] == view.supply_color(float(cat.province_manpower[paris] / 1000.0 / 5.0)),
+									"The manpower map mode's colours are wrong");
+								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-manpower.bmp"));
 								view.select_map_mode(preview_map_mode::political);
 								cat.province_devastation[*rouen] = saved_devastation;
 								cat.state_prosperity.erase(key);

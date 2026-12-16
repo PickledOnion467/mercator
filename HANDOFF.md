@@ -95,6 +95,8 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **States and territories map mode (2026-12-16)** (button 35, case 0x23): the player's provinces in a state in the
   capital's area green (0.2, 0.85, 0.2), other states that green x 0.5 (FUN_1413065d0), territories yellow
   (0.85, 0.85, 0.2); others grey 0.5.
+- **Manpower map mode (2026-12-16)** (button 55, case 0x37): each land province's manpower in thousands / 5 on the
+  red-yellow-green ramp; impassable 0.37. Not done: with a kind-2 selection EU4 keeps only that owner's provinces.
 - **Prosperity (2026-12-16).** preview_prosperity_month, after devastation, from eu4.exe's state update FUN_140abbf00
   (states.cpp). Per state (catalog.states keys, the owner's provinces in the area), 0..100: with stability >= 1 and no
   devastation, a d20 under ADM + DIP + MIL adds PROSPERITY_INCREASE_SIZE + local_prosperity_growth (summed over the
