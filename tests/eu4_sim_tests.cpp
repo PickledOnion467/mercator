@@ -530,6 +530,19 @@ int main(int argc, char** argv) {
 				"The capital did not get its automatic seat");
 			for(int month = 0; month < 120; ++month) preview_parliament_automatic_seats(catalog, dice);
 			expect(preview_parliament_seats(catalog, 1).size() == 1, "Automatic seats went past the target");
+			// Offered issues (FUN_140965d80): up to num_of_parliament_issues of the allowed ones (no `chance` block here, so
+			// each weighs 1; issue_c's allow fails); the issue in effect is skipped.
+			catalog.countries[1].start_modifiers["num_of_parliament_issues"] = 3;
+			catalog.parliaments[1].offered.clear();
+			catalog.parliaments[1].enacted.clear();
+			preview_parliament_offer(catalog, 1, dice);
+			expect(catalog.parliaments[1].offered.size() == 2 && std::ranges::find(catalog.parliaments[1].offered, "issue_c") == catalog.parliaments[1].offered.end(),
+				"Offered issues not chosen as eu4.exe does");
+			catalog.parliaments[1].offered.clear();
+			catalog.parliaments[1].enacted = "issue_b";
+			catalog.parliaments[1].enacted_until = int(catalog.today) + 365;
+			preview_parliament_offer(catalog, 1, dice);
+			expect(catalog.parliaments[1].offered == std::vector<std::string>{"issue_a"}, "The issue in effect was offered again");
 			catalog.current_age_index = 0;
 			catalog.reform_data_by_key["parl_reform"].attributes.clear();
 			catalog.parliaments.clear();

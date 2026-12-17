@@ -155,6 +155,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   values +-5 first), no value for has_banners / has_carolean / local_has_<unit>, innovativeness 3/2 decimals,
   autonomy 2-3 decimals, manpower x1000, sailors whole, tax_income + ducat sign, liberty desire 1 decimal + '%', piety
   x100. Not reproduced: reduced_liberty_desire's colour negation (its effect in the decompile is unclear).
+- **Parliament offer and monthly check** (FUN_140965d80 / FUN_140965970 / FUN_140963df0): issues are offered one at a
+  time up to num_of_parliament_issues (modifier only: base_values' 10; NUM_PARLIAMENT_ISSUES unused, Mercator had
+  offered 15), skipping offered, disallowed and in-effect issues; score = chance x 1000 (cap 3e8), halved for a
+  category already added this call, then rand % (score/10) x 1000 + 1000; best wins. Monthly: a debate at 100%
+  resolves at once; the list is topped up while no debate runs. Mercator still clears the list at a debate's start
+  (not traced).
 - **Age absolutism actions** (FUN_14008cd10, applied by FUN_1402a0a20): each age's absolutism block is imported
   (age_def.absolutism_actions); preview_absolutism_action adds the change (x development / 20 with a province),
   clamped to 0..max_absolutism. Applied: stability (player and AI), war_exhaustion, strengthen_government,

@@ -12,9 +12,9 @@
 //  - Losing costs PARLIAMENT_PRESTIGE_HIT (-20) prestige (the define's comment); winning enacts the issue's modifier for
 //    its effect_duration (default PARLIAMENT_EFFECT_DURATION, 10) + parliament_effect_duration (0x24b) years.
 // Not traced (Mercator's choices, noted as approximations):
-//  - Which issues are offered: NUM_PARLIAMENT_ISSUES (5) + num_of_parliament_issues (0x24e) of the allowed ones, drawn
-//    by their `chance` weight, a category already drawn weighing a tenth ("same category = 90% less likely", the issue
-//    files' own comment). The draw happens when the window is opened without a debate, and again after each debate.
+//  - When the offered list is cleared: Mercator clears it when a debate starts and tops it up monthly with no debate
+//    (eu4.exe's monthly FUN_140965970 tops it up; whether a debate's start removes issues is not traced). The draw
+//    itself is eu4.exe's (preview_parliament_offer).
 //  - The order the seats are listed in (province id).
 //  - The month the end roll happens on (Mercator's monthly tick) and the dice (event_dice).
 //  - Bribes, Reset, on_issue_taken and the issues' effect blocks are not run; influence_scaled_modifier is not applied.
@@ -79,37 +79,34 @@ inline int preview_parliament_chance_to_end(preview_catalog const& catalog, unsi
 	return std::max(1, catalog.defines.get_int("NCountry.PARLIAMENT_CHANCE_OF_DECISION", 10) +
 		int(preview_parliament_modifier(catalog, country, "parliament_chance_of_decision") * 100.0));
 }
-// The issues offered when no debate runs (see the header comment: the draw is Mercator's).
+// The issues offered (FUN_140965d80, "CalculatePossibleIssues"): issues are added one at a time while fewer are offered
+// than num_of_parliament_issues (modifier 0x24e; base_values gives 10, NUM_PARLIAMENT_ISSUES is not read). Each pass
+// scores every issue not yet offered whose allow holds and whose modifier the country does not hold (the issue in
+// effect): its `chance` (ai_will_do-style) in thousandths, capped at 300000000, halved when its category was already
+// added in this call, then rand % (score x 100 / 1000) x 1000 + 1000 when that is positive. The best score is added.
 inline void preview_parliament_offer(preview_catalog& catalog, unsigned country, std::mt19937& dice) {
 	auto& state = catalog.parliaments[country];
-	state.offered.clear();
-	const int year = int((catalog.start_days + catalog.today) / 365);
-	struct candidate { size_t index; double weight; };
-	std::vector<candidate> pool;
-	for(size_t i = 0; i < catalog.parliament_issues.size(); ++i) {
-		auto const& issue = catalog.parliament_issues[i];
-		auto const& doc = *catalog.event_documents[issue.document];
-		const preview_trigger_scope scope{&catalog, country, year};
-		if(issue.allow && preview_eval_trigger(doc, issue.allow, scope) != true) continue;
-		const double weight = issue.chance ? preview_ai_will_do(doc, issue.chance, scope) : 1.0;
-		if(weight > 0) pool.push_back({i, weight});
-	}
-	const int wanted = std::max(0, catalog.defines.get_int("NCountry.NUM_PARLIAMENT_ISSUES", 5) +
-		int(preview_parliament_modifier(catalog, country, "num_of_parliament_issues")));
+	const int limit = int(preview_parliament_modifier(catalog, country, "num_of_parliament_issues"));
+	const preview_trigger_scope scope{&catalog, country, int((catalog.start_days + catalog.today) / 365)};
 	std::vector<int> categories;
-	while(int(state.offered.size()) < wanted && !pool.empty()) {
-		double total = 0;
-		for(auto const& c : pool) total += c.weight * (std::ranges::find(categories, catalog.parliament_issues[c.index].category) != categories.end() ? .1 : 1.0);
-		double roll = std::uniform_real_distribution<double>(0.0, total)(dice);
-		size_t pick = pool.size() - 1;
-		for(size_t k = 0; k < pool.size(); ++k) {
-			roll -= pool[k].weight * (std::ranges::find(categories, catalog.parliament_issues[pool[k].index].category) != categories.end() ? .1 : 1.0);
-			if(roll < 0) { pick = k; break; }
+	while(int(state.offered.size()) < limit) {
+		int best = -1;
+		int64_t best_score = 0;
+		for(size_t i = 0; i < catalog.parliament_issues.size(); ++i) {
+			auto const& issue = catalog.parliament_issues[i];
+			if(std::ranges::find(state.offered, issue.key) != state.offered.end()) continue;
+			if(issue.key == state.enacted && int(catalog.today) < state.enacted_until) continue;
+			auto const& doc = *catalog.event_documents[issue.document];
+			if(issue.allow && preview_eval_trigger(doc, issue.allow, scope) != true) continue;
+			int64_t score = issue.chance ? std::llround(std::max(0.0, preview_ai_will_do(doc, issue.chance, scope)) * 1000.0) : 1000;
+			if(score + 300000 > 0x3b9f5de0) score = 300000000;
+			if(std::ranges::find(categories, issue.category) != categories.end()) score = score * 1000 / 2000;
+			if(const int64_t span = score * 100 / 1000; span > 0) score = std::uniform_int_distribution<int64_t>(0, span - 1)(dice) * 1000 + 1000;
+			if(score > best_score) { best_score = score; best = int(i); }
 		}
-		auto const& issue = catalog.parliament_issues[pool[pick].index];
-		state.offered.push_back(issue.key);
-		categories.push_back(issue.category);
-		pool.erase(pool.begin() + std::ptrdiff_t(pick));
+		if(best < 0) break;
+		state.offered.push_back(catalog.parliament_issues[size_t(best)].key);
+		categories.push_back(catalog.parliament_issues[size_t(best)].category);
 	}
 }
 // Whether a new debate may start (FUN_140960a00): no debate under way, and the enacted issue's effect years
@@ -461,17 +458,25 @@ inline void preview_parliament_automatic_seats(preview_catalog& catalog, std::mt
 		if(province) preview_parliament_add_seat(catalog, country, province, dice, "automatic_seat_in_parliament");
 	}
 }
-// Monthly: a debate past its end day ends with PARLIAMENT_CHANCE_OF_DECISION percent, then resolves.
+// Monthly (FUN_140963df0): a debate at a 100% chance to win resolves; otherwise one past its end day resolves with
+// PARLIAMENT_CHANCE_OF_DECISION percent. Then the offered issues are topped up (FUN_140965970 -> FUN_140965d80).
 inline void preview_parliament_month(preview_catalog& catalog, std::mt19937& dice) {
 	preview_parliament_automatic_seats(catalog, dice);
 	std::vector<unsigned> ending;
 	for(auto& [country, state] : catalog.parliaments) {
 		if(state.issue.empty() || country >= catalog.countries.size()) continue;
-		if(int(catalog.today) < preview_parliament_debate_end(catalog, country, state)) continue;
-		if(std::uniform_int_distribution<int>(0, 99)(dice) >= preview_parliament_chance_to_end(catalog, country)) continue;
+		if(preview_parliament_chance_to_win(state) < 100) {
+			if(int(catalog.today) < preview_parliament_debate_end(catalog, country, state)) continue;
+			if(std::uniform_int_distribution<int>(0, 99)(dice) >= preview_parliament_chance_to_end(catalog, country)) continue;
+		}
 		ending.push_back(country);
 	}
 	for(const auto country : ending) preview_parliament_resolve(catalog, country, dice);
+	for(unsigned country = 1; country < catalog.countries.size(); ++country) {
+		if(!catalog.countries[country].owned || !preview_has_parliament(catalog, country)) continue;
+		if(const auto found = catalog.parliaments.find(country); found != catalog.parliaments.end() && !found->second.issue.empty()) continue;
+		preview_parliament_offer(catalog, country, dice);
+	}
 }
 
 } // namespace extension
