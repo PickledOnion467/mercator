@@ -756,8 +756,9 @@ inline std::string preview_force_march_refusal(preview_catalog const& catalog, s
 	if(army.forced_march) return "ALREADY_ON_FM";
 	if(!army.path.empty()) return "IS_MOVING_FM";
 	if(c.military.power[2] < preview_force_march_cost(catalog, c)) return "NOFM_NO_POINTS";
-	// can_order_force_march (common/scripted_functions; ROOT taken as the army's province, not traced).
-	if(std::string const* failed = nullptr; !preview_scripted_function_province(catalog, "can_order_force_march", army.location, army.owner, &failed))
+	// can_order_force_march (common/scripted_functions; FUN_1403809e0 passes ROOT = the country, FROM = the army's
+	// province (unit +0xe8); a province FROM is not representable in preview_trigger_scope and is left empty).
+	if(std::string const* failed = nullptr; !preview_scripted_function_country(catalog, "can_order_force_march", army.owner, &failed))
 		return failed && !failed->empty() ? *failed : "[can_order_force_march]";
 	return {};
 }
@@ -1739,8 +1740,9 @@ inline std::vector<std::string_view> preview_scorch_refusals(preview_catalog con
 		out.push_back("NO_SCORCH_AT_WAR");
 	if(army.state == preview_army::activity::retreating) out.push_back("NO_SCORCH_RETREATING");
 	if(country < catalog.countries.size() && catalog.countries[country].military.power[2] < preview_scorch_cost(catalog, catalog.countries[country])) out.push_back("NOSE_NO_POINTS");
-	// can_scorch_earth (common/scripted_functions; ROOT taken as the army's province, not traced).
-	if(std::string const* failed = nullptr; !preview_scripted_function_province(catalog, "can_scorch_earth", p, country, &failed))
+	// can_scorch_earth (common/scripted_functions; FUN_140344a40 passes ROOT = the country, FROM = the army's province,
+	// which is left empty here as for force march).
+	if(std::string const* failed = nullptr; !preview_scripted_function_country(catalog, "can_scorch_earth", country, &failed))
 		out.push_back(failed && !failed->empty() ? std::string_view(*failed) : "[can_scorch_earth]"sv);
 	return out;
 }
