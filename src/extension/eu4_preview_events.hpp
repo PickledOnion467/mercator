@@ -7292,6 +7292,26 @@ inline bool preview_scripted_function_country(preview_catalog const& catalog, st
 	if(!catalog.scripted_functions.contains(name)) return true;
 	return preview_scripted_function(catalog, name, preview_trigger_scope{&catalog, country, preview_scripted_function_year(catalog)}, failed_tooltip);
 }
+// An action's absolutism in the current age (FUN_14008cd10, applied by FUN_1402a0a20): the age's absolutism block
+// gives the change per action (harsh_treatment, stability, strengthen_government, war_exhaustion,
+// increase/decrease_autonomy_command, automatic/manual_seat_in_parliament, debase_currency,
+// execute_rebel_acceptance_command). Every caller passes a multiplier of 1. With a province (the autonomy and seat
+// actions) the change is scaled by its development / 20. Absolutism stays within 0 and max_absolutism. eu4.exe skips
+// it under a session setting (FUN_1407ae860, not identified).
+inline void preview_absolutism_action(preview_catalog& catalog, unsigned country, std::string_view action, uint16_t province = 0) {
+	if(!country || country >= catalog.countries.size() || !catalog.current_age_index || catalog.current_age_index > catalog.age_defs.size()) return;
+	auto const& actions = catalog.age_defs[catalog.current_age_index - 1].absolutism_actions;
+	const auto found = std::ranges::find(actions, action, &std::pair<std::string, int64_t>::first);
+	if(found == actions.end()) return;
+	int64_t change = found->second;
+	if(province && province < catalog.province_profiles.size()) {
+		auto const& d = catalog.province_profiles[province].development;
+		const int64_t development = int64_t(d[0] + d[1] + d[2]) * 1000;
+		change = development * 1000 / 20000 * change / 1000;
+	}
+	auto& c = catalog.countries[country];
+	c.absolutism = std::clamp(c.absolutism + double(change) / 1000.0, 0.0, std::max(0.0, preview_country_modifier(c, "max_absolutism")));
+}
 // The AI's missions (eu4.exe FUN_1400a32f0 in the AI tick, on the days whose day of the month equals the country's index
 // modulo 15): every mission of the country's tree that can be completed (FUN_1408d4fc0: not completed, its
 // required_missions completed, its trigger holding) is completed (a complete-mission command each, so missions that
@@ -8051,6 +8071,7 @@ inline bool preview_strengthen_government(preview_catalog& catalog, preview_coun
 	c.military.power[2] -= preview_strengthen_government_cost(catalog, c);
 	double& value = *preview_government_value_of(c, v);
 	value = std::clamp(value + preview_strengthen_government_gain(catalog, v), 0.0, 100.0);
+	preview_absolutism_action(catalog, unsigned(&c - catalog.countries.data()), "strengthen_government");
 	return true;
 }
 // Raising the government rank (the government view's government_upgrade; set-rank command, vtable 141c53918).
@@ -8145,6 +8166,7 @@ inline bool preview_reduce_war_exhaustion(preview_catalog& catalog, preview_coun
 	if(!preview_can_reduce_war_exhaustion(catalog, c)) return false;
 	c.military.power[1] -= preview_reduce_war_exhaustion_cost(catalog, c);
 	c.war_exhaustion = std::max(0.0, c.war_exhaustion - catalog.defines.get("NCountry.WAREXHAUSTION_REDUCTION", 2.0));
+	preview_absolutism_action(catalog, unsigned(&c - catalog.countries.data()), "war_exhaustion");
 	// The static modifier follows at once (as the monthly pass does with its change).
 	if(const double delta = c.war_exhaustion - c.war_exhaustion_applied; delta != 0) {
 		for(auto const& [key, value] : catalog.war_exhaustion_modifiers) c.start_modifiers[key] += value * delta;
@@ -8690,6 +8712,7 @@ inline bool preview_change_autonomy(preview_catalog& catalog, unsigned country, 
 		profile.event_modifiers.push_back({name, preview_day(std::min(2147483647.0, double(today) + days))});
 		preview_apply_province_modifiers(catalog, p, found->second, 1.0);
 	}
+	preview_absolutism_action(catalog, country, raise ? "increase_autonomy_command" : "decrease_autonomy_command", p);
 	return true;
 }
 // Devastation, monthly (FUN_140a2bac0, the province's monthly change):

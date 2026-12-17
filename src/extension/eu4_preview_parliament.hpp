@@ -350,11 +350,12 @@ inline uint16_t preview_parliament_pick_seat(preview_catalog const& catalog, uns
 	return best;
 }
 // A seat is given (the add-seat command, FUN_1402a3c10 -> FUN_140960ae0): with a debate under way the seat rolls its
-// backing and bribe (FUN_140965100). Not modelled: its age absolutism action (manual_seat_in_parliament) and the
+// backing and bribe (FUN_140965100), and the age's manual_seat_in_parliament absolutism applies. Not modelled: the
 // NEWSEATINPARLIAMENT message.
 inline void preview_parliament_add_seat(preview_catalog& catalog, unsigned country, uint16_t province, std::mt19937& dice) {
 	if(province >= catalog.province_profiles.size() || catalog.province_profiles[province].parliament) return;
 	catalog.province_profiles[province].parliament = true;
+	preview_absolutism_action(catalog, country, "manual_seat_in_parliament", province);
 	auto& state = catalog.parliaments[country];
 	if(!state.issue.empty()) preview_parliament_roll_seat(catalog, country, province, dice);
 }

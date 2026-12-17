@@ -508,6 +508,18 @@ int main(int argc, char** argv) {
 				"A focus change or a tax purchase went through although its scripted function forbids it");
 			catalog.scripted_functions.erase("can_change_national_focus");
 			expect(preview_set_focus(catalog, catalog.countries[1], 1), "A focus change failed without its scripted function");
+			// Age absolutism actions (FUN_14008cd10 / FUN_1402a0a20): the age's change, scaled by development / 20 for a
+			// province action, within 0 and max_absolutism.
+			catalog.age_defs.resize(1);
+			catalog.age_defs[0].absolutism_actions = {{"stability", 1000}, {"manual_seat_in_parliament", -2000}};
+			catalog.current_age_index = 1;
+			catalog.countries[1].start_modifiers["max_absolutism"] = 100.0;
+			catalog.countries[1].absolutism = 10.0;
+			preview_absolutism_action(catalog, 1, "stability");
+			preview_absolutism_action(catalog, 1, "manual_seat_in_parliament", 2); // development 9: -2 x 9 / 20 = -0.9
+			preview_absolutism_action(catalog, 1, "harsh_treatment");
+			expect(std::abs(catalog.countries[1].absolutism - 10.1) < 1e-9, "Age absolutism actions not applied as eu4.exe does");
+			catalog.current_age_index = 0;
 			catalog.reform_data_by_key["parl_reform"].attributes.clear();
 			catalog.parliaments.clear();
 			expect(!preview_parliament_ai_due(catalog, 1), "The AI considered a debate without a parliament");

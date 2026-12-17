@@ -291,6 +291,7 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 		c.military.power[0] -= cost;
 		preview_ai_pool_add(catalog.defines, c, 0, -int(cost));
 		preview_set_stability(catalog, country, c.stability + 1.0);
+		preview_absolutism_action(catalog, country, "stability");
 		if(debug) std::fprintf(stderr, "ai spend %s stability -> %d\n", c.tag.c_str(), int(c.stability));
 		changed = true;
 	};

@@ -2548,7 +2548,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				preview_catalog::age_def age{document.nodes[top].key, term(document.nodes[top].key), document_index};
 				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
 					if(document.nodes[f].block && document.nodes[f].key == "can_start") age.can_start = f;
-					if(document.nodes[f].block && document.nodes[f].key == "absolutism") age.absolutism = true;
+					if(document.nodes[f].block && document.nodes[f].key == "absolutism") {
+						age.absolutism = true;
+						for(auto a = document.nodes[f].first_child; a; a = document.nodes[a].next_sibling)
+							if(!document.nodes[a].block)
+								age.absolutism_actions.emplace_back(document.nodes[a].key, std::llround(std::strtod(document.nodes[a].value.c_str(), nullptr) * 1000.0));
+					}
 				}
 				catalog.age_defs.push_back(std::move(age));
 			}

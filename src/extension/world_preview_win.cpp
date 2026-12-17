@@ -2147,6 +2147,7 @@ struct preview {
 					preview_scripted_function(data.catalog, "can_increase_stability", preview_trigger_scope{&data.catalog, unsigned(player), preview_calendar_year(data.catalog)})) {
 					nation.military.power[0] -= cost;
 					preview_set_stability(data.catalog, unsigned(player), nation.stability + 1.0);
+					preview_absolutism_action(data.catalog, unsigned(player), "stability");
 				}
 				frontend.invalidate();
 			}

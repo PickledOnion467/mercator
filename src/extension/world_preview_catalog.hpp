@@ -868,7 +868,9 @@ struct preview_catalog {
 	// common/ages in file order (the order eu4.exe advances through): key, title, can_start (event_documents index and
 	// node; 0: none) and whether it has an absolutism block (which enables absolutism), and the progress towards the next
 	// age (game +0x2428, 0-100).
-	struct age_def { std::string key; std::wstring title; uint32_t document = 0, can_start = 0; bool absolutism = false; };
+	struct age_def { std::string key; std::wstring title; uint32_t document = 0, can_start = 0; bool absolutism = false;
+		std::vector<std::pair<std::string, int64_t>> absolutism_actions; // the absolutism block: action -> change, thousandths
+	};
 	std::vector<age_def> age_defs;
 	double age_progress = 0;
 	// The great powers (eu4_preview_events.hpp preview_rank_great_powers), best first; empty until first ranked.

@@ -155,6 +155,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   values +-5 first), no value for has_banners / has_carolean / local_has_<unit>, innovativeness 3/2 decimals,
   autonomy 2-3 decimals, manpower x1000, sailors whole, tax_income + ducat sign, liberty desire 1 decimal + '%', piety
   x100. Not reproduced: reduced_liberty_desire's colour negation (its effect in the decompile is unclear).
+- **Age absolutism actions** (FUN_14008cd10, applied by FUN_1402a0a20): each age's absolutism block is imported
+  (age_def.absolutism_actions); preview_absolutism_action adds the change (x development / 20 with a province),
+  clamped to 0..max_absolutism. Applied: stability (player and AI), war_exhaustion, strengthen_government,
+  increase/decrease_autonomy_command, manual_seat_in_parliament. Not applied (action absent or not traced):
+  harsh_treatment, execute_rebel_acceptance_command, automatic_seat_in_parliament (FUN_14037a6a0), debase_currency
+  (only a tooltip use found, FUN_140ec5050).
 - **Scripted functions** (common/scripted_functions, eu4.exe FUN_140acccf0/FUN_140acd150): imported into
   catalog.scripted_functions; `preview_scripted_function` / `_province` (eu4_preview_events.hpp) fail at the first
   condition whose potential holds and allow does not (tooltip returned). Wired: can_increase_stability (player button,
@@ -172,7 +178,7 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   num_owned_home_cores/5) capped by max_possible_parliament_seats; pick by development x capital/culture/religion/
   continent factors, halved per held seat; a new seat rolls into an active debate) and AI bribes (only at a 0% chance
   to win - eu4.exe compares percent x 1000 with 750 - at 100 x seats / 10000 a day over the whole years left; best
-  bribe ai_will_do x 100 + rand). Gaps: the seat's absolutism action and NEWSEATINPARLIAMENT message. Not yet checked on a real campaign (GPU headless run).
+  bribe ai_will_do x 100 + rand). Gap: the NEWSEATINPARLIAMENT message. Not yet checked on a real campaign (GPU headless run).
 - **Docked fleets at their ports (2026-12-16, owner report "ships are rendering on the land"):** every owned
   province with a sea neighbour now takes positions.txt's port point as its port (eu4_preview_sites.hpp). The old
   filter wanted the pixel under the point to be the province or a neighbouring sea zone. It dropped
