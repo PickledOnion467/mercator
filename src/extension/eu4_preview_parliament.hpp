@@ -12,9 +12,8 @@
 //  - Losing costs PARLIAMENT_PRESTIGE_HIT (-20) prestige (the define's comment); winning enacts the issue's modifier for
 //    its effect_duration (default PARLIAMENT_EFFECT_DURATION, 10) + parliament_effect_duration (0x24b) years.
 // Not traced (Mercator's choices, noted as approximations):
-//  - When the offered list is cleared: Mercator clears it when a debate starts and tops it up monthly with no debate
-//    (eu4.exe's monthly FUN_140965970 tops it up; whether a debate's start removes issues is not traced). The draw
-//    itself is eu4.exe's (preview_parliament_offer).
+//  - The offered list is never cleared (eu4.exe tops it up at a debate's start (FUN_140963f10) and end (FUN_1409644c0)
+//    and monthly (FUN_140965970)). Not traced: whether the monthly check drops an offered issue whose allow fails.
 //  - The order the seats are listed in (province id).
 //  - The month the end roll happens on (Mercator's monthly tick) and the dice (event_dice).
 //  - Bribes, Reset, on_issue_taken and the issues' effect blocks are not run; influence_scaled_modifier is not applied.
@@ -289,15 +288,18 @@ inline bool preview_parliament_start_debate(preview_catalog& catalog, unsigned c
 	state.backing.clear();
 	state.bribes.clear();
 	for(const auto seat : preview_parliament_seats(catalog, country)) preview_parliament_roll_seat(catalog, country, seat, dice);
-	state.offered.clear();
+	// ActivateParliamentIssue (FUN_140963f10) keeps the offered list (topping it up, FUN_140965d80) and resolves at once
+	// when the seats' roll already gives a 100% chance to win (FUN_140963df0).
+	preview_parliament_offer(catalog, country, dice);
+	if(preview_parliament_chance_to_win(state) >= 100) preview_parliament_resolve(catalog, country, dice);
 	return true;
 }
 // The AI's debate choice (eu4.exe FUN_1400a7710, run on every pass of the daily AI tick FUN_1400b0fa0): with a
 // parliament (FUN_1409623a0) and no debate under way that may start (FUN_140960a00), every offered issue whose allow
 // still holds (FUN_140966730) scores its ai_will_do weight w (fixed point: the factor, times each modifier's factor
 // whose triggers hold, stopping at zero) plus a random whole number below w (rand % (w / 1000) x 1000); the highest
-// score above zero is debated (command 0x31cf), the first on a tie. Mercator computes the offered issues
-// (CalculatePossibleIssues, FUN_140965d80) when the list is empty rather than when EU4 does (at a debate's end).
+// score above zero is debated (command 0x31cf), the first on a tie. The offered list (CalculatePossibleIssues,
+// FUN_140965d80) is filled here too when empty (a fresh parliament); eu4.exe fills it at a debate's start and end and monthly.
 // The same pass first adds a seat (preview_parliament_seat_target / _pick_seat) and, during a debate, may bribe
 // (preview_parliament_ai_bribe).
 // Whether the AI's debate choice has anything to do for the country (cheap; checked before drawing any dice).
@@ -433,6 +435,8 @@ inline void preview_parliament_resolve(preview_catalog& catalog, unsigned countr
 	preview_fire_on_action(catalog, won ? "on_parliament_debate_succeeded" : "on_parliament_debate_failed", country, &dice);
 	state.issue.clear();
 	state.backing.clear();
+	// DropParliamentIssue (FUN_1409644c0) then tops the offered issues up (FUN_140965d80); the list is never cleared.
+	preview_parliament_offer(catalog, country, dice);
 }
 // Automatic seats, monthly for every country with a parliament, the player's too (FUN_14037a6a0 from the monthly
 // country update FUN_1402f36c0): a capital without a seat gets one at once; otherwise, below the seat target, a seat
@@ -472,11 +476,8 @@ inline void preview_parliament_month(preview_catalog& catalog, std::mt19937& dic
 		ending.push_back(country);
 	}
 	for(const auto country : ending) preview_parliament_resolve(catalog, country, dice);
-	for(unsigned country = 1; country < catalog.countries.size(); ++country) {
-		if(!catalog.countries[country].owned || !preview_has_parliament(catalog, country)) continue;
-		if(const auto found = catalog.parliaments.find(country); found != catalog.parliaments.end() && !found->second.issue.empty()) continue;
-		preview_parliament_offer(catalog, country, dice);
-	}
+	for(unsigned country = 1; country < catalog.countries.size(); ++country)
+		if(catalog.countries[country].owned && preview_has_parliament(catalog, country)) preview_parliament_offer(catalog, country, dice);
 }
 
 } // namespace extension

@@ -159,8 +159,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   time up to num_of_parliament_issues (modifier only: base_values' 10; NUM_PARLIAMENT_ISSUES unused, Mercator had
   offered 15), skipping offered, disallowed and in-effect issues; score = chance x 1000 (cap 3e8), halved for a
   category already added this call, then rand % (score/10) x 1000 + 1000; best wins. Monthly: a debate at 100%
-  resolves at once; the list is topped up while no debate runs. Mercator still clears the list at a debate's start
-  (not traced).
+  resolves at once; the list is topped up monthly. The list is never cleared: ActivateParliamentIssue (FUN_140963f10)
+  and DropParliamentIssue (FUN_1409644c0) top it up, and a debate starting at 100% resolves at once. Not traced:
+  whether the monthly check drops an offered issue whose allow fails.
 - **Age absolutism actions** (FUN_14008cd10, applied by FUN_1402a0a20): each age's absolutism block is imported
   (age_def.absolutism_actions); preview_absolutism_action adds the change (x development / 20 with a province),
   clamped to 0..max_absolutism. Applied: stability (player and AI), war_exhaustion, strengthen_government,

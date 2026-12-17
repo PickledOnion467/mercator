@@ -431,6 +431,7 @@ int main(int argc, char** argv) {
 			std::mt19937 dice{7};
 			expect(preview_parliament_ai_day(catalog, 1, dice) && catalog.parliaments[1].issue == "issue_b",
 				"The AI did not debate the offered issue with the best ai_will_do whose allow holds");
+			expect(catalog.parliaments[1].offered.size() == 3, "A debate's start cleared the offered issues (FUN_140963f10 keeps them)");
 			expect(!preview_parliament_ai_day(catalog, 1, dice) && catalog.parliaments[1].issue == "issue_b",
 				"The AI started a debate while one was under way");
 			// Seats (FUN_140962440 / FUN_140962540): below the target the AI seats its best-weighted core in a state, the
