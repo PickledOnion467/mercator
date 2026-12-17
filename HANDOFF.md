@@ -198,7 +198,15 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
     local_garrison_damage) / 1000 terms, spread over the infantry regiments up to the width; each also loses d morale.
   - siege +0x50 falls by a when the garrison is below the width; the assault stops (FUN_14023c960(siege, 0)) when
     +0x50 reaches 0 or FUN_14023c9e0 <= 0, after which +0x50 regains country +0x9874 / 3 (capped at it).
-  Not yet read: FUN_140241d70, FUN_140d72b00, FUN_14023c9e0, FUN_140a686b0, and what siege +0x50 / +0x60 hold.
+  Helpers (read 2026-12-16): FUN_140241d70 = the besieger's siege_ability (general + its leader's modifiers +
+  country); FUN_140d72b00 = assault_fort_ability averaged over the attacking regiments by strength (each regiment's
+  own modifier set); FUN_14023c9e0 = garrison / 1000 (men); FUN_140a686b0 = a fort term x DAT_14233fb3c / 100000
+  (only when a session flag allows); FUN_14023c960(siege, b) sets assaulting (+0x74) and resets the phase (+0x38).
+  Units: garrison (+0x400) is men x 1000 and the width is in men.
+  Blocking a faithful replacement: what siege +0x50 is (it falls by the attacker's roll value when the garrison is
+  below the width, the assault stops at 0, and it regains country +0x9874 / 3) and how FUN_140addd70 / FUN_140add730
+  split the attackers' loss per regiment (ceil(loss per man / 1000) is passed per regiment). Until those are read
+  Mercator keeps its approximation.
 - **Age absolutism actions** (FUN_14008cd10, applied by FUN_1402a0a20): each age's absolutism block is imported
   (age_def.absolutism_actions); preview_absolutism_action adds the change (x development / 20 with a province),
   clamped to 0..max_absolutism. Applied: stability (player and AI), war_exhaustion, strengthen_government,
