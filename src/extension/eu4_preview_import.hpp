@@ -1934,6 +1934,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					if(n.key == "trigger") bribe.trigger = f;
 					else if(n.key == "effect") bribe.effect = f;
 					else if(n.key == "chance") bribe.chance = f;
+					else if(n.key == "ai_will_do") bribe.ai_will_do = f;
 				}
 				const auto same = std::ranges::find(catalog.parliament_bribes, bribe.key, &preview_catalog::parliament_bribe::key);
 				if(same != catalog.parliament_bribes.end()) *same = std::move(bribe);

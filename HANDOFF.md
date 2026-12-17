@@ -151,9 +151,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   json in C:/Users/user/Tools/ghidra_work (modifier_flags_from_disasm.py, modifier_flags.json).
 - **AI parliament debates:** FUN_1400a7710 (daily AI pass): offered issues whose allow holds, score = ai_will_do weight
   + rand(weight), best > 0 debated (preview_parliament_ai_day; issue ai_will_do now imported). Own per-day/country
-  generator so other dice and campaign_dice are untouched. Not done from the same function: AI seat additions
-  (FUN_140962440/FUN_140962540, cmd 0x31c7) and AI bribes (backing < 75%, cost FUN_140962ee0). Not yet checked on a
-  real campaign (needs the GPU-backed headless run).
+  generator so other dice and campaign_dice are untouched. Same function also: AI seats (target max(1,
+  num_owned_home_cores/5) capped by max_possible_parliament_seats; pick by development x capital/culture/religion/
+  continent factors, halved per held seat; a new seat rolls into an active debate) and AI bribes (only at a 0% chance
+  to win - eu4.exe compares percent x 1000 with 750 - at 100 x seats / 10000 a day over the whole years left; best
+  bribe ai_will_do x 100 + rand). Gaps: can_add_seat_in_parliament scripted function not read (empty in vanilla), the
+  seat's absolutism action and NEWSEATINPARLIAMENT message. Not yet checked on a real campaign (GPU headless run).
 - **Docked fleets at their ports (2026-12-16, owner report "ships are rendering on the land"):** every owned
   province with a sea neighbour now takes positions.txt's port point as its port (eu4_preview_sites.hpp). The old
   filter wanted the pixel under the point to be the province or a neighbouring sea zone. It dropped

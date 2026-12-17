@@ -431,8 +431,43 @@ int main(int argc, char** argv) {
 			std::mt19937 dice{7};
 			expect(preview_parliament_ai_day(catalog, 1, dice) && catalog.parliaments[1].issue == "issue_b",
 				"The AI did not debate the offered issue with the best ai_will_do whose allow holds");
-			expect(!preview_parliament_ai_due(catalog, 1) && !preview_parliament_ai_day(catalog, 1, dice),
+			expect(!preview_parliament_ai_day(catalog, 1, dice) && catalog.parliaments[1].issue == "issue_b",
 				"The AI started a debate while one was under way");
+			// Seats (FUN_140962440 / FUN_140962540): below the target the AI seats its best-weighted core in a state, the
+			// capital (x10) here, and the new seat rolls into the debate under way.
+			catalog.owners.assign(4, 1);
+			catalog.owners[0] = 0;
+			catalog.province_profiles.resize(4);
+			catalog.countries[1].capital = 2;
+			for(uint16_t p = 1; p < 4; ++p) {
+				auto& prof = catalog.province_profiles[p];
+				prof.core_countries = {1};
+				prof.area_key = "area_x";
+				prof.development = {3, 3, 3};
+			}
+			catalog.states["area_x|1"] = true;
+			expect(preview_parliament_seat_target(catalog, 1) == 1, "Seat target is not max(1, home cores / 5)");
+			catalog.parliament_issues[1].backing_percentage = 100;
+			preview_parliament_ai_day(catalog, 1, dice);
+			expect(catalog.province_profiles[2].parliament && !catalog.province_profiles[1].parliament &&
+				catalog.parliaments[1].backing.size() == 1 && catalog.parliaments[1].backing[0] == std::pair<uint16_t, bool>{2, true},
+				"The AI did not seat its capital, or the new seat did not join the debate");
+			preview_parliament_ai_day(catalog, 1, dice);
+			expect(preview_parliament_seats(catalog, 1).size() == 1, "The AI added a seat beyond its target");
+			// Bribes: only at a 0% chance to win, rarely (100 x seats in 10000 a day over the years left); the seat then backs.
+			auto bribe_doc = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse("b = { ai_will_do = { factor = 1 } }"));
+			catalog.event_documents.push_back(bribe_doc);
+			preview_catalog::parliament_bribe bribe;
+			bribe.key = "b";
+			bribe.document = uint32_t(catalog.event_documents.size() - 1);
+			bribe.ai_will_do = bribe_doc->nodes[bribe_doc->nodes[0].first_child].first_child;
+			catalog.parliament_bribes = {bribe};
+			catalog.parliaments[1].backing[0].second = false;
+			catalog.parliaments[1].bribes = {0};
+			bool bribed = false;
+			for(int day = 0; day < 20000 && !bribed; ++day) bribed = preview_parliament_ai_bribe(catalog, 1, dice);
+			expect(bribed && catalog.parliaments[1].backing[0].second && !preview_parliament_ai_bribe(catalog, 1, dice),
+				"The AI did not bribe an opposing seat at a 0% chance, or bribed with the seat backing");
 			catalog.reform_data_by_key["parl_reform"].attributes.clear();
 			catalog.parliaments.clear();
 			expect(!preview_parliament_ai_due(catalog, 1), "The AI considered a debate without a parliament");

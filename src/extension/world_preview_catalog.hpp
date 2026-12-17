@@ -1420,7 +1420,7 @@ struct preview_catalog {
 	std::vector<parliament_issue> parliament_issues;
 	// common/parliament_bribes: each bribe's trigger, effect and chance blocks (event_documents[document]); a later
 	// file's bribe of the same key replaces the earlier one.
-	struct parliament_bribe { std::string key; uint32_t document = 0, trigger = 0, effect = 0, chance = 0; std::wstring name; };
+	struct parliament_bribe { std::string key; uint32_t document = 0, trigger = 0, effect = 0, chance = 0, ai_will_do = 0; std::wstring name; };
 	std::vector<parliament_bribe> parliament_bribes;
 	// A country's parliament: the issues on offer, the debated issue (its start day and each seat's backing), the issue
 	// last enacted and the last debate's result (1 won, -1 lost, 0 none).

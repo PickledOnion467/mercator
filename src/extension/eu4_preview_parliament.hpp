@@ -268,6 +268,17 @@ inline std::wstring preview_parliament_bribe_text(preview_catalog const& catalog
 	}
 	return text;
 }
+// One seat's roll in the debate under way (FUN_140965100): its bribe, then whether it backs the issue (the issue's
+// backing_percentage or PARLIAMENT_BACKING_PERCENTAGE, plus parliament_backing_chance).
+inline void preview_parliament_roll_seat(preview_catalog& catalog, unsigned country, uint16_t seat, std::mt19937& dice) {
+	auto& state = catalog.parliaments[country];
+	const auto* issue = preview_parliament_issue(catalog, state.issue);
+	if(!issue) return;
+	const int base = issue->backing_percentage >= 0 ? issue->backing_percentage : catalog.defines.get_int("NCountry.PARLIAMENT_BACKING_PERCENTAGE", 25);
+	const int chance = std::max(1, base + int(preview_parliament_modifier(catalog, country, "parliament_backing_chance") * 100.0));
+	state.bribes.push_back(preview_parliament_pick_bribe(catalog, country, dice));
+	state.backing.emplace_back(seat, std::uniform_int_distribution<int>(0, 99)(dice) < chance);
+}
 // A debate on `key` begins: each seat rolls whether it backs the issue (FUN_140964e70).
 inline bool preview_parliament_start_debate(preview_catalog& catalog, unsigned country, std::string const& key, std::mt19937& dice) {
 	auto& state = catalog.parliaments[country];
@@ -275,14 +286,9 @@ inline bool preview_parliament_start_debate(preview_catalog& catalog, unsigned c
 	if(!issue || !preview_parliament_can_start(catalog, state) || std::ranges::find(state.offered, key) == state.offered.end()) return false;
 	state.issue = key;
 	state.debate_start = int(catalog.today);
-	const int base = issue->backing_percentage >= 0 ? issue->backing_percentage : catalog.defines.get_int("NCountry.PARLIAMENT_BACKING_PERCENTAGE", 25);
-	const int chance = std::max(1, base + int(preview_parliament_modifier(catalog, country, "parliament_backing_chance") * 100.0));
 	state.backing.clear();
 	state.bribes.clear();
-	for(const auto seat : preview_parliament_seats(catalog, country)) {
-		state.bribes.push_back(preview_parliament_pick_bribe(catalog, country, dice));
-		state.backing.emplace_back(seat, std::uniform_int_distribution<int>(0, 99)(dice) < chance);
-	}
+	for(const auto seat : preview_parliament_seats(catalog, country)) preview_parliament_roll_seat(catalog, country, seat, dice);
 	state.offered.clear();
 	return true;
 }
@@ -292,17 +298,99 @@ inline bool preview_parliament_start_debate(preview_catalog& catalog, unsigned c
 // whose triggers hold, stopping at zero) plus a random whole number below w (rand % (w / 1000) x 1000); the highest
 // score above zero is debated (command 0x31cf), the first on a tie. Mercator computes the offered issues
 // (CalculatePossibleIssues, FUN_140965d80) when the list is empty rather than when EU4 does (at a debate's end).
-// Not done: adding seats (FUN_140962440 / FUN_140962540, command 0x31c7) and bribing during a debate (the chance
-// from backing below 75% and the bribe cost FUN_140962ee0), both in the same function.
+// The same pass first adds a seat (preview_parliament_seat_target / _pick_seat) and, during a debate, may bribe
+// (preview_parliament_ai_bribe).
 // Whether the AI's debate choice has anything to do for the country (cheap; checked before drawing any dice).
 inline bool preview_parliament_ai_due(preview_catalog const& catalog, unsigned country) {
-	if(country >= catalog.countries.size() || !catalog.countries[country].owned || !preview_has_parliament(catalog, country)) return false;
-	const auto found = catalog.parliaments.find(country);
-	return found == catalog.parliaments.end() || preview_parliament_can_start(catalog, found->second);
+	return country < catalog.countries.size() && catalog.countries[country].owned && preview_has_parliament(catalog, country);
+}
+// The number of seats the AI works toward (FUN_140962440): num_owned_home_cores / 5, at least 1, and at most
+// max_possible_parliament_seats when that modifier is 1 or more. Home cores: owned cores not overseas (on the capital's
+// continent; eu4.exe's own count at country +0x200c is not traced further).
+inline int preview_parliament_seat_target(preview_catalog const& catalog, unsigned country) {
+	int home_cores = 0;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		if(catalog.owners[p] == country && preview_has_core(catalog, uint16_t(p), country) && !preview_province_overseas(catalog, uint16_t(p), country)) ++home_cores;
+	const int base = std::max(1, home_cores / 5);
+	const int cap = int(preview_parliament_modifier(catalog, country, "max_possible_parliament_seats"));
+	return cap >= 1 ? std::min(base, cap) : base;
+}
+// The province the AI gives a seat (FUN_140962540): an owned core in a state without a seat (and, not read, the
+// scripted function can_add_seat_in_parliament, empty in vanilla). Weight: its development, x10 for the capital, x3 of the
+// primary culture (x2 of its group), x3 of the state religion (x2 of its group), /10 off the capital's continent,
+// halved for each seat the country holds; plus a random whole number below it. The best is taken.
+inline uint16_t preview_parliament_pick_seat(preview_catalog const& catalog, unsigned country, std::mt19937& dice) {
+	auto const& c = catalog.countries[country];
+	const auto seats = preview_parliament_seats(catalog, country);
+	const auto culture_group = catalog.culture_group_of(c.culture_key);
+	const auto religion_group = catalog.religion_group_of(c.religion_key);
+	uint16_t best = 0;
+	int64_t best_score = -1000;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+		if(catalog.owners[p] != country) continue;
+		auto const& prof = catalog.province_profiles[p];
+		if(prof.parliament || !preview_has_core(catalog, uint16_t(p), country)) continue;
+		if(!catalog.states.contains(prof.area_key + "|" + std::to_string(country))) continue;
+		auto const& d = prof.development;
+		int64_t w = int64_t(d[0] + d[1] + d[2]) * 1000;
+		if(p == c.capital) w *= 10;
+		if(prof.culture_key == c.culture_key) w *= 3;
+		else if(!prof.culture_key.empty() && catalog.culture_group_of(prof.culture_key) == culture_group) w *= 2;
+		if(prof.religion_key == c.religion_key) w *= 3;
+		else if(!prof.religion_key.empty() && catalog.religion_group_of(prof.religion_key) == religion_group) w *= 2;
+		if(preview_province_overseas(catalog, uint16_t(p), country)) w = w * 1000 / 10000;
+		for(size_t k = 0; k < seats.size(); ++k) w = w * 1000 / 2000;
+		if(w / 1000 > 0) w += std::uniform_int_distribution<int64_t>(0, w / 1000 - 1)(dice) * 1000;
+		if(w > best_score) { best_score = w; best = uint16_t(p); }
+	}
+	return best;
+}
+// A seat is given (the add-seat command, FUN_1402a3c10 -> FUN_140960ae0): with a debate under way the seat rolls its
+// backing and bribe (FUN_140965100). Not modelled: its age absolutism action (manual_seat_in_parliament) and the
+// NEWSEATINPARLIAMENT message.
+inline void preview_parliament_add_seat(preview_catalog& catalog, unsigned country, uint16_t province, std::mt19937& dice) {
+	if(province >= catalog.province_profiles.size() || catalog.province_profiles[province].parliament) return;
+	catalog.province_profiles[province].parliament = true;
+	auto& state = catalog.parliaments[country];
+	if(!state.issue.empty()) preview_parliament_roll_seat(catalog, country, province, dice);
+}
+// The AI's bribe during a debate (FUN_1400a7710): only while the chance to win is 0 (eu4.exe compares the whole percent
+// x 1000 with 750), with 100 x seats in 10000 a day, divided by the whole years until the debate may end when that is
+// positive. Then among opposing seats with a bribe whose trigger holds, each scores the bribe's ai_will_do x 100 plus
+// a random whole number below it; the best above zero is bribed.
+inline bool preview_parliament_ai_bribe(preview_catalog& catalog, unsigned country, std::mt19937& dice) {
+	auto& state = catalog.parliaments[country];
+	if(state.issue.empty() || preview_parliament_chance_to_win(state) * 1000 >= 750) return false;
+	int chance = 100 * int(state.backing.size());
+	const int years_left = (preview_parliament_debate_end(catalog, country, state) + int(catalog.start_days)) / 365 -
+		int((catalog.start_days + catalog.today) / 365);
+	if(years_left > 0) chance /= years_left;
+	if(std::uniform_int_distribution<int>(0, 9999)(dice) >= chance) return false;
+	const preview_trigger_scope scope{&catalog, country, int((catalog.start_days + catalog.today) / 365)};
+	int best_row = -1;
+	int64_t best_score = 0;
+	for(size_t row = 0; row < state.backing.size() && row < state.bribes.size(); ++row) {
+		if(state.backing[row].second || state.bribes[row] < 0) continue;
+		auto const& bribe = catalog.parliament_bribes[size_t(state.bribes[row])];
+		auto const& doc = *catalog.event_documents[bribe.document];
+		if(bribe.trigger && preview_eval_trigger(doc, bribe.trigger, scope) != true) continue;
+		const int64_t weight = bribe.ai_will_do ? std::llround(std::max(0.0, preview_ai_will_do(doc, bribe.ai_will_do, scope)) * 1000.0) : 1000;
+		int64_t score = weight * 100;
+		if(weight + 300000 > 0x3b9f5de0) continue; // eu4.exe scores these below zero
+		if(score / 1000 > 0) score += std::uniform_int_distribution<int64_t>(0, score / 1000 - 1)(dice) * 1000;
+		if(score > best_score) { best_score = score; best_row = int(row); }
+	}
+	return best_row >= 0 && preview_parliament_bribe(catalog, country, size_t(best_row), dice);
 }
 inline bool preview_parliament_ai_day(preview_catalog& catalog, unsigned country, std::mt19937& dice) {
 	if(!preview_parliament_ai_due(catalog, country)) return false;
+	bool acted = false;
+	// First a seat, while below the target.
+	if(int(preview_parliament_seats(catalog, country).size()) < preview_parliament_seat_target(catalog, country))
+		if(const auto province = preview_parliament_pick_seat(catalog, country, dice)) { preview_parliament_add_seat(catalog, country, province, dice); acted = true; }
 	auto& state = catalog.parliaments[country];
+	if(!state.issue.empty()) return preview_parliament_ai_bribe(catalog, country, dice) || acted;
+	if(!preview_parliament_can_start(catalog, state)) return acted;
 	if(state.offered.empty()) preview_parliament_offer(catalog, country, dice);
 	const preview_trigger_scope scope{&catalog, country, int((catalog.start_days + catalog.today) / 365)};
 	std::string best;
@@ -318,7 +406,7 @@ inline bool preview_parliament_ai_day(preview_catalog& catalog, unsigned country
 		else if(weight / 1000 > 0) score += std::uniform_int_distribution<int64_t>(0, weight / 1000 - 1)(dice) * 1000;
 		if(score > best_score) { best_score = score; best = key; }
 	}
-	return !best.empty() && preview_parliament_start_debate(catalog, country, best, dice);
+	return (!best.empty() && preview_parliament_start_debate(catalog, country, best, dice)) || acted;
 }
 // Monthly: a debate past its end day ends with PARLIAMENT_CHANCE_OF_DECISION percent; then it is won with the chance
 // to win. A won issue's modifier runs for its effect duration; a lost one costs PARLIAMENT_PRESTIGE_HIT prestige.
