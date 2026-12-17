@@ -1422,6 +1422,12 @@ struct preview_catalog {
 	// file's bribe of the same key replaces the earlier one.
 	struct parliament_bribe { std::string key; uint32_t document = 0, trigger = 0, effect = 0, chance = 0, ai_will_do = 0; std::wstring name; };
 	std::vector<parliament_bribe> parliament_bribes;
+	// common/scripted_functions: the hard-coded checks made scriptable (can_add_seat_in_parliament, can_increase_stability,
+	// ...). Each is a list of conditions (potential, allow, tooltip) in event_documents[document]; a later file's
+	// function of the same name replaces the earlier one (mods).
+	struct scripted_function_condition { uint32_t potential = 0, allow = 0; std::string tooltip; };
+	struct scripted_function { uint32_t document = 0; std::vector<scripted_function_condition> conditions; };
+	std::unordered_map<std::string, scripted_function> scripted_functions;
 	// A country's parliament: the issues on offer, the debated issue (its start day and each seat's backing), the issue
 	// last enacted and the last debate's result (1 won, -1 lost, 0 none).
 	struct parliament_state { std::vector<std::string> offered; std::string issue; int debate_start = 0; std::vector<std::pair<uint16_t, bool>> backing; std::string enacted; int enacted_until = 0; int last_result = 0; int reset_until = 0;

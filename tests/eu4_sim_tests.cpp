@@ -468,6 +468,36 @@ int main(int argc, char** argv) {
 			for(int day = 0; day < 20000 && !bribed; ++day) bribed = preview_parliament_ai_bribe(catalog, 1, dice);
 			expect(bribed && catalog.parliaments[1].backing[0].second && !preview_parliament_ai_bribe(catalog, 1, dice),
 				"The AI did not bribe an opposing seat at a 0% chance, or bribed with the seat backing");
+			// Scripted functions (common/scripted_functions, FUN_140acd150): a condition fails only when its potential holds
+			// and its allow does not; province functions see ROOT = the province. A mod forbidding new seats stops the AI.
+			auto functions = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"can_add_seat_in_parliament = { condition = { tooltip = NO_SEAT potential = { owner = { tag = AAA } } allow = { always = no } } }\n"
+				"can_reduce_war_exhaustion = { condition = { potential = { tag = BBB } allow = { always = no } } }"));
+			catalog.event_documents.push_back(functions);
+			const auto fdoc = uint32_t(catalog.event_documents.size() - 1);
+			for(auto top = functions->nodes[0].first_child; top; top = functions->nodes[top].next_sibling) {
+				preview_catalog::scripted_function function{fdoc, {}};
+				const auto cond = functions->nodes[top].first_child;
+				preview_catalog::scripted_function_condition condition;
+				for(auto f = functions->nodes[cond].first_child; f; f = functions->nodes[f].next_sibling) {
+					if(functions->nodes[f].key == "potential") condition.potential = f;
+					else if(functions->nodes[f].key == "allow") condition.allow = f;
+					else if(functions->nodes[f].key == "tooltip") condition.tooltip = functions->nodes[f].value;
+				}
+				function.conditions.push_back(condition);
+				catalog.scripted_functions[functions->nodes[top].key] = function;
+			}
+			std::string failed;
+			expect(!preview_scripted_function_province(catalog, "can_add_seat_in_parliament", 1, 1, &failed) && failed == "NO_SEAT",
+				"A failing scripted function condition passed, or lost its tooltip");
+			expect(preview_scripted_function(catalog, "can_reduce_war_exhaustion", preview_trigger_scope{&catalog, 1, 1444}) &&
+				preview_scripted_function(catalog, "can_make_core", preview_trigger_scope{&catalog, 1, 1444}),
+				"A scripted function failed with its potential false, or a missing one failed");
+			catalog.province_profiles[2].parliament = false;
+			catalog.parliaments[1].backing.clear();
+			catalog.parliaments[1].bribes.clear();
+			preview_parliament_ai_day(catalog, 1, dice);
+			expect(preview_parliament_seats(catalog, 1).empty(), "The AI added a seat that can_add_seat_in_parliament forbids");
 			catalog.reform_data_by_key["parl_reform"].attributes.clear();
 			catalog.parliaments.clear();
 			expect(!preview_parliament_ai_due(catalog, 1), "The AI considered a debate without a parliament");

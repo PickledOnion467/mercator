@@ -315,8 +315,8 @@ inline int preview_parliament_seat_target(preview_catalog const& catalog, unsign
 	const int cap = int(preview_parliament_modifier(catalog, country, "max_possible_parliament_seats"));
 	return cap >= 1 ? std::min(base, cap) : base;
 }
-// The province the AI gives a seat (FUN_140962540): an owned core in a state without a seat (and, not read, the
-// scripted function can_add_seat_in_parliament, empty in vanilla). Weight: its development, x10 for the capital, x3 of the
+// The province the AI gives a seat (FUN_140962540): an owned core in a state without a seat for which the
+// scripted function can_add_seat_in_parliament holds (empty in vanilla). Weight: its development, x10 for the capital, x3 of the
 // primary culture (x2 of its group), x3 of the state religion (x2 of its group), /10 off the capital's continent,
 // halved for each seat the country holds; plus a random whole number below it. The best is taken.
 inline uint16_t preview_parliament_pick_seat(preview_catalog const& catalog, unsigned country, std::mt19937& dice) {
@@ -331,6 +331,7 @@ inline uint16_t preview_parliament_pick_seat(preview_catalog const& catalog, uns
 		auto const& prof = catalog.province_profiles[p];
 		if(prof.parliament || !preview_has_core(catalog, uint16_t(p), country)) continue;
 		if(!catalog.states.contains(prof.area_key + "|" + std::to_string(country))) continue;
+		if(!preview_scripted_function_province(catalog, "can_add_seat_in_parliament", uint16_t(p), country)) continue;
 		auto const& d = prof.development;
 		int64_t w = int64_t(d[0] + d[1] + d[2]) * 1000;
 		if(p == c.capital) w *= 10;

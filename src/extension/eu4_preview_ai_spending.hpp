@@ -6,6 +6,7 @@
 #include "eu4_preview_development.hpp"
 #include "eu4_preview_ideas.hpp"
 #include "eu4_preview_cores.hpp"
+#include "eu4_preview_events.hpp"
 #include <algorithm>
 #include <array>
 #include <random>
@@ -280,10 +281,10 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 	if(debug && country == 1) std::fprintf(stderr, "ai spend day %d\n", int(catalog.today));
 	const double max_power = preview_ai_max_power(catalog, c);
 	// FUN_1400b6d00: +1 stability when PS_BOOST_STABILITY's cost is within the administrative power above the pool.
-	// can_increase_stability (FUN_140382970) is empty in common/scripted_functions: below 3. Comparison runs replay the
+	// can_increase_stability (FUN_140382970; empty in vanilla common/scripted_functions, read for mods) and below 3. Comparison runs replay the
 	// save's stability buys instead (MERCATOR_ROLLS_FILE "stability"), so there the step ends the block without buying.
 	static const bool comparison = std::getenv("MERCATOR_ROLLS_FILE") != nullptr;
-	const bool can_stab = c.stability < 3.0;
+	const bool can_stab = c.stability < 3.0 && preview_scripted_function(catalog, "can_increase_stability", preview_trigger_scope{&catalog, country, preview_scripted_function_year(catalog)});
 	const auto stability = [&] {
 		const double cost = preview_stability_cost(catalog.defines, c);
 		if(comparison || cost > c.military.power[0] - c.ai_pool[0]) return;

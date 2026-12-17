@@ -149,14 +149,19 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Modifier display flags (2f2d142):** all 646 eu4.exe modifiers' flags (percent / positive-good / neutral / hidden)
   from FUN_1408d84a0's disassembly (decompile drops FUN_1407247c0's EDX operand); eu4_modifier_order.hpp. Script and
   json in C:/Users/user/Tools/ghidra_work (modifier_flags_from_disasm.py, modifier_flags.json).
+- **Scripted functions** (common/scripted_functions, eu4.exe FUN_140acccf0/FUN_140acd150): imported into
+  catalog.scripted_functions; `preview_scripted_function` / `_province` (eu4_preview_events.hpp) fail at the first
+  condition whose potential holds and allow does not (tooltip returned). Wired: can_increase_stability (player button,
+  its enabled state, AI buy), can_reduce_war_exhaustion, can_increase/decrease_autonomy, can_add_seat_in_parliament.
+  Not yet wired: the other ~30 (can_make_core, can_make_state, can_abandon_state, can_move_capital, HRE ones, ...),
+  and the failed tooltip is not shown in the UI.
 - **AI parliament debates:** FUN_1400a7710 (daily AI pass): offered issues whose allow holds, score = ai_will_do weight
   + rand(weight), best > 0 debated (preview_parliament_ai_day; issue ai_will_do now imported). Own per-day/country
   generator so other dice and campaign_dice are untouched. Same function also: AI seats (target max(1,
   num_owned_home_cores/5) capped by max_possible_parliament_seats; pick by development x capital/culture/religion/
   continent factors, halved per held seat; a new seat rolls into an active debate) and AI bribes (only at a 0% chance
   to win - eu4.exe compares percent x 1000 with 750 - at 100 x seats / 10000 a day over the whole years left; best
-  bribe ai_will_do x 100 + rand). Gaps: can_add_seat_in_parliament scripted function not read (empty in vanilla), the
-  seat's absolutism action and NEWSEATINPARLIAMENT message. Not yet checked on a real campaign (GPU headless run).
+  bribe ai_will_do x 100 + rand). Gaps: the seat's absolutism action and NEWSEATINPARLIAMENT message. Not yet checked on a real campaign (GPU headless run).
 - **Docked fleets at their ports (2026-12-16, owner report "ships are rendering on the land"):** every owned
   province with a sea neighbour now takes positions.txt's port point as its port (eu4_preview_sites.hpp). The old
   filter wanted the pixel under the point to be the province or a neighbouring sea zone. It dropped

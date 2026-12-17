@@ -1916,6 +1916,32 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			catalog.event_documents.push_back(std::move(document));
 		}
+		// Scripted functions (common/scripted_functions; preview_scripted_function in eu4_preview_events.hpp).
+		for(auto const& entry : files.list("common/scripted_functions", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling) {
+				auto const& node = document->nodes[top];
+				if(!node.block) continue;
+				preview_catalog::scripted_function function{index, {}};
+				for(auto c = node.first_child; c; c = document->nodes[c].next_sibling) {
+					if(!document->nodes[c].block || document->nodes[c].key != "condition") continue;
+					preview_catalog::scripted_function_condition condition;
+					for(auto f = document->nodes[c].first_child; f; f = document->nodes[f].next_sibling) {
+						auto const& n = document->nodes[f];
+						if(n.key == "potential" && n.block) condition.potential = f;
+						else if(n.key == "allow" && n.block) condition.allow = f;
+						else if(n.key == "tooltip" && !n.block) condition.tooltip = n.value;
+					}
+					function.conditions.push_back(std::move(condition));
+				}
+				catalog.scripted_functions[node.key] = std::move(function);
+			}
+			catalog.event_documents.push_back(std::move(document));
+		}
 		// Parliament bribes (common/parliament_bribes; eu4_preview_parliament.hpp). A later file's bribe of the same key
 		// replaces the earlier one.
 		for(auto const& entry : files.list("common/parliament_bribes", ".txt")) {

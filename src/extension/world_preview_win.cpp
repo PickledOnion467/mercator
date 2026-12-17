@@ -2143,7 +2143,8 @@ struct preview {
 			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
 				auto& nation = data.catalog.countries[player];
 				const double cost = preview_stability_cost(data.catalog.defines, nation);
-				if(nation.stability < 3.0 && nation.military.power[0] >= cost) {
+				if(nation.stability < 3.0 && nation.military.power[0] >= cost &&
+					preview_scripted_function(data.catalog, "can_increase_stability", preview_trigger_scope{&data.catalog, unsigned(player), preview_calendar_year(data.catalog)})) {
 					nation.military.power[0] -= cost;
 					preview_set_stability(data.catalog, unsigned(player), nation.stability + 1.0);
 				}

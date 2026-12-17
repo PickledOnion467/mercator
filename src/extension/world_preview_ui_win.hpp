@@ -3990,7 +3990,8 @@ private:
 			// stability_boost is enabled below +3 (can_increase_stability) when the administrative power covers the cost;
 			// overex_manage only with overextended provinces (FUN_140f87e80). Reduce, the native policies and the disasters
 			// stay disabled: those actions and disaster progress are not simulated.
-			if(k.stability < 3.0 && preview_stability_cost(catalog.defines, k) <= k.military.power[0]) tech_values.emplace_back("stab_can_boost", L"yes");
+			if(k.stability < 3.0 && preview_stability_cost(catalog.defines, k) <= k.military.power[0] &&
+				preview_scripted_function(catalog, "can_increase_stability", preview_trigger_scope{&catalog, unsigned(&k - catalog.countries.data()), preview_calendar_year(catalog)})) tech_values.emplace_back("stab_can_boost", L"yes");
 			if(k.overextension > 0) tech_values.emplace_back("stab_can_manage", L"yes");
 			if(nation_country == campaign_country && preview_can_reduce_war_exhaustion(catalog, k)) tech_values.emplace_back("stab_can_reduce", L"yes");
 			tech_values.emplace_back("stab_reduce_cost", std::to_wstring(std::llround(preview_reduce_war_exhaustion_cost(catalog, k))));

@@ -7255,6 +7255,38 @@ inline double preview_ai_will_do(mercator::eu4::script::Document const& doc, uin
 	}
 	return will;
 }
+// The calendar year (as preview_calendar_year in eu4_preview_institutions.hpp, which includes this file).
+inline int preview_scripted_function_year(preview_catalog const& catalog) {
+	const int days = catalog.start_days + int(catalog.today);
+	return days >= 0 ? days / 365 : -((-days + 364) / 365);
+}
+// A scripted function (common/scripted_functions; eu4.exe FUN_140acccf0 / FUN_140acd150): true when it is missing or has
+// no conditions; otherwise false at the first condition whose potential holds (all its triggers) and whose allow does
+// not, with that condition's tooltip key in `failed_tooltip`. Country functions run with ROOT = the country; province
+// functions with ROOT = the province and FROM = the country (preview_scripted_function_province).
+inline bool preview_scripted_function(preview_catalog const& catalog, std::string const& name, preview_trigger_scope const& scope,
+		std::string* failed_tooltip = nullptr) {
+	const auto found = catalog.scripted_functions.find(name);
+	if(found == catalog.scripted_functions.end()) return true;
+	auto const& doc = *catalog.event_documents[found->second.document];
+	for(auto const& condition : found->second.conditions) {
+		if(condition.potential && preview_eval_trigger(doc, condition.potential, scope) != true) continue;
+		if(condition.allow && preview_eval_trigger(doc, condition.allow, scope) != true) {
+			if(failed_tooltip) *failed_tooltip = condition.tooltip;
+			return false;
+		}
+	}
+	return true;
+}
+inline bool preview_scripted_function_province(preview_catalog const& catalog, std::string const& name, uint16_t province, unsigned country,
+		std::string* failed_tooltip = nullptr) {
+	if(!catalog.scripted_functions.contains(name)) return true;
+	const unsigned owner = province < catalog.owners.size() ? catalog.owners[province] : 0;
+	preview_trigger_scope scope{&catalog, owner, preview_scripted_function_year(catalog), province};
+	scope.from = country;
+	scope.root_province = province;
+	return preview_scripted_function(catalog, name, scope, failed_tooltip);
+}
 // The AI's missions (eu4.exe FUN_1400a32f0 in the AI tick, on the days whose day of the month equals the country's index
 // modulo 15): every mission of the country's tree that can be completed (FUN_1408d4fc0: not completed, its
 // required_missions completed, its trigger holding) is completed (a complete-mission command each, so missions that
@@ -8099,7 +8131,10 @@ inline bool preview_upgrade_rank(preview_catalog& catalog, unsigned country) {
 	return true;
 }
 inline bool preview_can_reduce_war_exhaustion(preview_catalog const& catalog, preview_country const& c) {
-	return c.war_exhaustion > 0.0 && preview_reduce_war_exhaustion_cost(catalog, c) <= c.military.power[1];
+	// can_reduce_war_exhaustion (common/scripted_functions; the Mayan reform blocks it in vanilla).
+	const auto id = unsigned(&c - catalog.countries.data());
+	return c.war_exhaustion > 0.0 && preview_reduce_war_exhaustion_cost(catalog, c) <= c.military.power[1] &&
+		preview_scripted_function(catalog, "can_reduce_war_exhaustion", preview_trigger_scope{&catalog, id, preview_scripted_function_year(catalog)});
 }
 inline bool preview_reduce_war_exhaustion(preview_catalog& catalog, preview_country& c) {
 	if(!preview_can_reduce_war_exhaustion(catalog, c)) return false;
@@ -8627,6 +8662,8 @@ inline bool preview_can_change_autonomy(preview_catalog const& catalog, unsigned
 	if(p < catalog.controllers.size() && catalog.controllers[p] && catalog.controllers[p] != country) return false;
 	auto const& profile = catalog.province_profiles[p];
 	if(std::ranges::any_of(profile.event_modifiers, [](auto const& m) { return m.name == "autonomy_increased"sv || m.name == "autonomy_decreased"sv; })) return false;
+	// can_increase_autonomy / can_decrease_autonomy (common/scripted_functions; ROOT the province).
+	if(!preview_scripted_function_province(catalog, raise ? "can_increase_autonomy" : "can_decrease_autonomy", p, country)) return false;
 	const double autonomy = profile.local_autonomy;
 	if(raise) {
 		if(autonomy > catalog.defines.get("NEconomy.INCREASE_AUTONOMY_MAX", 91.0) || catalog.countries[country].capital == p) return false;
