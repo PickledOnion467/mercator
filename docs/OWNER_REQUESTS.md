@@ -66,10 +66,14 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
 - [x] War overview window (from the war icon): name and start year, war goal, both sides' participants with their columns,
       land and naval forces, war-score bar, losses, Close, the peace button. Still to do: the battles list (no battle
       history is kept yet), participation, sorting, ticking war score, war goal progress bar
-- [ ] Parliament window (England): Start Debate, seats list (Kent, London, Oxford, Lancashire, Bedfordshire), Reset / Close
+- [x] Parliament window (England): Start Debate, seats list (Kent, London, Oxford, Lancashire, Bedfordshire), Reset / Close
+      (done: seats, issues, debates, chances, Close; not yet: bribes, Reset, the next-debate cooldown)
 - [ ] Government reform view as in EU4 (owner screenshot, England): Kingdom header, Reforms available, Next Reform Tier date,
       0/100 bar, tiers with reform pictures and Locked rows, Back; the top-right button opens the parliament window
 - [x] Fleet counters on the map as in EU4 (owner screenshot: green bar with the ship count, the flag at its end, the ship model behind):
       mapicons.gui navy_mapicon, the morale bar on the left and the pennant flag on the right
 - [x] Ships in port, not on land ("the ships are rendering on the land rather than being in port"): every coastal
       province docks its fleets at positions.txt's port point (London's had been dropped by a pixel test)
+- [x] Declare War dialog drawn under the diplomacy action buttons ("its in thewrong spot"): list rows now paint in
+      document order, so the dialog covers the action list as in EU4 (asked whether a different place was meant)
+- [x] Army shields cut off ("same with army shields"): fort map icons now draw under the unit counters

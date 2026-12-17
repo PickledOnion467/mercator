@@ -104,6 +104,24 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   history/wars: leaving a war on or before the start gives a TRUCE_YEARS truce with each country then on the other side.
   This gives 33 of England1444_11_13's 54 with no false ones. The other 21 are all dated 1444.11.11 (KNI-MAM, HUN-POL,
   BRA-LUX, ARA-SIC, ...) and have no history war: their source is not found.
+- **Parliament window (2026-12-16):** parliament.gui's parliament_window in campaign.gui, opened from the reform view's
+  top-right button (countryreformview expand_administration_button's place; its art and EU4's rule for showing it are
+  not traced) for countries whose reforms carry has_parliament. Rules in eu4_preview_parliament.hpp: traced seat
+  backing (FUN_140964e70), chance to win (FUN_140962fe0), debate length and monthly end chance (FUN_140962ee0,
+  FUN_140968800), title PARL_TITLE_TEXT with <TAG>/<culture group>/default _parliament_name (FUN_140961e20), seat
+  and issue banner colours NGui PARLIAMENT_SEAT/DEBATE_COLOR. Mercator's choices: the issue draw (NUM_PARLIAMENT_ISSUES
+  + num_of_parliament_issues, 15 with the base value 10; weighted by `chance`), province-id seat order, losing costs
+  PARLIAMENT_PRESTIGE_HIT. Gaps: bribes, Reset, the next-debate cooldown, the issues' effect / on_issue_taken blocks,
+  influence_scaled_modifier, AI debates, saving the parliament state. Check: MERCATOR_START_TAG=ENG
+  MERCATOR_ARMY_STUDY=236 MERCATOR_ARMY_PANEL=1 MERCATOR_PARLIAMENT_STUDY=1 writes -parliament, -parliament-issues and
+  -parliament-debate captures.
+- **List rows in paint order (2026-12-16, owner: the Declare War dialog "in the wrong spot", under the diplomacy
+  actions):** mercator_repeat rows used to be painted after every other widget, so the diplomacy view's action list
+  drew over the Declare War dialog. Rows now paint as soon as their list's subtree ends (paint_repeat in
+  world_preview_ui_win.hpp), so later windows cover them as in EU4. The dialog's place is EU4's (290, -15) in the
+  diplomacy view; whether the owner meant another place is asked.
+- **Fort icons under the counters (2026-12-16, owner: "same with army shields"):** the fort map icons (GFX_fort_mapicon)
+  were drawn after the unit counters, so towers cut off army shields; they now draw first.
 - **Docked fleets at their ports (2026-12-16, owner report "ships are rendering on the land"):** every owned
   province with a sea neighbour now takes positions.txt's port point as its port (eu4_preview_sites.hpp). The old
   filter wanted the pixel under the point to be the province or a neighbouring sea zone. It dropped

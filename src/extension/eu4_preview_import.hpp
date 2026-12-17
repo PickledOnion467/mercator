@@ -1946,6 +1946,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						for(auto m = n.first_child; m; m = document->nodes[m].next_sibling)
 							if(!document->nodes[m].block) modifier.emplace_back(document->nodes[m].key, preview_script_number(document->nodes[m].value));
 				}
+				catalog.modifier_texts.insert_or_assign("parliament_issue_" + issue.key, std::pair{issue.title, effect_text(modifier)});
 				catalog.named_modifiers["parliament_issue_" + issue.key] = std::move(modifier);
 				const auto existing = std::ranges::find(catalog.parliament_issues, issue.key, &preview_catalog::parliament_issue::key);
 				if(existing != catalog.parliament_issues.end()) *existing = std::move(issue);
@@ -2146,6 +2147,22 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 						catalog.event_texts.try_emplace(document.nodes[top].key + "_desc");
 					}
 			}
+		// The parliament window (eu4_preview_parliament.hpp; parliament.gui filled by FUN_1412c1520 / FUN_1412bfa40) and its
+		// name (FUN_140961e20): <TAG>_parliament_name, else <culture group>_parliament_name, else default_parliament_name.
+		for(const char* key : {"PARL_TITLE_TEXT", "PARL_NUM_SEATS", "START_DEBATE", "PW_RESET", "PAPACY_CLOSE", "PARLIAMENT_CHANCE_TO_WIN",
+				"PARLIAMENT_CHANCE_DEBATE_ENDS", "PARL_ISSUE_TITLE", "SELECT", "BACK", "PARLIAMENT_CURRENT_ISSUE_TITLE", "PARLIAMENT_ENACTED_ISSUE_TITLE",
+				"PARLIAMENT_BACKING_PROG", "PARLIAMENT_DEBATE_UNTIL", "START_DEBATE_TOOLTIP", "START_DEBATE_TOOLTIP_DELAYED", "RESET_DEBATE",
+				"PARLIAMENT_SEATS_TOOLTIP", "default_parliament_name"})
+			catalog.event_texts.try_emplace(key);
+		for(auto const& c : catalog.countries) {
+			if(!c.tag.empty()) catalog.event_texts.try_emplace(c.tag + "_parliament_name");
+		}
+		for(auto const& entry : files.list("common/cultures", ".txt")) { // culture groups, for <group>_parliament_name
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
+				if(document.nodes[top].block) catalog.event_texts.try_emplace(document.nodes[top].key + "_parliament_name");
+		}
 		catalog.event_texts.try_emplace("ARMY_LEADER_LABEL"); // the military view's "Army: $CURR$/$FREE$$MISSION$"
 		catalog.event_texts.try_emplace("NAVY_LEADER_LABEL");
 		catalog.event_texts.try_emplace("UNIT_TECH"); // the military view's "<group> Unit Tech"

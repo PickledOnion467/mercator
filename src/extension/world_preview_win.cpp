@@ -2184,6 +2184,40 @@ struct preview {
 			frontend.declare_war_target = 0;
 			frontend.invalidate();
 			break;
+		case preview_ui_action::parliament_open:
+			// The reform view's parliament button: the parliament window (parliament.gui), toggled.
+			frontend.parliament_open = !frontend.parliament_open && frontend.playing_country() &&
+				preview_has_parliament(data.catalog, unsigned(frontend.playing_country()));
+			frontend.parliament_choosing = false;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::parliament_close:
+			frontend.parliament_open = frontend.parliament_choosing = false;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::parliament_start:
+			// Start Debate: the issue list (select_new_issue_window), drawn when none is on offer (eu4_preview_parliament.hpp).
+			if(const auto player = frontend.playing_country(); player && frontend.parliament_open) {
+				auto& parliament = data.catalog.parliaments[unsigned(player)];
+				if(parliament.issue.empty()) {
+					if(parliament.offered.empty()) preview_parliament_offer(data.catalog, unsigned(player), event_dice);
+					frontend.parliament_choosing = true;
+					frontend.invalidate();
+				}
+			}
+			break;
+		case preview_ui_action::parliament_issue:
+			// An issue's Select (argument: its row, one-based): the debate starts and each seat rolls its backing.
+			if(const auto player = frontend.playing_country(); player && target.argument && target.argument <= frontend.parliament_issue_rows.size()) {
+				preview_parliament_start_debate(data.catalog, unsigned(player), frontend.parliament_issue_rows[target.argument - 1], event_dice);
+				frontend.parliament_choosing = false;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::parliament_back:
+			frontend.parliament_choosing = false;
+			frontend.invalidate();
+			break;
 		case preview_ui_action::war_overview_close:
 			frontend.war_overview_enemy = 0;
 			frontend.invalidate();
@@ -3297,6 +3331,7 @@ struct preview {
 			{ const preview_clock_profile _p("devastation_month"); preview_devastation_month(sim); } // devastation from occupation, sieges and blockades
 			{ const preview_clock_profile _p("prosperity_month"); preview_prosperity_month(sim, event_dice); } // states' prosperity (FUN_140abbf00)
 			{ const preview_clock_profile _p("revanchism_month"); preview_revanchism_month(sim); }
+			{ const preview_clock_profile _p("parliament_month"); preview_parliament_month(sim, event_dice); } // debates end and resolve
 			{ const preview_clock_profile _p("neighbor_tech_month"); preview_neighbor_tech_month(sim); } // the neighbour technology bonus
 			{ const preview_clock_profile _p("corruption_month"); preview_corruption_month(sim); } // yearly_corruption / 12, its static modifier
 			{ const preview_clock_profile _p("government_values_month"); preview_government_values_month(sim); } // legitimacy, horde unity; prestige and marriage modifiers
@@ -6001,6 +6036,39 @@ struct preview {
 			++draw_calls;
 		}
 		begin_section("draw: counters and map icons");
+		// EU4's fort map icons (FUN_14132ab20), under the unit counters (the owner saw towers cutting off army shields), only in the political map mode (mm_2_political shows Poitou's and Lyonnais'
+		// towers; no other mode does): a province of the player's with a fort (+0x2dd8, or a level +0x2ddc/+0x2de0 above 0)
+		// shows GFX_fort_mapicon while its anchor's depth is within [0.85, 0.995] (FUN_14132e300 with DAT_141dc15dc,
+		// DAT_141dc15f4), unscaled. FUN_141226f20's frame: 1 (grey tower) for a fort building, 3 for a level without one,
+		// 2 or 3 when mothballed (+0x8f4 == 2). The anchor is the graphics object's +0x510 point; taken as the province's
+		// unit position (positions.txt), measured against mm_2_political, not traced. Not yet: the subject, ally and
+		// selected-army branches (country +0x1bc0, +0x1b88 lists; the selected army's prev_no_zoc_icon).
+		if(frontend.active && map_mode == preview_map_mode::political && pose.perspective) {
+			auto const& catalog = data.catalog;
+			const unsigned player = frontend.playing_country();
+			const auto texels = map_size_texels();
+			const float near_plane = pose.near_plane, far_plane = pose.far_plane;
+			std::vector<std::pair<POINT, unsigned>> forts;
+			for(unsigned id = 1; player && id < catalog.province_profiles.size() && id < catalog.owners.size(); ++id) {
+				if(catalog.owners[id] != player) continue;
+				auto const& profile = catalog.province_profiles[id];
+				if(profile.fort_level <= 0.0) continue;
+				if(id >= catalog.army_positions.size() || catalog.army_positions[id].x < 0.f) continue;
+				if(visibility.active() && visibility.target_unexplored(uint16_t(id))) continue;
+				const glm::vec2 uv = catalog.army_positions[id];
+				const float rise = terrain_amount() * map_icon_height(uv.x * texels.x);
+				const glm::vec3 at(map_displacement(uv, pose), rise);
+				const float view = pose.view_depth(at);
+				if(view <= 0.f) continue;
+				const float depth = far_plane / (far_plane - near_plane) * (1.f - near_plane / view);
+				if(depth < 0.85f || depth > 0.995f) continue;
+				const bool mothballed = id < catalog.fort_mothballed.size() && catalog.fort_mothballed[id];
+				const unsigned frame = mothballed ? 2u : profile.fort_buildings > 0.0 ? 0u : 2u;
+				const auto point = pose.screen(at);
+				forts.emplace_back(POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))}, frame);
+			}
+			frontend.draw_fort_icons(width, height, forts);
+		}
 		// EU4's unit counters under each army: wherever the unit models are drawn, and in the campaign.
 		if(frontend.active && sites && show_models && detailed_view() && !units_hidden_by_map_mode()) {
 			std::vector<std::pair<unsigned, POINT>> placed;
@@ -6288,39 +6356,6 @@ struct preview {
 					profile.goods_icon - 1, scale, unsigned(std::lround(alpha * 255.f)));
 			}
 			frontend.draw_goods_icons(width, height, icons);
-		}
-		// EU4's fort map icons (FUN_14132ab20), only in the political map mode (mm_2_political shows Poitou's and Lyonnais'
-		// towers; no other mode does): a province of the player's with a fort (+0x2dd8, or a level +0x2ddc/+0x2de0 above 0)
-		// shows GFX_fort_mapicon while its anchor's depth is within [0.85, 0.995] (FUN_14132e300 with DAT_141dc15dc,
-		// DAT_141dc15f4), unscaled. FUN_141226f20's frame: 1 (grey tower) for a fort building, 3 for a level without one,
-		// 2 or 3 when mothballed (+0x8f4 == 2). The anchor is the graphics object's +0x510 point; taken as the province's
-		// unit position (positions.txt), measured against mm_2_political, not traced. Not yet: the subject, ally and
-		// selected-army branches (country +0x1bc0, +0x1b88 lists; the selected army's prev_no_zoc_icon).
-		if(frontend.active && map_mode == preview_map_mode::political && pose.perspective) {
-			auto const& catalog = data.catalog;
-			const unsigned player = frontend.playing_country();
-			const auto texels = map_size_texels();
-			const float near_plane = pose.near_plane, far_plane = pose.far_plane;
-			std::vector<std::pair<POINT, unsigned>> forts;
-			for(unsigned id = 1; player && id < catalog.province_profiles.size() && id < catalog.owners.size(); ++id) {
-				if(catalog.owners[id] != player) continue;
-				auto const& profile = catalog.province_profiles[id];
-				if(profile.fort_level <= 0.0) continue;
-				if(id >= catalog.army_positions.size() || catalog.army_positions[id].x < 0.f) continue;
-				if(visibility.active() && visibility.target_unexplored(uint16_t(id))) continue;
-				const glm::vec2 uv = catalog.army_positions[id];
-				const float rise = terrain_amount() * map_icon_height(uv.x * texels.x);
-				const glm::vec3 at(map_displacement(uv, pose), rise);
-				const float view = pose.view_depth(at);
-				if(view <= 0.f) continue;
-				const float depth = far_plane / (far_plane - near_plane) * (1.f - near_plane / view);
-				if(depth < 0.85f || depth > 0.995f) continue;
-				const bool mothballed = id < catalog.fort_mothballed.size() && catalog.fort_mothballed[id];
-				const unsigned frame = mothballed ? 2u : profile.fort_buildings > 0.0 ? 0u : 2u;
-				const auto point = pose.screen(at);
-				forts.emplace_back(POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))}, frame);
-			}
-			frontend.draw_fort_icons(width, height, forts);
 		}
 		draw_selection_box();
 		// "Show on map" texts over their provinces, under the interface.
@@ -7017,6 +7052,11 @@ LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LP
 		// The declare war dialog's DeclineButton answers ESCAPE (extra_shortcut).
 		if(view->frontend.declare_war_target && key == VK_ESCAPE) {
 			view->activate_ui({preview_ui_action::declare_war_cancel});
+			return 0;
+		}
+		// The issue list's Back and the parliament window's close_button answer ESCAPE (parliament.gui).
+		if(view->frontend.parliament_open && key == VK_ESCAPE) {
+			view->activate_ui({view->frontend.parliament_choosing ? preview_ui_action::parliament_back : preview_ui_action::parliament_close});
 			return 0;
 		}
 		// The war overview's close button answers ESCAPE.
@@ -8368,6 +8408,30 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.frontend.selected_army = own_army;
 				view.frontend.invalidate();
 				snap("-panel", 900);
+				// The parliament window (MERCATOR_PARLIAMENT_STUDY=1): -parliament (open), -parliament-issues (Start Debate's
+				// issue list) and -parliament-debate (a debate on the first issue), with the state written to the report.
+				if(GetEnvironmentVariableW(L"MERCATOR_PARLIAMENT_STUDY", nullptr, 0) > 1 && view.frontend.playing_country()) {
+					const auto me = unsigned(view.frontend.playing_country());
+					view.activate_ui({preview_ui_action::parliament_open});
+					snap("-parliament", 900);
+					view.activate_ui({preview_ui_action::parliament_start});
+					snap("-parliament-issues", 900);
+					auto const& parliament = data.catalog.parliaments[me];
+					study_report << "parliament open=" << view.frontend.parliament_open << " seats=" << preview_parliament_seats(data.catalog, me).size()
+						<< " offered=" << parliament.offered.size() << ":";
+					for(auto const& key : parliament.offered) study_report << " " << key;
+					study_report << "\n";
+					if(!view.frontend.parliament_issue_rows.empty()) {
+						view.activate_ui({preview_ui_action::parliament_issue, 1});
+						int backing = 0;
+						for(auto const& [seat, backs] : parliament.backing) backing += backs;
+						study_report << "parliament debate=" << parliament.issue << " backing=" << backing << "/" << parliament.backing.size()
+							<< " win=" << preview_parliament_chance_to_win(parliament) << " end_day=" << preview_parliament_debate_end(data.catalog, me, parliament)
+							<< " end_chance=" << preview_parliament_chance_to_end(data.catalog, me) << std::endl;
+						snap("-parliament-debate", 900);
+					}
+					view.activate_ui({preview_ui_action::parliament_close});
+				}
 				// Reorganizing (reorg_open from the unit panel): the window with the army and a new unit, after one regiment and
 				// then every infantry regiment moved across (-reorg); the armies are restored after.
 				{

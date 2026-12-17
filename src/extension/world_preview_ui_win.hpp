@@ -17,6 +17,7 @@
 #include "eu4_preview_ai_threat.hpp" // preview_ai_war_enthusiasm (the war icons)
 #include "eu4_preview_advisors.hpp"
 #include "eu4_preview_colonies.hpp"
+#include "eu4_preview_parliament.hpp"
 #include <set>
 #include "../gui/gui_text_bindings.hpp"
 #include <deque>
@@ -54,7 +55,7 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 
 enum class preview_ui_action { none, single_player, main_menu, random_country, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, great_project_upgrade, great_project_boost, great_project_cancel, war_icon, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus, diplomacy_tab,
 	map_mode_slot, map_mode_category, map_mode_pick, map_mode_remove, map_mode_add, map_mode_list_close, diplomatic_action, toggle_shadows,
-	merchant_collect, merchant_transfer, merchant_recall, merchant_cancel, take_decision, reduce_war_exhaustion, army_goto, army_next, army_prev, army_disband, army_split, army_detach_siege, recruit_general, policy_slot, policy_choose, policy_close, leader_open, leader_choose, leader_none, leader_close, leader_dismiss, leader_detach, army_force_march, army_consolidate, religion_send, army_scorch, recruit_leader, culture_promote, culture_demote, culture_select, army_attach, army_allow_attach, army_merge, reorg_open, reorg_close, reorg_move, reorg_kind, reorg_select, army_detach_damaged, monarch_general, war_taxes, debase_currency, go_bankrupt, siege_view_close, siege_view_toggle, mothball_all_forts, activate_all_forts, promote_mercantilism, strengthen_government, upgrade_rank, complete_mission, send_colonist, colonial_ok, colonial_type, steer_trade, alert, message_popup_ok, message_popup_goto, message_settings_open, message_settings_toggle, message_settings_ok, message_settings_cancel, great_powers_open, great_powers_close, war_overview_close, war_overview_peace, declare_war_cb, declare_war_confirm, declare_war_cancel };
+	merchant_collect, merchant_transfer, merchant_recall, merchant_cancel, take_decision, reduce_war_exhaustion, army_goto, army_next, army_prev, army_disband, army_split, army_detach_siege, recruit_general, policy_slot, policy_choose, policy_close, leader_open, leader_choose, leader_none, leader_close, leader_dismiss, leader_detach, army_force_march, army_consolidate, religion_send, army_scorch, recruit_leader, culture_promote, culture_demote, culture_select, army_attach, army_allow_attach, army_merge, reorg_open, reorg_close, reorg_move, reorg_kind, reorg_select, army_detach_damaged, monarch_general, war_taxes, debase_currency, go_bankrupt, siege_view_close, siege_view_toggle, mothball_all_forts, activate_all_forts, promote_mercantilism, strengthen_government, upgrade_rank, complete_mission, send_colonist, colonial_ok, colonial_type, steer_trade, alert, message_popup_ok, message_popup_goto, message_settings_open, message_settings_toggle, message_settings_ok, message_settings_cancel, great_powers_open, great_powers_close, war_overview_close, war_overview_peace, declare_war_cb, declare_war_confirm, declare_war_cancel, parliament_open, parliament_close, parliament_start, parliament_issue, parliament_back };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -685,7 +686,7 @@ private:
 				}
 				return ui::widget_metrics{w, h, scrolled == campaign_scroll.end() ? 0 : scrolled->second, style.visible, position};
 			});
-		// Lists repeated over data rows (mercator_repeat) paint their row template after the loop, once per row.
+		// Lists repeated over data rows (mercator_repeat) paint their row template once per row, after the list's own subtree.
 		std::vector<uint32_t> repeat_lists;
 		for(uint32_t i = root + 1; i < subtree_end; ++i)
 			if(!widgets[i].repeat.empty()) {
@@ -695,7 +696,80 @@ private:
 		const auto in_repeat = [&](uint32_t i) {
 			return std::ranges::any_of(repeat_lists, [&](uint32_t list) { return i > list && i < widgets[list].subtree_end; });
 		};
+		// Each list's rows are painted once its own subtree is done, before the widgets after it in the document, so later
+		// windows (a dialog over the diplomacy view's action list) cover them as in EU4.
+		const auto paint_repeat = [&](uint32_t list) {
+			const auto& placement = items[list - root];
+			const auto& list_node = widgets[list];
+			if(!placement.visible || list + 1 >= list_node.subtree_end || document != campaign_layout) return;
+			const auto visible = intersect(placement.bounds, placement.clip);
+			if(visible.empty()) return;
+			const size_t count = repeat_count ? repeat_count(list_node.repeat) : 0;
+			const float unit = placement.scale > 0 ? placement.scale : zoom;
+			if(list_node.repeat_across) {
+				// Rows side by side at the template's width, the whole row centred in the list; no scrolling.
+				repeat_list_widgets[list_node.repeat] = list;
+				const int row_width = std::max(1, int(std::lround(widgets[list + 1].width * unit)));
+				const int first_left = placement.bounds.left + (list_node.repeat_from_left ? 0 :
+					list_node.repeat_from_right ? placement.bounds.width() - int(count) * row_width : (placement.bounds.width() - int(count) * row_width) / 2);
+				for(size_t row = 0; row < count; ++row) {
+					painting_repeat = list_node.repeat;
+					painting_row = row;
+					painting_row_id = repeat_id ? std::optional<unsigned>(repeat_id(list_node.repeat, row)) : std::nullopt;
+					auto row_host = placement;
+					row_host.bounds.left = first_left + int(row) * row_width;
+					row_host.bounds.right = row_host.bounds.left + row_width;
+					row_host.clip = visible;
+					const auto previous_unscrolled = unscrolled_list;
+					unscrolled_list = list;
+					paint_widgets(out, document, list, bindings, row_host, unit, offset, hits, present, paint_text, ink);
+					unscrolled_list = previous_unscrolled;
+				}
+				painting_row.reset();
+				painting_row_id.reset();
+				painting_repeat.clear();
+				return;
+			}
+			const int row_height = std::max(1, int(std::lround(widgets[list + 1].height * unit)));
+			const int limit = std::max(0, int(count) * row_height - visible.height());
+			auto& scrolled = campaign_scroll[list];
+			if(pending_reveal && repeat_id)
+				for(size_t row = 0; row < count; ++row)
+					if(repeat_id(list_node.repeat, row) == pending_reveal) {
+						const int top = int(row) * row_height;
+						if(top < scrolled || top + row_height > scrolled + visible.height())
+							scrolled = top - (visible.height() - row_height) / 2;
+						pending_reveal = 0;
+						break;
+					}
+			scrolled = std::clamp(scrolled, 0, limit);
+			campaign_scroll_regions.push_back({visible, list, limit});
+			repeat_list_widgets[list_node.repeat] = list;
+			const size_t first = size_t(scrolled / row_height);
+			const size_t last = std::min(count, size_t((scrolled + visible.height()) / row_height + 1));
+			for(size_t row = first; row < last; ++row) {
+				painting_repeat = list_node.repeat;
+				painting_row = row;
+				painting_row_id = repeat_id ? std::optional<unsigned>(repeat_id(list_node.repeat, row)) : std::nullopt;
+				// Rows sit at their scrolled position; the row's own layout must not scroll again.
+				auto row_host = placement;
+				row_host.bounds.top = placement.bounds.top + int(row) * row_height - scrolled;
+				// Rows may hang below their own slot (EU4's mission arrows span into the next tier); the list
+				// viewport still clips, and later rows paint over the overhang. Row templates size themselves.
+				row_host.bounds.bottom = std::max(row_host.bounds.top + row_height, visible.bottom);
+				row_host.clip = visible;
+				const auto previous_unscrolled = unscrolled_list;
+				unscrolled_list = list;
+				paint_widgets(out, document, list, bindings, row_host, unit, offset, hits, present, paint_text, ink);
+				unscrolled_list = previous_unscrolled;
+			}
+			painting_row.reset();
+			painting_row_id.reset();
+			painting_repeat.clear();
+		};
+		size_t next_repeat = 0;
 		for(uint32_t i = root + 1; i < subtree_end; ++i) {
+			while(next_repeat < repeat_lists.size() && widgets[repeat_lists[next_repeat]].subtree_end <= i) paint_repeat(repeat_lists[next_repeat++]);
 			if(in_repeat(i)) continue;
 			auto const& node = widgets[i];
 			const auto control = find_binding(i);
@@ -943,75 +1017,7 @@ private:
 				}
 			}
 		}
-		for(const auto list : repeat_lists) {
-			const auto& placement = items[list - root];
-			const auto& list_node = widgets[list];
-			if(!placement.visible || list + 1 >= list_node.subtree_end || document != campaign_layout) continue;
-			const auto visible = intersect(placement.bounds, placement.clip);
-			if(visible.empty()) continue;
-			const size_t count = repeat_count ? repeat_count(list_node.repeat) : 0;
-			const float unit = placement.scale > 0 ? placement.scale : zoom;
-			if(list_node.repeat_across) {
-				// Rows side by side at the template's width, the whole row centred in the list; no scrolling.
-				repeat_list_widgets[list_node.repeat] = list;
-				const int row_width = std::max(1, int(std::lround(widgets[list + 1].width * unit)));
-				const int first_left = placement.bounds.left + (list_node.repeat_from_left ? 0 :
-					list_node.repeat_from_right ? placement.bounds.width() - int(count) * row_width : (placement.bounds.width() - int(count) * row_width) / 2);
-				for(size_t row = 0; row < count; ++row) {
-					painting_repeat = list_node.repeat;
-					painting_row = row;
-					painting_row_id = repeat_id ? std::optional<unsigned>(repeat_id(list_node.repeat, row)) : std::nullopt;
-					auto row_host = placement;
-					row_host.bounds.left = first_left + int(row) * row_width;
-					row_host.bounds.right = row_host.bounds.left + row_width;
-					row_host.clip = visible;
-					const auto previous_unscrolled = unscrolled_list;
-					unscrolled_list = list;
-					paint_widgets(out, document, list, bindings, row_host, unit, offset, hits, present, paint_text, ink);
-					unscrolled_list = previous_unscrolled;
-				}
-				painting_row.reset();
-				painting_row_id.reset();
-				painting_repeat.clear();
-				continue;
-			}
-			const int row_height = std::max(1, int(std::lround(widgets[list + 1].height * unit)));
-			const int limit = std::max(0, int(count) * row_height - visible.height());
-			auto& scrolled = campaign_scroll[list];
-			if(pending_reveal && repeat_id)
-				for(size_t row = 0; row < count; ++row)
-					if(repeat_id(list_node.repeat, row) == pending_reveal) {
-						const int top = int(row) * row_height;
-						if(top < scrolled || top + row_height > scrolled + visible.height())
-							scrolled = top - (visible.height() - row_height) / 2;
-						pending_reveal = 0;
-						break;
-					}
-			scrolled = std::clamp(scrolled, 0, limit);
-			campaign_scroll_regions.push_back({visible, list, limit});
-			repeat_list_widgets[list_node.repeat] = list;
-			const size_t first = size_t(scrolled / row_height);
-			const size_t last = std::min(count, size_t((scrolled + visible.height()) / row_height + 1));
-			for(size_t row = first; row < last; ++row) {
-				painting_repeat = list_node.repeat;
-				painting_row = row;
-				painting_row_id = repeat_id ? std::optional<unsigned>(repeat_id(list_node.repeat, row)) : std::nullopt;
-				// Rows sit at their scrolled position; the row's own layout must not scroll again.
-				auto row_host = placement;
-				row_host.bounds.top = placement.bounds.top + int(row) * row_height - scrolled;
-				// Rows may hang below their own slot (EU4's mission arrows span into the next tier); the list
-				// viewport still clips, and later rows paint over the overhang. Row templates size themselves.
-				row_host.bounds.bottom = std::max(row_host.bounds.top + row_height, visible.bottom);
-				row_host.clip = visible;
-				const auto previous_unscrolled = unscrolled_list;
-				unscrolled_list = list;
-				paint_widgets(out, document, list, bindings, row_host, unit, offset, hits, present, paint_text, ink);
-				unscrolled_list = previous_unscrolled;
-			}
-			painting_row.reset();
-			painting_row_id.reset();
-			painting_repeat.clear();
-		}
+		while(next_repeat < repeat_lists.size()) paint_repeat(repeat_lists[next_repeat++]);
 	}
 
 	void paint_clock(std::wstring_view date, bool running, unsigned speed) {
@@ -2307,6 +2313,8 @@ private:
 			if(list == "declare_war_allies") return declare_war_allies.size();
 			if(list == "declare_war_enemies") return declare_war_enemies.size();
 			if(list == "war_overview_us") return war_overview_rows[0].size();
+			if(list == "parliament_seats") return parliament_seat_rows.size();
+			if(list == "parliament_issues") return parliament_issue_rows.size();
 			if(list == "war_overview_them") return war_overview_rows[1].size();
 			if(list == "countries") return rows.size();
 			if(list == "merchant_transit") return merchant_node && merchant_node < catalog.trade_outgoing.size() ? catalog.trade_outgoing[merchant_node].size() : 0u;
@@ -2356,6 +2364,8 @@ private:
 				return row < side.size() ? side[row].country : 0u;
 			}
 			if(list == "declare_war_cbs") return unsigned(row) + 1; // 0 is No Casus Belli
+			if(list == "parliament_seats") return row < parliament_seat_rows.size() ? unsigned(parliament_seat_rows[row]) : 0u;
+			if(list == "parliament_issues") return unsigned(row) + 1; // the issue's place in parliament_issue_rows, one-based
 			if(list == "declare_war_allies") return row < declare_war_allies.size() ? declare_war_allies[row] : 0u;
 			if(list == "declare_war_enemies") return row < declare_war_enemies.size() ? declare_war_enemies[row] : 0u;
 			if(list == "countries") return row < rows.size() ? rows[row] : 0;
@@ -2407,6 +2417,28 @@ private:
 				if(row >= side.size()) return {};
 				if(field == "row_tag") return simple_fs::utf8_to_native(catalog.countries[side[row]].tag);
 				if(field == "row_name") return catalog.countries[side[row]].name;
+				return {};
+			}
+			if(list == "parliament_seats") {
+				if(row >= parliament_seat_rows.size()) return {};
+				if(field == "row_name") return catalog.province_name(parliament_seat_rows[row]);
+				if(field == "row_color") // FUN_1412c28a0: NGui PARLIAMENT_SEAT_COLOR
+					return std::to_wstring(int(catalog.defines.get("NGui.PARLIAMENT_SEAT_COLOR_R", 60))) + L"," + std::to_wstring(int(catalog.defines.get("NGui.PARLIAMENT_SEAT_COLOR_G", 117))) +
+						L"," + std::to_wstring(int(catalog.defines.get("NGui.PARLIAMENT_SEAT_COLOR_B", 165)));
+				return {};
+			}
+			if(list == "parliament_issues") {
+				if(row >= parliament_issue_rows.size()) return {};
+				const auto* issue = preview_parliament_issue(catalog, parliament_issue_rows[row]);
+				if(!issue) return {};
+				if(field == "row_name") return issue->title;
+				if(field == "row_color") // NGui PARLIAMENT_DEBATE_COLOR (read with the seat colour; its use on this banner is assumed)
+					return std::to_wstring(int(catalog.defines.get("NGui.PARLIAMENT_DEBATE_COLOR_R", 60))) + L"," + std::to_wstring(int(catalog.defines.get("NGui.PARLIAMENT_DEBATE_COLOR_G", 117))) +
+						L"," + std::to_wstring(int(catalog.defines.get("NGui.PARLIAMENT_DEBATE_COLOR_B", 165)));
+				if(field == "row_effect") {
+					const auto found = catalog.modifier_texts.find("parliament_issue_" + issue->key);
+					return found != catalog.modifier_texts.end() ? found->second.second : std::wstring{};
+				}
 				return {};
 			}
 			if(list == "war_overview_us" || list == "war_overview_them") {
@@ -4204,6 +4236,73 @@ private:
 			forces(attackers, "allies");
 			forces(defenders, "enemies");
 		} else declare_war_target = 0;
+		parliament_seat_rows.clear();
+		parliament_issue_rows.clear();
+		if(campaign_country && preview_has_parliament(catalog, unsigned(campaign_country))) tech_values.emplace_back("nation_has_parliament", L"yes");
+		if(parliament_open && (!campaign_country || !preview_has_parliament(catalog, unsigned(campaign_country)))) parliament_open = parliament_choosing = false;
+		if(parliament_open) {
+			// FUN_1412c1520 (the window) and FUN_1412bfa40 (its texts and tooltips).
+			const unsigned me = unsigned(campaign_country);
+			auto const& nation_entry = catalog.countries[me];
+			const auto loc = [&](std::string const& key, std::wstring const& fallback) { return preview_loc_or(catalog, key, fallback); };
+			// "$KEY$" and its formatted forms ("$KEY|Y$"): the value, in the named colour.
+			const auto put = [](std::wstring text, std::wstring_view key, std::wstring const& value) {
+				const std::wstring_view name = key.substr(0, key.size() - 1); // "$KEY"
+				for(size_t at = 0; (at = text.find(name, at)) != std::wstring::npos;) {
+					const auto after = at + name.size();
+					if(after < text.size() && (text[after] == L'$' || text[after] == L'|')) {
+						const auto close = text.find(L'$', after);
+						if(close == std::wstring::npos) break;
+						// A colour letter after '|' (Y, G, R ...) colours the value, as EU4 does.
+						const bool coloured = text[after] == L'|' && after + 1 < close && std::iswupper(text[after + 1]);
+						const std::wstring shown = coloured ? std::wstring(L"\u00a7") + text[after + 1] + value + L"\u00a7!" : value;
+						text.replace(at, close + 1 - at, shown);
+						at += shown.size();
+					} else at = after;
+				}
+				return text;
+			};
+			std::wstring name = loc(nation_entry.tag + "_parliament_name", {});
+			if(name.empty() && !nation_entry.culture_group_key.empty()) name = loc(nation_entry.culture_group_key + "_parliament_name", {});
+			if(name.empty()) name = loc("default_parliament_name", L"Parliament");
+			static const preview_catalog::parliament_state none{};
+			const auto state_it = catalog.parliaments.find(me);
+			auto const& state = state_it != catalog.parliaments.end() ? state_it->second : none;
+			parliament_seat_rows = preview_parliament_seats(catalog, me);
+			const auto issue_text = [&](std::string const& key) {
+				const auto found = catalog.modifier_texts.find("parliament_issue_" + key);
+				return found != catalog.modifier_texts.end() ? found->second : std::pair<std::wstring, std::wstring>{};
+			};
+			tech_values.emplace_back("parliament_shown", L"yes");
+			tech_values.emplace_back("pw_title", put(put(loc("PARL_TITLE_TEXT", L"$ADJ$ $NAME$"), L"$ADJ$", nation_entry.adjective), L"$NAME$", name));
+			tech_values.emplace_back("pw_num_seats", put(loc("PARL_NUM_SEATS", L"Seats ($NUM$)"), L"$NUM$", std::to_wstring(parliament_seat_rows.size())));
+			if(!state.issue.empty()) {
+				const auto [title, effect] = issue_text(state.issue);
+				tech_values.emplace_back("pw_debating", L"yes");
+				tech_values.emplace_back("pw_current_issue", put(loc("PARLIAMENT_CURRENT_ISSUE_TITLE", L"Debated Issue: $NAME$"), L"$NAME$", title));
+				tech_values.emplace_back("pw_current_effect", effect);
+				tech_values.emplace_back("pw_chance_to_win", std::to_wstring(preview_parliament_chance_to_win(state)) + L"%");
+				tech_values.emplace_back("pw_chance_to_end", std::to_wstring(preview_parliament_chance_to_end(catalog, me)) + L"%");
+				int backing = 0;
+				for(auto const& [seat, backs] : state.backing) backing += backs;
+				tech_values.emplace_back("pw_chance_tooltip", put(put(put(loc("PARLIAMENT_BACKING_PROG", L"$CURR$ of our $TOTAL$ seats are currently backing us, giving us a $CHANCE$% chance of winning the debate."),
+					L"$CURR$", std::to_wstring(backing)), L"$TOTAL$", std::to_wstring(state.backing.size())), L"$CHANCE$", std::to_wstring(preview_parliament_chance_to_win(state))));
+				const auto until = preview_parliament_debate_end(catalog, me, state);
+				tech_values.emplace_back("pw_end_tooltip", put(put(put(loc("PARLIAMENT_DEBATE_UNTIL", L"The debate will continue until at least $DATE$, after which it has a $CHANCE$% chance of ending each month."),
+					L"$DATE$", preview_format_date(catalog, catalog.start_days + until)), L"$CHANCE$", std::to_wstring(preview_parliament_chance_to_end(catalog, me))),
+					L"$PRESTIGE$", std::to_wstring(int(catalog.defines.get("NCountry.PARLIAMENT_PRESTIGE_HIT", -20.0)))));
+			} else tech_values.emplace_back("pw_can_start", L"yes");
+			if(!state.enacted.empty() && int(catalog.today) < state.enacted_until) {
+				const auto [title, effect] = issue_text(state.enacted);
+				tech_values.emplace_back("pw_enacted_label", put(loc("PARLIAMENT_ENACTED_ISSUE_TITLE", L"Enacted Issue: $NAME$"), L"$NAME$", title));
+				tech_values.emplace_back("pw_enacted_effect", effect);
+			}
+			if(parliament_choosing && state.issue.empty()) {
+				parliament_issue_rows = state.offered;
+				tech_values.emplace_back("pw_choosing", L"yes");
+				tech_values.emplace_back("pw_issue_title", put(loc("PARL_ISSUE_TITLE", L"Select Issue to push through $NAME$"), L"$NAME$", name));
+			} else parliament_choosing = false;
+		}
 		war_overview_rows[0].clear();
 		war_overview_rows[1].clear();
 		if(war_overview_enemy && campaign_country) {
@@ -7599,6 +7698,11 @@ public:
 	std::vector<unsigned> declare_war_allies, declare_war_enemies;
 	void open_declare_war(unsigned target) { declare_war_target = target; declare_war_cb.clear(); declare_war_cb_set = false; invalidate(); }
 	struct war_overview_row { unsigned country = 0; bool leader = false; std::wstring enthusiasm, exhaustion, stability, economy; };
+	// parliament.gui's parliament_window (eu4_preview_parliament.hpp): open, its select_new_issue_window open, and the
+	// rows as shown (seats_listbox: the seats' provinces; the issue list: catalog.parliament_issues keys).
+	bool parliament_open = false, parliament_choosing = false;
+	std::vector<uint16_t> parliament_seat_rows;
+	std::vector<std::string> parliament_issue_rows;
 	std::array<std::vector<war_overview_row>, 2> war_overview_rows;
 	uint16_t build_province = 0; // the province the build list is for
 	std::vector<uint16_t> idea_select_rows; // catalog.idea_groups indices the player may choose
@@ -7781,7 +7885,7 @@ public:
 			main_menu_root = campaign_layout->find(0, "mercator_main_menu");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech}, std::pair{"embrace_institution", preview_ui_action::embrace_institution}, std::pair{"make_core", preview_ui_action::make_core}, std::pair{"buy_development", preview_ui_action::buy_development}, std::pair{"idea_slot", preview_ui_action::idea_slot}, std::pair{"idea_choose", preview_ui_action::idea_choose}, std::pair{"idea_select_close", preview_ui_action::idea_select_close}, std::pair{"build_open", preview_ui_action::build_open}, std::pair{"build_choose", preview_ui_action::build_choose}, std::pair{"build_close", preview_ui_action::build_close}, std::pair{"advisor_hire", preview_ui_action::advisor_hire}, std::pair{"advisor_fire", preview_ui_action::advisor_fire}, std::pair{"reform_open", preview_ui_action::reform_open}, std::pair{"reform_choose", preview_ui_action::reform_choose}, std::pair{"reform_close", preview_ui_action::reform_close}, std::pair{"add_trade_company", preview_ui_action::add_trade_company}, std::pair{"area_view", preview_ui_action::area_view}, std::pair{"invest", preview_ui_action::invest}, std::pair{"make_state", preview_ui_action::make_state}, std::pair{"abandon_state", preview_ui_action::abandon_state}, std::pair{"send_missionary", preview_ui_action::send_missionary}, std::pair{"change_autonomy", preview_ui_action::change_autonomy}, std::pair{"state_sort", preview_ui_action::state_sort}, std::pair{"idea_abandon", preview_ui_action::idea_abandon}, std::pair{"building_demolish", preview_ui_action::building_demolish}, std::pair{"great_project_upgrade", preview_ui_action::great_project_upgrade}, std::pair{"great_project_boost", preview_ui_action::great_project_boost}, std::pair{"great_project_cancel", preview_ui_action::great_project_cancel}, std::pair{"war_icon", preview_ui_action::war_icon}, std::pair{"advisor_promote", preview_ui_action::advisor_promote}, std::pair{"root_out", preview_ui_action::root_out}, std::pair{"maintenance", preview_ui_action::maintenance}, std::pair{"diplomacy_sort", preview_ui_action::diplomacy_sort}, std::pair{"set_focus", preview_ui_action::set_focus}, std::pair{"diplomacy_tab", preview_ui_action::diplomacy_tab}, std::pair{"diplomatic_action", preview_ui_action::diplomatic_action}, std::pair{"toggle_shadows", preview_ui_action::toggle_shadows}, std::pair{"merchant_collect", preview_ui_action::merchant_collect}, std::pair{"merchant_transfer", preview_ui_action::merchant_transfer}, std::pair{"merchant_recall", preview_ui_action::merchant_recall}, std::pair{"merchant_cancel", preview_ui_action::merchant_cancel}, std::pair{"take_decision", preview_ui_action::take_decision}, std::pair{"reduce_war_exhaustion", preview_ui_action::reduce_war_exhaustion}, std::pair{"army_goto", preview_ui_action::army_goto}, std::pair{"army_next", preview_ui_action::army_next}, std::pair{"army_prev", preview_ui_action::army_prev}, std::pair{"army_disband", preview_ui_action::army_disband}, std::pair{"army_split", preview_ui_action::army_split}, std::pair{"army_detach_siege", preview_ui_action::army_detach_siege}, std::pair{"recruit_general", preview_ui_action::recruit_general}, std::pair{"policy_slot", preview_ui_action::policy_slot}, std::pair{"policy_choose", preview_ui_action::policy_choose}, std::pair{"policy_close", preview_ui_action::policy_close}, std::pair{"leader_open", preview_ui_action::leader_open}, std::pair{"leader_choose", preview_ui_action::leader_choose}, std::pair{"leader_none", preview_ui_action::leader_none}, std::pair{"leader_close", preview_ui_action::leader_close}, std::pair{"leader_dismiss", preview_ui_action::leader_dismiss}, std::pair{"leader_detach", preview_ui_action::leader_detach}, std::pair{"army_force_march", preview_ui_action::army_force_march}, std::pair{"army_consolidate", preview_ui_action::army_consolidate}, std::pair{"religion_send", preview_ui_action::religion_send}, std::pair{"army_scorch", preview_ui_action::army_scorch}, std::pair{"recruit_leader", preview_ui_action::recruit_leader}, std::pair{"culture_promote", preview_ui_action::culture_promote}, std::pair{"culture_demote", preview_ui_action::culture_demote}, std::pair{"culture_select", preview_ui_action::culture_select}, std::pair{"army_attach", preview_ui_action::army_attach}, std::pair{"army_allow_attach", preview_ui_action::army_allow_attach}, std::pair{"army_merge", preview_ui_action::army_merge}, std::pair{"reorg_open", preview_ui_action::reorg_open}, std::pair{"reorg_close", preview_ui_action::reorg_close}, std::pair{"reorg_move", preview_ui_action::reorg_move}, std::pair{"reorg_kind", preview_ui_action::reorg_kind}, std::pair{"reorg_select", preview_ui_action::reorg_select}, std::pair{"army_detach_damaged", preview_ui_action::army_detach_damaged}, std::pair{"monarch_general", preview_ui_action::monarch_general}, std::pair{"war_taxes", preview_ui_action::war_taxes}, std::pair{"debase_currency", preview_ui_action::debase_currency}, std::pair{"go_bankrupt", preview_ui_action::go_bankrupt}, std::pair{"siege_view_close", preview_ui_action::siege_view_close}, std::pair{"siege_view_toggle", preview_ui_action::siege_view_toggle}, std::pair{"mothball_all_forts", preview_ui_action::mothball_all_forts}, std::pair{"activate_all_forts", preview_ui_action::activate_all_forts}, std::pair{"promote_mercantilism", preview_ui_action::promote_mercantilism}, std::pair{"strengthen_government", preview_ui_action::strengthen_government}, std::pair{"upgrade_rank", preview_ui_action::upgrade_rank}, std::pair{"complete_mission", preview_ui_action::complete_mission}, std::pair{"send_colonist", preview_ui_action::send_colonist}, std::pair{"colonial_ok", preview_ui_action::colonial_ok}, std::pair{"colonial_type", preview_ui_action::colonial_type}, std::pair{"message_popup_ok", preview_ui_action::message_popup_ok}, std::pair{"message_popup_goto", preview_ui_action::message_popup_goto}, std::pair{"message_settings_open", preview_ui_action::message_settings_open}, std::pair{"message_settings_toggle", preview_ui_action::message_settings_toggle}, std::pair{"message_settings_ok", preview_ui_action::message_settings_ok}, std::pair{"message_settings_cancel", preview_ui_action::message_settings_cancel}, std::pair{"great_powers_open", preview_ui_action::great_powers_open}, std::pair{"great_powers_close", preview_ui_action::great_powers_close}, std::pair{"war_overview_close", preview_ui_action::war_overview_close}, std::pair{"war_overview_peace", preview_ui_action::war_overview_peace}, std::pair{"declare_war_cb", preview_ui_action::declare_war_cb}, std::pair{"declare_war_confirm", preview_ui_action::declare_war_confirm}, std::pair{"declare_war_cancel", preview_ui_action::declare_war_cancel},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech}, std::pair{"embrace_institution", preview_ui_action::embrace_institution}, std::pair{"make_core", preview_ui_action::make_core}, std::pair{"buy_development", preview_ui_action::buy_development}, std::pair{"idea_slot", preview_ui_action::idea_slot}, std::pair{"idea_choose", preview_ui_action::idea_choose}, std::pair{"idea_select_close", preview_ui_action::idea_select_close}, std::pair{"build_open", preview_ui_action::build_open}, std::pair{"build_choose", preview_ui_action::build_choose}, std::pair{"build_close", preview_ui_action::build_close}, std::pair{"advisor_hire", preview_ui_action::advisor_hire}, std::pair{"advisor_fire", preview_ui_action::advisor_fire}, std::pair{"reform_open", preview_ui_action::reform_open}, std::pair{"reform_choose", preview_ui_action::reform_choose}, std::pair{"reform_close", preview_ui_action::reform_close}, std::pair{"add_trade_company", preview_ui_action::add_trade_company}, std::pair{"area_view", preview_ui_action::area_view}, std::pair{"invest", preview_ui_action::invest}, std::pair{"make_state", preview_ui_action::make_state}, std::pair{"abandon_state", preview_ui_action::abandon_state}, std::pair{"send_missionary", preview_ui_action::send_missionary}, std::pair{"change_autonomy", preview_ui_action::change_autonomy}, std::pair{"state_sort", preview_ui_action::state_sort}, std::pair{"idea_abandon", preview_ui_action::idea_abandon}, std::pair{"building_demolish", preview_ui_action::building_demolish}, std::pair{"great_project_upgrade", preview_ui_action::great_project_upgrade}, std::pair{"great_project_boost", preview_ui_action::great_project_boost}, std::pair{"great_project_cancel", preview_ui_action::great_project_cancel}, std::pair{"war_icon", preview_ui_action::war_icon}, std::pair{"advisor_promote", preview_ui_action::advisor_promote}, std::pair{"root_out", preview_ui_action::root_out}, std::pair{"maintenance", preview_ui_action::maintenance}, std::pair{"diplomacy_sort", preview_ui_action::diplomacy_sort}, std::pair{"set_focus", preview_ui_action::set_focus}, std::pair{"diplomacy_tab", preview_ui_action::diplomacy_tab}, std::pair{"diplomatic_action", preview_ui_action::diplomatic_action}, std::pair{"toggle_shadows", preview_ui_action::toggle_shadows}, std::pair{"merchant_collect", preview_ui_action::merchant_collect}, std::pair{"merchant_transfer", preview_ui_action::merchant_transfer}, std::pair{"merchant_recall", preview_ui_action::merchant_recall}, std::pair{"merchant_cancel", preview_ui_action::merchant_cancel}, std::pair{"take_decision", preview_ui_action::take_decision}, std::pair{"reduce_war_exhaustion", preview_ui_action::reduce_war_exhaustion}, std::pair{"army_goto", preview_ui_action::army_goto}, std::pair{"army_next", preview_ui_action::army_next}, std::pair{"army_prev", preview_ui_action::army_prev}, std::pair{"army_disband", preview_ui_action::army_disband}, std::pair{"army_split", preview_ui_action::army_split}, std::pair{"army_detach_siege", preview_ui_action::army_detach_siege}, std::pair{"recruit_general", preview_ui_action::recruit_general}, std::pair{"policy_slot", preview_ui_action::policy_slot}, std::pair{"policy_choose", preview_ui_action::policy_choose}, std::pair{"policy_close", preview_ui_action::policy_close}, std::pair{"leader_open", preview_ui_action::leader_open}, std::pair{"leader_choose", preview_ui_action::leader_choose}, std::pair{"leader_none", preview_ui_action::leader_none}, std::pair{"leader_close", preview_ui_action::leader_close}, std::pair{"leader_dismiss", preview_ui_action::leader_dismiss}, std::pair{"leader_detach", preview_ui_action::leader_detach}, std::pair{"army_force_march", preview_ui_action::army_force_march}, std::pair{"army_consolidate", preview_ui_action::army_consolidate}, std::pair{"religion_send", preview_ui_action::religion_send}, std::pair{"army_scorch", preview_ui_action::army_scorch}, std::pair{"recruit_leader", preview_ui_action::recruit_leader}, std::pair{"culture_promote", preview_ui_action::culture_promote}, std::pair{"culture_demote", preview_ui_action::culture_demote}, std::pair{"culture_select", preview_ui_action::culture_select}, std::pair{"army_attach", preview_ui_action::army_attach}, std::pair{"army_allow_attach", preview_ui_action::army_allow_attach}, std::pair{"army_merge", preview_ui_action::army_merge}, std::pair{"reorg_open", preview_ui_action::reorg_open}, std::pair{"reorg_close", preview_ui_action::reorg_close}, std::pair{"reorg_move", preview_ui_action::reorg_move}, std::pair{"reorg_kind", preview_ui_action::reorg_kind}, std::pair{"reorg_select", preview_ui_action::reorg_select}, std::pair{"army_detach_damaged", preview_ui_action::army_detach_damaged}, std::pair{"monarch_general", preview_ui_action::monarch_general}, std::pair{"war_taxes", preview_ui_action::war_taxes}, std::pair{"debase_currency", preview_ui_action::debase_currency}, std::pair{"go_bankrupt", preview_ui_action::go_bankrupt}, std::pair{"siege_view_close", preview_ui_action::siege_view_close}, std::pair{"siege_view_toggle", preview_ui_action::siege_view_toggle}, std::pair{"mothball_all_forts", preview_ui_action::mothball_all_forts}, std::pair{"activate_all_forts", preview_ui_action::activate_all_forts}, std::pair{"promote_mercantilism", preview_ui_action::promote_mercantilism}, std::pair{"strengthen_government", preview_ui_action::strengthen_government}, std::pair{"upgrade_rank", preview_ui_action::upgrade_rank}, std::pair{"complete_mission", preview_ui_action::complete_mission}, std::pair{"send_colonist", preview_ui_action::send_colonist}, std::pair{"colonial_ok", preview_ui_action::colonial_ok}, std::pair{"colonial_type", preview_ui_action::colonial_type}, std::pair{"message_popup_ok", preview_ui_action::message_popup_ok}, std::pair{"message_popup_goto", preview_ui_action::message_popup_goto}, std::pair{"message_settings_open", preview_ui_action::message_settings_open}, std::pair{"message_settings_toggle", preview_ui_action::message_settings_toggle}, std::pair{"message_settings_ok", preview_ui_action::message_settings_ok}, std::pair{"message_settings_cancel", preview_ui_action::message_settings_cancel}, std::pair{"great_powers_open", preview_ui_action::great_powers_open}, std::pair{"great_powers_close", preview_ui_action::great_powers_close}, std::pair{"war_overview_close", preview_ui_action::war_overview_close}, std::pair{"war_overview_peace", preview_ui_action::war_overview_peace}, std::pair{"declare_war_cb", preview_ui_action::declare_war_cb}, std::pair{"declare_war_confirm", preview_ui_action::declare_war_confirm}, std::pair{"declare_war_cancel", preview_ui_action::declare_war_cancel}, std::pair{"parliament_open", preview_ui_action::parliament_open}, std::pair{"parliament_close", preview_ui_action::parliament_close}, std::pair{"parliament_start", preview_ui_action::parliament_start}, std::pair{"parliament_issue", preview_ui_action::parliament_issue}, std::pair{"parliament_back", preview_ui_action::parliament_back},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},

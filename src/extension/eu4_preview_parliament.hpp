@@ -1,0 +1,153 @@
+#pragma once
+// EU4's parliament (source/parliament.cpp in eu4.exe; the window parliament.gui, filled by FUN_1412c1520).
+//
+// Traced:
+//  - A seat backs the debated issue when a roll of 0-99 is below the backing chance (FUN_140964e70, run for every seat
+//    when a debate starts): the issue's backing_percentage (default NCountry.PARLIAMENT_BACKING_PERCENTAGE, 25) +
+//    the country's parliament_backing_chance (modifier 0x24a) x 100, at least 1.
+//  - The chance to win (FUN_140962fe0): min(100, backing seats x 150 / seats), seats at least 1.
+//  - The debate runs max(1, the issue's debate duration (PARLIAMENT_DEBATE_DURATION, 5) + parliament_debate_duration
+//    (0x24c)) years from its start (FUN_140962ee0, 8760 hours a year); after that it may end each month with
+//    max(1, PARLIAMENT_CHANCE_OF_DECISION (10) + parliament_chance_of_decision (0x24d) x 100) percent (FUN_140968800).
+//  - Losing costs PARLIAMENT_PRESTIGE_HIT (-20) prestige (the define's comment); winning enacts the issue's modifier for
+//    its effect_duration (default PARLIAMENT_EFFECT_DURATION, 10) + parliament_effect_duration (0x24b) years.
+// Not traced (Mercator's choices, noted as approximations):
+//  - Which issues are offered: NUM_PARLIAMENT_ISSUES (5) + num_of_parliament_issues (0x24e) of the allowed ones, drawn
+//    by their `chance` weight, a category already drawn weighing a tenth ("same category = 90% less likely", the issue
+//    files' own comment). The draw happens when the window is opened without a debate, and again after each debate.
+//  - The order the seats are listed in (province id).
+//  - The month the end roll happens on (Mercator's monthly tick) and the dice (event_dice).
+//  - Bribes, Reset, on_issue_taken and the issues' effect blocks are not run; influence_scaled_modifier is not applied.
+#include "eu4_preview_events.hpp"
+
+namespace extension {
+
+// A country whose reforms carry has_parliament (the trigger has_parliament's rule, eu4_preview_events.hpp).
+inline bool preview_has_parliament(preview_catalog const& catalog, unsigned country) {
+	if(!country || country >= catalog.countries.size()) return false;
+	for(auto const& reform : catalog.countries[country].reform_keys) {
+		const auto found = catalog.reform_data_by_key.find(reform);
+		if(found != catalog.reform_data_by_key.end() && std::ranges::find(found->second.attributes, std::string("has_parliament")) != found->second.attributes.end())
+			return true;
+	}
+	return false;
+}
+inline std::vector<uint16_t> preview_parliament_seats(preview_catalog const& catalog, unsigned country) {
+	std::vector<uint16_t> seats;
+	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		if(catalog.owners[p] == country && catalog.province_profiles[p].parliament) seats.push_back(uint16_t(p));
+	return seats;
+}
+inline double preview_parliament_modifier(preview_catalog const& catalog, unsigned country, std::string const& key) {
+	auto const& m = catalog.countries[country].start_modifiers;
+	const auto found = m.find(key);
+	return found == m.end() ? 0.0 : found->second;
+}
+// A 365-day calendar day as "11 November 1469" (EU4's month names, localised when registered).
+inline std::wstring preview_format_date(preview_catalog const& catalog, int days) {
+	static constexpr std::array<int, 13> before{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365};
+	static constexpr std::array<char const*, 12> months{"January", "February", "March", "April", "May", "June",
+		"July", "August", "September", "October", "November", "December"};
+	const int year = days / 365, day_of_year = days % 365;
+	size_t m = 0;
+	while(m < 11 && day_of_year >= before[m + 1]) ++m;
+	const auto found = catalog.event_texts.find(months[m]);
+	const std::wstring month = found != catalog.event_texts.end() && !found->second.empty() ? found->second : simple_fs::utf8_to_native(months[m]);
+	return std::to_wstring(day_of_year - before[m] + 1) + L" " + month + L" " + std::to_wstring(year);
+}
+inline preview_catalog::parliament_issue const* preview_parliament_issue(preview_catalog const& catalog, std::string_view key) {
+	const auto found = std::ranges::find(catalog.parliament_issues, key, &preview_catalog::parliament_issue::key);
+	return found == catalog.parliament_issues.end() ? nullptr : &*found;
+}
+inline int preview_parliament_chance_to_win(preview_catalog::parliament_state const& state) {
+	if(state.issue.empty()) return 0;
+	const int seats = std::max<int>(1, int(state.backing.size()));
+	int backing = 0;
+	for(auto const& [province, backs] : state.backing) backing += backs;
+	return std::min(100, backing * 300 / 2 / seats);
+}
+// The day (catalog.today) after which the debate may end.
+inline int preview_parliament_debate_end(preview_catalog const& catalog, unsigned country, preview_catalog::parliament_state const& state) {
+	const auto* issue = preview_parliament_issue(catalog, state.issue);
+	const int base = issue && issue->debate_duration > 0 ? issue->debate_duration : catalog.defines.get_int("NCountry.PARLIAMENT_DEBATE_DURATION", 5);
+	const int years = std::max(1, base + int(preview_parliament_modifier(catalog, country, "parliament_debate_duration")));
+	return state.debate_start + years * 365;
+}
+inline int preview_parliament_chance_to_end(preview_catalog const& catalog, unsigned country) {
+	return std::max(1, catalog.defines.get_int("NCountry.PARLIAMENT_CHANCE_OF_DECISION", 10) +
+		int(preview_parliament_modifier(catalog, country, "parliament_chance_of_decision") * 100.0));
+}
+// The issues offered when no debate runs (see the header comment: the draw is Mercator's).
+inline void preview_parliament_offer(preview_catalog& catalog, unsigned country, std::mt19937& dice) {
+	auto& state = catalog.parliaments[country];
+	state.offered.clear();
+	const int year = int((catalog.start_days + catalog.today) / 365);
+	struct candidate { size_t index; double weight; };
+	std::vector<candidate> pool;
+	for(size_t i = 0; i < catalog.parliament_issues.size(); ++i) {
+		auto const& issue = catalog.parliament_issues[i];
+		auto const& doc = *catalog.event_documents[issue.document];
+		const preview_trigger_scope scope{&catalog, country, year};
+		if(issue.allow && preview_eval_trigger(doc, issue.allow, scope) != true) continue;
+		const double weight = issue.chance ? preview_ai_will_do(doc, issue.chance, scope) : 1.0;
+		if(weight > 0) pool.push_back({i, weight});
+	}
+	const int wanted = std::max(0, catalog.defines.get_int("NCountry.NUM_PARLIAMENT_ISSUES", 5) +
+		int(preview_parliament_modifier(catalog, country, "num_of_parliament_issues")));
+	std::vector<int> categories;
+	while(int(state.offered.size()) < wanted && !pool.empty()) {
+		double total = 0;
+		for(auto const& c : pool) total += c.weight * (std::ranges::find(categories, catalog.parliament_issues[c.index].category) != categories.end() ? .1 : 1.0);
+		double roll = std::uniform_real_distribution<double>(0.0, total)(dice);
+		size_t pick = pool.size() - 1;
+		for(size_t k = 0; k < pool.size(); ++k) {
+			roll -= pool[k].weight * (std::ranges::find(categories, catalog.parliament_issues[pool[k].index].category) != categories.end() ? .1 : 1.0);
+			if(roll < 0) { pick = k; break; }
+		}
+		auto const& issue = catalog.parliament_issues[pool[pick].index];
+		state.offered.push_back(issue.key);
+		categories.push_back(issue.category);
+		pool.erase(pool.begin() + std::ptrdiff_t(pick));
+	}
+}
+// A debate on `key` begins: each seat rolls whether it backs the issue (FUN_140964e70).
+inline bool preview_parliament_start_debate(preview_catalog& catalog, unsigned country, std::string const& key, std::mt19937& dice) {
+	auto& state = catalog.parliaments[country];
+	const auto* issue = preview_parliament_issue(catalog, key);
+	if(!issue || !state.issue.empty() || std::ranges::find(state.offered, key) == state.offered.end()) return false;
+	state.issue = key;
+	state.debate_start = int(catalog.today);
+	const int base = issue->backing_percentage >= 0 ? issue->backing_percentage : catalog.defines.get_int("NCountry.PARLIAMENT_BACKING_PERCENTAGE", 25);
+	const int chance = std::max(1, base + int(preview_parliament_modifier(catalog, country, "parliament_backing_chance") * 100.0));
+	state.backing.clear();
+	for(const auto seat : preview_parliament_seats(catalog, country))
+		state.backing.emplace_back(seat, std::uniform_int_distribution<int>(0, 99)(dice) < chance);
+	state.offered.clear();
+	return true;
+}
+// Monthly: a debate past its end day ends with PARLIAMENT_CHANCE_OF_DECISION percent; then it is won with the chance
+// to win. A won issue's modifier runs for its effect duration; a lost one costs PARLIAMENT_PRESTIGE_HIT prestige.
+inline void preview_parliament_month(preview_catalog& catalog, std::mt19937& dice) {
+	for(auto& [country, state] : catalog.parliaments) {
+		if(state.issue.empty() || country >= catalog.countries.size()) continue;
+		if(int(catalog.today) < preview_parliament_debate_end(catalog, country, state)) continue;
+		if(std::uniform_int_distribution<int>(0, 99)(dice) >= preview_parliament_chance_to_end(catalog, country)) continue;
+		const bool won = std::uniform_int_distribution<int>(0, 99)(dice) < preview_parliament_chance_to_win(state);
+		const auto* issue = preview_parliament_issue(catalog, state.issue);
+		if(won && issue) {
+			if(!state.enacted.empty()) preview_remove_country_modifier(catalog, country, "parliament_issue_" + state.enacted);
+			const int years = (issue->effect_duration > 0 ? issue->effect_duration : catalog.defines.get_int("NCountry.PARLIAMENT_EFFECT_DURATION", 10)) +
+				int(preview_parliament_modifier(catalog, country, "parliament_effect_duration"));
+			preview_add_country_modifier(catalog, country, "parliament_issue_" + issue->key, catalog.today, std::max(1, years) * 365);
+			state.enacted = issue->key;
+			state.enacted_until = int(catalog.today) + std::max(1, years) * 365;
+		} else if(!won) {
+			catalog.countries[country].prestige = std::clamp(catalog.countries[country].prestige + catalog.defines.get("NCountry.PARLIAMENT_PRESTIGE_HIT", -20.0), -100.0, 100.0);
+		}
+		state.last_result = won ? 1 : -1;
+		state.issue.clear();
+		state.backing.clear();
+	}
+}
+
+} // namespace extension
