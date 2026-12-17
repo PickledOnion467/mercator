@@ -152,9 +152,13 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Scripted functions** (common/scripted_functions, eu4.exe FUN_140acccf0/FUN_140acd150): imported into
   catalog.scripted_functions; `preview_scripted_function` / `_province` (eu4_preview_events.hpp) fail at the first
   condition whose potential holds and allow does not (tooltip returned). Wired: can_increase_stability (player button,
-  its enabled state, AI buy), can_reduce_war_exhaustion, can_increase/decrease_autonomy, can_add_seat_in_parliament.
-  Not yet wired: the other ~30 (can_make_core, can_make_state, can_abandon_state, can_move_capital, HRE ones, ...),
-  and the failed tooltip is not shown in the UI.
+  its enabled state, AI buy), can_reduce_war_exhaustion, can_increase/decrease_autonomy, can_add_seat_in_parliament,
+  can_make_core, can_make_state, can_abandon_state, can_improve_tax/production/manpower, can_change_national_focus,
+  can_reduce_inflation (AI), can_declare_bankruptcy, can_colonize_province, can_order_force_march, can_scorch_earth
+  (the last four return the failing tooltip as their refusal; force march / scorch use the army's province as ROOT,
+  scope not traced). Headers before eu4_preview_events.hpp use the declarations in eu4_preview_scripted_functions.hpp.
+  Not wired (feature absent or not traced): HRE ones, can_move_capital/_trade_port, exploit_*, change_culture, assault,
+  sorties, seize/burn colony, estates, expel minority, release colonial nation, defender of faith, harsh treatment.
 - **AI parliament debates:** FUN_1400a7710 (daily AI pass): offered issues whose allow holds, score = ai_will_do weight
   + rand(weight), best > 0 debated (preview_parliament_ai_day; issue ai_will_do now imported). Own per-day/country
   generator so other dice and campaign_dice are untouched. Same function also: AI seats (target max(1,

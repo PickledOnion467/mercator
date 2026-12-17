@@ -45,6 +45,8 @@ inline double preview_development_cost(preview_catalog const& catalog, uint16_t 
 // Buys one point of base tax (part 0, administrative power), production (1, diplomatic) or manpower (2, military).
 inline bool preview_buy_development(preview_catalog& catalog, uint16_t p, unsigned country, size_t part) {
 	if(part > 2 || p >= catalog.owners.size() || catalog.owners[p] != country) return false;
+	static const std::string improve[3] = {"can_improve_tax", "can_improve_production", "can_improve_manpower"};
+	if(!preview_scripted_function_province(catalog, improve[part], p, country, nullptr)) return false;
 	auto& c = catalog.countries[country];
 	const double cost = preview_development_cost(catalog, p, country);
 	if(cost <= 0 || c.military.power[part] < cost) return false;

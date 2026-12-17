@@ -2,6 +2,7 @@
 // War score, as recovered from eu4.exe (docs/EU4_DECOMPILED_RULES.md, "War score").
 #include "eu4_preview_trade.hpp"
 #include "eu4_preview_economy.hpp"
+#include "eu4_preview_scripted_functions.hpp"
 #include "eu4_preview_discovery.hpp"
 
 namespace extension {
@@ -455,6 +456,9 @@ inline std::string_view preview_bankruptcy_check(preview_catalog const& catalog,
 	if(c.last_bankruptcy != INT_MIN && !(c.last_bankruptcy + catalog.defines.get_int("NEconomy.BANKRUPTCY_DURATION", 5) * 365 < int(catalog.today)))
 		return "VOLUNTEER_BANKRUPT_IN_BANKRUPT";
 	if(c.military.loans.empty()) return "VOLUNTEER_BANKRUPT_NO_LOANS";
+	// can_declare_bankruptcy (common/scripted_functions): a failing condition's tooltip replaces the confirmation.
+	if(std::string const* failed = nullptr; !preview_scripted_function_country(catalog, "can_declare_bankruptcy", country, &failed))
+		return failed && !failed->empty() ? std::string_view(*failed) : std::string_view("[can_declare_bankruptcy]");
 	return "VOLUNTEER_BANKRUPT";
 }
 inline void preview_go_bankrupt(preview_catalog& catalog, unsigned country) {

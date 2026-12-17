@@ -472,7 +472,9 @@ int main(int argc, char** argv) {
 			// and its allow does not; province functions see ROOT = the province. A mod forbidding new seats stops the AI.
 			auto functions = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
 				"can_add_seat_in_parliament = { condition = { tooltip = NO_SEAT potential = { owner = { tag = AAA } } allow = { always = no } } }\n"
-				"can_reduce_war_exhaustion = { condition = { potential = { tag = BBB } allow = { always = no } } }"));
+				"can_reduce_war_exhaustion = { condition = { potential = { tag = BBB } allow = { always = no } } }\n"
+				"can_change_national_focus = { condition = { allow = { always = no } } }\n"
+				"can_improve_tax = { condition = { allow = { always = no } } }"));
 			catalog.event_documents.push_back(functions);
 			const auto fdoc = uint32_t(catalog.event_documents.size() - 1);
 			for(auto top = functions->nodes[0].first_child; top; top = functions->nodes[top].next_sibling) {
@@ -487,8 +489,8 @@ int main(int argc, char** argv) {
 				function.conditions.push_back(condition);
 				catalog.scripted_functions[functions->nodes[top].key] = function;
 			}
-			std::string failed;
-			expect(!preview_scripted_function_province(catalog, "can_add_seat_in_parliament", 1, 1, &failed) && failed == "NO_SEAT",
+			std::string const* failed = nullptr;
+			expect(!preview_scripted_function_province(catalog, "can_add_seat_in_parliament", 1, 1, &failed) && failed && *failed == "NO_SEAT",
 				"A failing scripted function condition passed, or lost its tooltip");
 			expect(preview_scripted_function(catalog, "can_reduce_war_exhaustion", preview_trigger_scope{&catalog, 1, 1444}) &&
 				preview_scripted_function(catalog, "can_make_core", preview_trigger_scope{&catalog, 1, 1444}),
@@ -498,6 +500,12 @@ int main(int argc, char** argv) {
 			catalog.parliaments[1].bribes.clear();
 			preview_parliament_ai_day(catalog, 1, dice);
 			expect(preview_parliament_seats(catalog, 1).empty(), "The AI added a seat that can_add_seat_in_parliament forbids");
+			catalog.countries[1].military.focus = -1;
+			catalog.countries[1].military.power = {999.0, 999.0, 999.0};
+			expect(!preview_set_focus(catalog, catalog.countries[1], 1) && !preview_buy_development(catalog, 1, 1, 0),
+				"A focus change or a tax purchase went through although its scripted function forbids it");
+			catalog.scripted_functions.erase("can_change_national_focus");
+			expect(preview_set_focus(catalog, catalog.countries[1], 1), "A focus change failed without its scripted function");
 			catalog.reform_data_by_key["parl_reform"].attributes.clear();
 			catalog.parliaments.clear();
 			expect(!preview_parliament_ai_due(catalog, 1), "The AI considered a debate without a parliament");

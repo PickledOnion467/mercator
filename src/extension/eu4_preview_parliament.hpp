@@ -331,7 +331,7 @@ inline uint16_t preview_parliament_pick_seat(preview_catalog const& catalog, uns
 		auto const& prof = catalog.province_profiles[p];
 		if(prof.parliament || !preview_has_core(catalog, uint16_t(p), country)) continue;
 		if(!catalog.states.contains(prof.area_key + "|" + std::to_string(country))) continue;
-		if(!preview_scripted_function_province(catalog, "can_add_seat_in_parliament", uint16_t(p), country)) continue;
+		if(!preview_scripted_function_province(catalog, "can_add_seat_in_parliament", uint16_t(p), country, nullptr)) continue;
 		auto const& d = prof.development;
 		int64_t w = int64_t(d[0] + d[1] + d[2]) * 1000;
 		if(p == c.capital) w *= 10;

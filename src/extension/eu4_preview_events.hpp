@@ -12,6 +12,7 @@
 #include <numeric>
 #include <thread>
 #include "eu4_preview_economy.hpp"
+#include "eu4_preview_scripted_functions.hpp"
 #include "eu4_preview_war.hpp"
 #include "eu4_preview_ai_attitude.hpp"
 #include "mercator/eu4/script.hpp"
@@ -7265,27 +7266,31 @@ inline int preview_scripted_function_year(preview_catalog const& catalog) {
 // not, with that condition's tooltip key in `failed_tooltip`. Country functions run with ROOT = the country; province
 // functions with ROOT = the province and FROM = the country (preview_scripted_function_province).
 inline bool preview_scripted_function(preview_catalog const& catalog, std::string const& name, preview_trigger_scope const& scope,
-		std::string* failed_tooltip = nullptr) {
+		std::string const** failed_tooltip = nullptr) {
 	const auto found = catalog.scripted_functions.find(name);
 	if(found == catalog.scripted_functions.end()) return true;
 	auto const& doc = *catalog.event_documents[found->second.document];
 	for(auto const& condition : found->second.conditions) {
 		if(condition.potential && preview_eval_trigger(doc, condition.potential, scope) != true) continue;
 		if(condition.allow && preview_eval_trigger(doc, condition.allow, scope) != true) {
-			if(failed_tooltip) *failed_tooltip = condition.tooltip;
+			if(failed_tooltip) *failed_tooltip = &condition.tooltip;
 			return false;
 		}
 	}
 	return true;
 }
 inline bool preview_scripted_function_province(preview_catalog const& catalog, std::string const& name, uint16_t province, unsigned country,
-		std::string* failed_tooltip = nullptr) {
+		std::string const** failed_tooltip) {
 	if(!catalog.scripted_functions.contains(name)) return true;
 	const unsigned owner = province < catalog.owners.size() ? catalog.owners[province] : 0;
 	preview_trigger_scope scope{&catalog, owner, preview_scripted_function_year(catalog), province};
 	scope.from = country;
 	scope.root_province = province;
 	return preview_scripted_function(catalog, name, scope, failed_tooltip);
+}
+inline bool preview_scripted_function_country(preview_catalog const& catalog, std::string const& name, unsigned country, std::string const** failed_tooltip) {
+	if(!catalog.scripted_functions.contains(name)) return true;
+	return preview_scripted_function(catalog, name, preview_trigger_scope{&catalog, country, preview_scripted_function_year(catalog)}, failed_tooltip);
 }
 // The AI's missions (eu4.exe FUN_1400a32f0 in the AI tick, on the days whose day of the month equals the country's index
 // modulo 15): every mission of the country's tree that can be completed (FUN_1408d4fc0: not completed, its
@@ -8663,7 +8668,7 @@ inline bool preview_can_change_autonomy(preview_catalog const& catalog, unsigned
 	auto const& profile = catalog.province_profiles[p];
 	if(std::ranges::any_of(profile.event_modifiers, [](auto const& m) { return m.name == "autonomy_increased"sv || m.name == "autonomy_decreased"sv; })) return false;
 	// can_increase_autonomy / can_decrease_autonomy (common/scripted_functions; ROOT the province).
-	if(!preview_scripted_function_province(catalog, raise ? "can_increase_autonomy" : "can_decrease_autonomy", p, country)) return false;
+	if(!preview_scripted_function_province(catalog, raise ? "can_increase_autonomy" : "can_decrease_autonomy", p, country, nullptr)) return false;
 	const double autonomy = profile.local_autonomy;
 	if(raise) {
 		if(autonomy > catalog.defines.get("NEconomy.INCREASE_AUTONOMY_MAX", 91.0) || catalog.countries[country].capital == p) return false;
@@ -10636,6 +10641,7 @@ inline int preview_focus_wait_days(preview_catalog const& catalog, preview_count
 }
 inline bool preview_set_focus(preview_catalog& catalog, preview_country& nation, int focus) {
 	if(focus < 0 || focus > 2 || nation.military.focus == focus || preview_focus_wait_days(catalog, nation) > 0) return false;
+	if(!preview_scripted_function_country(catalog, "can_change_national_focus", unsigned(&nation - catalog.countries.data()), nullptr)) return false;
 	nation.military.focus = focus;
 	nation.focus_changed = catalog.start_days + int(catalog.today);
 	return true;

@@ -302,6 +302,7 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 	const double inflation_step = catalog.defines.get("NEconomy.INFLATION_ACTION_REDUCTION", 2.0);
 	const auto reduce_inflation = [&] {
 		if(c.military.inflation <= 0.0 || preview_country_modifier(c, "may_not_reduce_inflation") > 0.0) return;
+		if(!preview_scripted_function_country(catalog, "can_reduce_inflation", country, nullptr)) return;
 		const double cost = std::floor(catalog.defines.get("NCountry.PS_REDUCE_INFLATION", 75.0) * (1.0 + preview_country_modifier(c, "inflation_action_cost")) *
 			std::max(0.1, 1.0 + preview_country_modifier(c, "all_power_cost")));
 		if(cost > c.military.power[0] - c.ai_pool[0]) return;

@@ -308,6 +308,8 @@ inline std::string preview_send_colonist_refusal(preview_catalog const& catalog,
 	for(const auto q : ports) d = std::min(d, double(preview_province_distance(catalog, q, p, map_size)));
 	if(distance) *distance = d;
 	if(ports.empty() || d > preview_colonial_range(catalog, catalog.countries[c])) return "COLONIAL_RANGE";
+	if(std::string const* failed = nullptr; !preview_scripted_function_province(catalog, "can_colonize_province", p, c, &failed))
+		return failed && !failed->empty() ? *failed : "[can_colonize_province]";
 	return {};
 }
 // The colonist's travel in days (FUN_140352c10: COLONIST_TIME (0.3) x (distance + 1) x max(0.1, 1 + envoy_travel_time) + 1).
