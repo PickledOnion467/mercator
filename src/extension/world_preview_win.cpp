@@ -8412,6 +8412,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				// issue list) and -parliament-debate (a debate on the first issue), with the state written to the report.
 				if(GetEnvironmentVariableW(L"MERCATOR_PARLIAMENT_STUDY", nullptr, 0) > 1 && view.frontend.playing_country()) {
 					const auto me = unsigned(view.frontend.playing_country());
+					view.selected_army = view.frontend.selected_army = -1;
+					view.activate_ui({preview_ui_action::reform_open, 0});
+					snap("-reform-view", 900); // the government reform view with its parliament button
+					view.selected_army = view.frontend.selected_army = own_army;
 					view.activate_ui({preview_ui_action::parliament_open});
 					snap("-parliament", 900);
 					view.activate_ui({preview_ui_action::parliament_start});

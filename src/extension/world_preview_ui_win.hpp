@@ -5098,25 +5098,67 @@ private:
 			std::swprintf(status, 160, L"Reform progress %.1f; the next reform costs %.0f", reformer.reform_progress, preview_next_reform_cost(catalog, reformer));
 			reform_owned.emplace_back("reform_list_status", std::wstring(status) + (reform_rows.empty() ? L". No further reform." : L"."));
 			// EU4's reform view (interface/countryreformview.gui gov_view_reform_select): the progress line and the levels.
+			// EU4's header (FUN_141057ba0): the progress label is "progress/cost" with the bar at progress/cost, the
+			// whole progress once every level is filled, and REFORM_ENACT_FOR_FREE while the next level costs nothing.
 			const double next_cost = preview_next_reform_cost(catalog, reformer);
+			const auto levels_of = catalog.reform_levels.find(reformer.government_key);
+			const size_t level_count = levels_of != catalog.reform_levels.end() ? levels_of->second.size() : 0;
+			const size_t filled_now = preview_reform_levels_filled(catalog, reformer);
+			const bool all_filled = filled_now >= level_count;
 			wchar_t progress[96];
-			std::swprintf(progress, 96, L"%.1f/%.0f", reformer.reform_progress, next_cost);
-			reform_owned.emplace_back("reform_view_progress", std::wstring(progress));
+			if(all_filled) std::swprintf(progress, 96, L"%.1f", reformer.reform_progress);
+			else std::swprintf(progress, 96, L"%.1f/%.0f", reformer.reform_progress, next_cost);
+			reform_owned.emplace_back("reform_view_progress", all_filled || next_cost > 0 ? std::wstring(progress) :
+				preview_loc_or(catalog, "REFORM_ENACT_FOR_FREE", L"Enact the First Tier Reform for free"));
 			// EU4's reform_progress bar (countrygovernmentview.gfx: the green texture), filled to progress / the next cost.
 			reform_owned.emplace_back("reform_view_bar_texture", L"gfx/interface/modifier_progress_w480_h18_green.dds");
-			reform_owned.emplace_back("reform_view_fill", std::to_wstring(next_cost > 0 ? std::clamp(reformer.reform_progress / next_cost, 0.0, 1.0) : 1.0));
-			reform_owned.emplace_back("reform_view_available", std::wstring(L"Upgrades available: ") + (reform_rows.empty() ? L"0" : std::to_wstring(std::ranges::count_if(reform_rows, [](auto const& r) { return r.second; }))));
-			std::swprintf(progress, 96, L"Next reform costs %.0f", next_cost);
-			reform_owned.emplace_back("reform_view_next", reform_rows.empty() ? std::wstring(L"Every reform level is filled") : std::wstring(progress));
+			reform_owned.emplace_back("reform_view_fill", std::to_wstring(!all_filled && next_cost > 0 ? std::clamp(reformer.reform_progress / next_cost, 0.0, 1.0) : 1.0));
+			// N_REFORM_UPGRADES_AVAILABLE with FUN_14040b350's count: from the next level on, each level whose cost the
+			// remaining progress covers is counted and paid, while any progress remains.
+			int affordable = 0;
+			{
+				double left = reformer.reform_progress;
+				for(size_t tier = filled_now; tier < level_count && left > 0.0; ++tier) {
+					const double cost = tier == 0 ? 0.0 : catalog.defines.get("NGovernment.GOVERNMENT_REFORM_BASE_COST", 100.0) +
+						catalog.defines.get("NGovernment.GOVERNMENT_REFORM_COST_INCREASE", 40.0) * double(tier - 1);
+					if(cost <= left) { left -= cost; ++affordable; }
+				}
+			}
+			const auto put_key = [](std::wstring text, std::wstring_view key, std::wstring const& value) {
+				for(const std::wstring mark : {L"$" + std::wstring(key) + L"$", L"$" + std::wstring(key) + L"|Y$"})
+					if(const auto at = text.find(mark); at != std::wstring::npos) return text.replace(at, mark.size(), (mark.size() > key.size() + 2 ? L"\u00a7Y" + value + L"\u00a7!" : value));
+				return text;
+			};
+			reform_owned.emplace_back("reform_view_available", put_key(preview_loc_or(catalog, "N_REFORM_UPGRADES_AVAILABLE", L"Reforms available: $UPGRADES|Y$"), L"UPGRADES", std::to_wstring(affordable)));
+			// The next line: NO_MORE_UPGRADES once every level is filled, ALREADY_REACHED_TOOLTIP when the progress covers
+			// the next cost, else NEXT_UPGRADE_AVAILABLE with the expected date (country +0x9a70). Approximation: that date
+			// is taken as the first of the month in which this month's gain would cover the cost; how eu4.exe computes
+			// +0x9a70 is not traced, and with no gain the line is left empty.
+			std::wstring next_line;
+			if(all_filled) next_line = preview_loc_or(catalog, "NO_MORE_UPGRADES", L"You have unlocked all the Government Reform Tiers");
+			else if(reformer.reform_progress >= next_cost) next_line = preview_loc_or(catalog, "ALREADY_REACHED_TOOLTIP", L"We have enough to enact the next reform now!");
+			else if(const double gain = preview_reform_progress_month(catalog, campaign_country); gain > 0) {
+				static constexpr std::array<int, 13> month_start{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365};
+				const int now = catalog.start_days + catalog.today;
+				int month = 0;
+				while(month < 11 && now % 365 >= month_start[month + 1]) ++month;
+				const int months = int(std::ceil((next_cost - reformer.reform_progress) / gain));
+				const int target = (now / 365 + (month + months) / 12) * 365 + month_start[(month + months) % 12];
+				next_line = put_key(preview_loc_or(catalog, "NEXT_UPGRADE_AVAILABLE", L"Next Reform Tier: $NEXT|Y$"), L"NEXT", preview_format_date(catalog, target));
+			}
+			reform_owned.emplace_back("reform_view_next", next_line);
 			reform_view_rows.clear();
 			const auto levels = catalog.reform_levels.find(reformer.government_key);
 			const auto names = catalog.reform_level_names.find(reformer.government_key);
 			const size_t filled = preview_reform_levels_filled(catalog, reformer);
 			if(levels != catalog.reform_levels.end())
-				for(size_t level = 0; level < levels->second.size() && level <= filled; ++level) {
+				// Every level, as FUN_141057ba0 lists them, each titled REFORM_LEVEL_TITLE "Tier $LEVEL$: $NAME|Y$"
+				// (FUN_141058c10).
+				for(size_t level = 0; level < levels->second.size(); ++level) {
 					reform_view_row level_row;
 					level_row.heading = true;
-					level_row.label = names != catalog.reform_level_names.end() && level < names->second.size() ? names->second[level] : L"Level " + std::to_wstring(level + 1);
+					const std::wstring level_name = names != catalog.reform_level_names.end() && level < names->second.size() ? names->second[level] : std::wstring{};
+					level_row.label = put_key(put_key(preview_loc_or(catalog, "REFORM_LEVEL_TITLE", L"Tier $LEVEL$: $NAME|Y$"), L"LEVEL", std::to_wstring(level + 1)), L"NAME", level_name);
 					const auto describe = [&](std::string const& key, reform_view_icon& icon) {
 						const auto found = catalog.reform_data_by_key.find(key);
 						const std::wstring name = found != catalog.reform_data_by_key.end() && !found->second.name.empty() ? found->second.name : simple_fs::utf8_to_native(key);
@@ -5137,10 +5179,26 @@ private:
 								level_row.tooltip = icon.tooltip;
 								level_row.icons.push_back(std::move(icon));
 							}
+					} else if(level > filled) {
+						// A level after the next (FUN_141058c10, an earlier level empty): REFORM_LEVEL_LOCKED with
+						// REFORM_LEVEL_NEEDS_PREVIOUS_DESC, and its reforms whose potential holds, none selectable.
+						level_row.value = preview_loc_or(catalog, "REFORM_LEVEL_LOCKED", L"Locked");
+						level_row.description = preview_loc_or(catalog, "REFORM_LEVEL_NEEDS_PREVIOUS_DESC", L"You need to enact the previous tiers before selecting any of these.");
+						const preview_trigger_scope scope{&catalog, unsigned(campaign_country), preview_calendar_year(catalog)};
+						for(auto const& key : levels->second[level]) {
+							if(level_row.icons.size() >= 8) break;
+							const auto found = catalog.reform_condition_nodes.find(key);
+							if(found == catalog.reform_condition_nodes.end()) continue;
+							if(found->second.potential && preview_eval_trigger(*catalog.event_documents[found->second.document], found->second.potential, scope) != true) continue;
+							reform_view_icon icon;
+							describe(key, icon);
+							level_row.icons.push_back(std::move(icon));
+						}
 					} else {
-						level_row.value = L"Choose a reform";
-						level_row.description = reform_rows.empty() ? std::wstring(L"No reform can be picked.") :
-							reformer.reform_progress >= next_cost ? std::wstring(L"Click a reform to enact it.") : std::wstring(L"Not enough reform progress yet.");
+						// The next level: REFORM_UPGRADES_AVAILABLE with its description (FUN_141058c10, every earlier level
+						// filled), whether or not the progress covers the cost.
+						level_row.value = preview_loc_or(catalog, "REFORM_UPGRADES_AVAILABLE", L"Reform available");
+						level_row.description = preview_loc_or(catalog, "REFORM_UPGRADES_AVAILABLE_DESC", L"Spend one of your Upgrades to select one of the options.");
 						for(size_t k = 0; k < reform_rows.size() && k < 8; ++k) {
 							reform_view_icon icon;
 							describe(reform_rows[k].first, icon);

@@ -1961,11 +1961,30 @@ guiTypes = {
 				name = "reform_list_window"
 				position = { x = -16 y = 108 }
 				size = { x = 540 y = 500 }
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					size = { x = 540 y = 652 }
+				}
+				if_resolution = {
+					min_height = 1048
+					size = { x = 540 y = 832 }
+				}
 				mercator_when = "page_government&reform_list_shown"
 				iconType = {
 					name = "reform_domesticpanel_overlay"
 					position = { x = 0 y = 0 }
 					spriteType = "GFX_reform_government_bg"
+					# countryreformview.gui: _large at 868-1047 tall, _huge from 1048.
+					if_resolution = {
+						min_height = 868
+						max_height = 1047
+						spriteType = "GFX_reform_government_bg_large"
+					}
+					if_resolution = {
+						min_height = 1048
+						spriteType = "GFX_reform_government_bg_huge"
+					}
 				}
 				iconType = {
 					name = "government_type_icon"
@@ -1980,7 +1999,7 @@ guiTypes = {
 					size = { x = 400 y = 32 }
 					font = "vic_29"
 					format = "left"
-					mercator_binding = "nation_government"
+					mercator_binding = "nation_government_name" # FUN_141057ba0 sets it from FUN_140317a60, the rank name
 				}
 				instantTextBoxType = {
 					name = "reform_upgrades_available"
@@ -2033,6 +2052,15 @@ guiTypes = {
 					name = "reform_level_list"
 					position = { x = 23 y = 140 }
 					size = { x = 507 y = 306 }
+					if_resolution = {
+						min_height = 868
+						max_height = 1047
+						size = { x = 507 y = 458 }
+					}
+					if_resolution = {
+						min_height = 1048
+						size = { x = 507 y = 638 }
+					}
 					mercator_repeat = "reform_view"
 					clipping = "yes"
 					containerWindowType = {
@@ -2243,6 +2271,15 @@ guiTypes = {
 				guiButtonType = {
 					name = "back_button"
 					position = { x = 208 y = 450 }
+					if_resolution = {
+						min_height = 868
+						max_height = 1047
+						position = { x = 208 y = 603 }
+					}
+					if_resolution = {
+						min_height = 1048
+						position = { x = 208 y = 783 }
+					}
 					quadTextureSprite = "button_type_7"
 					buttonText = "Back"
 					buttonFont = "vic_18"

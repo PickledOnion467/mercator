@@ -2152,7 +2152,9 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		for(const char* key : {"PARL_TITLE_TEXT", "PARL_NUM_SEATS", "START_DEBATE", "PW_RESET", "PAPACY_CLOSE", "PARLIAMENT_CHANCE_TO_WIN",
 				"PARLIAMENT_CHANCE_DEBATE_ENDS", "PARL_ISSUE_TITLE", "SELECT", "BACK", "PARLIAMENT_CURRENT_ISSUE_TITLE", "PARLIAMENT_ENACTED_ISSUE_TITLE",
 				"PARLIAMENT_BACKING_PROG", "PARLIAMENT_DEBATE_UNTIL", "START_DEBATE_TOOLTIP", "START_DEBATE_TOOLTIP_DELAYED", "RESET_DEBATE",
-				"PARLIAMENT_SEATS_TOOLTIP", "default_parliament_name"})
+				"PARLIAMENT_SEATS_TOOLTIP", "default_parliament_name", "N_REFORM_UPGRADES_AVAILABLE", "NEXT_UPGRADE_AVAILABLE", "NO_MORE_UPGRADES",
+				"ALREADY_REACHED_TOOLTIP", "REFORM_ENACT_FOR_FREE", "REFORM_LEVEL_TITLE", "REFORM_LEVEL_LOCKED", "REFORM_LEVEL_NEEDS_PREVIOUS_DESC",
+				"REFORM_UPGRADES_AVAILABLE", "REFORM_UPGRADES_AVAILABLE_DESC"})
 			catalog.event_texts.try_emplace(key);
 		for(auto const& c : catalog.countries) {
 			if(!c.tag.empty()) catalog.event_texts.try_emplace(c.tag + "_parliament_name");

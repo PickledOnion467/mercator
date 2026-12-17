@@ -122,6 +122,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   diplomacy view; whether the owner meant another place is asked.
 - **Fort icons under the counters (2026-12-16, owner: "same with army shields"):** the fort map icons (GFX_fort_mapicon)
   were drawn after the unit counters, so towers cut off army shields; they now draw first.
+- **Reform view as EU4 fills it (2026-12-16):** FUN_141057ba0 / FUN_141058c10: the rank name as title, "Reforms available"
+  (FUN_14040b350's count), "Next Reform Tier: <date>" (date approximated from this month's gain; +0x9a70 not traced),
+  every tier as "Tier N: name" with Reform available / Locked texts, and the list sized per if_resolution.
 - **Docked fleets at their ports (2026-12-16, owner report "ships are rendering on the land"):** every owned
   province with a sea neighbour now takes positions.txt's port point as its port (eu4_preview_sites.hpp). The old
   filter wanted the pixel under the point to be the province or a neighbouring sea zone. It dropped
