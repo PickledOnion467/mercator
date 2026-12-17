@@ -215,7 +215,8 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Units (settled by FUN_140d72920, which sums regiment +0x28 for one unit kind): regiment strength is men (a full
   regiment 1,000), the width is men, the garrison is men x 1000; per regiment the loss is total x 1000 / width men.
   IMPLEMENTED 2026-12-16 in preview_advance_sieges (replacing the approximation); test "The assault day" checks a hand
-  computation. Assumed, not traced: a siege's garrison morale starts at 0 (the per-phase refill brings it up).
+  computation. A siege's garrison morale starts at 0 (verified: the siege constructor FUN_14023bf50, vtable 0x141c4a168, zeroes
+  +0x50; its setup FUN_14023c140 leaves it), and the per-phase refill brings it up.
   Not modelled: regiments' own assault_fort_ability, the leader's siege_ability, FUN_140a686b0, base military tactics.
   The GPU-suite assault study (world_preview_win.cpp) has not been rerun against it.
 - **Age absolutism actions** (FUN_14008cd10, applied by FUN_1402a0a20): each age's absolutism block is imported

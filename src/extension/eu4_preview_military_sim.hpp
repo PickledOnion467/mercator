@@ -2120,7 +2120,8 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 		if(++s.days < preview_siege_phase_days(catalog, rules, province, s.besieger, holder)) continue;
 		s.days = 0;
 		++s.phases;
-		// Each phase the garrison's morale regains the holder's max land morale / 3, capped at it (FUN_14023fce0).
+		// Each phase the garrison's morale regains the holder's max land morale / 3, capped at it (FUN_14023fce0). A new
+		// siege's morale is 0 (the constructor FUN_14023bf50 zeroes siege +0x50).
 		if(holder < catalog.countries.size()) {
 			const int max_morale = int(std::llround(catalog.countries[holder].military.land_morale * 1000.0));
 			s.garrison_morale = std::min(max_morale, s.garrison_morale + max_morale / 3);
