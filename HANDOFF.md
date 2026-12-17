@@ -134,7 +134,9 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   1..weight x 100 draw among those whose trigger holds (FUN_140965100). An opposing seat's bribe button runs the
   bribe's effect (scripted effects inlined by preview_expand_scripted_effects, which also splits statement
   parameters such as "adm_power_cost = 16") and the seat backs the issue. New: current_debate,
-  current_size_of_parliament, adm/dip/mil_power_cost. Not traced: the bribe command itself (price check).
+  current_size_of_parliament, adm/dip/mil_power_cost. Bribe command 0x31d0 traced: its check (0x1402a4880) only
+  needs an opposing seat holding a bribe - no price check; execute (FUN_1402a4250) sets backing, runs the effect,
+  and at a 100% chance to win resolves the debate at once (FUN_140963020: won when rand%100 < chance).
 - **Reform view position (owner):** centred on the government page (x -1, from EU4's gui offsets) and moved up to
   y 88 so the page's header strip no longer shows above it.
 - **Reform view matched to the owner's EU4 capture (2026-12-16):** countryreformview.gui's gov_view_reform_level_entry_1-4

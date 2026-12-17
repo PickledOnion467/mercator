@@ -466,8 +466,10 @@ int main(int argc, char** argv) {
 			catalog.parliaments[1].bribes = {0};
 			bool bribed = false;
 			for(int day = 0; day < 20000 && !bribed; ++day) bribed = preview_parliament_ai_bribe(catalog, 1, dice);
-			expect(bribed && catalog.parliaments[1].backing[0].second && !preview_parliament_ai_bribe(catalog, 1, dice),
-				"The AI did not bribe an opposing seat at a 0% chance, or bribed with the seat backing");
+			// The only seat now backs: a 100% chance to win resolves the debate at once (FUN_1402a4250 -> FUN_140963020).
+			expect(bribed && catalog.parliaments[1].issue.empty() && catalog.parliaments[1].last_result == 1 &&
+				!preview_parliament_ai_bribe(catalog, 1, dice),
+				"A bribe to a 100% chance to win did not pass the issue at once, or the AI bribed with no debate");
 			// Scripted functions (common/scripted_functions, FUN_140acd150): a condition fails only when its potential holds
 			// and its allow does not; province functions see ROOT = the province. A mod forbidding new seats stops the AI.
 			auto functions = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(

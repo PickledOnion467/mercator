@@ -232,13 +232,16 @@ inline int preview_parliament_pick_bribe(preview_catalog const& catalog, unsigne
 	}
 	return best;
 }
-// Bribing a seat that opposes the debated issue: the bribe's effect runs (its costs paid) and the seat backs the
-// issue. Approximation: eu4.exe's bribe command is not traced (whether it checks the price can be paid, and whether a
-// bribed seat keeps its bribe); national bribes' back_seats_of_bribe_type (40+ seats) is not handled.
+// Bribing a seat that opposes the debated issue (command 0x31d0: check 0x1402a4880, execute FUN_1402a4250). The check
+// asks only that the seat oppose the issue and hold a bribe - no price test. The seat backs the issue
+// (FUN_140966ea0), the bribe's effect runs, and when the backing reaches a 100% chance to win the debate resolves at
+// once (FUN_140963020). Not handled: national bribes' back_seats_of_bribe_type (40+ seats).
+inline void preview_parliament_resolve(preview_catalog& catalog, unsigned country, std::mt19937& dice);
 inline bool preview_parliament_bribe(preview_catalog& catalog, unsigned country, size_t seat_row, std::mt19937& dice) {
 	auto& state = catalog.parliaments[country];
 	if(state.issue.empty() || seat_row >= state.backing.size() || state.backing[seat_row].second) return false;
 	if(seat_row >= state.bribes.size() || state.bribes[seat_row] < 0) return false;
+	state.backing[seat_row].second = true;
 	auto const& bribe = catalog.parliament_bribes[size_t(state.bribes[seat_row])];
 	if(bribe.effect) {
 		const auto expanded = preview_expand_scripted_effects(catalog, *catalog.event_documents[bribe.document], bribe.effect);
@@ -250,7 +253,7 @@ inline bool preview_parliament_bribe(preview_catalog& catalog, unsigned country,
 		ctx.random = &dice;
 		preview_run_effects(*expanded, 1, ctx);
 	}
-	state.backing[seat_row].second = true;
+	if(preview_parliament_chance_to_win(state) >= 100) preview_parliament_resolve(catalog, country, dice);
 	return true;
 }
 // The bribe button's tooltip: SEAT_BRIBE2 with the seat's name, then the effect's lines.
@@ -409,31 +412,39 @@ inline bool preview_parliament_ai_day(preview_catalog& catalog, unsigned country
 	}
 	return (!best.empty() && preview_parliament_start_debate(catalog, country, best, dice)) || acted;
 }
-// Monthly: a debate past its end day ends with PARLIAMENT_CHANCE_OF_DECISION percent; then it is won with the chance
-// to win. A won issue's modifier runs for its effect duration; a lost one costs PARLIAMENT_PRESTIGE_HIT prestige.
+// The debate's outcome (FUN_140963020): won when a roll of 0-99 is below the chance to win. A won issue's modifier runs
+// for its effect duration; a lost one costs PARLIAMENT_PRESTIGE_HIT prestige.
+inline void preview_parliament_resolve(preview_catalog& catalog, unsigned country, std::mt19937& dice) {
+	auto& state = catalog.parliaments[country];
+	if(state.issue.empty() || country >= catalog.countries.size()) return;
+	const bool won = std::uniform_int_distribution<int>(0, 99)(dice) < preview_parliament_chance_to_win(state);
+	const auto* issue = preview_parliament_issue(catalog, state.issue);
+	if(won && issue) {
+		if(!state.enacted.empty()) preview_remove_country_modifier(catalog, country, "parliament_issue_" + state.enacted);
+		const int years = (issue->effect_duration > 0 ? issue->effect_duration : catalog.defines.get_int("NCountry.PARLIAMENT_EFFECT_DURATION", 10)) +
+			int(preview_parliament_modifier(catalog, country, "parliament_effect_duration"));
+		preview_add_country_modifier(catalog, country, "parliament_issue_" + issue->key, catalog.today, std::max(1, years) * 365);
+		state.enacted = issue->key;
+		state.enacted_until = int(catalog.today) + std::max(1, years) * 365;
+	} else if(!won) {
+		catalog.countries[country].prestige = std::clamp(catalog.countries[country].prestige + catalog.defines.get("NCountry.PARLIAMENT_PRESTIGE_HIT", -20.0), -100.0, 100.0);
+	}
+	state.last_result = won ? 1 : -1;
+	// FUN_1409644c0: result 1 fires on_parliament_debate_succeeded, 0 on_parliament_debate_failed.
+	preview_fire_on_action(catalog, won ? "on_parliament_debate_succeeded" : "on_parliament_debate_failed", country, &dice);
+	state.issue.clear();
+	state.backing.clear();
+}
+// Monthly: a debate past its end day ends with PARLIAMENT_CHANCE_OF_DECISION percent, then resolves.
 inline void preview_parliament_month(preview_catalog& catalog, std::mt19937& dice) {
+	std::vector<unsigned> ending;
 	for(auto& [country, state] : catalog.parliaments) {
 		if(state.issue.empty() || country >= catalog.countries.size()) continue;
 		if(int(catalog.today) < preview_parliament_debate_end(catalog, country, state)) continue;
 		if(std::uniform_int_distribution<int>(0, 99)(dice) >= preview_parliament_chance_to_end(catalog, country)) continue;
-		const bool won = std::uniform_int_distribution<int>(0, 99)(dice) < preview_parliament_chance_to_win(state);
-		const auto* issue = preview_parliament_issue(catalog, state.issue);
-		if(won && issue) {
-			if(!state.enacted.empty()) preview_remove_country_modifier(catalog, country, "parliament_issue_" + state.enacted);
-			const int years = (issue->effect_duration > 0 ? issue->effect_duration : catalog.defines.get_int("NCountry.PARLIAMENT_EFFECT_DURATION", 10)) +
-				int(preview_parliament_modifier(catalog, country, "parliament_effect_duration"));
-			preview_add_country_modifier(catalog, country, "parliament_issue_" + issue->key, catalog.today, std::max(1, years) * 365);
-			state.enacted = issue->key;
-			state.enacted_until = int(catalog.today) + std::max(1, years) * 365;
-		} else if(!won) {
-			catalog.countries[country].prestige = std::clamp(catalog.countries[country].prestige + catalog.defines.get("NCountry.PARLIAMENT_PRESTIGE_HIT", -20.0), -100.0, 100.0);
-		}
-		state.last_result = won ? 1 : -1;
-		// FUN_1409644c0: result 1 fires on_parliament_debate_succeeded, 0 on_parliament_debate_failed.
-		preview_fire_on_action(catalog, won ? "on_parliament_debate_succeeded" : "on_parliament_debate_failed", country, &dice);
-		state.issue.clear();
-		state.backing.clear();
+		ending.push_back(country);
 	}
+	for(const auto country : ending) preview_parliament_resolve(catalog, country, dice);
 }
 
 } // namespace extension
