@@ -167,7 +167,20 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   and the power cost FUN_140951980 type 9 = PS_ASSAULT x (1 + assault_fort_cost_modifier + local_assault_fort_cost_
   modifier). The order cannot be called off (the button used to toggle it, for free). The local modifier is read from
   the province's event modifiers only (not buildings). Gaps: the define's slot (DAT_14233f660) is assumed to be PS_ASSAULT; an overlord leading the siege is not
-  modelled; the infantry threshold's unit (10 in FUN_140d72920's figure) is inferred. AI assaults are not modelled.
+  modelled; the infantry threshold's unit (10 in FUN_140d72920's figure) is inferred. AI assaults are not modelled;
+  eu4.exe's decision (FUN_140156a10, traced 2026-12-16, not implemented):
+  1. Candidates: the AI's besieging armies (army +0xc8 siege) whose siege is not assaulting (+0x74) and which the
+     country leads (first participant, siege obj +0x100), one per province, kept when the threat map (DAT_14242ba00,
+     FUN_140198c70 over the next 2400 days) gives risk / 1000 < 0.3.
+  2. Budget: the sum of men in all the AI's regiments / 4000 must be >= the enemy men (thousands) in adjacent land
+     provinces (FUN_140150500; enemies = the country's +0x1548 list or the rebel/pirate/native tags).
+  3. The assault check (FUN_140381070) passes and the assault score FUN_14023cab0 > 1499 (a ratio of the assaulting
+     force to the garrison, using two NMilitary defines at DAT_14233e400/404 not yet matched to names, siege +0x50,
+     garrison +0x400 and FUN_1402416f0/1402418c0/140241d70; bonus +100/+200 when the force is 5/10/20x the garrison).
+  4. (besieger morale + 10) x 1000 / (best unit figure from FUN_140d4cd10 + 10) >= 750.
+  5. No enemy army in the province (same enemy test as 2).
+  6. The cost (FUN_1409526d0, type 9) fits the AI's military budget (country +0x3d0 -> +0x44), which it reduces; then
+     command 0x165 (spend power) is posted.
 - **Age absolutism actions** (FUN_14008cd10, applied by FUN_1402a0a20): each age's absolutism block is imported
   (age_def.absolutism_actions); preview_absolutism_action adds the change (x development / 20 with a province),
   clamped to 0..max_absolutism. Applied: stability (player and AI), war_exhaustion, strengthen_government,
