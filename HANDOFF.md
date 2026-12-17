@@ -149,6 +149,10 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Modifier display flags (2f2d142):** all 646 eu4.exe modifiers' flags (percent / positive-good / neutral / hidden)
   from FUN_1408d84a0's disassembly (decompile drops FUN_1407247c0's EDX operand); eu4_modifier_order.hpp. Script and
   json in C:/Users/user/Tools/ghidra_work (modifier_flags_from_disasm.py, modifier_flags.json).
+  Value text (preview_tradition_value_text) follows FUN_1408e6c70's branches: thousandths with digits cut (two-decimal
+  values +-5 first), no value for has_banners / has_carolean / local_has_<unit>, innovativeness 3/2 decimals,
+  autonomy 2-3 decimals, manpower x1000, sailors whole, tax_income + ducat sign, liberty desire 1 decimal + '%', piety
+  x100. Not reproduced: reduced_liberty_desire's colour negation (its effect in the decompile is unclear).
 - **Scripted functions** (common/scripted_functions, eu4.exe FUN_140acccf0/FUN_140acd150): imported into
   catalog.scripted_functions; `preview_scripted_function` / `_province` (eu4_preview_events.hpp) fail at the first
   condition whose potential holds and allow does not (tooltip returned). Wired: can_increase_stability (player button,

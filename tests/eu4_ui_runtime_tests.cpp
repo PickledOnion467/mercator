@@ -339,6 +339,20 @@ int main(int argc, char** argv) {
 				std::string_view(preview_modifier_colour("global_unrest", -1)) == "\u00a7G" &&
 				std::string_view(preview_modifier_colour("monthly_piety", 0.01)) == "\u00a7Y",
 				"Modifier display flags not applied");
+			// FUN_1408e6c70's special cases: digits cut, not rounded, except the +-5 two-decimal branches.
+			expect(preview_tradition_value_text("local_has_tercio", 1).empty() &&
+				preview_tradition_value_text("yearly_innovativeness", 0.125) == "+0.125" &&
+				preview_tradition_value_text("yearly_innovativeness", 1.255) == "+1.25" &&
+				preview_tradition_value_text("local_autonomy", 0.025) == "+0.025" &&
+				preview_tradition_value_text("global_autonomy", -0.05) == "-0.05" &&
+				preview_tradition_value_text("army_tradition", 0.505) == "+0.51" &&
+				preview_tradition_value_text("tax_income", 1.5) == "+1.50\xc2\xa4" &&
+				preview_tradition_value_text("global_manpower", 1.5) == "+1500" &&
+				preview_tradition_value_text("global_sailors", 250.9) == "+250" &&
+				preview_tradition_value_text("reduced_liberty_desire", 10) == "+10.0%" &&
+				preview_tradition_value_text("monthly_piety", 0.005) == "+0.5" &&
+				preview_tradition_value_text("global_tax_modifier", 0.1234) == "+12.3%",
+				"Modifier value special cases formatted incorrectly");
 			expect(preview_modifier_name_keys("global_unrest")[0] == "MODIFIER_GLOBAL_UNREST", "Modifier name key order changed");
 			const auto country_history = historical_country_record(mercator::eu4::script::parse(
 				"government = monarchy add_government_reform = feudalism_reform add_accepted_culture = gascon "
