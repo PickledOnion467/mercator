@@ -4648,7 +4648,7 @@ private:
 				army_status = L"Standing in " + place(army.location);
 				const auto siege = std::ranges::find(catalog.sieges, army.location, &preview_catalog::siege::province);
 				if(siege != catalog.sieges.end() && siege->besieger == army.owner) {
-					if(siege->breaches > 0) army_can_assault = L"yes";
+					if(preview_assault_refusal(catalog, size_t(selected_army)).empty()) army_can_assault = L"yes"; // FUN_140381070
 					const int level = army.location < catalog.province_profiles.size() ? int(std::lround(catalog.province_profiles[army.location].fort_level)) : 0;
 					const unsigned holder = army.location < catalog.controllers.size() ? catalog.controllers[army.location] : 0u;
 					const unsigned phase_days = preview_siege_phase_days(catalog, catalog.sim_rules, army.location, siege->besieger, holder);

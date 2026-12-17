@@ -1723,6 +1723,38 @@ int main(int argc, char** argv) {
 			a.units.push_back(preview_regiment{uint16_t(1)});
 			expect(same_speed(preview_army_speed_factor(catalog, a, rules), 0.5), "artillery did not set the army's speed");
 		}
+		// Ordering an assault (FUN_140381070 check; FUN_140951980 type 9 cost).
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.owners = {0, 2};
+			catalog.controllers = {0, 2};
+			catalog.province_profiles.resize(2);
+			catalog.unit_types.push_back({"inf", "infantry"});
+			preview_army a;
+			a.owner = 1;
+			a.location = 1;
+			a.units.push_back(preview_regiment{0, 1.f, 2.f});
+			catalog.armies.push_back(a);
+			expect(preview_assault_refusal(catalog, 0) == "NOAS_NO_FORT", "an assault was allowed without a fort");
+			catalog.province_profiles[1].fort_level = 2;
+			expect(preview_assault_refusal(catalog, 0) == "NOAS_NO_BREACH", "an assault was allowed without a breach");
+			catalog.sieges.push_back({1, 1});
+			catalog.sieges[0].breaches = 1;
+			expect(preview_assault_refusal(catalog, 0) == "NOAS_NO_POINTS", "an assault was allowed without military power");
+			catalog.countries[1].military.power[2] = 7;
+			catalog.armies[0].units[0].morale = .4f;
+			expect(preview_assault_refusal(catalog, 0) == "NOAS_LOW_MORALE", "an assault was allowed below half morale");
+			catalog.armies[0].units[0].morale = 2.f;
+			catalog.countries[1].start_modifiers["assault_fort_cost_modifier"] = -.5;
+			catalog.defines.values["NCountry.PS_ASSAULT"] = 10;
+			expect(preview_order_assault(catalog, 0) && catalog.sieges[0].assaulting && catalog.countries[1].military.power[2] == 2,
+				"the assault did not start for PS_ASSAULT x (1 + assault_fort_cost_modifier)");
+			expect(preview_assault_refusal(catalog, 0) == "NOAS_ALREADY_ASSAULTING", "an assault could be ordered twice");
+			catalog.sieges[0].assaulting = false;
+			catalog.controllers[1] = 1;
+			expect(preview_assault_refusal(catalog, 0) == "NOAS_YOU_ARE_DEFENDING", "an assault was allowed on one's own fort");
+		}
 		// Scorched earth (FUN_140344a40 check, FUN_140d58840 effect, the scorched_earth modifier's terms).
 		{
 			preview_catalog catalog;

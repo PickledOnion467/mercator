@@ -1210,10 +1210,9 @@ struct preview {
 			}
 			break;
 		case preview_ui_action::assault:
+			// eu4.exe's assault order (preview_order_assault): it pays the military power and cannot be called off.
 			if(selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size()) {
-				auto const& army = data.catalog.armies[size_t(selected_army)];
-				for(auto& s : data.catalog.sieges)
-					if(s.province == army.location && s.besieger == army.owner && s.breaches > 0) s.assaulting = !s.assaulting;
+				preview_order_assault(data.catalog, size_t(selected_army));
 				frontend.invalidate();
 			}
 			break;

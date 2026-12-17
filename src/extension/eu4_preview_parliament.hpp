@@ -13,7 +13,7 @@
 //    its effect_duration (default PARLIAMENT_EFFECT_DURATION, 10) + parliament_effect_duration (0x24b) years.
 // Not traced (Mercator's choices, noted as approximations):
 //  - The offered list is never cleared (eu4.exe tops it up at a debate's start (FUN_140963f10) and end (FUN_1409644c0)
-//    and monthly (FUN_140965970)). Not traced: whether the monthly check drops an offered issue whose allow fails.
+//    and monthly (FUN_140965970)); nothing removes an issue whose allow stops holding.
 //  - The order the seats are listed in (province id).
 //  - The month the end roll happens on (Mercator's monthly tick) and the dice (event_dice).
 //  - Bribes, Reset, on_issue_taken and the issues' effect blocks are not run; influence_scaled_modifier is not applied.

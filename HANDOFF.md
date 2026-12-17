@@ -160,8 +160,14 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   offered 15), skipping offered, disallowed and in-effect issues; score = chance x 1000 (cap 3e8), halved for a
   category already added this call, then rand % (score/10) x 1000 + 1000; best wins. Monthly: a debate at 100%
   resolves at once; the list is topped up monthly. The list is never cleared: ActivateParliamentIssue (FUN_140963f10)
-  and DropParliamentIssue (FUN_1409644c0) top it up, and a debate starting at 100% resolves at once. Not traced:
-  whether the monthly check drops an offered issue whose allow fails.
+  and DropParliamentIssue (FUN_1409644c0) top it up, and a debate starting at 100% resolves at once. The monthly
+  check (FUN_140965970) only flags a recompute and FUN_140965d80 only adds, so an offered issue whose allow fails stays
+  listed (the AI's FUN_140966730 skips it).
+- Assault orders (preview_assault_refusal / preview_order_assault, FUN_140381070): eu4.exe's NOAS_* refusals in order,
+  and the power cost FUN_140951980 type 9 = PS_ASSAULT x (1 + assault_fort_cost_modifier + local_assault_fort_cost_
+  modifier). The order cannot be called off (the button used to toggle it, for free). Gaps: the local modifier is not
+  stored; the define's slot (DAT_14233f660) is assumed to be PS_ASSAULT; an overlord leading the siege is not
+  modelled; the infantry threshold's unit (10 in FUN_140d72920's figure) is inferred. AI assaults are not modelled.
 - **Age absolutism actions** (FUN_14008cd10, applied by FUN_1402a0a20): each age's absolutism block is imported
   (age_def.absolutism_actions); preview_absolutism_action adds the change (x development / 20 with a province),
   clamped to 0..max_absolutism. Applied: stability (player and AI), war_exhaustion, strengthen_government,
@@ -174,11 +180,11 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   condition whose potential holds and allow does not (tooltip returned). Wired: can_increase_stability (player button,
   its enabled state, AI buy), can_reduce_war_exhaustion, can_increase/decrease_autonomy, can_add_seat_in_parliament,
   can_make_core, can_make_state, can_abandon_state, can_improve_tax/production/manpower, can_change_national_focus,
-  can_reduce_inflation (AI), can_declare_bankruptcy, can_colonize_province, can_order_force_march, can_scorch_earth
-  (the last four return the failing tooltip as their refusal). Force march / scorch: eu4.exe (FUN_1403809e0 /
-  FUN_140344a40) passes ROOT = the country and FROM = the army's province; FROM is left empty (the trigger scope has
+  can_reduce_inflation (AI), can_declare_bankruptcy, can_colonize_province, can_order_force_march, can_scorch_earth,
+  can_order_assault (the last five return the failing tooltip as their refusal). Force march / scorch: eu4.exe (FUN_1403809e0 /
+  FUN_140344a40, assault FUN_140381070) passes ROOT = the country and FROM = the army's province; FROM is left empty (the trigger scope has
   no province FROM), unlike the file's own "ROOT = province" comment for that section. Headers before eu4_preview_events.hpp use the declarations in eu4_preview_scripted_functions.hpp.
-  Not wired (feature absent or not traced): HRE ones, can_move_capital/_trade_port, exploit_*, change_culture, assault,
+  Not wired (feature absent or not traced): HRE ones, can_move_capital/_trade_port, exploit_*, change_culture,
   sorties, seize/burn colony, estates, expel minority, release colonial nation, defender of faith, harsh treatment.
 - **AI parliament debates:** FUN_1400a7710 (daily AI pass): offered issues whose allow holds, score = ai_will_do weight
   + rand(weight), best > 0 debated (preview_parliament_ai_day; issue ai_will_do now imported). Own per-day/country
