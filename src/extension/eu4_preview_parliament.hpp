@@ -352,10 +352,11 @@ inline uint16_t preview_parliament_pick_seat(preview_catalog const& catalog, uns
 // A seat is given (the add-seat command, FUN_1402a3c10 -> FUN_140960ae0): with a debate under way the seat rolls its
 // backing and bribe (FUN_140965100), and the age's manual_seat_in_parliament absolutism applies. Not modelled: the
 // NEWSEATINPARLIAMENT message.
-inline void preview_parliament_add_seat(preview_catalog& catalog, unsigned country, uint16_t province, std::mt19937& dice) {
+inline void preview_parliament_add_seat(preview_catalog& catalog, unsigned country, uint16_t province, std::mt19937& dice,
+		std::string_view absolutism_action = "manual_seat_in_parliament") {
 	if(province >= catalog.province_profiles.size() || catalog.province_profiles[province].parliament) return;
 	catalog.province_profiles[province].parliament = true;
-	preview_absolutism_action(catalog, country, "manual_seat_in_parliament", province);
+	preview_absolutism_action(catalog, country, absolutism_action, province);
 	auto& state = catalog.parliaments[country];
 	if(!state.issue.empty()) preview_parliament_roll_seat(catalog, country, province, dice);
 }
@@ -436,8 +437,33 @@ inline void preview_parliament_resolve(preview_catalog& catalog, unsigned countr
 	state.issue.clear();
 	state.backing.clear();
 }
+// Automatic seats, monthly for every country with a parliament, the player's too (FUN_14037a6a0 from the monthly
+// country update FUN_1402f36c0): a capital without a seat gets one at once; otherwise, below the seat target, a seat
+// comes with a 1-in-4 roll while under half the target, else (or when that roll fails) a 1-in-12 roll, on the
+// province preview_parliament_pick_seat chooses (FUN_140962540 with the game's random generator). Each costs or gives
+// the age's automatic_seat_in_parliament absolutism. Not modelled: what FUN_140963df0 / FUN_140965970 do after it.
+inline void preview_parliament_automatic_seats(preview_catalog& catalog, std::mt19937& dice) {
+	for(unsigned country = 1; country < catalog.countries.size(); ++country) {
+		auto const& c = catalog.countries[country];
+		if(!c.owned || !preview_has_parliament(catalog, country)) continue;
+		uint16_t province = 0;
+		if(c.capital && c.capital < catalog.province_profiles.size() && c.capital < catalog.owners.size() && catalog.owners[c.capital] == country &&
+				!catalog.province_profiles[c.capital].parliament) {
+			province = uint16_t(c.capital);
+		} else {
+			const int seats = int(preview_parliament_seats(catalog, country).size()), target = preview_parliament_seat_target(catalog, country);
+			if(seats >= target) continue;
+			bool roll = seats * 2 < target && std::uniform_int_distribution<int>(0, 3)(dice) == 1;
+			if(!roll) roll = std::uniform_int_distribution<int>(0, 11)(dice) == 1;
+			if(!roll) continue;
+			province = preview_parliament_pick_seat(catalog, country, dice);
+		}
+		if(province) preview_parliament_add_seat(catalog, country, province, dice, "automatic_seat_in_parliament");
+	}
+}
 // Monthly: a debate past its end day ends with PARLIAMENT_CHANCE_OF_DECISION percent, then resolves.
 inline void preview_parliament_month(preview_catalog& catalog, std::mt19937& dice) {
+	preview_parliament_automatic_seats(catalog, dice);
 	std::vector<unsigned> ending;
 	for(auto& [country, state] : catalog.parliaments) {
 		if(state.issue.empty() || country >= catalog.countries.size()) continue;

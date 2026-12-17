@@ -159,7 +159,8 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   (age_def.absolutism_actions); preview_absolutism_action adds the change (x development / 20 with a province),
   clamped to 0..max_absolutism. Applied: stability (player and AI), war_exhaustion, strengthen_government,
   increase/decrease_autonomy_command, manual_seat_in_parliament. Not applied (action absent or not traced):
-  harsh_treatment, execute_rebel_acceptance_command, automatic_seat_in_parliament (FUN_14037a6a0). debase_currency is
+  harsh_treatment, execute_rebel_acceptance_command. Automatic seats (FUN_14037a6a0, monthly for every parliament:
+  capital first, then 1/4 under half the target, else 1/12) take automatic_seat_in_parliament. debase_currency is
   applied x charges (inlined in the debase command FUN_1405d4900).
 - **Scripted functions** (common/scripted_functions, eu4.exe FUN_140acccf0/FUN_140acd150): imported into
   catalog.scripted_functions; `preview_scripted_function` / `_province` (eu4_preview_events.hpp) fail at the first

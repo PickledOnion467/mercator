@@ -522,6 +522,14 @@ int main(int argc, char** argv) {
 			preview_absolutism_action(catalog, 1, "debase_currency", 0, 3000); // three charges: -3
 			preview_absolutism_action(catalog, 1, "stability", 0, 3000); // +3
 			expect(std::abs(catalog.countries[1].absolutism - 10.1) < 1e-9, "Age absolutism actions not applied as eu4.exe does");
+			// Automatic seats (FUN_14037a6a0): the capital at once, and none beyond the target (max(1, 3 / 5) = 1).
+			for(uint16_t p = 1; p < 4; ++p) catalog.province_profiles[p].parliament = false;
+			catalog.parliaments[1].issue.clear();
+			preview_parliament_automatic_seats(catalog, dice);
+			expect(catalog.province_profiles[2].parliament && preview_parliament_seats(catalog, 1).size() == 1,
+				"The capital did not get its automatic seat");
+			for(int month = 0; month < 120; ++month) preview_parliament_automatic_seats(catalog, dice);
+			expect(preview_parliament_seats(catalog, 1).size() == 1, "Automatic seats went past the target");
 			catalog.current_age_index = 0;
 			catalog.reform_data_by_key["parl_reform"].attributes.clear();
 			catalog.parliaments.clear();
