@@ -60,10 +60,11 @@ int main(int argc, char** argv) {
 		const auto hidden_child = original.find(hidden, "label");
 		expect(!positions[hidden_child - toolbar].visible, "Child visibility ignored the parent");
 		{
-			// Graphics settings: EU4's `shadows=yes/no`, default on, a run's MERCATOR_MODEL_SHADOWS override, a round trip.
-			std::istringstream none(""), off("# comment\nfoo = bar\nshadows = no\r\n"), bad("shadows=maybe\n");
-			expect(preview_read_graphics_settings(none).shadows && preview_read_graphics_settings(bad).shadows &&
-				!preview_read_graphics_settings(off).shadows, "Shadows setting not read");
+			// Graphics settings: EU4's `shadows=yes/no`, default off (the owner's choice, 2026-12-16), a run's
+			// MERCATOR_MODEL_SHADOWS override, a round trip.
+			std::istringstream none(""), on("# comment\nfoo = bar\nshadows = yes\r\n"), off("shadows = no\n"), bad("shadows=maybe\n");
+			expect(!preview_read_graphics_settings(none).shadows && !preview_read_graphics_settings(bad).shadows &&
+				preview_read_graphics_settings(on).shadows && !preview_read_graphics_settings(off).shadows, "Shadows setting not read");
 			preview_graphics_settings run; run.shadows = false;
 			preview_apply_graphics_override(run, "1");
 			expect(run.shadows && run.overridden, "MERCATOR_MODEL_SHADOWS=1 did not override");
@@ -80,7 +81,7 @@ int main(int argc, char** argv) {
 			std::istringstream broken("message.X=yes,maybe,no,no,no\nmessage.=yes,no,no,no,no\n");
 			expect(preview_read_graphics_settings(broken).messages.empty(), "A malformed message setting was read");
 			std::filesystem::remove(file);
-			expect(preview_read_graphics_settings(file).shadows, "A missing settings file did not keep the default");
+			expect(!preview_read_graphics_settings(file).shadows, "A missing settings file did not keep the default (off)");
 		}
 		{
 			// Button sounds: sound/*.asset names (a mod's file replacing the game's file of that name), no paths outside
@@ -326,6 +327,10 @@ int main(int argc, char** argv) {
 				preview_modifier_value_text("navy_tradition", 0.25) == "+0.25" &&
 				preview_modifier_value_text("development_cost", -0.05) == "-5%" &&
 				preview_modifier_value_text("yearly_corruption", -0.05) == "-0.05", "Modifier values formatted incorrectly");
+			// FUN_1408e6c70's whole-number modifiers (the reform view's "+50" governing capacity) and the two-decimal rest.
+			expect(preview_tradition_value_text("governing_capacity", 50) == "+50" &&
+				preview_tradition_value_text("relation_with_heretics", -20) == "-20" &&
+				preview_tradition_value_text("legitimacy", 0.5) == "+0.50", "Whole-number modifier values formatted incorrectly");
 			expect(preview_modifier_name_keys("global_unrest")[0] == "MODIFIER_GLOBAL_UNREST", "Modifier name key order changed");
 			const auto country_history = historical_country_record(mercator::eu4::script::parse(
 				"government = monarchy add_government_reform = feudalism_reform add_accepted_culture = gascon "

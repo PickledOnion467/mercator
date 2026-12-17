@@ -1212,6 +1212,23 @@ inline void preview_sort_modifiers(preview_modifier_list& modifiers, std::unorde
 }
 // EU4's tradition and ambition figures: one decimal for percentages ("+20.0%"), two otherwise ("+1.00").
 inline std::string preview_tradition_value_text(std::string_view key, double value) {
+	// FUN_1408e6c70 writes these modifiers as whole numbers (value x 1000 / 1000, truncated; '+' only above zero), e.g. a
+	// reform's governing_capacity "+50". Their indexes are picked by bitmasks there; the names are from the modifier table.
+	static constexpr std::array<std::string_view, 38> whole{"fort_level", "advisor_pool", "free_leader_pool", "diplomatic_upkeep",
+		"years_of_nationalism", "local_years_of_nationalism", "num_accepted_cultures", "allowed_num_of_buildings",
+		"allowed_num_of_manufactories", "country_admin_power", "country_diplomatic_power", "country_military_power",
+		"artillery_levels_available_vs_fort", "possible_policy", "free_policy", "possible_adm_policy", "possible_dip_policy",
+		"possible_mil_policy", "free_adm_policy", "free_dip_policy", "free_mil_policy", "global_allowed_num_of_buildings",
+		"relation_with_heretics", "governing_capacity", "local_governing_cost_increase", "state_governing_cost_increase",
+		"relation_with_heathens", "relation_with_same_religion", "relation_with_same_culture", "relation_with_same_culture_group",
+		"relation_with_accepted_culture", "relation_with_other_culture", "national_focus_years", "reasons_to_elect",
+		"reverse_relation_with_same_religion", "global_allowed_num_of_manufactories", "reverse_relation_with_heretic_religion",
+		"reverse_relation_with_heathen_religion"};
+	if(std::ranges::find(whole, key) != whole.end()) {
+		const long long thousandths = std::llround(value * 1000.0);
+		const long long shown = thousandths / 1000;
+		return (thousandths > 0 ? "+" : "") + std::to_string(shown);
+	}
 	const bool percent = preview_modifier_is_percent(key, value);
 	char buffer[32];
 	std::snprintf(buffer, sizeof buffer, percent ? "%+.1f%%" : "%+.2f", percent ? value * 100 : value);

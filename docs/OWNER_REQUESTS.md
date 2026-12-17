@@ -79,3 +79,9 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
 - [x] Army shields cut off ("same with army shields"): fort map icons now draw under the unit counters
 - [x] Reform view not centred on the government tab: x from EU4's gui offsets (-1)
 - [x] Reform view should move up to block the page under it: y 88, to the Government banner
+- [ ] Reform view "match this EXACTLY" (owner screenshot, England 1455): crown icon, 0-padded date, integer 0/100, every
+      option per tier with the taken one framed, EU4's 110/180/260/340 entry heights, Locked / "You cannot select any of
+      these." while reform progress is under the expand-administration cost, the taken reform's modifier grid, scrollbar.
+      Built and matched by capture (tier counts 3/7/6/5 with the owner's enabled DLC set; Mercator's default enables every
+      installed DLC, adding House of Lords and Exile Colonial Companies). Uncommitted: the suite is paused with the owner's
+      "pause all vram intensive activities".

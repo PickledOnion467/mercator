@@ -53,7 +53,9 @@ inline std::wstring preview_format_date(preview_catalog const& catalog, int days
 	while(m < 11 && day_of_year >= before[m + 1]) ++m;
 	const auto found = catalog.event_texts.find(months[m]);
 	const std::wstring month = found != catalog.event_texts.end() && !found->second.empty() ? found->second : simple_fs::utf8_to_native(months[m]);
-	return std::to_wstring(day_of_year - before[m] + 1) + L" " + month + L" " + std::to_wstring(year);
+	// FUN_1406e5830 writes the day with two digits ("01 July 1455", the owner's day-zero capture of the reform view).
+	const int day = day_of_year - before[m] + 1;
+	return (day < 10 ? L"0" : L"") + std::to_wstring(day) + L" " + month + L" " + std::to_wstring(year);
 }
 inline preview_catalog::parliament_issue const* preview_parliament_issue(preview_catalog const& catalog, std::string_view key) {
 	const auto found = std::ranges::find(catalog.parliament_issues, key, &preview_catalog::parliament_issue::key);

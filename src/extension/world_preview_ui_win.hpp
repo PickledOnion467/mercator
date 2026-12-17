@@ -18,6 +18,7 @@
 #include "eu4_preview_advisors.hpp"
 #include "eu4_preview_colonies.hpp"
 #include "eu4_preview_parliament.hpp"
+#include "eu4_modifier_order.hpp"
 #include <set>
 #include "../gui/gui_text_bindings.hpp"
 #include <deque>
@@ -489,6 +490,8 @@ private:
 	std::vector<RECT> campaign_surfaces, campaign_opaque;
 	// Repeated lists: data providers by list name, the row being painted, and where named widgets landed.
 	std::function<size_t(std::string_view)> repeat_count;
+	// A list row's own height in layout units (0: the row template's), for lists whose rows differ (the reform view's tiers).
+	std::function<int(std::string_view, size_t)> repeat_row_height;
 	std::function<unsigned(std::string_view, size_t)> repeat_id;
 	std::function<std::wstring(std::string_view, size_t, std::string_view)> repeat_field;
 	std::optional<size_t> painting_row;
@@ -731,32 +734,40 @@ private:
 				return;
 			}
 			const int row_height = std::max(1, int(std::lround(widgets[list + 1].height * unit)));
-			const int limit = std::max(0, int(count) * row_height - visible.height());
+			// Each row's top; a row may set its own height (repeat_row_height).
+			std::vector<int> row_tops(count + 1, 0);
+			for(size_t row = 0; row < count; ++row) {
+				const int own = repeat_row_height ? repeat_row_height(list_node.repeat, row) : 0;
+				row_tops[row + 1] = row_tops[row] + (own > 0 ? std::max(1, int(std::lround(own * unit))) : row_height);
+			}
+			const int limit = std::max(0, row_tops[count] - visible.height());
 			auto& scrolled = campaign_scroll[list];
 			if(pending_reveal && repeat_id)
 				for(size_t row = 0; row < count; ++row)
 					if(repeat_id(list_node.repeat, row) == pending_reveal) {
-						const int top = int(row) * row_height;
-						if(top < scrolled || top + row_height > scrolled + visible.height())
-							scrolled = top - (visible.height() - row_height) / 2;
+						const int top = row_tops[row], height = row_tops[row + 1] - row_tops[row];
+						if(top < scrolled || top + height > scrolled + visible.height())
+							scrolled = top - (visible.height() - height) / 2;
 						pending_reveal = 0;
 						break;
 					}
 			scrolled = std::clamp(scrolled, 0, limit);
 			campaign_scroll_regions.push_back({visible, list, limit});
 			repeat_list_widgets[list_node.repeat] = list;
-			const size_t first = size_t(scrolled / row_height);
-			const size_t last = std::min(count, size_t((scrolled + visible.height()) / row_height + 1));
+			size_t first = 0;
+			while(first < count && row_tops[first + 1] <= scrolled) ++first;
+			size_t last = first;
+			while(last < count && row_tops[last] < scrolled + visible.height()) ++last;
 			for(size_t row = first; row < last; ++row) {
 				painting_repeat = list_node.repeat;
 				painting_row = row;
 				painting_row_id = repeat_id ? std::optional<unsigned>(repeat_id(list_node.repeat, row)) : std::nullopt;
 				// Rows sit at their scrolled position; the row's own layout must not scroll again.
 				auto row_host = placement;
-				row_host.bounds.top = placement.bounds.top + int(row) * row_height - scrolled;
+				row_host.bounds.top = placement.bounds.top + row_tops[row] - scrolled;
 				// Rows may hang below their own slot (EU4's mission arrows span into the next tier); the list
 				// viewport still clips, and later rows paint over the overhang. Row templates size themselves.
-				row_host.bounds.bottom = std::max(row_host.bounds.top + row_height, visible.bottom);
+				row_host.bounds.bottom = std::max(row_host.bounds.top + (row_tops[row + 1] - row_tops[row]), visible.bottom);
 				row_host.clip = visible;
 				const auto previous_unscrolled = unscrolled_list;
 				unscrolled_list = list;
@@ -2358,6 +2369,10 @@ private:
 				for(auto const& unit : catalog.armies[a].units) if(unit.strength > .001f) ships.push_back(&unit);
 			return ships;
 		};
+		repeat_row_height = [&](std::string_view list, size_t row) -> int {
+			if(list == "reform_view") return row < reform_view_rows.size() ? reform_view_rows[row].height : 0;
+			return 0;
+		};
 		repeat_count = [&](std::string_view list) -> size_t {
 			if(list == "great_projects") return great_project_rows.size();
 			if(list == "war_icons") return war_icon_rows.size();
@@ -2557,17 +2572,25 @@ private:
 				if(field == "row_heading") return entry.heading ? std::wstring(L"yes") : std::wstring{};
 				if(field == "row_option") return entry.heading ? std::wstring{} : std::wstring(L"yes");
 				if(field == "row_description") return entry.description;
-				// row_icon_K, row_icon_K_shown, row_icon_K_enabled, row_icon_K_taken, row_icon_K_tooltip (K = 1-8).
-				if(field.starts_with("row_icon_") && field.size() >= 10) {
-					const size_t k = size_t(field[9] - '1');
-					if(k >= entry.icons.size()) return {};
-					auto const& icon = entry.icons[k];
-					const auto rest = field.substr(10);
+				// row_icon_K, row_icon_K_shown, row_icon_K_enabled, row_icon_K_taken, row_icon_K_tooltip (K = 1-16), and the
+				// taken reform's row_modifier_K_icon / row_modifier_K_desc (K = 1-6).
+				if(field.starts_with("row_icon_") || field.starts_with("row_modifier_")) {
+					const bool modifier = field.starts_with("row_modifier_");
+					auto rest = field.substr(modifier ? 13 : 9);
+					size_t k = 0, digits = 0;
+					while(digits < rest.size() && rest[digits] >= '0' && rest[digits] <= '9') k = k * 10 + size_t(rest[digits++] - '0');
+					if(!digits || k == 0) return {};
+					rest = rest.substr(digits);
+					if(modifier) {
+						if(k > entry.modifiers.size()) return {};
+						return rest == "_icon" ? entry.modifiers[k - 1].first : rest == "_desc" ? entry.modifiers[k - 1].second : std::wstring{};
+					}
+					if(k > entry.icons.size()) return {};
+					auto const& icon = entry.icons[k - 1];
 					if(rest.empty()) return icon.sprite;
 					if(rest == "_shown") return L"yes";
 					if(rest == "_enabled") return icon.enabled ? std::wstring(L"yes") : std::wstring{};
 					if(rest == "_taken") return icon.taken ? std::wstring(L"yes") : std::wstring{};
-					if(rest == "_option") return icon.taken ? std::wstring{} : std::wstring(L"yes");
 					if(rest == "_tooltip") return icon.tooltip;
 				}
 				return {};
@@ -5190,8 +5213,9 @@ private:
 			const size_t filled_now = preview_reform_levels_filled(catalog, reformer);
 			const bool all_filled = filled_now >= level_count;
 			wchar_t progress[96];
-			if(all_filled) std::swprintf(progress, 96, L"%.1f", reformer.reform_progress);
-			else std::swprintf(progress, 96, L"%.1f/%.0f", reformer.reform_progress, next_cost);
+			// FUN_141706270 of progress / 1000: whole points.
+			if(all_filled) std::swprintf(progress, 96, L"%d", int(reformer.reform_progress));
+			else std::swprintf(progress, 96, L"%d/%d", int(reformer.reform_progress), int(next_cost));
 			reform_owned.emplace_back("reform_view_progress", all_filled || next_cost > 0 ? std::wstring(progress) :
 				preview_loc_or(catalog, "REFORM_ENACT_FOR_FREE", L"Enact the First Tier Reform for free"));
 			// EU4's reform_progress bar (countrygovernmentview.gfx: the green texture), filled to progress / the next cost.
@@ -5235,9 +5259,17 @@ private:
 			const auto levels = catalog.reform_levels.find(reformer.government_key);
 			const auto names = catalog.reform_level_names.find(reformer.government_key);
 			const size_t filled = preview_reform_levels_filled(catalog, reformer);
+			// FUN_141057ba0 passes FUN_14040d7a0's result to every tier: reform progress at least the expand-administration
+			// cost (FUN_14040d940: a define, taken as NCountry.EXPAND_ADMIN_COST, x (1 + expand_administration_cost), at least
+			// 1). Without it an empty tier reads REFORM_LEVEL_LOCKED / REFORM_LEVEL_LOCKED_DESC (the owner's day-zero capture).
+			double expand_modifier = 0;
+			if(const auto m = reformer.start_modifiers.find("expand_administration_cost"); m != reformer.start_modifiers.end()) expand_modifier = m->second;
+			const bool can_pick = reformer.reform_progress >= std::max(1.0, catalog.defines.get("NCountry.EXPAND_ADMIN_COST", 20.0) * (1.0 + expand_modifier));
+			const preview_trigger_scope reform_scope{&catalog, unsigned(campaign_country), preview_calendar_year(catalog)};
 			if(levels != catalog.reform_levels.end())
-				// Every level, as FUN_141057ba0 lists them, each titled REFORM_LEVEL_TITLE "Tier $LEVEL$: $NAME|Y$"
-				// (FUN_141058c10).
+				// Every level, as FUN_141057ba0 lists them, each titled REFORM_LEVEL_TITLE "Tier $LEVEL$: $NAME|Y$"; its
+				// reforms are those whose potential holds and the one taken (FUN_1407a5880), 4 to a row, and the entry is
+				// gov_view_reform_level_entry_<rows> (110, 180, 260, 340 tall).
 				for(size_t level = 0; level < levels->second.size(); ++level) {
 					reform_view_row level_row;
 					level_row.heading = true;
@@ -5248,49 +5280,50 @@ private:
 						const std::wstring name = found != catalog.reform_data_by_key.end() && !found->second.name.empty() ? found->second.name : simple_fs::utf8_to_native(key);
 						icon.sprite = found != catalog.reform_data_by_key.end() ? found->second.icon : std::wstring{};
 						icon.tooltip = name + (found != catalog.reform_data_by_key.end() ? L"\n" + found->second.effect : std::wstring{});
-						return std::pair{name, found != catalog.reform_data_by_key.end() ? found->second.effect : std::wstring{}};
+						return name;
 					};
-					if(level < filled) {
-						for(auto const& key : levels->second[level])
-							if(std::ranges::find(reformer.reform_keys, key) != reformer.reform_keys.end()) {
-								reform_view_icon icon;
-								icon.taken = true;
-								const auto [name, effect] = describe(key, icon);
-								level_row.value = name;
-								// The effect text: [Country.GetNobilityName]-style placeholders as their word, and three lines here
-								// (the icon's tooltip has it all).
-								level_row.description = reform_effect_lines(effect, 3);
-								level_row.tooltip = icon.tooltip;
-								level_row.icons.push_back(std::move(icon));
-							}
-					} else if(level > filled) {
-						// A level after the next (FUN_141058c10, an earlier level empty): REFORM_LEVEL_LOCKED with
-						// REFORM_LEVEL_NEEDS_PREVIOUS_DESC, and its reforms whose potential holds, none selectable.
-						level_row.value = preview_loc_or(catalog, "REFORM_LEVEL_LOCKED", L"Locked");
-						level_row.description = preview_loc_or(catalog, "REFORM_LEVEL_NEEDS_PREVIOUS_DESC", L"You need to enact the previous tiers before selecting any of these.");
-						const preview_trigger_scope scope{&catalog, unsigned(campaign_country), preview_calendar_year(catalog)};
-						for(auto const& key : levels->second[level]) {
-							if(level_row.icons.size() >= 8) break;
+					const bool next_level = level == filled;
+					std::string taken_key;
+					for(auto const& key : levels->second[level]) {
+						if(level_row.icons.size() >= 16) break;
+						const bool taken = std::ranges::find(reformer.reform_keys, key) != reformer.reform_keys.end();
+						if(!taken) {
 							const auto found = catalog.reform_condition_nodes.find(key);
 							if(found == catalog.reform_condition_nodes.end()) continue;
-							if(found->second.potential && preview_eval_trigger(*catalog.event_documents[found->second.document], found->second.potential, scope) != true) continue;
-							reform_view_icon icon;
-							describe(key, icon);
-							level_row.icons.push_back(std::move(icon));
+							if(found->second.potential && preview_eval_trigger(*catalog.event_documents[found->second.document], found->second.potential, reform_scope) != true) continue;
 						}
-					} else {
-						// The next level: REFORM_UPGRADES_AVAILABLE with its description (FUN_141058c10, every earlier level
-						// filled), whether or not the progress covers the cost.
+						reform_view_icon icon;
+						const auto name = describe(key, icon);
+						icon.taken = taken;
+						if(taken) { taken_key = key; level_row.value = name; level_row.tooltip = icon.tooltip; }
+						// A reform of the next level is picked through reform_rows (its icon k is option k).
+						if(next_level && !taken) {
+							const auto option = std::ranges::find(reform_rows, key, &std::pair<std::string, bool>::first);
+							icon.enabled = can_pick && option != reform_rows.end() && option->second && reformer.reform_progress >= next_cost;
+							if(option != reform_rows.end() && !option->second) icon.tooltip += L"\n(requirements not met)";
+						}
+						level_row.icons.push_back(std::move(icon));
+					}
+					if(!taken_key.empty()) {
+						// The taken reform's modifiers as EU4 lists them: icon and value, up to six, in eu4.exe's modifier order.
+						if(const auto data = catalog.reform_data_by_key.find(taken_key); data != catalog.reform_data_by_key.end()) {
+							auto terms = data->second.modifiers;
+							std::ranges::stable_sort(terms, {}, [](auto const& t) { return eu4_modifier_rank(t.first); });
+							level_row.modifiers = preview_estate_modifier_lines(catalog, reformer, terms, 1.0);
+							if(level_row.modifiers.size() > 6) level_row.modifiers.resize(6);
+						}
+					} else if(!can_pick) {
+						level_row.value = preview_loc_or(catalog, "REFORM_LEVEL_LOCKED", L"Locked");
+						level_row.description = preview_loc_or(catalog, "REFORM_LEVEL_LOCKED_DESC", L"You cannot select any of these.");
+					} else if(next_level) {
 						level_row.value = preview_loc_or(catalog, "REFORM_UPGRADES_AVAILABLE", L"Reform available");
 						level_row.description = preview_loc_or(catalog, "REFORM_UPGRADES_AVAILABLE_DESC", L"Spend one of your Upgrades to select one of the options.");
-						for(size_t k = 0; k < reform_rows.size() && k < 8; ++k) {
-							reform_view_icon icon;
-							describe(reform_rows[k].first, icon);
-							icon.enabled = reform_rows[k].second && reformer.reform_progress >= next_cost;
-							if(!reform_rows[k].second) icon.tooltip += L"\n(requirements not met)";
-							level_row.icons.push_back(std::move(icon));
-						}
+					} else {
+						level_row.value = preview_loc_or(catalog, "REFORM_LEVEL_LOCKED", L"Locked");
+						level_row.description = preview_loc_or(catalog, "REFORM_LEVEL_NEEDS_PREVIOUS_DESC", L"You need to enact the previous tiers before selecting any of these.");
 					}
+					static constexpr std::array<int, 4> entry_height{110, 180, 260, 340};
+					level_row.height = entry_height[std::min<size_t>(3, level_row.icons.empty() ? 0 : (level_row.icons.size() - 1) / 4)];
 					reform_view_rows.push_back(std::move(level_row));
 				}
 		}
@@ -7784,7 +7817,8 @@ public:
 		return text.substr(0, at) + L" ...";
 	}
 	struct reform_view_icon { std::wstring sprite, tooltip; bool enabled = false, taken = false; };
-	struct reform_view_row { bool heading = false; std::wstring label, value, tooltip, description; unsigned option = 0; std::vector<reform_view_icon> icons; };
+	struct reform_view_row { bool heading = false; std::wstring label, value, tooltip, description; unsigned option = 0; std::vector<reform_view_icon> icons;
+		std::vector<std::pair<std::wstring, std::wstring>> modifiers; int height = 0; };
 	std::vector<reform_view_row> reform_view_rows;
 	std::vector<uint16_t> build_rows; // catalog.building_defs indices
 	// The province window's great project rows (list "great_projects"): each project's row_gp_* fields.

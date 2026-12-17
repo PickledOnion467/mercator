@@ -137,6 +137,15 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   current_size_of_parliament, adm/dip/mil_power_cost. Not traced: the bribe command itself (price check).
 - **Reform view position (owner):** centred on the government page (x -1, from EU4's gui offsets) and moved up to
   y 88 so the page's header strip no longer shows above it.
+- **Reform view matched to the owner's EU4 capture (2026-12-16):** countryreformview.gui's gov_view_reform_level_entry_1-4
+  (110/180/260/340 tall by rows of 4 reforms, 62 px cells) via a new per-row height hook (repeat_row_height in the
+  list painter); every reform whose potential holds plus the taken one, framed with GFX_reform_selected_frame; the
+  taken reform's modifiers as a 3x2 icon/value grid in eu4.exe modifier order (eu4_modifier_order.hpp); Locked /
+  REFORM_LEVEL_LOCKED_DESC while progress < expand-administration cost (FUN_14040d7a0 / FUN_14040d940); "01 July 1455"
+  (two-digit day); integer progress. Whole-number modifier values (FUN_1408e6c70's bitmask set, e.g. governing_capacity
+  "+50") in preview_tradition_value_text. Tier counts match EU4 (3/7/6/5) only with the owner's enabled DLCs
+  (MERCATOR_DLCS=<file with dlc_enabled={...}>): Mercator enables every installed DLC by default, which adds House of
+  Lords (Domination) and Exile Colonial Companies (Golden Century). GPU suite not yet run on this (owner paused GPU work).
 - **Docked fleets at their ports (2026-12-16, owner report "ships are rendering on the land"):** every owned
   province with a sea neighbour now takes positions.txt's port point as its port (eu4_preview_sites.hpp). The old
   filter wanted the pixel under the point to be the province or a neighbouring sea zone. It dropped
