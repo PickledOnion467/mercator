@@ -181,6 +181,24 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   5. No enemy army in the province (same enemy test as 2).
   6. The cost (FUN_1409526d0, type 9) fits the AI's military budget (country +0x3d0 -> +0x44), which it reduces; then
      command 0x165 (spend power) is posted.
+  The defines it uses are now named from the loader FUN_14048c940 (LEA R8,[global]; LEA RDX,[name]):
+  DAT_14233e3f4 ASSAULT_WIDTH_LIMIT, e3f8 ASSAULT_DICE_MODIFIER, e3fc PARTICIPATION_SCORE_UNFORTIFIED_MULT,
+  e400 ASSAULT_ATTACKER_LOSS, e404 ASSAULT_DEFENDER_LOSS, e40c PARTICIPATION_SCORE_SIEGE, e440 DAYS_PER_PHASE,
+  e4c0 COMBAT_DICE_SIDE, f660 PS_ASSAULT (so the assault cost's define is verified).
+- The daily assault itself (combat.cpp, FUN_14023ce40, traced 2026-12-16; Mercator's assault is still the approximation
+  in preview_advance_sieges). Partial reading, values in thousandths:
+  - Every DAYS_PER_PHASE days each side rolls rand % COMBAT_DICE_SIDE (attacker side +0x20, defender +0x28, +0x18).
+  - Attacking width = min(infantry men, the fort's full garrison (FUN_140a0e860) / 1000 x ASSAULT_WIDTH_LIMIT).
+  - Attacker roll value a = 25 + 25 x clamp(attacker die + 2, 0, 21). Garrison loss = width x (1000 + tactics
+    term) x discipline x a x ASSAULT_DEFENDER_LOSS x max(100, infantry assault term + 1000 + assault_fort_ability +
+    local_assault_fort_ability) (the tactics term FUN_1402416f0 = (attacker military_tactics - defender's) x 0.25).
+  - Defender roll value d = 25 + 25 x clamp(defender die + 2 + (ASSAULT_DICE_MODIFIER when siege +0x60 < 1), 0, 21).
+    Attacker loss = garrison x defender discipline x d x ASSAULT_ATTACKER_LOSS / the max(100, ...) term x max(500,
+    1000 + defensiveness + local_defensiveness (FUN_1402418c0) - FUN_140241d70) x (2000 + garrison_damage +
+    local_garrison_damage) / 1000 terms, spread over the infantry regiments up to the width; each also loses d morale.
+  - siege +0x50 falls by a when the garrison is below the width; the assault stops (FUN_14023c960(siege, 0)) when
+    +0x50 reaches 0 or FUN_14023c9e0 <= 0, after which +0x50 regains country +0x9874 / 3 (capped at it).
+  Not yet read: FUN_140241d70, FUN_140d72b00, FUN_14023c9e0, FUN_140a686b0, and what siege +0x50 / +0x60 hold.
 - **Age absolutism actions** (FUN_14008cd10, applied by FUN_1402a0a20): each age's absolutism block is imported
   (age_def.absolutism_actions); preview_absolutism_action adds the change (x development / 20 with a province),
   clamped to 0..max_absolutism. Applied: stability (player and AI), war_exhaustion, strengthen_government,
