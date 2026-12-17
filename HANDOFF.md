@@ -168,8 +168,11 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   modifier). The order cannot be called off (the button used to toggle it, for free). The local modifier is read from
   the province's event modifiers only (not buildings). Gaps: the define's slot (DAT_14233f660) is assumed to be PS_ASSAULT; an overlord leading the siege is not
   modelled; the infantry threshold's unit (10 in FUN_140d72920's figure) is inferred. AI assaults:
-  eu4.exe's decision (FUN_140156a10), implemented 2026-12-16 as preview_ai_assaults (daily AI pass; the threat-map
-  filter in step 1 and the call's schedule are not modelled; the score's morale input FUN_140d736b0 is the besiegers'
+  eu4.exe's decision (FUN_140156a10), implemented 2026-12-16 as preview_ai_assaults (daily AI pass, verified: the army AI
+  FUN_1400ea250 runs again after 1 day while its country is at war (+0x289b), else rand % 3 + 2, and calls the army
+  routine FUN_1400eab50, which for an idle besieging army first tries FUN_1401563b0 (an artillery barrage on an
+  unbreached siege, PS_ARTILLERY_BARRAGE; not in Mercator) and only if that does nothing the assault; the threat-map
+  filter in step 1 is not modelled; the score's morale input FUN_140d736b0 is the besiegers'
   strength-weighted morale, FUN_140d4cd10 the army's max morale, the budget the AI's short-term pool ai_pool[2]):
   1. Candidates: the AI's besieging armies (army +0xc8 siege) whose siege is not assaulting (+0x74) and which the
      country leads (first participant, siege obj +0x100), one per province, kept when the threat map (DAT_14242ba00,

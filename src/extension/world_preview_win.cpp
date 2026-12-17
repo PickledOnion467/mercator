@@ -3179,7 +3179,7 @@ struct preview {
 						std::fprintf(stderr, "ai parliament %s debates %s\n", sim.countries[id].tag.c_str(), sim.parliaments[id].issue.c_str());
 				}
 			}
-			// The AI's assaults (FUN_140156a10, eu4_preview_military_sim.hpp); its schedule is not traced, so every day.
+			// The AI's assaults (FUN_140156a10, eu4_preview_military_sim.hpp): the army AI runs daily at war (FUN_1400ea250).
 			{
 				const preview_clock_profile _p2("ai_assaults");
 				for(unsigned id = 1; id < sim.countries.size(); ++id)

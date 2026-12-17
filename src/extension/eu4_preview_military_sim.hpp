@@ -1808,8 +1808,9 @@ inline bool preview_order_assault(preview_catalog& catalog, size_t index) {
 //  - the besiegers' morale + 10, x 1000 / (their country's max land morale + 10), is at least 750;
 //  - no enemy army stands in the province;
 //  - the cost fits the AI's short-term military pool (country +0x3d0 -> +0x44, ai_pool[2]), which pays it.
-// Not modelled: the threat-map filter (DAT_14242ba00 / FUN_140198c70: risk over 2400 days below 0.3); the call's
-// schedule (run daily here). The besiegers' morale for the 750 test (a side virtual at +0x98) is taken as the same
+// Not modelled: the threat-map filter (DAT_14242ba00 / FUN_140198c70: risk over 2400 days below 0.3), and the
+// artillery barrage eu4.exe's army routine FUN_1400eab50 tries first (FUN_1401563b0). Daily, as eu4.exe's army AI
+// (FUN_1400ea250) runs every day while its country is at war. The besiegers' morale for the 750 test (a side virtual at +0x98) is taken as the same
 // strength-weighted morale.
 inline bool preview_ai_assaults(preview_catalog& catalog, unsigned country) {
 	if(country >= catalog.countries.size() ||
