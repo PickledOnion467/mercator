@@ -110,11 +110,34 @@ inline void preview_parliament_offer(preview_catalog& catalog, unsigned country,
 		pool.erase(pool.begin() + std::ptrdiff_t(pick));
 	}
 }
+// Whether a new debate may start (FUN_140960a00): no debate under way, and the enacted issue's effect years
+// (FUN_140968750) have run since it was taken. Mercator keeps the end day (enacted_until) rather than recomputing
+// the years from the current modifier.
+inline bool preview_parliament_can_start(preview_catalog const& catalog, preview_catalog::parliament_state const& state) {
+	return state.issue.empty() && (state.enacted.empty() || int(catalog.today) >= state.enacted_until);
+}
+// Whether the debate may be reset (FUN_140964260): a debate is under way and the country's reset cooldown (entry
+// 0x3e06, set by FUN_1402a4c40 to today + PARLIAMENT_RESET_COOLDOWN years) has passed.
+inline bool preview_parliament_can_reset(preview_catalog const& catalog, preview_catalog::parliament_state const& state) {
+	return !state.issue.empty() && int(catalog.today) >= state.reset_until;
+}
+// Reset (FUN_1402a4c40): the debate is dropped with no prestige cost (FUN_1409644c0 result 2, which fires
+// on_parliament_debate_reset), and the next reset waits PARLIAMENT_RESET_COOLDOWN years. Not done: the confirm dialog
+// (CONFIRM_RESET_DEBATE) and the backing re-roll after a debate ends (FUN_140964e70, FUN_140965d80).
+inline bool preview_parliament_reset(preview_catalog& catalog, unsigned country, std::mt19937& dice) {
+	auto& state = catalog.parliaments[country];
+	if(!preview_parliament_can_reset(catalog, state)) return false;
+	state.issue.clear();
+	state.backing.clear();
+	state.reset_until = int(catalog.today) + catalog.defines.get_int("NCountry.PARLIAMENT_RESET_COOLDOWN", 20) * 365;
+	preview_fire_on_action(catalog, "on_parliament_debate_reset", country, &dice);
+	return true;
+}
 // A debate on `key` begins: each seat rolls whether it backs the issue (FUN_140964e70).
 inline bool preview_parliament_start_debate(preview_catalog& catalog, unsigned country, std::string const& key, std::mt19937& dice) {
 	auto& state = catalog.parliaments[country];
 	const auto* issue = preview_parliament_issue(catalog, key);
-	if(!issue || !state.issue.empty() || std::ranges::find(state.offered, key) == state.offered.end()) return false;
+	if(!issue || !preview_parliament_can_start(catalog, state) || std::ranges::find(state.offered, key) == state.offered.end()) return false;
 	state.issue = key;
 	state.debate_start = int(catalog.today);
 	const int base = issue->backing_percentage >= 0 ? issue->backing_percentage : catalog.defines.get_int("NCountry.PARLIAMENT_BACKING_PERCENTAGE", 25);
@@ -145,6 +168,8 @@ inline void preview_parliament_month(preview_catalog& catalog, std::mt19937& dic
 			catalog.countries[country].prestige = std::clamp(catalog.countries[country].prestige + catalog.defines.get("NCountry.PARLIAMENT_PRESTIGE_HIT", -20.0), -100.0, 100.0);
 		}
 		state.last_result = won ? 1 : -1;
+		// FUN_1409644c0: result 1 fires on_parliament_debate_succeeded, 0 on_parliament_debate_failed.
+		preview_fire_on_action(catalog, won ? "on_parliament_debate_succeeded" : "on_parliament_debate_failed", country, &dice);
 		state.issue.clear();
 		state.backing.clear();
 	}

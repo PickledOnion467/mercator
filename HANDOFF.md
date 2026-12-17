@@ -125,6 +125,11 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Reform view as EU4 fills it (2026-12-16):** FUN_141057ba0 / FUN_141058c10: the rank name as title, "Reforms available"
   (FUN_14040b350's count), "Next Reform Tier: <date>" (date approximated from this month's gain; +0x9a70 not traced),
   every tier as "Tier N: name" with Reform available / Locked texts, and the list sized per if_resolution.
+- **Parliament start rule and Reset (2026-12-16):** a debate starts only when the enacted issue's effect years are over
+  (FUN_140960a00); Reset (FUN_1402a4c40) drops the debate without the prestige hit, fires on_parliament_debate_reset and
+  blocks the next reset for PARLIAMENT_RESET_COOLDOWN years (FUN_140964260). Won/lost debates fire
+  on_parliament_debate_succeeded / _failed. Not done: the confirm dialog, bribes, AI debates, saving.
+  List scrollbars now also paint when their list ends (they showed through later windows).
 - **Docked fleets at their ports (2026-12-16, owner report "ships are rendering on the land"):** every owned
   province with a sea neighbour now takes positions.txt's port point as its port (eu4_preview_sites.hpp). The old
   filter wanted the pixel under the point to be the province or a neighbouring sea zone. It dropped

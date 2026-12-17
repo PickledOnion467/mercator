@@ -20351,6 +20351,7 @@ guiTypes = {
 				buttonFont = "vic_18"
 				mercator_action = "parliament_start"
 				mercator_enabled_when = "pw_can_start"
+				mercator_tooltip = "{pw_start_tooltip}"
 			}
 			instantTextBoxType = {
 				name = "current_issue"
@@ -20470,8 +20471,9 @@ guiTypes = {
 				quadTextureSprite = "button_type_1"
 				buttonText = "PW_RESET"
 				buttonFont = "vic_18"
+				mercator_action = "parliament_reset"
 				mercator_enabled_when = "pw_reset_allowed"
-				mercator_tooltip = "Resetting a debate is not simulated yet."
+				mercator_tooltip = "{pw_reset_tooltip}"
 			}
 			guiButtonType = {
 				name = "close_button"

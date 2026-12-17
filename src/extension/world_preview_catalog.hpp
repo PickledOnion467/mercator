@@ -1420,7 +1420,7 @@ struct preview_catalog {
 	std::vector<parliament_issue> parliament_issues;
 	// A country's parliament: the issues on offer, the debated issue (its start day and each seat's backing), the issue
 	// last enacted and the last debate's result (1 won, -1 lost, 0 none).
-	struct parliament_state { std::vector<std::string> offered; std::string issue; int debate_start = 0; std::vector<std::pair<uint16_t, bool>> backing; std::string enacted; int enacted_until = 0; int last_result = 0; };
+	struct parliament_state { std::vector<std::string> offered; std::string issue; int debate_start = 0; std::vector<std::pair<uint16_t, bool>> backing; std::string enacted; int enacted_until = 0; int last_result = 0; int reset_until = 0; };
 	std::map<unsigned, parliament_state> parliaments;
 	preview_military_sim_rules sim_rules; // resolved from the defines at the import
 	// Provinces ceded by event effects (cede_province), applied after the day's events (the window redraws the owners).

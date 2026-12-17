@@ -2199,7 +2199,7 @@ struct preview {
 			// Start Debate: the issue list (select_new_issue_window), drawn when none is on offer (eu4_preview_parliament.hpp).
 			if(const auto player = frontend.playing_country(); player && frontend.parliament_open) {
 				auto& parliament = data.catalog.parliaments[unsigned(player)];
-				if(parliament.issue.empty()) {
+				if(preview_parliament_can_start(data.catalog, parliament)) {
 					if(parliament.offered.empty()) preview_parliament_offer(data.catalog, unsigned(player), event_dice);
 					frontend.parliament_choosing = true;
 					frontend.invalidate();
@@ -2211,6 +2211,13 @@ struct preview {
 			if(const auto player = frontend.playing_country(); player && target.argument && target.argument <= frontend.parliament_issue_rows.size()) {
 				preview_parliament_start_debate(data.catalog, unsigned(player), frontend.parliament_issue_rows[target.argument - 1], event_dice);
 				frontend.parliament_choosing = false;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::parliament_reset:
+			// Reset: the debate is dropped and the reset cooldown starts (preview_parliament_reset).
+			if(const auto player = frontend.playing_country(); player && frontend.parliament_open) {
+				preview_parliament_reset(data.catalog, unsigned(player), event_dice);
 				frontend.invalidate();
 			}
 			break;
@@ -8433,6 +8440,13 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							<< " win=" << preview_parliament_chance_to_win(parliament) << " end_day=" << preview_parliament_debate_end(data.catalog, me, parliament)
 							<< " end_chance=" << preview_parliament_chance_to_end(data.catalog, me) << std::endl;
 						snap("-parliament-debate", 900);
+						// Reset: the debate drops, a second reset waits PARLIAMENT_RESET_COOLDOWN years.
+						view.activate_ui({preview_ui_action::parliament_reset});
+						const bool can_start = preview_parliament_can_start(data.catalog, parliament);
+						view.activate_ui({preview_ui_action::parliament_issue, 1});
+						std::fprintf(stderr, "parliament reset: issue='%s' reset_until=%d today=%d can_start=%d can_reset_again=%d\n", parliament.issue.c_str(),
+							parliament.reset_until, int(data.catalog.today), int(can_start), int(preview_parliament_can_reset(data.catalog, parliament)));
+						snap("-parliament-reset", 900);
 					}
 					view.activate_ui({preview_ui_action::parliament_close});
 				}
