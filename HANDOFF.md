@@ -130,6 +130,13 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   blocks the next reset for PARLIAMENT_RESET_COOLDOWN years (FUN_140964260). Won/lost debates fire
   on_parliament_debate_succeeded / _failed. Not done: the confirm dialog, bribes, AI debates, saving.
   List scrollbars now also paint when their list ends (they showed through later windows).
+- **Parliament bribes (2026-12-16):** common/parliament_bribes imported; each seat gets the bribe with the highest
+  1..weight x 100 draw among those whose trigger holds (FUN_140965100). An opposing seat's bribe button runs the
+  bribe's effect (scripted effects inlined by preview_expand_scripted_effects, which also splits statement
+  parameters such as "adm_power_cost = 16") and the seat backs the issue. New: current_debate,
+  current_size_of_parliament, adm/dip/mil_power_cost. Not traced: the bribe command itself (price check).
+- **Reform view position (owner):** centred on the government page (x -1, from EU4's gui offsets) and moved up to
+  y 88 so the page's header strip no longer shows above it.
 - **Docked fleets at their ports (2026-12-16, owner report "ships are rendering on the land"):** every owned
   province with a sea neighbour now takes positions.txt's port point as its port (eu4_preview_sites.hpp). The old
   filter wanted the pixel under the point to be the province or a neighbouring sea zone. It dropped

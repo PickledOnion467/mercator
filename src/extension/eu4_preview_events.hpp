@@ -645,7 +645,7 @@ inline std::optional<bool> preview_eval_trigger_node(mercator::eu4::script::Docu
 // The trigger keys preview_eval_trigger_node_impl and preview_eval_trigger_node_slow test. A node's key is looked up once
 // (preview_trigger_key_id) and each test compares that index with preview_tkey("key"), resolved when compiling, instead
 // of comparing strings down the chain. Unlisted keys get preview_no_tkey and match none of the tests.
-inline constexpr std::array<std::string_view, 413> preview_trigger_keys{
+inline constexpr std::array<std::string_view, 415> preview_trigger_keys{
 	"has_great_project"sv,
 	"check_variable"sv,
 	"is_variable_equal"sv,
@@ -779,6 +779,8 @@ inline constexpr std::array<std::string_view, 413> preview_trigger_keys{
 	"reform_level"sv,
 	"num_of_royal_marriages"sv,
 	"has_parliament"sv,
+	"current_debate"sv,
+	"current_size_of_parliament"sv,
 	"army_size_percentage"sv,
 	"navy_size_percentage"sv,
 	"army_size"sv,
@@ -2206,6 +2208,18 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			const auto found = catalog.reform_data_by_key.find(r);
 			return found != catalog.reform_data_by_key.end() && std::ranges::find(found->second.attributes, std::string("has_parliament")) != found->second.attributes.end();
 		}) == yes;
+	// current_debate = <issue>: the parliament debates that issue; current_size_of_parliament = N: at least N seats
+	// (owned provinces with a seat, eu4_preview_parliament.hpp's count).
+	if(kid == preview_tkey("current_debate")) {
+		const auto found = catalog.parliaments.find(scope.country);
+		return found != catalog.parliaments.end() && found->second.issue == value;
+	}
+	if(kid == preview_tkey("current_size_of_parliament")) {
+		size_t seats = 0;
+		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+			if(catalog.owners[p] == scope.country && catalog.province_profiles[p].parliament) ++seats;
+		return double(seats) >= number();
+	}
 	// army_size_percentage / navy_size_percentage = X: regiments (ships) over the land (naval) force limit.
 	if(kid == preview_tkey("army_size_percentage") || kid == preview_tkey("navy_size_percentage")) {
 		const bool navy = kid == preview_tkey("navy_size_percentage");
@@ -6331,6 +6345,10 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	if(key == "add_adm_power"sv) { c.military.power[0] += number; return; }
 	if(key == "add_dip_power"sv) { c.military.power[1] += number; return; }
 	if(key == "add_mil_power"sv) { c.military.power[2] += number; return; }
+	// A parliament bribe's power price (common/parliament_bribes): the power is paid.
+	if(key == "adm_power_cost"sv) { c.military.power[0] -= number; return; }
+	if(key == "dip_power_cost"sv) { c.military.power[1] -= number; return; }
+	if(key == "mil_power_cost"sv) { c.military.power[2] -= number; return; }
 	if(key == "add_years_of_income"sv) { const double v = number * 12.0 * (c.economy.monthly_tax + c.economy.monthly_production + c.economy.monthly_gold); c.military.treasury += v; if(v >= 0) c.military.income_book[11] += v; else c.military.expense_book[19] -= v; return; }
 	if(key == "set_country_flag"sv) { preview_set_country_flag(c, value); c.flag_dates.try_emplace(value, ctx.today); return; }
 	// Disasters (eu4_preview_disasters.hpp). end_disaster ends a running one without its on_end event; its modifier and
@@ -10749,6 +10767,9 @@ inline void preview_describe_effect(preview_catalog const& catalog, mercator::eu
 	if(key == "add_treasury"sv) { line(L"Treasury " + preview_signed_number(number) + L" ducats"); return; }
 	if(key == "add_stability"sv) { line(L"Stability " + preview_signed_number(number)); return; }
 	if(key == "add_adm_power"sv) { line(L"Administrative power " + preview_signed_number(number)); return; }
+	if(key == "adm_power_cost"sv) { line(L"Administrative power " + preview_signed_number(-number)); return; }
+	if(key == "dip_power_cost"sv) { line(L"Diplomatic power " + preview_signed_number(-number)); return; }
+	if(key == "mil_power_cost"sv) { line(L"Military power " + preview_signed_number(-number)); return; }
 	if(key == "add_dip_power"sv) { line(L"Diplomatic power " + preview_signed_number(number)); return; }
 	if(key == "add_mil_power"sv) { line(L"Military power " + preview_signed_number(number)); return; }
 	if(key == "add_corruption"sv) { line(L"Corruption " + preview_signed_number(number)); return; }

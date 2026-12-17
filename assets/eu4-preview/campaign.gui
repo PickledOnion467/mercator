@@ -1955,11 +1955,13 @@ guiTypes = {
 				}
 			}
 			# EU4's reform view (interface/countryreformview.gui gov_view_reform_select) in place of the government page while
-			# it is open: its positions, moved so its background (at -28, 185 in the view, the view at 20, 40) sits at (-16, 108)
-			# in this window, below the window's title (EU4's placement relative to the country window is not confirmed). Each level is an entry like gov_view_reform_level_entry: banner, icon grid, name and effect.
+			# it is open. x: EU4's offsets (shown at 20 in the government view, its background at -28, that view's background at
+			# -7) put the reform background 1 px left of the government background, centred on it (571 vs 576 px; the owner
+			# saw it off-centre at -16). y: 88, up to the Government banner so nothing of the page shows above it (owner request;
+			# not confirmed). Each level is an entry like gov_view_reform_level_entry: banner, icon grid, name and effect.
 			containerWindowType = {
 				name = "reform_list_window"
-				position = { x = -16 y = 108 }
+				position = { x = -1 y = 88 }
 				size = { x = 540 y = 500 }
 				if_resolution = {
 					min_height = 868
@@ -20462,6 +20464,26 @@ guiTypes = {
 						format = "left"
 						mercator_valign = "top"
 						mercator_binding = "row_name"
+					}
+					# parliament.gui's bribe_button (188, -11 in seat_entry): the seat's bribe, while it opposes the debated issue.
+					guiButtonType = {
+						name = "bribe_button"
+						position = { x = 214 y = 4 }
+						quadTextureSprite = "GFX_bribe_button"
+						mercator_when = "row_bribe_shown"
+						mercator_action = "parliament_bribe"
+						mercator_argument = "row"
+						mercator_tooltip = "{row_bribe_tooltip}"
+						clicksound = decision
+					}
+					instantTextBoxType = {
+						name = "bribe_text"
+						position = { x = 214 y = 4 }
+						size = { x = 247 y = 31 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_bribe_name"
+						mercator_when = "row_bribe_shown"
 					}
 				}
 			}

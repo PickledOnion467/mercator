@@ -2221,6 +2221,15 @@ struct preview {
 				frontend.invalidate();
 			}
 			break;
+		case preview_ui_action::parliament_bribe:
+			// A seat's bribe button (argument: the seat's province): its bribe is paid and the seat backs the issue.
+			if(const auto player = frontend.playing_country(); player && target.argument) {
+				auto const& backing = data.catalog.parliaments[unsigned(player)].backing;
+				const auto seat = std::ranges::find(backing, uint16_t(target.argument), &std::pair<uint16_t, bool>::first);
+				if(seat != backing.end()) preview_parliament_bribe(data.catalog, unsigned(player), size_t(seat - backing.begin()), event_dice);
+				frontend.invalidate();
+			}
+			break;
 		case preview_ui_action::parliament_back:
 			frontend.parliament_choosing = false;
 			frontend.invalidate();
@@ -8440,6 +8449,24 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 							<< " win=" << preview_parliament_chance_to_win(parliament) << " end_day=" << preview_parliament_debate_end(data.catalog, me, parliament)
 							<< " end_chance=" << preview_parliament_chance_to_end(data.catalog, me) << std::endl;
 						snap("-parliament-debate", 900);
+						// Bribes: each seat's, then the first opposing seat bribed (its power paid, the seat now backing).
+						for(size_t k = 0; k < parliament.backing.size(); ++k)
+							std::fprintf(stderr, "parliament seat %u backs=%d bribe=%s\n", unsigned(parliament.backing[k].first), int(parliament.backing[k].second),
+								k < parliament.bribes.size() && parliament.bribes[k] >= 0 ? data.catalog.parliament_bribes[size_t(parliament.bribes[k])].key.c_str() : "-");
+						for(size_t k = 0; k < parliament.backing.size(); ++k)
+							if(!parliament.backing[k].second && k < parliament.bribes.size() && parliament.bribes[k] >= 0) {
+								const auto text = preview_parliament_bribe_text(data.catalog, me, parliament.bribes[k], data.catalog.province_name(parliament.backing[k].first));
+								std::fprintf(stderr, "parliament bribe tooltip: %s\n", simple_fs::native_to_utf8(text).c_str());
+								auto const& power = data.catalog.countries[me].military.power;
+								const double before[3]{power[0], power[1], power[2]};
+								const auto treasury = data.catalog.countries[me].military.treasury;
+								view.activate_ui({preview_ui_action::parliament_bribe, unsigned(parliament.backing[k].first)});
+								std::fprintf(stderr, "parliament bribed seat %u: backs=%d power %.0f/%.0f/%.0f -> %.0f/%.0f/%.0f treasury %.1f -> %.1f win=%d\n",
+									unsigned(parliament.backing[k].first), int(parliament.backing[k].second), before[0], before[1], before[2], power[0], power[1], power[2],
+									treasury, data.catalog.countries[me].military.treasury, preview_parliament_chance_to_win(parliament));
+								snap("-parliament-bribed", 900);
+								break;
+							}
 						// Reset: the debate drops, a second reset waits PARLIAMENT_RESET_COOLDOWN years.
 						view.activate_ui({preview_ui_action::parliament_reset});
 						const bool can_start = preview_parliament_can_start(data.catalog, parliament);

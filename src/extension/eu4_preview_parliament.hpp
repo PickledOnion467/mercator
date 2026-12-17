@@ -133,6 +133,139 @@ inline bool preview_parliament_reset(preview_catalog& catalog, unsigned country,
 	preview_fire_on_action(catalog, "on_parliament_debate_reset", country, &dice);
 	return true;
 }
+// A copy of an effect block with every scripted-effect call inlined (common/scripted_effects), for the parliament
+// bribes' bribe_effect_scaling_with_estate_loyalty: each $param$ takes the call's value, and a bare $param$ whose
+// value is a whole statement ("adm_power_cost = 16") becomes that statement. [[name] ... ] keeps its content when
+// the call passes name, [[!name] ... ] when it does not. The copy's node 1 is the block.
+inline std::shared_ptr<mercator::eu4::script::Document> preview_expand_scripted_effects(preview_catalog const& catalog,
+		mercator::eu4::script::Document const& doc, uint32_t block) {
+	using params_t = std::vector<std::pair<std::string, std::string>>;
+	auto copy = std::make_shared<mercator::eu4::script::Document>();
+	auto& out = *copy;
+	out.nodes.emplace_back();
+	const auto substitute = [](std::string text, params_t const& params) {
+		for(auto const& [name, v] : params)
+			for(size_t at = text.find(name); at != std::string::npos; at = text.find(name, at + v.size())) text.replace(at, name.size(), v);
+		return text;
+	};
+	const auto append = [&](uint32_t parent, mercator::eu4::script::Node node) {
+		const auto at = uint32_t(out.nodes.size());
+		node.parent = parent; node.first_child = 0; node.next_sibling = 0;
+		out.nodes.push_back(std::move(node));
+		if(!out.nodes[parent].first_child) out.nodes[parent].first_child = at;
+		else {
+			auto last = out.nodes[parent].first_child;
+			while(out.nodes[last].next_sibling) last = out.nodes[last].next_sibling;
+			out.nodes[last].next_sibling = at;
+		}
+		return at;
+	};
+	std::function<void(mercator::eu4::script::Document const&, uint32_t, uint32_t, params_t const&, unsigned)> children;
+	std::function<void(mercator::eu4::script::Document const&, uint32_t, uint32_t, params_t const&, unsigned)> clone =
+		[&](mercator::eu4::script::Document const& source, uint32_t from, uint32_t parent, params_t const& params, unsigned depth) {
+		auto node = source.nodes[from];
+		node.key = substitute(node.key, params);
+		node.value = substitute(node.value, params);
+		// A statement passed as a value: split it into key and value.
+		if(!node.block && node.key.empty()) {
+			if(const auto eq = node.value.find('='); eq != std::string::npos) {
+				const auto trim = [](std::string t) {
+					while(!t.empty() && (t.front() == ' ' || t.front() == '"')) t.erase(0, 1);
+					while(!t.empty() && (t.back() == ' ' || t.back() == '"')) t.pop_back();
+					return t;
+				};
+				node.key = trim(node.value.substr(0, eq));
+				node.value = trim(node.value.substr(eq + 1));
+				node.operation = mercator::eu4::script::Operation::assign;
+			}
+		}
+		const auto scripted = catalog.scripted_effects.find(node.key);
+		if(scripted != catalog.scripted_effects.end() && depth < 8 && (node.block || node.value == "yes")) {
+			params_t inner;
+			if(node.block)
+				for(auto part = source.nodes[from].first_child; part; part = source.nodes[part].next_sibling)
+					if(!source.nodes[part].block) inner.emplace_back("$" + substitute(source.nodes[part].key, params) + "$", substitute(source.nodes[part].value, params));
+			children(*catalog.event_documents[scripted->second.first], scripted->second.second, parent, inner, depth + 1);
+			return;
+		}
+		const auto at = append(parent, std::move(node));
+		children(source, from, at, params, depth);
+	};
+	children = [&](mercator::eu4::script::Document const& source, uint32_t from, uint32_t parent, params_t const& params, unsigned depth) {
+		std::vector<bool> keep;
+		for(auto child = source.nodes[from].first_child; child; child = source.nodes[child].next_sibling) {
+			auto const& c = source.nodes[child];
+			if(!c.block && c.key.empty() && c.value.starts_with("[[") && c.value.ends_with("]")) {
+				std::string name = c.value.substr(2, c.value.size() - 3);
+				const bool negate = !name.empty() && name.front() == '!';
+				if(negate) name.erase(0, 1);
+				const bool given = std::ranges::any_of(params, [&](auto const& pr) { return pr.first == "$" + name + "$"; });
+				keep.push_back(given != negate);
+				continue;
+			}
+			if(!c.block && c.key.empty() && c.value == "]" && !keep.empty()) { keep.pop_back(); continue; }
+			if(std::ranges::all_of(keep, [](bool k) { return k; })) clone(source, child, parent, params, depth);
+		}
+	};
+	auto root = doc.nodes[block];
+	append(0, std::move(root));
+	children(doc, block, 1, {}, 0);
+	return copy;
+}
+// Each seat's bribe (FUN_140965100, for every seat whenever backing is rolled): of the bribes whose trigger holds,
+// each draws 1 + rand % (chance weight x 100) and the highest draw wins (the first on a tie); a weight of 0 never wins.
+// The trigger is evaluated in the country's scope (the seat's province is also in eu4.exe's context; not used here).
+inline int preview_parliament_pick_bribe(preview_catalog const& catalog, unsigned country, std::mt19937& dice) {
+	const preview_trigger_scope scope{&catalog, country, preview_calendar_year(catalog)};
+	int best = -1, best_roll = 0;
+	for(size_t b = 0; b < catalog.parliament_bribes.size(); ++b) {
+		auto const& bribe = catalog.parliament_bribes[b];
+		auto const& doc = *catalog.event_documents[bribe.document];
+		if(bribe.trigger && preview_eval_trigger(doc, bribe.trigger, scope) != true) continue;
+		const double weight = bribe.chance ? preview_ai_will_do(doc, bribe.chance, scope) : 1.0;
+		const int span = int(weight * 100.0);
+		if(span <= 0) continue;
+		const int roll = 1 + std::uniform_int_distribution<int>(0, span - 1)(dice);
+		if(roll > best_roll) { best_roll = roll; best = int(b); }
+	}
+	return best;
+}
+// Bribing a seat that opposes the debated issue: the bribe's effect runs (its costs paid) and the seat backs the
+// issue. Approximation: eu4.exe's bribe command is not traced (whether it checks the price can be paid, and whether a
+// bribed seat keeps its bribe); national bribes' back_seats_of_bribe_type (40+ seats) is not handled.
+inline bool preview_parliament_bribe(preview_catalog& catalog, unsigned country, size_t seat_row, std::mt19937& dice) {
+	auto& state = catalog.parliaments[country];
+	if(state.issue.empty() || seat_row >= state.backing.size() || state.backing[seat_row].second) return false;
+	if(seat_row >= state.bribes.size() || state.bribes[seat_row] < 0) return false;
+	auto const& bribe = catalog.parliament_bribes[size_t(state.bribes[seat_row])];
+	if(bribe.effect) {
+		const auto expanded = preview_expand_scripted_effects(catalog, *catalog.event_documents[bribe.document], bribe.effect);
+		preview_effect_context ctx;
+		ctx.catalog = &catalog;
+		ctx.country = country;
+		ctx.today = catalog.today;
+		ctx.year = preview_calendar_year(catalog);
+		ctx.random = &dice;
+		preview_run_effects(*expanded, 1, ctx);
+	}
+	state.backing[seat_row].second = true;
+	return true;
+}
+// The bribe button's tooltip: SEAT_BRIBE2 with the seat's name, then the effect's lines.
+inline std::wstring preview_parliament_bribe_text(preview_catalog const& catalog, unsigned country, int bribe_index, std::wstring const& seat_name) {
+	if(bribe_index < 0 || size_t(bribe_index) >= catalog.parliament_bribes.size()) return {};
+	auto const& bribe = catalog.parliament_bribes[size_t(bribe_index)];
+	const auto found = catalog.event_texts.find("SEAT_BRIBE2");
+	std::wstring text = found != catalog.event_texts.end() && !found->second.empty() ? found->second :
+		std::wstring(L"$NAME$ is currently opposing this issue. You can bribe them to back the issue, but that will have the following effects:\n");
+	if(const auto at = text.find(L"$NAME$"); at != std::wstring::npos) text.replace(at, 6, seat_name);
+	for(size_t at = text.find(L"\\n"); at != std::wstring::npos; at = text.find(L"\\n", at)) text.replace(at, 2, L"\n");
+	if(bribe.effect) {
+		const auto expanded = preview_expand_scripted_effects(catalog, *catalog.event_documents[bribe.document], bribe.effect);
+		preview_describe_effects(catalog, *expanded, 1, country, preview_calendar_year(catalog), 0, text);
+	}
+	return text;
+}
 // A debate on `key` begins: each seat rolls whether it backs the issue (FUN_140964e70).
 inline bool preview_parliament_start_debate(preview_catalog& catalog, unsigned country, std::string const& key, std::mt19937& dice) {
 	auto& state = catalog.parliaments[country];
@@ -143,8 +276,11 @@ inline bool preview_parliament_start_debate(preview_catalog& catalog, unsigned c
 	const int base = issue->backing_percentage >= 0 ? issue->backing_percentage : catalog.defines.get_int("NCountry.PARLIAMENT_BACKING_PERCENTAGE", 25);
 	const int chance = std::max(1, base + int(preview_parliament_modifier(catalog, country, "parliament_backing_chance") * 100.0));
 	state.backing.clear();
-	for(const auto seat : preview_parliament_seats(catalog, country))
+	state.bribes.clear();
+	for(const auto seat : preview_parliament_seats(catalog, country)) {
+		state.bribes.push_back(preview_parliament_pick_bribe(catalog, country, dice));
 		state.backing.emplace_back(seat, std::uniform_int_distribution<int>(0, 99)(dice) < chance);
+	}
 	state.offered.clear();
 	return true;
 }

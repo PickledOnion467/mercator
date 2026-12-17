@@ -77,3 +77,5 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
 - [x] Declare War dialog drawn under the diplomacy action buttons ("its in thewrong spot"): list rows now paint in
       document order, so the dialog covers the action list as in EU4 (asked whether a different place was meant)
 - [x] Army shields cut off ("same with army shields"): fort map icons now draw under the unit counters
+- [x] Reform view not centred on the government tab: x from EU4's gui offsets (-1)
+- [x] Reform view should move up to block the page under it: y 88, to the Government banner

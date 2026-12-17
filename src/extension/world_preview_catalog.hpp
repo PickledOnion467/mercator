@@ -1418,9 +1418,14 @@ struct preview_catalog {
 	// the named modifier parliament_issue_<key>.
 	struct parliament_issue { std::string key; uint32_t document = 0, allow = 0, chance = 0, effect = 0; int category = 0, backing_percentage = -1, effect_duration = 0, debate_duration = 0; std::wstring title; };
 	std::vector<parliament_issue> parliament_issues;
+	// common/parliament_bribes: each bribe's trigger, effect and chance blocks (event_documents[document]); a later
+	// file's bribe of the same key replaces the earlier one.
+	struct parliament_bribe { std::string key; uint32_t document = 0, trigger = 0, effect = 0, chance = 0; std::wstring name; };
+	std::vector<parliament_bribe> parliament_bribes;
 	// A country's parliament: the issues on offer, the debated issue (its start day and each seat's backing), the issue
 	// last enacted and the last debate's result (1 won, -1 lost, 0 none).
-	struct parliament_state { std::vector<std::string> offered; std::string issue; int debate_start = 0; std::vector<std::pair<uint16_t, bool>> backing; std::string enacted; int enacted_until = 0; int last_result = 0; int reset_until = 0; };
+	struct parliament_state { std::vector<std::string> offered; std::string issue; int debate_start = 0; std::vector<std::pair<uint16_t, bool>> backing; std::string enacted; int enacted_until = 0; int last_result = 0; int reset_until = 0;
+		std::vector<int> bribes; /* per backing entry: its parliament_bribes index, -1 none (FUN_140965100) */ };
 	std::map<unsigned, parliament_state> parliaments;
 	preview_military_sim_rules sim_rules; // resolved from the defines at the import
 	// Provinces ceded by event effects (cede_province), applied after the day's events (the window redraws the owners).

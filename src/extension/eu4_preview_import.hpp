@@ -1916,6 +1916,31 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			catalog.event_documents.push_back(std::move(document));
 		}
+		// Parliament bribes (common/parliament_bribes; eu4_preview_parliament.hpp). A later file's bribe of the same key
+		// replaces the earlier one.
+		for(auto const& entry : files.list("common/parliament_bribes", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling) {
+				auto const& node = document->nodes[top];
+				if(!node.block) continue;
+				preview_catalog::parliament_bribe bribe{node.key, index};
+				bribe.name = term(bribe.key);
+				for(auto f = node.first_child; f; f = document->nodes[f].next_sibling) {
+					auto const& n = document->nodes[f];
+					if(n.key == "trigger") bribe.trigger = f;
+					else if(n.key == "effect") bribe.effect = f;
+					else if(n.key == "chance") bribe.chance = f;
+				}
+				const auto same = std::ranges::find(catalog.parliament_bribes, bribe.key, &preview_catalog::parliament_bribe::key);
+				if(same != catalog.parliament_bribes.end()) *same = std::move(bribe);
+				else catalog.parliament_bribes.push_back(std::move(bribe));
+			}
+			catalog.event_documents.push_back(std::move(document));
+		}
 		// Parliament issues (common/parliament_issues; eu4_preview_parliament.hpp). A later file's issue of the same key
 		// replaces the earlier one (mods).
 		for(auto const& entry : files.list("common/parliament_issues", ".txt")) {
@@ -2155,7 +2180,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				"PARLIAMENT_SEATS_TOOLTIP", "default_parliament_name", "N_REFORM_UPGRADES_AVAILABLE", "NEXT_UPGRADE_AVAILABLE", "NO_MORE_UPGRADES",
 				"ALREADY_REACHED_TOOLTIP", "REFORM_ENACT_FOR_FREE", "REFORM_LEVEL_TITLE", "REFORM_LEVEL_LOCKED", "REFORM_LEVEL_NEEDS_PREVIOUS_DESC",
 				"REFORM_UPGRADES_AVAILABLE", "REFORM_UPGRADES_AVAILABLE_DESC", "NEXT_DEBATE_ALLOWED", "RESET_DEBATE_DELAYED", "NO_ACTIVE_DEBATE",
-				"RESET_PARLIAMENT_DEBATE_COOLDOWN"})
+				"RESET_PARLIAMENT_DEBATE_COOLDOWN", "SEAT_BRIBE2"})
 			catalog.event_texts.try_emplace(key);
 		for(auto const& c : catalog.countries) {
 			if(!c.tag.empty()) catalog.event_texts.try_emplace(c.tag + "_parliament_name");
