@@ -7295,15 +7295,17 @@ inline bool preview_scripted_function_country(preview_catalog const& catalog, st
 // An action's absolutism in the current age (FUN_14008cd10, applied by FUN_1402a0a20): the age's absolutism block
 // gives the change per action (harsh_treatment, stability, strengthen_government, war_exhaustion,
 // increase/decrease_autonomy_command, automatic/manual_seat_in_parliament, debase_currency,
-// execute_rebel_acceptance_command). Every caller passes a multiplier of 1. With a province (the autonomy and seat
-// actions) the change is scaled by its development / 20. Absolutism stays within 0 and max_absolutism. eu4.exe skips
-// it under a session setting (FUN_1407ae860, not identified).
-inline void preview_absolutism_action(preview_catalog& catalog, unsigned country, std::string_view action, uint16_t province = 0) {
+// execute_rebel_acceptance_command) x `multiplier` / 1000 (1 for every caller but debasing, which multiplies by its
+// charges inline in FUN_1405d4900). With a province (the autonomy and seat actions) the change is scaled by its
+// development / 20. Absolutism stays within 0 and max_absolutism. eu4.exe skips it under a session setting
+// (FUN_1407ae860, not identified).
+inline void preview_absolutism_action(preview_catalog& catalog, unsigned country, std::string_view action, uint16_t province,
+		int64_t multiplier) {
 	if(!country || country >= catalog.countries.size() || !catalog.current_age_index || catalog.current_age_index > catalog.age_defs.size()) return;
 	auto const& actions = catalog.age_defs[catalog.current_age_index - 1].absolutism_actions;
 	const auto found = std::ranges::find(actions, action, &std::pair<std::string, int64_t>::first);
 	if(found == actions.end()) return;
-	int64_t change = found->second;
+	int64_t change = found->second * multiplier / 1000;
 	if(province && province < catalog.province_profiles.size()) {
 		auto const& d = catalog.province_profiles[province].development;
 		const int64_t development = int64_t(d[0] + d[1] + d[2]) * 1000;

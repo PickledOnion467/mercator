@@ -518,6 +518,9 @@ int main(int argc, char** argv) {
 			preview_absolutism_action(catalog, 1, "stability");
 			preview_absolutism_action(catalog, 1, "manual_seat_in_parliament", 2); // development 9: -2 x 9 / 20 = -0.9
 			preview_absolutism_action(catalog, 1, "harsh_treatment");
+			catalog.age_defs[0].absolutism_actions.emplace_back("debase_currency", -1000);
+			preview_absolutism_action(catalog, 1, "debase_currency", 0, 3000); // three charges: -3
+			preview_absolutism_action(catalog, 1, "stability", 0, 3000); // +3
 			expect(std::abs(catalog.countries[1].absolutism - 10.1) < 1e-9, "Age absolutism actions not applied as eu4.exe does");
 			catalog.current_age_index = 0;
 			catalog.reform_data_by_key["parl_reform"].attributes.clear();

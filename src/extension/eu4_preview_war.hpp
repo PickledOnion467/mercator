@@ -392,6 +392,7 @@ inline bool preview_ai_debase(preview_catalog& catalog, unsigned country, int to
 	c.military.income_book[9] += preview_loan_size(catalog, country);
 	c.military.treasury += preview_loan_size(catalog, country);
 	c.corruption = std::min(100.0, c.corruption + 2.0);
+	preview_absolutism_action(catalog, country, "debase_currency"); // the debase command's execute, FUN_1405d4900
 	c.last_debase = today;
 	c.debase_months += catalog.defines.get_int("NEconomy.DEBASE_MONTHS_PER_CHARGE", 12);
 	return true;
@@ -437,6 +438,7 @@ inline bool preview_debase_currency(preview_catalog& catalog, unsigned country, 
 	c.military.income_book[9] += amount;
 	c.corruption = std::clamp(c.corruption + n * catalog.defines.get("NEconomy.DEBASE_ADDED_CORRUPTION", 2.0), 0.0, 100.0);
 	c.debase_months += n * catalog.defines.get_int("NEconomy.DEBASE_MONTHS_PER_CHARGE", 12);
+	preview_absolutism_action(catalog, country, "debase_currency", 0, int64_t(n) * 1000); // FUN_1405d4900: x charges
 	c.last_debase = int(catalog.today);
 	return true;
 }
