@@ -53,6 +53,7 @@
 #include "eu4_preview_alerts.hpp"
 #include "eu4_preview_disasters.hpp"
 #include "eu4_preview_great_projects.hpp"
+#include "eu4_preview_parliament.hpp"
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -403,6 +404,39 @@ int main(int argc, char** argv) {
 		expect(lucky_after(base_game, 0, 1444) == "AAABBBDDD", "Base historical lucky nations");
 		expect(lucky_after(base_game, 1, 1444) == "BBBDDD", "The player must not be a lucky nation");
 		expect(lucky_after(modded, 0, 1444) == "DDD", "A mod's historial_lucky.txt did not replace the base list");
+		{
+			// The AI's debate choice (FUN_1400a7710): offered issues whose allow holds, scored by ai_will_do plus a random
+			// whole number below it; the best above zero is debated, and none starts while a debate is under way.
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = 1;
+			catalog.countries[1].tag = "AAA";
+			catalog.countries[1].reform_keys = {"parl_reform"};
+			catalog.reform_data_by_key["parl_reform"].attributes = {"has_parliament"};
+			auto doc = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"issue_a = { ai_will_do = { factor = 0 } }"
+				" issue_b = { ai_will_do = { factor = 1 modifier = { factor = 5 tag = AAA } } }"
+				" issue_c = { allow = { tag = BBB } ai_will_do = { factor = 1000 } }"));
+			catalog.event_documents.push_back(doc);
+			for(auto n = doc->nodes[0].first_child; n; n = doc->nodes[n].next_sibling) {
+				preview_catalog::parliament_issue issue;
+				issue.key = doc->nodes[n].key;
+				for(auto f = doc->nodes[n].first_child; f; f = doc->nodes[f].next_sibling) {
+					if(doc->nodes[f].key == "allow") issue.allow = f;
+					if(doc->nodes[f].key == "ai_will_do") issue.ai_will_do = f;
+				}
+				catalog.parliament_issues.push_back(std::move(issue));
+			}
+			catalog.parliaments[1].offered = {"issue_a", "issue_b", "issue_c"};
+			std::mt19937 dice{7};
+			expect(preview_parliament_ai_day(catalog, 1, dice) && catalog.parliaments[1].issue == "issue_b",
+				"The AI did not debate the offered issue with the best ai_will_do whose allow holds");
+			expect(!preview_parliament_ai_due(catalog, 1) && !preview_parliament_ai_day(catalog, 1, dice),
+				"The AI started a debate while one was under way");
+			catalog.reform_data_by_key["parl_reform"].attributes.clear();
+			catalog.parliaments.clear();
+			expect(!preview_parliament_ai_due(catalog, 1), "The AI considered a debate without a parliament");
+		}
 		// Casus belli triggers: core_claim needs a core, claim a claim (cb_core / cb_conquest).
 		{
 			// Disasters (eu4_preview_disasters.hpp, FUN_1403e0c30): a synthetic disaster rises by its holding progress

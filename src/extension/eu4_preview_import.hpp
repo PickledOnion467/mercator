@@ -1966,6 +1966,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					}
 					if(n.key == "allow") issue.allow = f;
 					else if(n.key == "chance") issue.chance = f;
+					else if(n.key == "ai_will_do") issue.ai_will_do = f;
 					else if(n.key == "effect") issue.effect = f;
 					else if(n.key == "modifier")
 						for(auto m = n.first_child; m; m = document->nodes[m].next_sibling)

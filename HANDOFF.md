@@ -146,6 +146,14 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   "+50") in preview_tradition_value_text. Tier counts match EU4 (3/7/6/5) only with the owner's enabled DLCs
   (MERCATOR_DLCS=<file with dlc_enabled={...}>): Mercator enables every installed DLC by default, which adds House of
   Lords (Domination) and Exile Colonial Companies (Golden Century). GPU suite not yet run on this (owner paused GPU work).
+- **Modifier display flags (2f2d142):** all 646 eu4.exe modifiers' flags (percent / positive-good / neutral / hidden)
+  from FUN_1408d84a0's disassembly (decompile drops FUN_1407247c0's EDX operand); eu4_modifier_order.hpp. Script and
+  json in C:/Users/user/Tools/ghidra_work (modifier_flags_from_disasm.py, modifier_flags.json).
+- **AI parliament debates:** FUN_1400a7710 (daily AI pass): offered issues whose allow holds, score = ai_will_do weight
+  + rand(weight), best > 0 debated (preview_parliament_ai_day; issue ai_will_do now imported). Own per-day/country
+  generator so other dice and campaign_dice are untouched. Not done from the same function: AI seat additions
+  (FUN_140962440/FUN_140962540, cmd 0x31c7) and AI bribes (backing < 75%, cost FUN_140962ee0). Not yet checked on a
+  real campaign (needs the GPU-backed headless run).
 - **Docked fleets at their ports (2026-12-16, owner report "ships are rendering on the land"):** every owned
   province with a sea neighbour now takes positions.txt's port point as its port (eu4_preview_sites.hpp). The old
   filter wanted the pixel under the point to be the province or a neighbouring sea zone. It dropped

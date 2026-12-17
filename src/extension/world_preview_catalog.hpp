@@ -1416,7 +1416,7 @@ struct preview_catalog {
 	// common/parliament_issues (eu4_preview_parliament.hpp): blocks in event_documents[document], 0 when absent;
 	// backing_percentage -1 and the durations 0 take the NDiplomacy defaults. Each issue's `modifier` is registered as
 	// the named modifier parliament_issue_<key>.
-	struct parliament_issue { std::string key; uint32_t document = 0, allow = 0, chance = 0, effect = 0; int category = 0, backing_percentage = -1, effect_duration = 0, debate_duration = 0; std::wstring title; };
+	struct parliament_issue { std::string key; uint32_t document = 0, allow = 0, chance = 0, effect = 0, ai_will_do = 0; int category = 0, backing_percentage = -1, effect_duration = 0, debate_duration = 0; std::wstring title; };
 	std::vector<parliament_issue> parliament_issues;
 	// common/parliament_bribes: each bribe's trigger, effect and chance blocks (event_documents[document]); a later
 	// file's bribe of the same key replaces the earlier one.

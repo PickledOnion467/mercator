@@ -286,6 +286,40 @@ inline bool preview_parliament_start_debate(preview_catalog& catalog, unsigned c
 	state.offered.clear();
 	return true;
 }
+// The AI's debate choice (eu4.exe FUN_1400a7710, run on every pass of the daily AI tick FUN_1400b0fa0): with a
+// parliament (FUN_1409623a0) and no debate under way that may start (FUN_140960a00), every offered issue whose allow
+// still holds (FUN_140966730) scores its ai_will_do weight w (fixed point: the factor, times each modifier's factor
+// whose triggers hold, stopping at zero) plus a random whole number below w (rand % (w / 1000) x 1000); the highest
+// score above zero is debated (command 0x31cf), the first on a tie. Mercator computes the offered issues
+// (CalculatePossibleIssues, FUN_140965d80) when the list is empty rather than when EU4 does (at a debate's end).
+// Not done: adding seats (FUN_140962440 / FUN_140962540, command 0x31c7) and bribing during a debate (the chance
+// from backing below 75% and the bribe cost FUN_140962ee0), both in the same function.
+// Whether the AI's debate choice has anything to do for the country (cheap; checked before drawing any dice).
+inline bool preview_parliament_ai_due(preview_catalog const& catalog, unsigned country) {
+	if(country >= catalog.countries.size() || !catalog.countries[country].owned || !preview_has_parliament(catalog, country)) return false;
+	const auto found = catalog.parliaments.find(country);
+	return found == catalog.parliaments.end() || preview_parliament_can_start(catalog, found->second);
+}
+inline bool preview_parliament_ai_day(preview_catalog& catalog, unsigned country, std::mt19937& dice) {
+	if(!preview_parliament_ai_due(catalog, country)) return false;
+	auto& state = catalog.parliaments[country];
+	if(state.offered.empty()) preview_parliament_offer(catalog, country, dice);
+	const preview_trigger_scope scope{&catalog, country, int((catalog.start_days + catalog.today) / 365)};
+	std::string best;
+	int64_t best_score = 0;
+	for(auto const& key : state.offered) {
+		const auto* issue = preview_parliament_issue(catalog, key);
+		if(!issue) continue;
+		auto const& doc = *catalog.event_documents[issue->document];
+		if(issue->allow && preview_eval_trigger(doc, issue->allow, scope) != true) continue;
+		const int64_t weight = issue->ai_will_do ? std::llround(std::max(0.0, preview_ai_will_do(doc, issue->ai_will_do, scope)) * 1000.0) : 1000;
+		int64_t score = weight;
+		if(weight + 300000 > 0x3b9f5de0) score = 300000000; // eu4.exe's cap
+		else if(weight / 1000 > 0) score += std::uniform_int_distribution<int64_t>(0, weight / 1000 - 1)(dice) * 1000;
+		if(score > best_score) { best_score = score; best = key; }
+	}
+	return !best.empty() && preview_parliament_start_debate(catalog, country, best, dice);
+}
 // Monthly: a debate past its end day ends with PARLIAMENT_CHANCE_OF_DECISION percent; then it is won with the chance
 // to win. A won issue's modifier runs for its effect duration; a lost one costs PARLIAMENT_PRESTIGE_HIT prestige.
 inline void preview_parliament_month(preview_catalog& catalog, std::mt19937& dice) {

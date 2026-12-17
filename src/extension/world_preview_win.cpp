@@ -3165,6 +3165,19 @@ struct preview {
 			// Later in the same daily pass, every day: the idea-group choice (FUN_14009dcf0) for a free slot.
 			for(unsigned id = 1; id < sim.countries.size(); ++id)
 				if(!preview_human(sim, id, player_id)) preview_ai_choose_idea_group(sim, id, year, ai_spend_dice);
+			// Later in the same daily pass, every day: the parliament debate choice (FUN_1400a7710, eu4_preview_parliament.hpp).
+			// Its draws come from a generator seeded by the day and country, so the other dice keep their sequences and a
+			// restored campaign (campaign_dice) draws the same.
+			{
+				const preview_clock_profile _p2("ai_parliament");
+				static const unsigned parliament_seed = preview_dice_seed("MERCATOR_AI_PARLIAMENT_SEED", 8u);
+				for(unsigned id = 1; id < sim.countries.size(); ++id) {
+					if(preview_human(sim, id, player_id) || !preview_parliament_ai_due(sim, id)) continue;
+					std::mt19937 parliament_dice{uint32_t(sim.today) * 2654435761u ^ id * 40503u ^ parliament_seed};
+					if(preview_parliament_ai_day(sim, id, parliament_dice) && std::getenv("MERCATOR_AI_SPEND_DEBUG"))
+						std::fprintf(stderr, "ai parliament %s debates %s\n", sim.countries[id].tag.c_str(), sim.parliaments[id].issue.c_str());
+				}
+			}
 			// The AI building spender (eu4_preview_ai_buildings.hpp, FUN_140119320), every day on its schedule.
 			if(static const bool no_ai_buildings = std::getenv("MERCATOR_NO_AI_BUILDINGS") != nullptr; !no_ai_buildings)
 				for(unsigned id = 1; id < sim.countries.size(); ++id)
