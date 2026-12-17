@@ -1413,6 +1413,15 @@ struct preview_catalog {
 	// (calendar days) and its war_goal's casus_belli and type, for the war overview of the wars running at the start.
 	struct history_war { int start_days = 0; std::string casus_belli, war_goal; };
 	std::unordered_map<std::wstring, history_war> history_wars;
+	// common/parliament_issues (eu4_preview_parliament.hpp): blocks in event_documents[document], 0 when absent;
+	// backing_percentage -1 and the durations 0 take the NDiplomacy defaults. Each issue's `modifier` is registered as
+	// the named modifier parliament_issue_<key>.
+	struct parliament_issue { std::string key; uint32_t document = 0, allow = 0, chance = 0, effect = 0; int category = 0, backing_percentage = -1, effect_duration = 0, debate_duration = 0; std::wstring title; };
+	std::vector<parliament_issue> parliament_issues;
+	// A country's parliament: the issues on offer, the debated issue (its start day and each seat's backing), the issue
+	// last enacted and the last debate's result (1 won, -1 lost, 0 none).
+	struct parliament_state { std::vector<std::string> offered; std::string issue; int debate_start = 0; std::vector<std::pair<uint16_t, bool>> backing; std::string enacted; int enacted_until = 0; int last_result = 0; };
+	std::map<unsigned, parliament_state> parliaments;
 	preview_military_sim_rules sim_rules; // resolved from the defines at the import
 	// Provinces ceded by event effects (cede_province), applied after the day's events (the window redraws the owners).
 	std::vector<std::pair<uint16_t, unsigned>> pending_cessions;
@@ -1670,6 +1679,9 @@ struct preview_catalog {
 	}
 	std::vector<int64_t> development{0};
 	std::vector<preview_site> sites;
+	// Ports of coastal provinces nobody owns at the start (no port model drawn): (source id, normalized position), so
+	// a colony's fleets still dock at its port.
+	std::vector<std::pair<unsigned, glm::vec2>> unowned_ports;
 	std::vector<preview_ground_object> ground_objects;
 	std::vector<preview_model> models;
 	std::vector<preview_foliage> foliage;

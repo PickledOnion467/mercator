@@ -71,3 +71,5 @@ The owner's direct requests, in the order given, so none is lost. `[x]` done and
       0/100 bar, tiers with reform pictures and Locked rows, Back; the top-right button opens the parliament window
 - [x] Fleet counters on the map as in EU4 (owner screenshot: green bar with the ship count, the flag at its end, the ship model behind):
       mapicons.gui navy_mapicon, the morale bar on the left and the pennant flag on the right
+- [x] Ships in port, not on land ("the ships are rendering on the land rather than being in port"): every coastal
+      province docks its fleets at positions.txt's port point (London's had been dropped by a pixel test)

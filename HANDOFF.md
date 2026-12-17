@@ -104,6 +104,14 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   history/wars: leaving a war on or before the start gives a TRUCE_YEARS truce with each country then on the other side.
   This gives 33 of England1444_11_13's 54 with no false ones. The other 21 are all dated 1444.11.11 (KNI-MAM, HUN-POL,
   BRA-LUX, ARA-SIC, ...) and have no history war: their source is not found.
+- **Docked fleets at their ports (2026-12-16, owner report "ships are rendering on the land"):** every owned
+  province with a sea neighbour now takes positions.txt's port point as its port (eu4_preview_sites.hpp). The old
+  filter wanted the pixel under the point to be the province or a neighbouring sea zone. It dropped
+  London's port (its point falls on Kent by a pixel), so London's fleets stood at its land unit
+  position. In the 1444 start that was the only owned port lost; the other 366 coastal provinces without a port are
+  uncolonised. Uncolonised coastal provinces get a docking point too (catalog.unowned_ports, no port model). 13 edge provinces
+  (Alaska, Koryak, Namibia ...) still have none.
+  MERCATOR_MAP_DUMP now prints each province's port position after its unit position ("port x y :").
 - **Fleet counters (2026-12-16):** draw_army_counters uses mapicons.gui navy_mapicon for fleets (GFX_Navy_panel_bg at
   (1, 21), relation (6, 27), strength (7, 29), morale bar (12, 33), GFX_Navy_shield_small (35 x 35) at (47, 18)); the
   canvas is 54 tall for the flag. army_at shifts a fleet's plate 22 units left. The bar's -7 pivot shift is the

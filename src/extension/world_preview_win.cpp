@@ -7794,7 +7794,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					map_dump << id_of(p) << " " << (pr.area_key.empty() ? "-" : pr.area_key) << " " << (pr.region_key.empty() ? "-" : pr.region_key) << " "
 						<< (pr.superregion_key.empty() ? "-" : pr.superregion_key) << " " << (pr.continent_key.empty() ? "-" : pr.continent_key) << " "
 						<< pr.trade_node_index << " " << int(pr.coastal) << " " << int(pr.hre) << " " << int(p < c.water_province.size() ? c.water_province[p] : 0)
-						<< " " << (p < c.army_positions.size() ? c.army_positions[p].x : -1.f) << " " << (p < c.army_positions.size() ? c.army_positions[p].y : -1.f);
+						<< " " << (p < c.army_positions.size() ? c.army_positions[p].x : -1.f) << " " << (p < c.army_positions.size() ? c.army_positions[p].y : -1.f)
+						<< " port " << (p < c.port_positions.size() ? c.port_positions[p].x : -1.f) << " " << (p < c.port_positions.size() ? c.port_positions[p].y : -1.f) << " :";
 					if(p < c.neighbors.size()) for(const auto q : c.neighbors[p]) map_dump << " " << id_of(q);
 					map_dump << "\n";
 				}

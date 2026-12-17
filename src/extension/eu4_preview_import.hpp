@@ -1916,6 +1916,43 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			catalog.event_documents.push_back(std::move(document));
 		}
+		// Parliament issues (common/parliament_issues; eu4_preview_parliament.hpp). A later file's issue of the same key
+		// replaces the earlier one (mods).
+		for(auto const& entry : files.list("common/parliament_issues", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling) {
+				auto const& node = document->nodes[top];
+				if(!node.block) continue;
+				preview_catalog::parliament_issue issue{node.key, index};
+				issue.title = term(issue.key);
+				std::vector<std::pair<std::string, double>> modifier;
+				for(auto f = node.first_child; f; f = document->nodes[f].next_sibling) {
+					auto const& n = document->nodes[f];
+					if(!n.block) {
+						if(n.key == "category") issue.category = int(preview_script_number(n.value));
+						else if(n.key == "backing_percentage") issue.backing_percentage = int(preview_script_number(n.value));
+						else if(n.key == "effect_duration") issue.effect_duration = int(preview_script_number(n.value));
+						else if(n.key == "debate_duration") issue.debate_duration = int(preview_script_number(n.value));
+						continue;
+					}
+					if(n.key == "allow") issue.allow = f;
+					else if(n.key == "chance") issue.chance = f;
+					else if(n.key == "effect") issue.effect = f;
+					else if(n.key == "modifier")
+						for(auto m = n.first_child; m; m = document->nodes[m].next_sibling)
+							if(!document->nodes[m].block) modifier.emplace_back(document->nodes[m].key, preview_script_number(document->nodes[m].value));
+				}
+				catalog.named_modifiers["parliament_issue_" + issue.key] = std::move(modifier);
+				const auto existing = std::ranges::find(catalog.parliament_issues, issue.key, &preview_catalog::parliament_issue::key);
+				if(existing != catalog.parliament_issues.end()) *existing = std::move(issue);
+				else catalog.parliament_issues.push_back(std::move(issue));
+			}
+			catalog.event_documents.push_back(std::move(document));
+		}
 		// Defender of the faith tiers (common/defender_of_faith: level, [range_from, range_to[ countries of the faith).
 		for(auto const& entry : files.list("common/defender_of_faith", ".txt")) {
 			const auto path = files.resolve(entry);
