@@ -1,4 +1,5 @@
 #pragma once
+#include "eu4_modifier_order.hpp"
 #include <unordered_set>
 #include "mercator/eu4/data_files.hpp"
 #include "eu4_preview_defines.hpp"
@@ -1161,6 +1162,9 @@ inline void read_preview_estates(mercator::eu4::script::Document const& doc, std
 // Whether EU4 shows a modifier as a percentage. The installed definitions do not say; this follows
 // the convention that whole-number values and the yearly/monthly accumulators are flat amounts.
 inline bool preview_modifier_is_percent(std::string_view key, double value) {
+	// eu4.exe's own flag where the modifier is one of its registered ones (eu4_modifier_flags); the rules below are the
+	// fallback for modifiers made at load (estate influence and loyalty, ...).
+	if(const auto flags = eu4_modifier_flags_of(key)) return (*flags & eu4_modifier_percent) != 0;
 	static constexpr std::string_view flat[]{"navy_tradition", "army_tradition", "prestige", "legitimacy", "devotion",
 		"horde_unity", "republican_tradition", "meritocracy", "inflation_reduction", "papal_influence", "max_absolutism",
 		"land_morale", "naval_morale", "military_tactics", "supply_limit", "maneuver_value", "infantry_fire", "infantry_shock",
@@ -1168,6 +1172,15 @@ inline bool preview_modifier_is_percent(std::string_view key, double value) {
 	if(key.starts_with("yearly_") || key.starts_with("monthly_")) return false;
 	if(std::ranges::find(flat, key) != std::end(flat)) return key == "land_morale" || key == "naval_morale" ? std::abs(value) < 1 : false;
 	return value != std::floor(value);
+}
+// The colour code FUN_1408e6c70 opens a value with: yellow at zero or for neutral modifiers; otherwise green when the
+// value is on the modifier's good side (eu4_modifier_good: above zero), red when not. Modifiers eu4.exe makes at load
+// count as good when positive.
+inline char const* preview_modifier_colour(std::string_view key, double value) {
+	const auto flags = eu4_modifier_flags_of(key);
+	if(value == 0 || (flags && (*flags & eu4_modifier_neutral))) return "\u00a7Y";
+	const bool good_positive = !flags || (*flags & eu4_modifier_good);
+	return (value > 0) == good_positive ? "\u00a7G" : "\u00a7R";
 }
 // "+10%", "-1", "+0.25": sign always shown, two decimals at most.
 inline std::string preview_modifier_value_text(std::string_view key, double value) {

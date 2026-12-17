@@ -331,6 +331,14 @@ int main(int argc, char** argv) {
 			expect(preview_tradition_value_text("governing_capacity", 50) == "+50" &&
 				preview_tradition_value_text("relation_with_heretics", -20) == "-20" &&
 				preview_tradition_value_text("legitimacy", 0.5) == "+0.50", "Whole-number modifier values formatted incorrectly");
+			// eu4.exe's registered flags (eu4_modifier_flags): percent and the good side, with the old guess only as fallback.
+			expect(preview_tradition_value_text("global_tax_modifier", 1.0) == "+100.0%" &&
+				preview_tradition_value_text("max_absolutism", -30) == "-30.00" &&
+				std::string_view(preview_modifier_colour("technology_cost", 0.1)) == "\u00a7R" &&
+				std::string_view(preview_modifier_colour("legitimacy", 0.5)) == "\u00a7G" &&
+				std::string_view(preview_modifier_colour("global_unrest", -1)) == "\u00a7G" &&
+				std::string_view(preview_modifier_colour("monthly_piety", 0.01)) == "\u00a7Y",
+				"Modifier display flags not applied");
 			expect(preview_modifier_name_keys("global_unrest")[0] == "MODIFIER_GLOBAL_UNREST", "Modifier name key order changed");
 			const auto country_history = historical_country_record(mercator::eu4::script::parse(
 				"government = monarchy add_government_reform = feudalism_reform add_accepted_culture = gascon "
