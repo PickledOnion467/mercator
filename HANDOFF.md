@@ -209,7 +209,13 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   Per-regiment loss: loss per man of width L = total attacker loss x 1000 / width; infantry regiments in turn (until
   their men reach the width) lose L x 1000 / (the regiment's vtable +0x80 figure) men (FUN_140addd70 "LoseStrength"),
   have morale set to morale - d (FUN_140ade280 "SetMorale"), and log ceil(L / 1000) casualties (FUN_140add730).
-  Still blocking a faithful replacement: the regiment's vtable +0x80 figure. Mercator keeps its approximation.
+  The regiment vtable is 0x141c40c38 (loaded by its constructors, e.g. FUN_140177a90); slot +0x80 (FUN_14059be60)
+  returns the constant 1,000,000, a full regiment's strength in fixed point (unit type +0x58 caps it).
+  Still blocking a faithful replacement: the units. Read literally, regiment strength (+0x28) is fixed point (a full
+  regiment 1,000,000) while the width compares as men, so the loop would charge only the first infantry regiment a
+  loss of a few hundredths of a man a day, which cannot be right. One unit reading (FUN_140d72920's infantry figure,
+  the garrison +0x400 scale, or the width) is wrong. Settle it with a controlled EU4 assault (log the "Total" /
+  "AttackerDamage" / "INFANTRY" lines eu4.exe writes with combat logging on) before replacing Mercator's assault.
 - **Age absolutism actions** (FUN_14008cd10, applied by FUN_1402a0a20): each age's absolutism block is imported
   (age_def.absolutism_actions); preview_absolutism_action adds the change (x development / 20 with a province),
   clamped to 0..max_absolutism. Applied: stability (player and AI), war_exhaustion, strengthen_government,
