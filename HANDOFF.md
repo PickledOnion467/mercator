@@ -165,8 +165,8 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   listed (the AI's FUN_140966730 skips it).
 - Assault orders (preview_assault_refusal / preview_order_assault, FUN_140381070): eu4.exe's NOAS_* refusals in order,
   and the power cost FUN_140951980 type 9 = PS_ASSAULT x (1 + assault_fort_cost_modifier + local_assault_fort_cost_
-  modifier). The order cannot be called off (the button used to toggle it, for free). Gaps: the local modifier is not
-  stored; the define's slot (DAT_14233f660) is assumed to be PS_ASSAULT; an overlord leading the siege is not
+  modifier). The order cannot be called off (the button used to toggle it, for free). The local modifier is read from
+  the province's event modifiers only (not buildings). Gaps: the define's slot (DAT_14233f660) is assumed to be PS_ASSAULT; an overlord leading the siege is not
   modelled; the infantry threshold's unit (10 in FUN_140d72920's figure) is inferred. AI assaults are not modelled.
 - **Age absolutism actions** (FUN_14008cd10, applied by FUN_1402a0a20): each age's absolutism block is imported
   (age_def.absolutism_actions); preview_absolutism_action adds the change (x development / 20 with a province),

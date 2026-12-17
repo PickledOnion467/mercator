@@ -1753,10 +1753,12 @@ inline std::vector<std::string_view> preview_scorch_refusals(preview_catalog con
 // does not lead the siege (NOAS_NOT_LEADING; eu4.exe also lets an overlord with troops there lead, not modelled); the
 // army's morale below 0.5 (NOAS_LOW_MORALE); military power below the cost (NOAS_NO_POINTS); can_order_assault
 // (ROOT = the country, FROM = the province, left empty). Cost (FUN_140951980 type 9): PS_ASSAULT x (1 +
-// assault_fort_cost_modifier + local_assault_fort_cost_modifier), whole points; the local modifier is not stored in
-// Mercator, and the define behind the cost is read as PS_ASSAULT from its modifiers (its slot is not traced).
-inline double preview_assault_cost(preview_catalog const& catalog, preview_country const& c) {
-	const int64_t factor = 1000 + std::llround(preview_force_march_modifier(c, "assault_fort_cost_modifier") * 1000.0);
+// assault_fort_cost_modifier + local_assault_fort_cost_modifier), whole points. The local term is read from the
+// province's event modifiers (vanilla sets it only there; a mod's building carrying it is not counted). The define's
+// slot (DAT_14233f660) is taken to be PS_ASSAULT by its name; the slot is not traced.
+inline double preview_assault_cost(preview_catalog const& catalog, preview_country const& c, uint16_t province = 0) {
+	const int64_t factor = 1000 + std::llround(preview_force_march_modifier(c, "assault_fort_cost_modifier") * 1000.0) +
+		std::llround(preview_province_timed_modifier(catalog, province, "local_assault_fort_cost_modifier") * 1000.0);
 	return double(std::llround(catalog.defines.get("NCountry.PS_ASSAULT", 5.0) * 1000.0) * factor / 1000 / 1000);
 }
 inline std::string preview_assault_refusal(preview_catalog const& catalog, size_t index) {
@@ -1780,7 +1782,7 @@ inline std::string preview_assault_refusal(preview_catalog const& catalog, size_
 	if(siege->besieger != country) return "NOAS_NOT_LEADING";
 	if(army.units.empty() || std::llround(morale / double(army.units.size()) * 1000.0) < 500) return "NOAS_LOW_MORALE";
 	auto const& c = catalog.countries[country];
-	if(c.military.power[2] < preview_assault_cost(catalog, c)) return "NOAS_NO_POINTS";
+	if(c.military.power[2] < preview_assault_cost(catalog, c, p)) return "NOAS_NO_POINTS";
 	if(std::string const* failed = nullptr; !preview_scripted_function_country(catalog, "can_order_assault", country, &failed))
 		return failed && !failed->empty() ? *failed : "[can_order_assault]";
 	return {};
@@ -1789,7 +1791,7 @@ inline bool preview_order_assault(preview_catalog& catalog, size_t index) {
 	if(!preview_assault_refusal(catalog, index).empty()) return false;
 	auto const& army = catalog.armies[index];
 	auto& c = catalog.countries[army.owner];
-	c.military.power[2] -= preview_assault_cost(catalog, c);
+	c.military.power[2] -= preview_assault_cost(catalog, c, army.location);
 	std::ranges::find(catalog.sieges, army.location, &preview_catalog::siege::province)->assaulting = true;
 	return true;
 }

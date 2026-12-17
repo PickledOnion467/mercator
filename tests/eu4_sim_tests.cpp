@@ -1752,6 +1752,9 @@ int main(int argc, char** argv) {
 				"the assault did not start for PS_ASSAULT x (1 + assault_fort_cost_modifier)");
 			expect(preview_assault_refusal(catalog, 0) == "NOAS_ALREADY_ASSAULTING", "an assault could be ordered twice");
 			catalog.sieges[0].assaulting = false;
+			catalog.named_modifiers["cheap_walls"] = {{"local_assault_fort_cost_modifier", -.3}};
+			catalog.province_profiles[1].event_modifiers.push_back({"cheap_walls"});
+			expect(preview_assault_cost(catalog, catalog.countries[1], 1) == 2, "local_assault_fort_cost_modifier did not lower the assault's cost");
 			catalog.controllers[1] = 1;
 			expect(preview_assault_refusal(catalog, 0) == "NOAS_YOU_ARE_DEFENDING", "an assault was allowed on one's own fort");
 		}
