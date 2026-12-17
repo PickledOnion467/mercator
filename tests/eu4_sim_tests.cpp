@@ -3825,6 +3825,50 @@ int main(int argc, char** argv) {
 				expect(preview_start_building(catalog, 1, 1, 0) && m.expense_book[13] == 200 && m.expense_book[14] == 0, "a fort building is booked as fort construction");
 				expect(preview_start_building(catalog, 2, 1, 1) && m.expense_book[14] == 100 && m.expense_book[13] == 200, "another building is booked as a building");
 			}
+			// The assault day (FUN_14023ce40): a level-1 fort's 1,000 men against 10 infantry, both dice 4 with a breach.
+			// Width min(10,000, 1,000 x 5) = 5,000; a = d = 25 + 25 x 6 = 175. Garrison loss 5,000 x 175 x 0.05 (in the
+			// exe's truncating thousandths, 8 per thousand) = 40 men; attacker loss 1,000 x 0.175 = 175 men, 35 for each of
+			// the first five regiments (their men reach the width); the outnumbered garrison loses 0.175 morale.
+			{
+				preview_catalog catalog;
+				catalog.sim_rules = preview_military_sim_rules::from(catalog.defines);
+				catalog.countries.resize(3);
+				catalog.countries[1].owned = catalog.countries[2].owned = true;
+				catalog.owners = {0, 1, 2};
+				catalog.controllers = {0, 1, 2};
+				catalog.province_profiles.resize(3);
+				catalog.province_profiles[2].fort_level = 1;
+				catalog.neighbors = {{}, {2}, {1}};
+				preview_unit_type infantry;
+				infantry.key = "synthetic_infantry";
+				infantry.kind = "infantry";
+				catalog.unit_types.push_back(infantry);
+				preview_army army;
+				army.owner = 1;
+				army.location = 2;
+				army.units.assign(10, preview_regiment{0, 1.f, 3.f});
+				catalog.armies.push_back(army);
+				preview_catalog::war war;
+				war.attackers = {1};
+				war.defenders = {2};
+				catalog.wars.push_back(war);
+				std::mt19937 dice(1);
+				preview_advance_sieges(catalog, dice);
+				expect(catalog.sieges.size() == 1 && std::abs(catalog.sieges[0].garrison - 1000.0) < 1e-9, "the assault test's siege did not start with 1,000 men");
+				auto& s = catalog.sieges[0];
+				s.assaulting = true;
+				s.breaches = 1;
+				s.garrison_morale = 1000;
+				s.assault_day = 1;
+				s.attacker_die = s.defender_die = 4;
+				preview_advance_sieges(catalog, dice);
+				auto const& units = catalog.armies[0].units;
+				expect(std::abs(catalog.sieges[0].garrison - 960.0) < 1e-6 && catalog.sieges[0].garrison_morale == 825,
+					"the assault did not cost the garrison 40 men and 0.175 morale");
+				expect(units.size() == 10 && std::abs(units[4].strength - .965f) < 1e-5f && std::abs(units[5].strength - 1.f) < 1e-6f &&
+					std::abs(units[0].morale - 2.825f) < 1e-5f && std::abs(units[5].morale - 3.f) < 1e-6f,
+					"the assault did not cost the first five regiments 35 men and 0.175 morale each");
+			}
 			// The siege phase (eu4.exe FUN_14023fce0): a level-2 fort besieged by 20 infantry falls when a phase's roll plus
 			// bonus reaches SIEGE_WIN, so the mod's 15 takes it sooner than the base game's 20 over the same 200 seeds.
 			const auto siege_days = [](preview_defines const& defines) {

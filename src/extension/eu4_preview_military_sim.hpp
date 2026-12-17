@@ -1937,31 +1937,103 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 			preview_log_province(catalog, "SIEGETHEM", force.first, province);
 		}
 		auto& s = *found;
-		// Assaults (only through a breach): each day the usable attackers (up to ASSAULT_WIDTH_LIMIT x a full garrison) and
-		// the garrison exchange losses. ASSAULT_DEFENDER_LOSS (0.05) of the usable attackers x (d10 + ASSAULT_DICE_MODIFIER
-		// (5) x breaches) / 10 fall on the garrison, ASSAULT_ATTACKER_LOSS (1.0) x the garrison x d10 / 10 on the attackers.
-		// The defines are EU4's; how they combine is compiled in, so the formula is Mercator's approximation.
-		if(s.assaulting && s.breaches > 0 && level > 0) {
-			std::uniform_int_distribution<int> d10(1, 10);
+		// The assault (eu4.exe combat.cpp FUN_14023ce40), each day while ordered, in thousandths as the exe has them:
+		//  - every DAYS_PER_PHASE days both sides roll rand % COMBAT_DICE_SIDE;
+		//  - width W (men) = min(the besieger's infantry men here, the full garrison x ASSAULT_WIDTH_LIMIT);
+		//  - attacker value a = 25 + 25 x clamp(die + 2, 0, 21); defender value d likewise, its die + ASSAULT_DICE_MODIFIER
+		//    while there is no breach;
+		//  - with fewer garrison men than W, the garrison's morale (siege +0x50) falls by a;
+		//  - garrison loss = W x (1 + tactics term (FUN_1402416f0)) x discipline x a x ASSAULT_DEFENDER_LOSS x
+		//    max(0.1, 1 + assault_fort_ability + local_assault_fort_ability);
+		//  - attacker loss = garrison x the holder's discipline x d x ASSAULT_ATTACKER_LOSS / that max(0.1, ...) x
+		//    max(0.5, 1 + defensiveness + local_defensiveness - siege_ability) x (1 + garrison_damage +
+		//    local_garrison_damage); each infantry regiment in the army's order, until their men reach W, loses
+		//    loss x 1000 / W / 1000 men and d of morale (FUN_140addd70 / FUN_140ade280; a full regiment is 1,000,000);
+		//  - the assault stops (FUN_14023c960) when the garrison's morale or its men run out, or no infantry is left.
+		// Not modelled: assault_fort_ability on the regiments themselves (FUN_140d72b00 averages each regiment's own
+		// modifier set; Mercator's regiments have none), the leader's siege_ability, the fort term FUN_140a686b0 (behind a
+		// session flag), the base military tactics (only the modifiers, as preview_siege_phase_days).
+		if(s.assaulting && level > 0) {
 			auto const& d = catalog.defines;
-			const double usable = std::min(force.second, d.get("NMilitary.ASSAULT_WIDTH_LIMIT", 5.0) * garrison_full);
-			s.garrison = std::max(0.0, s.garrison - d.get("NMilitary.ASSAULT_DEFENDER_LOSS", .05) * usable * (d10(dice) + d.get("NMilitary.ASSAULT_DICE_MODIFIER", 5.0) * s.breaches) / 10.0);
-			double attacker_loss = d.get("NMilitary.ASSAULT_ATTACKER_LOSS", 1.0) * s.garrison * d10(dice) / 10.0;
+			const auto define = [&](char const* key, double fallback) { return int64_t(std::llround(d.get(key, fallback) * 1000.0)); };
+			auto const& bc = catalog.countries[s.besieger];
+			auto const& hc = catalog.countries[holder];
+			const auto fp = [](double v) { return int64_t(std::llround(v * 1000.0)); };
+			const int64_t phase_days = std::max<int64_t>(1, std::llround(d.get("NMilitary.DAYS_PER_PHASE", 3.0)));
+			const int sides = std::max(1, int(std::lround(d.get("NMilitary.COMBAT_DICE_SIDE", 10.0))));
+			if(s.assault_day < 0 || s.assault_day >= phase_days) {
+				s.attacker_die = int(dice() % unsigned(sides));
+				s.defender_die = int(dice() % unsigned(sides));
+				s.assault_day = 0;
+			}
+			++s.assault_day;
+			int64_t infantry = 0;
+			std::vector<preview_regiment*> foot;
 			for(auto& army : catalog.armies) {
 				if(army.location != province || army.owner != s.besieger || army.navy) continue;
-				for(auto& unit : army.units) {
-					const double take = std::min<double>(attacker_loss, unit.strength * 1000.0);
-					unit.strength -= float(take / 1000.0);
-					preview_war_record_loss(catalog, army.owner, province < catalog.controllers.size() ? catalog.controllers[province] : 0u, preview_loss_slot(catalog, unit.type), take);
-					attacker_loss -= take;
-				}
-				std::erase_if(army.units, [](auto const& u) { return u.strength <= .001f; });
+				for(auto& unit : army.units)
+					if(unit.type < catalog.unit_types.size() && catalog.unit_types[unit.type].kind == "infantry") { infantry += preview_regiment_men(unit); foot.push_back(&unit); }
 			}
+			const int64_t width = std::min<int64_t>(infantry, int64_t(garrison_full) * define("NMilitary.ASSAULT_WIDTH_LIMIT", 5.0) / 1000);
+			const int64_t a = 25 + 25 * std::clamp<int64_t>(s.attacker_die + 2, 0, 21);
+			const int64_t no_breach = s.breaches < 1 ? std::llround(d.get("NMilitary.ASSAULT_DICE_MODIFIER", 5.0)) : 0;
+			const int64_t dv = 25 + 25 * std::clamp<int64_t>(s.defender_die + 2 + no_breach, 0, 21);
+			const int64_t garrison_men = int64_t(s.garrison);
+			if(garrison_men < width) s.garrison_morale -= int(a);
+			const bool rebels = bc.tag == "REB"sv || hc.tag == "REB"sv;
+			const int64_t tactics = rebels ? 0 : (fp(preview_siege_modifier(bc, "military_tactics")) - fp(preview_siege_modifier(hc, "military_tactics"))) * 250 / 1000;
+			const int64_t b_discipline = 1000 + fp(preview_siege_modifier(bc, "discipline"));
+			const int64_t h_discipline = 1000 + fp(preview_siege_modifier(hc, "discipline"));
+			const int64_t ability = std::max<int64_t>(100, 1000 + fp(preview_siege_modifier(bc, "assault_fort_ability")) +
+				fp(preview_province_timed_modifier(catalog, province, "local_assault_fort_ability")));
+			const int64_t per_man = (1000 + tactics) * (b_discipline * (a * define("NMilitary.ASSAULT_DEFENDER_LOSS", .05) / 1000) / 1000) / 1000;
+			const int64_t garrison_loss = width * 1000 * per_man / 1000 * ability / 1000; // men x 1000
+			int64_t defence = 1000 + fp(preview_siege_modifier(hc, "defensiveness")) + fp(preview_siege_local(catalog, province, "local_defensiveness")) -
+				fp(preview_siege_modifier(bc, "siege_ability"));
+			defence = std::max<int64_t>(500, defence);
+			const int64_t ratio = defence * ((h_discipline * dv / 1000 * define("NMilitary.ASSAULT_ATTACKER_LOSS", 1.0) / 1000) * 1000 / ability) / 1000;
+			const int64_t damage = 1000 + fp(preview_siege_modifier(hc, "garrison_damage")) + fp(preview_province_timed_modifier(catalog, province, "local_garrison_damage"));
+			const int64_t attacker_loss = garrison_men * 1000 * ratio / 1000 * damage / 1000; // men x 1000
+			if(width > 0) {
+				const int64_t per_regiment = attacker_loss * 1000 / width; // loss per 1,000 men of width, men x 1000
+				int64_t counted = 0;
+				const unsigned enemy = holder;
+				for(auto* unit : foot) {
+					if(counted >= width) break;
+					counted += preview_regiment_men(*unit);
+					const double take = std::min<double>(double(per_regiment) / 1000.0, unit->strength * 1000.0);
+					unit->strength -= float(take / 1000.0);
+					unit->morale = std::max(0.f, unit->morale - float(dv) / 1000.f);
+					preview_war_record_loss(catalog, s.besieger, enemy, preview_loss_slot(catalog, unit->type), take);
+				}
+			}
+			for(auto& army : catalog.armies)
+				if(army.location == province && army.owner == s.besieger && !army.navy) std::erase_if(army.units, [](auto const& u) { return u.strength <= .001f; });
+			s.garrison = std::max(0.0, s.garrison - double(garrison_loss) / 1000.0);
 			if(s.garrison < rules.garrison_surrender) { s.stormed = true; changed.emplace_back(province, s.besieger); continue; }
+			bool any_infantry = false;
+			for(auto const& army : catalog.armies)
+				if(army.location == province && army.owner == s.besieger && !army.navy)
+					for(auto const& unit : army.units) any_infantry |= unit.type < catalog.unit_types.size() && catalog.unit_types[unit.type].kind == "infantry";
+			// Stopped with morale left (no infantry: "AssaultStopped3") the garrison also regains max morale / 3; run out of
+			// morale ("AssaultStopped1") it does not.
+			if(s.garrison_morale <= 0 || !any_infantry) {
+				if(s.garrison_morale > 0) {
+					const int max_morale = int(std::llround(hc.military.land_morale * 1000.0));
+					s.garrison_morale = std::min(max_morale, s.garrison_morale + max_morale / 3);
+				}
+				s.assaulting = false;
+				s.assault_day = -1;
+			}
 		}
 		if(++s.days < preview_siege_phase_days(catalog, rules, province, s.besieger, holder)) continue;
 		s.days = 0;
 		++s.phases;
+		// Each phase the garrison's morale regains the holder's max land morale / 3, capped at it (FUN_14023fce0).
+		if(holder < catalog.countries.size()) {
+			const int max_morale = int(std::llround(catalog.countries[holder].military.land_morale * 1000.0));
+			s.garrison_morale = std::min(max_morale, s.garrison_morale + max_morale / 3);
+		}
 		bool taken = level <= 0;
 		if(level > 0) {
 			auto const& d = catalog.defines;

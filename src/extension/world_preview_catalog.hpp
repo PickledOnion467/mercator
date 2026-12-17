@@ -1536,7 +1536,8 @@ struct preview_catalog {
 	std::vector<battle> battles;
 	// A siege: the besieging side's owner, days in the current phase, the accumulated status bonus and breaches, and the
 	// garrison (men).
-	struct siege { uint16_t province = 0; unsigned besieger = 0; unsigned days = 0, phases = 0; int bonus = 0, breaches = 0; double garrison = 0; bool assaulting = false; int last_roll = 0; int started = 0; bool stormed = false; };
+	struct siege { uint16_t province = 0; unsigned besieger = 0; unsigned days = 0, phases = 0; int bonus = 0, breaches = 0; double garrison = 0; bool assaulting = false; int last_roll = 0; int started = 0; bool stormed = false;
+		int garrison_morale = 0; int assault_day = -1; int attacker_die = 0, defender_die = 0; }; // morale in thousandths (siege +0x50); assault phase day (+0x38) and dice (sides +0x18)
 	std::vector<siege> sieges;
 	// A colony in progress (eu4_preview_colonies.hpp): its colonist travels, then settlers grow (thousandths; complete
 	// at 1,000 settlers).

@@ -185,8 +185,7 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   DAT_14233e3f4 ASSAULT_WIDTH_LIMIT, e3f8 ASSAULT_DICE_MODIFIER, e3fc PARTICIPATION_SCORE_UNFORTIFIED_MULT,
   e400 ASSAULT_ATTACKER_LOSS, e404 ASSAULT_DEFENDER_LOSS, e40c PARTICIPATION_SCORE_SIEGE, e440 DAYS_PER_PHASE,
   e4c0 COMBAT_DICE_SIDE, f660 PS_ASSAULT (so the assault cost's define is verified).
-- The daily assault itself (combat.cpp, FUN_14023ce40, traced 2026-12-16; Mercator's assault is still the approximation
-  in preview_advance_sieges). Partial reading, values in thousandths:
+- The daily assault itself (combat.cpp, FUN_14023ce40, traced 2026-12-16; now Mercator's). Values in thousandths:
   - Every DAYS_PER_PHASE days each side rolls rand % COMBAT_DICE_SIDE (attacker side +0x20, defender +0x28, +0x18).
   - Attacking width = min(infantry men, the fort's full garrison (FUN_140a0e860) / 1000 x ASSAULT_WIDTH_LIMIT).
   - Attacker roll value a = 25 + 25 x clamp(attacker die + 2, 0, 21). Garrison loss = width x (1000 + tactics
@@ -211,11 +210,12 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   have morale set to morale - d (FUN_140ade280 "SetMorale"), and log ceil(L / 1000) casualties (FUN_140add730).
   The regiment vtable is 0x141c40c38 (loaded by its constructors, e.g. FUN_140177a90); slot +0x80 (FUN_14059be60)
   returns the constant 1,000,000, a full regiment's strength in fixed point (unit type +0x58 caps it).
-  Still blocking a faithful replacement: the units. Read literally, regiment strength (+0x28) is fixed point (a full
-  regiment 1,000,000) while the width compares as men, so the loop would charge only the first infantry regiment a
-  loss of a few hundredths of a man a day, which cannot be right. One unit reading (FUN_140d72920's infantry figure,
-  the garrison +0x400 scale, or the width) is wrong. Settle it with a controlled EU4 assault (log the "Total" /
-  "AttackerDamage" / "INFANTRY" lines eu4.exe writes with combat logging on) before replacing Mercator's assault.
+  Units (settled by FUN_140d72920, which sums regiment +0x28 for one unit kind): regiment strength is men (a full
+  regiment 1,000), the width is men, the garrison is men x 1000; per regiment the loss is total x 1000 / width men.
+  IMPLEMENTED 2026-12-16 in preview_advance_sieges (replacing the approximation); test "The assault day" checks a hand
+  computation. Assumed, not traced: a siege's garrison morale starts at 0 (the per-phase refill brings it up).
+  Not modelled: regiments' own assault_fort_ability, the leader's siege_ability, FUN_140a686b0, base military tactics.
+  The GPU-suite assault study (world_preview_win.cpp) has not been rerun against it.
 - **Age absolutism actions** (FUN_14008cd10, applied by FUN_1402a0a20): each age's absolutism block is imported
   (age_def.absolutism_actions); preview_absolutism_action adds the change (x development / 20 with a province),
   clamped to 0..max_absolutism. Applied: stability (player and AI), war_exhaustion, strengthen_government,
