@@ -3869,6 +3869,53 @@ int main(int argc, char** argv) {
 					std::abs(units[0].morale - 2.825f) < 1e-5f && std::abs(units[5].morale - 3.f) < 1e-6f,
 					"the assault did not cost the first five regiments 35 men and 0.175 morale each");
 			}
+			// The AI's assault (FUN_140156a10): 10 infantry at full morale against a breached fort's 400 men at 1.0 morale
+			// score 1,500 x 1000 / 560 + 200 = 2,878 > 1,499, so it assaults and pays PS_ASSAULT from its short-term pool;
+			// with 4,000 enemy men next door (above its 10,000 / 4,000) it does not.
+			for(const bool threatened : {false, true}) {
+				preview_catalog catalog;
+				catalog.sim_rules = preview_military_sim_rules::from(catalog.defines);
+				catalog.countries.resize(3);
+				catalog.countries[1].owned = catalog.countries[2].owned = true;
+				catalog.countries[1].military.land_morale = 3;
+				catalog.countries[1].military.power[2] = 50;
+				catalog.countries[1].ai_pool[2] = 20;
+				catalog.owners = {0, 1, 2, 2};
+				catalog.controllers = {0, 1, 2, 2};
+				catalog.province_profiles.resize(4);
+				catalog.province_profiles[2].fort_level = 1;
+				catalog.neighbors = {{}, {2}, {1, 3}, {2}};
+				preview_unit_type infantry;
+				infantry.key = "synthetic_infantry";
+				infantry.kind = "infantry";
+				catalog.unit_types.push_back(infantry);
+				preview_army army;
+				army.owner = 1;
+				army.location = 2;
+				army.units.assign(10, preview_regiment{0, 1.f, 3.f});
+				catalog.armies.push_back(army);
+				if(threatened) {
+					preview_army enemy;
+					enemy.owner = 2;
+					enemy.location = 3;
+					enemy.units.assign(4, preview_regiment{0, 1.f, 3.f});
+					catalog.armies.push_back(enemy);
+				}
+				preview_catalog::war war;
+				war.attackers = {1};
+				war.defenders = {2};
+				catalog.wars.push_back(war);
+				std::mt19937 dice(1);
+				preview_advance_sieges(catalog, dice);
+				auto& s = catalog.sieges.at(0);
+				s.breaches = 1;
+				s.garrison = 400;
+				s.garrison_morale = 1000;
+				const bool ordered = preview_ai_assaults(catalog, 1);
+				if(threatened) expect(!ordered && !catalog.sieges[0].assaulting, "the AI assaulted with too many enemies next door");
+				else expect(ordered && catalog.sieges[0].assaulting && catalog.countries[1].ai_pool[2] == 15 && catalog.countries[1].military.power[2] == 45,
+					"the AI did not assault a weak breached fort, paying PS_ASSAULT from its pool");
+			}
 			// The siege phase (eu4.exe FUN_14023fce0): a level-2 fort besieged by 20 infantry falls when a phase's roll plus
 			// bonus reaches SIEGE_WIN, so the mod's 15 takes it sooner than the base game's 20 over the same 200 seeds.
 			const auto siege_days = [](preview_defines const& defines) {

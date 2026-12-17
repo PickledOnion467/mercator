@@ -3179,6 +3179,12 @@ struct preview {
 						std::fprintf(stderr, "ai parliament %s debates %s\n", sim.countries[id].tag.c_str(), sim.parliaments[id].issue.c_str());
 				}
 			}
+			// The AI's assaults (FUN_140156a10, eu4_preview_military_sim.hpp); its schedule is not traced, so every day.
+			{
+				const preview_clock_profile _p2("ai_assaults");
+				for(unsigned id = 1; id < sim.countries.size(); ++id)
+					if(!preview_human(sim, id, player_id)) preview_ai_assaults(sim, id);
+			}
 			// The AI building spender (eu4_preview_ai_buildings.hpp, FUN_140119320), every day on its schedule.
 			if(static const bool no_ai_buildings = std::getenv("MERCATOR_NO_AI_BUILDINGS") != nullptr; !no_ai_buildings)
 				for(unsigned id = 1; id < sim.countries.size(); ++id)

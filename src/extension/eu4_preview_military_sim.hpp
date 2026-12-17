@@ -1795,6 +1795,97 @@ inline bool preview_order_assault(preview_catalog& catalog, size_t index) {
 	std::ranges::find(catalog.sieges, army.location, &preview_catalog::siege::province)->assaulting = true;
 	return true;
 }
+// The AI's assaults (eu4.exe FUN_140156a10), for one country, values in thousandths. For each siege it leads that is
+// not assaulting, in order:
+//  - the enemies' men (thousands, whole regiments' men / 1000) in adjacent provinces (FUN_140150500) must not exceed the
+//    men in all the country's armies / 4000; enemies are those at war with it and the rebel, pirate and native tags;
+//  - the assault check (preview_assault_refusal) passes;
+//  - the assault score (FUN_14023cab0) is above 1499: (infantry men x ASSAULT_DEFENDER_LOSS x discipline x (1000 +
+//    tactics term), x the besiegers' strength-weighted morale (FUN_140d736b0; 0 below 200)) x 1000 / (garrison morale
+//    x max(500, 1000 + defensiveness + local_defensiveness - siege_ability) x ASSAULT_ATTACKER_LOSS x the holder's
+//    discipline x (garrison + 1000) x garrison / 1000), plus 100 when the garrison is under 250 men and under a fifth of
+//    the infantry, and 200 when under a twentieth of it (else 100 when under a tenth);
+//  - the besiegers' morale + 10, x 1000 / (their country's max land morale + 10), is at least 750;
+//  - no enemy army stands in the province;
+//  - the cost fits the AI's short-term military pool (country +0x3d0 -> +0x44, ai_pool[2]), which pays it.
+// Not modelled: the threat-map filter (DAT_14242ba00 / FUN_140198c70: risk over 2400 days below 0.3); the call's
+// schedule (run daily here). The besiegers' morale for the 750 test (a side virtual at +0x98) is taken as the same
+// strength-weighted morale.
+inline bool preview_ai_assaults(preview_catalog& catalog, unsigned country) {
+	if(country >= catalog.countries.size() ||
+		std::ranges::none_of(catalog.sieges, [&](auto const& s) { return s.besieger == country && !s.assaulting; })) return false;
+	auto const& d = catalog.defines;
+	const auto fp = [](double v) { return int64_t(std::llround(v * 1000.0)); };
+	const auto enemy_of = [&](unsigned owner) {
+		if(owner == country || owner >= catalog.countries.size()) return false;
+		const auto& tag = catalog.countries[owner].tag;
+		return tag == "REB"sv || tag == "PIR"sv || tag == "NAT"sv || preview_at_war(catalog, country, owner);
+	};
+	int64_t own_men = 0;
+	for(auto const& army : catalog.armies)
+		if(army.owner == country && !army.navy) for(auto const& unit : army.units) own_men += preview_regiment_men(unit);
+	const int64_t limit = own_men / 4000;
+	bool ordered = false;
+	for(auto& s : catalog.sieges) {
+		if(s.besieger != country || s.assaulting) continue;
+		const uint16_t p = s.province;
+		int64_t enemies = 0;
+		if(p < catalog.neighbors.size())
+			for(const auto q : catalog.neighbors[p])
+				for(auto const& army : catalog.armies) {
+					if(army.location != q || army.navy || !enemy_of(army.owner)) continue;
+					int64_t men = 0;
+					for(auto const& unit : army.units) men += preview_regiment_men(unit);
+					enemies += men / 1000;
+				}
+		if(enemies > limit) continue;
+		size_t index = catalog.armies.size();
+		for(size_t i = 0; i < catalog.armies.size(); ++i)
+			if(catalog.armies[i].location == p && catalog.armies[i].owner == country && !catalog.armies[i].navy && !catalog.armies[i].units.empty()) { index = i; break; }
+		if(index == catalog.armies.size() || !preview_assault_refusal(catalog, index).empty()) continue;
+		const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+		const unsigned holder = p < catalog.controllers.size() && catalog.controllers[p] ? catalog.controllers[p] : owner;
+		if(holder >= catalog.countries.size()) continue;
+		auto const& bc = catalog.countries[country];
+		auto const& hc = catalog.countries[holder];
+		int64_t infantry = 0, men = 0, morale_men = 0;
+		bool enemy_here = false;
+		for(auto const& army : catalog.armies) {
+			if(army.location != p || army.navy) continue;
+			if(army.owner != country) { enemy_here |= enemy_of(army.owner) && !army.units.empty(); continue; }
+			for(auto const& unit : army.units) {
+				const int64_t m = preview_regiment_men(unit);
+				men += m;
+				morale_men += fp(unit.morale) * m / 1000;
+				if(unit.type < catalog.unit_types.size() && catalog.unit_types[unit.type].kind == "infantry") infantry += m;
+			}
+		}
+		int64_t morale = men > 0 ? morale_men * 1000 / men : 0;
+		const bool rebels = bc.tag == "REB"sv || hc.tag == "REB"sv;
+		const int64_t tactics = rebels ? 0 : (fp(preview_siege_modifier(bc, "military_tactics")) - fp(preview_siege_modifier(hc, "military_tactics"))) * 250 / 1000;
+		int64_t attack = std::max<int64_t>(0, (infantry * fp(d.get("NMilitary.ASSAULT_DEFENDER_LOSS", .05)) / 1000) * (1000 + fp(preview_siege_modifier(bc, "discipline"))) / 1000 * (tactics + 1000) / 1000);
+		attack = attack * (morale < 200 ? 0 : morale) / 1000;
+		const int64_t garrison = int64_t(s.garrison);
+		const int64_t defence = std::max<int64_t>(500, 1000 + fp(preview_siege_modifier(hc, "defensiveness")) + fp(preview_siege_local(catalog, p, "local_defensiveness")) - fp(preview_siege_modifier(bc, "siege_ability")));
+		const int64_t hold = int64_t(s.garrison_morale) * (defence * (fp(d.get("NMilitary.ASSAULT_ATTACKER_LOSS", 1.0)) * ((1000 + fp(preview_siege_modifier(hc, "discipline"))) * ((garrison + 1000) * garrison / 1000) / 1000) / 1000) / 1000) / 1000;
+		int64_t score = hold == 0 ? -1 : attack * 1000 / hold;
+		if(garrison < 250 && garrison * 5 < infantry) score += 100;
+		if(garrison * 20 < infantry) score += 200;
+		else if(garrison * 10 < infantry) score += 100;
+		if(score <= 1499) continue;
+		const int64_t max_morale = fp(bc.military.land_morale);
+		if(max_morale + 10 == 0 || (morale + 10) * 1000 / (max_morale + 10) < 750) continue;
+		if(enemy_here) continue;
+		auto& c = catalog.countries[country];
+		const double cost = preview_assault_cost(catalog, c, p);
+		if(cost > c.ai_pool[2]) continue;
+		if(preview_order_assault(catalog, index)) {
+			preview_ai_pool_add(catalog.defines, c, 2, -int(cost));
+			ordered = true;
+		}
+	}
+	return ordered;
+}
 inline bool preview_scorch_earth(preview_catalog& catalog, size_t index, preview_day today) {
 	if(!preview_scorch_refusals(catalog, index).empty()) return false;
 	auto const& army = catalog.armies[index];
