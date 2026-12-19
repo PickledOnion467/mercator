@@ -78,10 +78,12 @@ Questions the owner hasn't answered yet:
 
 ## 3. State now
 
-- **Engine optimisation (2026-12-19, the owner's current goal)**: 1.6-1.7x faster day steps with PGO, about 1.5x without,
-  results bit for bit the same. Measurements, how to repeat them and what is left: ENGINE_PERFORMANCE.md. Reference hashes
-  on EU4 1.37.5, 1100 days: state 4A6B080FF366D7F8, units CD199F857443DCAD. GPU work is paused by the owner. The EU4
-  install is 1.37.5 again (1.31.0 on 18-19 December was a temporary, deliberate downgrade).
+- **Engine optimisation (2026-12-19, the owner's current goal)**: about 1.7x faster day steps with PGO, 1.5x without,
+  results bit for bit the same. The 0.95 s freeze whenever a province changed hands is gone (669dca3), and the interface's
+  copy of the game takes 10 ms instead of 35 (7c5a969). Measurements, how to repeat them and what is left:
+  ENGINE_PERFORMANCE.md. Reference hashes on EU4 1.37.5, 1100 days: state 4A6B080FF366D7F8, units CD199F857443DCAD.
+  The owner allowed GPU testing again on 2026-12-19; run it with MERCATOR_HIDDEN_WINDOW=1. GPU-specific development is
+  still paused. The EU4 install is 1.37.5 again (1.31.0 on 18-19 December was a temporary, deliberate downgrade).
 - **Open bug, owner to decide**: preview_rebels_day starts a battle against nobody for a rebel army alone in its province,
   every day (162,697 battles in 20 years). `if(attackers.empty()) continue;` fixes it but changes campaign results.
 
