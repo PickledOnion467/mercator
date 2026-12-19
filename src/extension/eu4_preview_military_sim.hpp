@@ -148,7 +148,8 @@ inline int64_t preview_ai_regiment_damage(preview_country const& c, preview_unit
 // no drill and the per-type factor FUN_140ae1330 is 1.0 without unit-type modifiers, which Mercator does not model. Army =
 // the sum of (s << 30) / (1000 << 15). Not modelled: the supply term (INSUFFICIENT_SUPPORT, armies above their
 // province's supply) and the x (0.25 + 0.75 x months / 18) for a unit type unlocked under 18 months ago.
-inline double preview_ai_land_strength(preview_catalog const& catalog, unsigned country) {
+// armies (optional): the country's land armies in catalog order, when the caller has them (preview_threat_inputs).
+inline double preview_ai_land_strength(preview_catalog const& catalog, unsigned country, std::vector<uint32_t> const* armies = nullptr) {
 	if(country == 0 || country >= catalog.countries.size()) return 0.0;
 	auto const& c = catalog.countries[country];
 	// The country's max morale (+0x9878) without the maintenance factor: with it, the 1445 save's threat lists (most AIs at
@@ -158,8 +159,7 @@ inline double preview_ai_land_strength(preview_catalog const& catalog, unsigned 
 	const int64_t morale_factor = preview_ai_taylor(morale, 4000, 6233, 2057, 82);
 	std::vector<int64_t> damage(catalog.unit_types.size(), -1);
 	int64_t total = 0;
-	for(auto const& army : catalog.armies) {
-		if(army.navy || army.owner != country) continue;
+	const auto count = [&](preview_army const& army) {
 		int64_t sum = 0;
 		for(auto const& regiment : army.units) {
 			if(regiment.type >= catalog.unit_types.size() || !catalog.unit_types[regiment.type].land()) continue;
@@ -169,15 +169,17 @@ inline double preview_ai_land_strength(preview_catalog const& catalog, unsigned 
 			sum += (s << 30) / 0x1f40000;
 		}
 		if(total + sum > 0) total += sum;
-	}
+	};
+	if(armies) for(const auto i : *armies) count(catalog.armies[i]);
+	else for(auto const& army : catalog.armies) if(!army.navy && army.owner == country) count(army);
 	return double(total) / 32768.0;
 }
 inline bool preview_at_war(preview_catalog const& catalog, unsigned a, unsigned b) {
 	if(!a || !b || a == b) return false;
 	for(auto const& war : catalog.wars) {
-		const bool a_att = std::ranges::find(war.attackers, a) != war.attackers.end(), a_def = std::ranges::find(war.defenders, a) != war.defenders.end();
+		const bool a_att = preview_list_has(war.attackers, a), a_def = preview_list_has(war.defenders, a);
 		if(!a_att && !a_def) continue;
-		const bool b_att = std::ranges::find(war.attackers, b) != war.attackers.end(), b_def = std::ranges::find(war.defenders, b) != war.defenders.end();
+		const bool b_att = preview_list_has(war.attackers, b), b_def = preview_list_has(war.defenders, b);
 		if((a_att && b_def) || (a_def && b_att)) return true;
 	}
 	return false;

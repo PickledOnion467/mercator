@@ -36,7 +36,10 @@ inline preview_threat_map preview_threat_inputs(preview_catalog const& catalog) 
 			for(const auto q : catalog.neighbors[p])
 				if(q < catalog.owners.size() && catalog.owners[q] && catalog.owners[q] != owner) ++m.borders[owner][catalog.owners[q]];
 	}
-	for(unsigned id = 1; id < n; ++id) m.strength[id] = std::llround(preview_ai_land_strength(catalog, id) * 32768.0);
+	std::vector<std::vector<uint32_t>> armies(n); // one pass over the armies instead of one for every country
+	for(size_t i = 0; i < catalog.armies.size(); ++i)
+		if(!catalog.armies[i].navy && catalog.armies[i].owner < n) armies[catalog.armies[i].owner].push_back(uint32_t(i));
+	for(unsigned id = 1; id < n; ++id) if(!armies[id].empty()) m.strength[id] = std::llround(preview_ai_land_strength(catalog, id, &armies[id]) * 32768.0);
 	return m;
 }
 

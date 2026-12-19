@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <charconv>
 #include <map>
 #include "eu4_ui_layout.hpp"
 #include "mercator/eu4/script.hpp"
@@ -846,6 +847,12 @@ public:
 	T const* find() const { return static_cast<T const*>(value); }
 	void reset() { if(value) destroy(value); value = nullptr; }
 };
+// Whether a war side (or another short list of countries) holds `who`: a plain loop, cheaper than the library's vectorised
+// search on the few entries these lists have.
+inline bool preview_list_has(std::vector<unsigned> const& list, unsigned who) {
+	for(const unsigned x : list) if(x == who) return true;
+	return false;
+}
 // The provinces `owner` owns in ascending order, below every given limit: what `for(size_t p = 1; p < limit; ++p)
 // if(owners[p] == owner)` visits. The search for the next one is vectorised (std::find over the owners), so a country's
 // few provinces cost far less than a test of every province on the map. It reads the owners as the loop advances, so a
@@ -1576,7 +1583,7 @@ struct preview_catalog {
 	glm::vec2 map_size{}; // map texels, set by the daily simulation (the AI's border distances outside it)
 	// Discovery spread (eu4.exe province +0x5a8 / +0x5c0): per province, the day each technology group and each religion
 	// first discovered it (preview_discovery_month).
-	std::vector<std::unordered_map<std::string, int>> discovery_group_day, discovery_religion_day;
+	std::vector<std::unordered_map<std::string, int, preview_fast_hash, std::equal_to<>>> discovery_group_day, discovery_religion_day; // only looked up, never iterated
 	// Colonial nations (eu4_preview_colonies.hpp): the dormant country slots C00.. (MAX_COLONIAL_NATIONS) they are made
 	// in, and what a new one starts with: the republic's basic reform, crown_colony_government and rank 1's modifiers,
 	// and the colonial_ideas national ideas.
@@ -1848,7 +1855,15 @@ inline double preview_effective_autonomy(preview_catalog const& catalog, size_t 
 	auto const& profile = catalog.province_profiles[p];
 	double autonomy = profile.local_autonomy;
 	const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
-	if(owner && !catalog.states.empty() && !profile.area_key.empty() && !catalog.states.contains(profile.area_key + "|" + std::to_string(owner))) {
+	const auto is_state = [&] { // the key "area|owner", built in a buffer each thread keeps
+		thread_local std::string key;
+		char number[12];
+		key.assign(profile.area_key);
+		key += '|';
+		key.append(number, std::to_chars(number, number + sizeof(number), owner).ptr);
+		return catalog.states.contains(key);
+	};
+	if(owner && !catalog.states.empty() && !profile.area_key.empty() && !is_state()) {
 		const bool core = std::find(profile.core_countries.begin(), profile.core_countries.end(), owner) != profile.core_countries.end();
 		autonomy = std::max(autonomy, core ? catalog.territory_core_min_autonomy : catalog.territory_non_core_min_autonomy);
 	}

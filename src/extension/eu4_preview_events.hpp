@@ -235,10 +235,8 @@ inline double preview_gov_power(preview_country const& c, preview_catalog::gov_p
 }
 inline bool preview_at_war_with(preview_catalog const& catalog, unsigned a, unsigned b) {
 	return std::ranges::any_of(catalog.wars, [&](auto const& w) {
-		const bool a_att = std::ranges::find(w.attackers, a) != w.attackers.end(), a_def = std::ranges::find(w.defenders, a) != w.defenders.end();
-		if(!a_att && !a_def) return false;
-		const bool b_att = std::ranges::find(w.attackers, b) != w.attackers.end(), b_def = std::ranges::find(w.defenders, b) != w.defenders.end();
-		return (a_att && b_def) || (a_def && b_att);
+		return preview_list_has(w.attackers, a) ? preview_list_has(w.defenders, b) || (preview_list_has(w.attackers, b) && preview_list_has(w.defenders, a))
+			: preview_list_has(w.defenders, a) && preview_list_has(w.attackers, b);
 	});
 }
 // The number of its government's reform levels a country has filled, in order (`reform_level`).
@@ -371,7 +369,7 @@ inline std::optional<std::pair<double, double>> preview_opinion_range(preview_ca
 	}
 	if(std::ranges::find(a.allies, other) != a.allies.end() || std::ranges::find(b.allies, holder) != b.allies.end()) add(op("alliance"));
 	if(std::ranges::any_of(catalog.wars, [&](auto const& w) {
-		const auto in = [&](std::vector<unsigned> const& side, unsigned x) { return std::ranges::find(side, x) != side.end(); };
+		const auto in = [&](std::vector<unsigned> const& side, unsigned x) { return preview_list_has(side, x); };
 		return (in(w.attackers, holder) && in(w.attackers, other)) || (in(w.defenders, holder) && in(w.defenders, other));
 	})) add(op("in_war_together"));
 	{
@@ -8903,7 +8901,7 @@ inline void preview_rank_great_powers(preview_catalog& catalog) {
 inline bool preview_counts_for_unity(preview_catalog const& catalog, preview_country const& c, std::string const& religion) {
 	if(religion == c.religion_key || (!c.secondary_religion_key.empty() && religion == c.secondary_religion_key)) return true;
 	if(c.religion_key == "catholic"sv && religion == "orthodox"sv) return true;
-	return !religion.empty() && catalog.religion_group_of(religion) == c.religion_group_key && c.tolerance[1] > 0;
+	return c.tolerance[1] > 0 && !religion.empty() && catalog.religion_group_of(religion) == c.religion_group_key;
 }
 // The cardinal weight of every eligible province (FUN_140dbc840), given the cardinals each country holds.
 inline std::vector<std::pair<double, uint16_t>> preview_cardinal_weights(preview_catalog const& catalog, std::vector<int> const& held) {
