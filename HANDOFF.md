@@ -82,7 +82,8 @@ Questions the owner hasn't answered yet:
   results bit for bit the same. Measurements, how to repeat them and what is left: ENGINE_PERFORMANCE.md. Reference hashes
   on EU4 1.37.5, 1100 days: state 4A6B080FF366D7F8, units CD199F857443DCAD. GPU work is paused by the owner. The EU4
   install is 1.37.5 again (1.31.0 on 18-19 December was a temporary, deliberate downgrade).
-- **Open bug**: catalog.battles grows by about 14,000 a year (162,697 after 20 years); the cause is not found.
+- **Open bug, owner to decide**: preview_rebels_day starts a battle against nobody for a rebel army alone in its province,
+  every day (162,697 battles in 20 years). `if(attackers.empty()) continue;` fixes it but changes campaign results.
 
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Great projects (2026-12-16)** (owner: "move on to great projects", mod compatible, vanilla included;

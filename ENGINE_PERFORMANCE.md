@@ -70,10 +70,11 @@ loading a save file (the capture check stays in memory).
 
 ## Remaining bottlenecks, in order
 
-1. **The battle list never shrinks.** After 20 years it holds 162,697 battles, about 14,000 more each year, and the armies
-   list holds 952 empty entries. That many battles points to a rule starting battles that end at once; the cause is not
-   found. Fixing the cause changes results, so it needs a decision. Removing finished battles is possible without that,
-   but armies store battle numbers, so those would have to be renumbered. Allocated memory grew from 248 to 286 MB over the 20 years.
+1. **Rebels fight nobody, every day.** preview_rebels_day starts a battle for a rebel army even when no hostile army is in
+   its province, so the battle list reached 162,697 in 20 years and never shrinks. Allocated memory grew from 248 to
+   286 MB over the same time. Tested in a throwaway build: skipping the empty case gives 2,155 battles after 10 years
+   instead of 34,975. It also changes how campaigns turn out (the rebels are no longer held up), so it is not applied; it
+   needs the owner's decision.
 2. **Script triggers**: about a quarter of the main thread's time late in a campaign, much of it comparing and hashing
    text. Turning keys into numbers when scripts load is the largest single gain left, and the largest change.
 3. **Text keys for modifiers, opinions and flags**: the same problem in the country data; about 5-8%.
