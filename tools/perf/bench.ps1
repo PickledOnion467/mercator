@@ -3,7 +3,7 @@
 # SHA-256 of the state and unit dumps, which must not change for an optimisation. input= is a fingerprint of the input's file
 # names, sizes and times: hashes of runs with different inputs cannot be compared.
 # -Serial: the AI's picks on one thread. -RoundTrip <day>: capture the campaign there, replace it after the run and play the
-# same days again. -NoWait: for checks whose time does not matter, start although other engine runs are busy.
+# same days again. -Memory: sizes of everything that can grow, once a game year, in stderr.txt. -NoWait: for checks whose time does not matter, start although other engine runs are busy.
 param(
 	[Parameter(Mandatory)][string]$Exe,
 	[Parameter(Mandatory)][string]$Game,
@@ -16,6 +16,7 @@ param(
 	[int]$Affinity = 0,
 	[switch]$Serial,
 	[int]$RoundTrip = -1,
+	[switch]$Memory,
 	[switch]$NoWait
 )
 $ErrorActionPreference = 'Stop'
@@ -50,6 +51,7 @@ for($i = 1; $i -le $Runs; ++$i) {
 	$env:MERCATOR_YEAR_LOG = "$dir/years.txt"
 	$env:MERCATOR_DATA_DIR = "$dir/data"
 	if($Serial) { $env:MERCATOR_SERIAL_AI = '1' }
+	if($Memory) { $env:MERCATOR_MEM_DEBUG = '1' }
 	if($RoundTrip -ge 0) { $env:MERCATOR_CAMPAIGN_ROUNDTRIP = "$RoundTrip" }
 	if($SampleFromDay -ge 0) {
 		$env:MERCATOR_SAMPLE_PROFILE = "$dir/samples.txt"

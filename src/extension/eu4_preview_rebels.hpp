@@ -316,10 +316,14 @@ inline void preview_rebels_day(preview_catalog& catalog, glm::vec2 map_size) {
 		}
 	// A rebel army sharing a province with a hostile army (it rose on top of it, or hostility began with both there) is
 	// attacked: battles otherwise start only when an army arrives (preview_advance_military_day).
+	// The provinces with a land battle going on, listed once: catalog.battles keeps every finished battle (armies hold its
+	// indices), so reading all of it for each rebel army slowed long campaigns down more every year.
+	std::vector<uint16_t> fought;
+	for(auto const& b : catalog.battles) if(!b.over && !b.naval) fought.push_back(b.province);
 	for(size_t i = 0; i < catalog.armies.size(); ++i) {
 		auto const& army = catalog.armies[i];
 		if(!army.rebel_faction || army.units.empty() || army.navy || army.state == preview_army::activity::fighting || army.state == preview_army::activity::retreating) continue;
-		if(std::ranges::any_of(catalog.battles, [&](auto const& b) { return !b.over && b.province == army.location && !b.naval; })) continue;
+		if(std::ranges::find(fought, army.location) != fought.end()) continue;
 		std::vector<unsigned> attackers;
 		for(size_t j = 0; j < catalog.armies.size(); ++j) {
 			auto const& other = catalog.armies[j];
@@ -338,6 +342,7 @@ inline void preview_rebels_day(preview_catalog& catalog, glm::vec2 map_size) {
 			for(const auto a : b.attacker.armies) { catalog.armies[a].state = preview_army::activity::fighting; catalog.armies[a].battle = index; catalog.armies[a].path.clear(); }
 			for(const auto a : b.defender.armies) { catalog.armies[a].state = preview_army::activity::fighting; catalog.armies[a].battle = index; catalog.armies[a].path.clear(); }
 			catalog.battles.push_back(std::move(b));
+			fought.push_back(army.location);
 			continue;
 		}
 		std::erase_if(attackers, [&](unsigned a) { return !able(catalog.armies[a]); });
@@ -357,6 +362,7 @@ inline void preview_rebels_day(preview_catalog& catalog, glm::vec2 map_size) {
 		for(const auto a : b.attacker.armies) { catalog.armies[a].state = preview_army::activity::fighting; catalog.armies[a].battle = index; catalog.armies[a].path.clear(); }
 		for(const auto a : b.defender.armies) { catalog.armies[a].state = preview_army::activity::fighting; catalog.armies[a].battle = index; catalog.armies[a].path.clear(); }
 		catalog.battles.push_back(std::move(b));
+		fought.push_back(army.location);
 	}
 	for(size_t i = 0; i < catalog.armies.size(); ++i) {
 		auto& army = catalog.armies[i];
