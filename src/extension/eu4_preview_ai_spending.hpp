@@ -117,16 +117,19 @@ inline bool preview_ai_make_states(preview_catalog& catalog, unsigned player) {
 	std::unordered_map<std::string, size_t> index;
 	std::unordered_map<std::string, unsigned> area_size;
 	if(catalog.states.empty()) return false;
+	std::string state_key; // "area|owner", in one buffer for all provinces
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
 		auto const& profile = catalog.province_profiles[p];
 		if(profile.kind != preview_province_kind::land || profile.area_key.empty()) continue;
 		++area_size[profile.area_key];
 		const unsigned o = catalog.owners[p];
 		if(!o || preview_human(catalog, o, player) || o >= catalog.countries.size()) continue;
-		std::string key = profile.area_key + "|" + std::to_string(o);
-		if(catalog.states.contains(key)) continue;
+		state_key.assign(profile.area_key);
+		state_key += '|';
+		state_key += std::to_string(o);
+		if(catalog.states.contains(state_key)) continue;
 		const double development = double(profile.development[0] + profile.development[1] + profile.development[2]);
-		const auto [at, made] = index.try_emplace(std::move(key), list.size());
+		const auto [at, made] = index.try_emplace(state_key, list.size());
 		if(made) list.push_back({o, &profile.area_key, uint16_t(p), 0, 0.0});
 		list[at->second].owned += 1;
 		list[at->second].development += development;

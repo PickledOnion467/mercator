@@ -213,7 +213,7 @@ struct preview_country {
 	double navy_tradition = 0; // country +0xe44, 0-100 (army tradition is military.army_tradition, +0xe40)
 	double absolutism = 0; // country +0x4c, 0 to max_absolutism
 	// The scale of each level-scaled static modifier (legitimacy, horde_unity ...) now in start_modifiers.
-	std::unordered_map<std::string, double> static_scale_applied;
+	std::unordered_map<std::string, double, preview_fast_hash, std::equal_to<>> static_scale_applied;
 	double revanchism = 0; // 0..100 (eu4_preview_war.hpp preview_enforce_peace, eu4_preview_events.hpp preview_revanchism_month)
 	bool war_exhaustion_lower_bound = false;
 	double war_exhaustion_applied = 0; // the war exhaustion whose static modifier is in start_modifiers
@@ -1224,7 +1224,7 @@ struct preview_catalog {
 	bool institutions_started = false; // province presence filled from the `history` triggers
 	bool startup_fired = false; // on_startup has fired for every country (the first day)
 	bool history_effects_run = false; // the country histories' effects have run (preview_run_history_effects)
-	std::unordered_map<std::string, bool> states; // area_key + "|" + owner index: the areas that are states
+	std::unordered_map<std::string, bool, preview_fast_hash, std::equal_to<>> states; // area_key + "|" + owner index: the areas that are states
 	// Prosperity (preview_prosperity_month): per state (the same keys), 0..100; 100 is prosperous. prosperity_applied:
 	// per province, whether the prosperity static modifier's terms are applied to it.
 	std::unordered_map<std::string, double> state_prosperity;
@@ -1240,7 +1240,7 @@ struct preview_catalog {
 	// months (years x 12; -1: no expiry), yearly_decay, min (-200), max (200), max_vassal (0: max applies),
 	// max_in_other_direction (the cap of the improver's own half, FUN_140a73ad0).
 	struct opinion_modifier { int opinion = 0, months = -1, min = -200, max = 200, max_vassal = 0, max_in_other_direction = 0; double decay = 0; };
-	std::unordered_map<std::string, opinion_modifier> opinion_modifiers;
+	std::unordered_map<std::string, opinion_modifier, preview_fast_hash, std::equal_to<>> opinion_modifiers;
 	std::unordered_map<std::string, bool> personal_union_groups;
 	// common/cb_types: each type's default months (0: none) and whether only scripts grant it (is_triggered_only).
 	struct cb_type { int months = 0; bool triggered_only = false, valid_for_subject = true;
@@ -1291,7 +1291,7 @@ struct preview_catalog {
 	std::vector<std::pair<int, double>> defender_tiers;
 	// common/professionalism: each shown level's army_professionalism and marker_sprite (the military view's markers).
 	std::vector<std::pair<double, std::string>> professionalism_markers;
-	std::unordered_set<std::string> religion_misguided; // religions with misguided_heretic = yes
+	std::unordered_set<std::string, preview_fast_hash, std::equal_to<>> religion_misguided; // religions with misguided_heretic = yes
 	std::vector<std::string> tech_group_order; // common/technology.txt groups in file order (GFX_tech_group_strip frame = index + 1)
 	std::unordered_set<std::string> primitive_tech_groups; // common/technology.txt groups with is_primitive = yes
 	std::unordered_set<std::string> religion_uses; // "religion:uses_X" for each uses_X = yes in common/religions

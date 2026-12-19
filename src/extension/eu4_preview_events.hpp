@@ -10059,12 +10059,16 @@ inline void preview_apply_prestige_and_marriages(preview_catalog& catalog) {
 inline void preview_apply_level_modifiers(preview_catalog& catalog) {
 	std::vector<double> fort_sum(catalog.countries.size(), 0.0), development(catalog.countries.size(), 0.0), faithful(catalog.countries.size(), 0.0);
 	std::vector<int> best_fort(catalog.countries.size(), 0);
+	// The last religion asked about for each owner, and the answer: most of a country's provinces share one.
+	std::vector<std::pair<std::string const*, bool>> asked(catalog.countries.size(), {nullptr, false});
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
 		const unsigned o = catalog.owners[p];
 		if(!o || o >= catalog.countries.size()) continue;
 		auto const& d = catalog.province_profiles[p].development;
 		development[o] += double(d[0] + d[1] + d[2]);
-		if(preview_counts_for_unity(catalog, catalog.countries[o], catalog.province_profiles[p].religion_key)) faithful[o] += double(d[0] + d[1] + d[2]);
+		auto const& religion = catalog.province_profiles[p].religion_key;
+		if(!asked[o].first || *asked[o].first != religion) asked[o] = {&religion, preview_counts_for_unity(catalog, catalog.countries[o], religion)};
+		if(asked[o].second) faithful[o] += double(d[0] + d[1] + d[2]);
 		if(p < catalog.fort_levels.size()) best_fort[o] = std::max(best_fort[o], int(catalog.fort_levels[p]));
 	}
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p) {
