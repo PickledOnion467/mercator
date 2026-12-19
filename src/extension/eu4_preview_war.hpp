@@ -91,7 +91,7 @@ struct preview_war_cache_scope {
 inline double preview_country_war_value(preview_catalog const& catalog, unsigned country) {
 	if(auto const* cache = preview_war_cache(); cache && country < cache->total.size()) return cache->total[country];
 	double total = 0;
-	for(size_t p = 1; p < catalog.owners.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, country))
 		if(catalog.owners[p] == country) total += preview_province_war_cost(catalog, uint16_t(p));
 	return total;
 }
@@ -145,7 +145,7 @@ inline double preview_occupation_war_score(preview_catalog const& catalog, unsig
 			if(std::ranges::find(by, controller) != by.end()) held += cache->cost[p];
 		return 100.0 * held / total;
 	}
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, against, catalog.controllers.size()))
 		if(catalog.owners[p] == against && std::ranges::find(by, catalog.controllers[p]) != by.end())
 			held += preview_province_war_cost(catalog, uint16_t(p));
 	return 100.0 * held / total;
@@ -314,7 +314,7 @@ inline double preview_peace_province_overextension(preview_catalog const& catalo
 // 0xe3c that the take-loan text FUN_140ec4c50 multiplies by it, inferred from the save's key order).
 inline double preview_loan_size(preview_catalog const& catalog, unsigned country) {
 	double development = 0;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size()))
 		if(catalog.owners[p] == country) {
 			auto const& d = catalog.province_profiles[p].development;
 			development += d[0] + d[1] + d[2];
@@ -548,7 +548,7 @@ inline double preview_peace_vassal_cost(preview_catalog const& catalog, preview_
 	plain.goal_provinces.clear();
 	plain.goal_province = 0;
 	double value = 0;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, t, catalog.province_profiles.size()))
 		if(catalog.owners[p] == t) value += preview_peace_province_cost(catalog, uint16_t(p), plain) / demand;
 	double cost = catalog.defines.get("NDiplomacy.PEACE_COST_BECOME_VASSAL", 0.8) * value;
 	if(preview_vassal_is_war_goal(catalog, war, attacking)) cost *= war.goal_peace_cost;
@@ -735,7 +735,7 @@ inline std::vector<uint16_t> preview_enforce_peace(preview_catalog& catalog, siz
 	for(const auto t : terms.vassals) {
 		if(t >= catalog.countries.size() || !catalog.countries[t].owned || catalog.countries[t].overlord) continue;
 		double development = 0;
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		for(const size_t p : preview_provinces_of(catalog.owners, t, catalog.province_profiles.size()))
 			if(catalog.owners[p] == t) { auto const& d = catalog.province_profiles[p].development; development += d[0] + d[1] + d[2]; }
 		auto const& d = catalog.defines;
 		const bool goal = preview_vassal_is_war_goal(catalog, war, attacking);

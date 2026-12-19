@@ -33,7 +33,7 @@ inline bool preview_has_parliament(preview_catalog const& catalog, unsigned coun
 }
 inline std::vector<uint16_t> preview_parliament_seats(preview_catalog const& catalog, unsigned country) {
 	std::vector<uint16_t> seats;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size()))
 		if(catalog.owners[p] == country && catalog.province_profiles[p].parliament) seats.push_back(uint16_t(p));
 	return seats;
 }
@@ -311,7 +311,7 @@ inline bool preview_parliament_ai_due(preview_catalog const& catalog, unsigned c
 // continent; eu4.exe's own count at country +0x200c is not traced further).
 inline int preview_parliament_seat_target(preview_catalog const& catalog, unsigned country) {
 	int home_cores = 0;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size()))
 		if(catalog.owners[p] == country && preview_has_core(catalog, uint16_t(p), country) && !preview_province_overseas(catalog, uint16_t(p), country)) ++home_cores;
 	const int base = std::max(1, home_cores / 5);
 	const int cap = int(preview_parliament_modifier(catalog, country, "max_possible_parliament_seats"));
@@ -328,8 +328,7 @@ inline uint16_t preview_parliament_pick_seat(preview_catalog const& catalog, uns
 	const auto religion_group = catalog.religion_group_of(c.religion_key);
 	uint16_t best = 0;
 	int64_t best_score = -1000;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
-		if(catalog.owners[p] != country) continue;
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size())) {
 		auto const& prof = catalog.province_profiles[p];
 		if(prof.parliament || !preview_has_core(catalog, uint16_t(p), country)) continue;
 		if(!catalog.states.contains(prof.area_key + "|" + std::to_string(country))) continue;

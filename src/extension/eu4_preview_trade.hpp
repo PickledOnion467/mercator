@@ -441,7 +441,7 @@ inline double preview_trade_range(preview_catalog const& catalog, preview_countr
 inline bool preview_trade_node_reachable(preview_catalog const& catalog, unsigned c, size_t n, size_t home, double range,
 		std::vector<glm::vec2> const& own, std::unordered_map<uint16_t, uint16_t> const& compact_of) {
 	if(n == home) return true;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, c, catalog.province_profiles.size()))
 		if(catalog.owners[p] == c && catalog.province_profiles[p].trade_node_index == n) return true;
 	const auto found = n < catalog.trade_node_location.size() ? compact_of.find(catalog.trade_node_location[n]) : compact_of.end();
 	if(found == compact_of.end() || found->second >= catalog.army_positions.size() || catalog.army_positions[found->second].x < 0.f) return false;

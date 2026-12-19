@@ -236,6 +236,7 @@ inline double preview_gov_power(preview_country const& c, preview_catalog::gov_p
 inline bool preview_at_war_with(preview_catalog const& catalog, unsigned a, unsigned b) {
 	return std::ranges::any_of(catalog.wars, [&](auto const& w) {
 		const bool a_att = std::ranges::find(w.attackers, a) != w.attackers.end(), a_def = std::ranges::find(w.defenders, a) != w.defenders.end();
+		if(!a_att && !a_def) return false;
 		const bool b_att = std::ranges::find(w.attackers, b) != w.attackers.end(), b_def = std::ranges::find(w.defenders, b) != w.defenders.end();
 		return (a_att && b_def) || (a_def && b_att);
 	});
@@ -589,8 +590,7 @@ inline std::vector<unsigned> preview_related_countries(preview_catalog const& ca
 	}
 	else if(key.ends_with("subject_country")) { for(unsigned k = 1; k < catalog.countries.size(); ++k) if(catalog.countries[k].overlord == country) who.push_back(k); }
 	else {
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.neighbors.size(); ++p) {
-			if(catalog.owners[p] != country) continue;
+		for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.neighbors.size())) {
 			for(const auto q : catalog.neighbors[p])
 				if(q < catalog.owners.size() && catalog.owners[q] && catalog.owners[q] != country && std::ranges::find(who, catalog.owners[q]) == who.end())
 					who.push_back(catalog.owners[q]);
@@ -619,8 +619,7 @@ inline bool preview_counts_for_unity(preview_catalog const& catalog, preview_cou
 inline double preview_religious_unity(preview_catalog const& catalog, unsigned id) {
 	auto const& c = catalog.countries[id];
 	double development = 0, faithful = 0;
-	for(size_t p = 1; p < std::min(catalog.owners.size(), catalog.province_profiles.size()); ++p) {
-		if(catalog.owners[p] != id) continue;
+	for(const size_t p : preview_provinces_of(catalog.owners, id, std::min(catalog.owners.size(), catalog.province_profiles.size()))) {
 		auto const& d = catalog.province_profiles[p].development;
 		development += d[0] + d[1] + d[2];
 		if(preview_counts_for_unity(catalog, c, catalog.province_profiles[p].religion_key)) faithful += d[0] + d[1] + d[2];
@@ -1079,13 +1078,30 @@ inline uint16_t preview_trigger_key_id(std::string_view key) {
 	return found == ids.end() ? preview_no_tkey : found->second;
 }
 __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope, uint16_t kid);
+// A script value without its quotes: the value itself when it has none (nearly always), so no string is built; otherwise
+// `storage`, which must outlive the result.
+inline std::string const& preview_unquoted(std::string const& value, std::string& storage) {
+	if(value.find('"') == std::string::npos) return value;
+	storage = value;
+	std::erase(storage, '"');
+	return storage;
+}
 inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope) {
 	auto const& node = doc.nodes[index];
+	// The logic blocks first: no other branch has these keys.
+	if(node.block) {
+		if(preview_logic_key(node.key, "AND")) return preview_eval_trigger(doc, index, scope);
+		if(preview_logic_key(node.key, "OR")) return preview_eval_trigger(doc, index, scope, true);
+		if(preview_logic_key(node.key, "NOT")) {
+			const auto inner = preview_eval_trigger(doc, index, scope, true);
+			return inner ? std::optional<bool>(!*inner) : std::nullopt;
+		}
+	}
 	const auto kid = preview_trigger_key_id(node.key); // looked up once, also for the slow chain
 	auto const& catalog = *scope.catalog;
 	auto const& c = catalog.countries[scope.country];
-	std::string value = node.value;
-	std::erase(value, '"');
+	std::string unquoted;
+	std::string const& value = preview_unquoted(node.value, unquoted);
 	const bool yes = value == "yes"sv, no = value == "no"sv;
 	const auto number = [&] { return std::atof(value.c_str()); };
 	// Fast path: the commonest leaves (has_dlc, tag, religion, flags ... are most calls in the monthly rolls) answered
@@ -1132,8 +1148,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 		double sum = 0;
 		int count = 0;
 		const auto home = c.capital && c.capital < catalog.province_profiles.size() ? catalog.province_profiles[c.capital].continent : 0;
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
-			if(catalog.owners[p] != scope.country) continue;
+		for(const size_t p : preview_provinces_of(catalog.owners, scope.country, catalog.province_profiles.size())) {
 			if(home && catalog.province_profiles[p].continent && catalog.province_profiles[p].continent != home) continue;
 			sum += catalog.province_profiles[p].local_autonomy;
 			++count;
@@ -1194,22 +1209,14 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 			return std::ranges::any_of(catalog.wars, [&](auto const& w) {
 				return std::ranges::find(w.attackers, scope.country) != w.attackers.end() || std::ranges::find(w.defenders, scope.country) != w.defenders.end(); }) == yes;
 	}
-	if(node.block) {
-		if(preview_logic_key(node.key, "AND")) return preview_eval_trigger(doc, index, scope);
-		if(preview_logic_key(node.key, "OR")) return preview_eval_trigger(doc, index, scope, true);
-		if(preview_logic_key(node.key, "NOT")) {
-			const auto inner = preview_eval_trigger(doc, index, scope, true);
-			return inner ? std::optional<bool>(!*inner) : std::nullopt;
-		}
-	}
 	return preview_eval_trigger_node_slow(doc, index, scope, kid);
 }
 __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope, uint16_t kid) {
 	auto const& node = doc.nodes[index];
 	auto const& catalog = *scope.catalog;
 	auto const& c = catalog.countries[scope.country];
-	std::string value = node.value;
-	std::erase(value, '"');
+	std::string unquoted;
+	std::string const& value = preview_unquoted(node.value, unquoted);
 	const bool yes = value == "yes"sv, no = value == "no"sv;
 	const auto number = [&] { return std::atof(value.c_str()); };
 	// Culture and religion against a province ROOT (preview_trigger_scope::root_province): in a country scope the
@@ -1400,8 +1407,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		}
 		if(kid == preview_tkey("any_owned_province") && !scope.province) {
 			bool undecided = false;
-			for(size_t p = 1; p < catalog.owners.size(); ++p) {
-				if(catalog.owners[p] != scope.country) continue;
+			for(const size_t p : preview_provinces_of(catalog.owners, scope.country)) {
 				auto inner = scope;
 				inner.province = uint16_t(p);
 				const auto holds = preview_eval_trigger(doc, index, inner);
@@ -1966,8 +1972,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 				if(std::ranges::find(catalog.province_profiles[p].core_countries, scope.country) != catalog.province_profiles[p].core_countries.end()) return true;
 			return false;
 		}
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
-			if(catalog.owners[p] != *other) continue;
+		for(const size_t p : preview_provinces_of(catalog.owners, *other, catalog.province_profiles.size())) {
 			auto const& pr = catalog.province_profiles[p];
 			if(std::ranges::find(pr.core_countries, scope.country) != pr.core_countries.end()) return true;
 		}
@@ -2196,7 +2201,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	// average_unrest = N: the mean unrest (preview_province_unrest) of the country's provinces.
 	if(kid == preview_tkey("average_unrest") && !node.block && !scope.province) {
 		double sum = 0; size_t count = 0;
-		for(size_t p = 1; p < catalog.owners.size(); ++p)
+		for(const size_t p : preview_provinces_of(catalog.owners, scope.country))
 			if(catalog.owners[p] == scope.country) { sum += preview_province_unrest(catalog, uint16_t(p)).total; ++count; }
 		return count && sum / double(count) >= number();
 	}
@@ -2217,7 +2222,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	if(kid == preview_tkey("current_size_of_parliament")) {
 		size_t seats = 0;
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		for(const size_t p : preview_provinces_of(catalog.owners, scope.country, catalog.province_profiles.size()))
 			if(catalog.owners[p] == scope.country && catalog.province_profiles[p].parliament) ++seats;
 		return double(seats) >= number();
 	}
@@ -2328,7 +2333,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		const bool religion = catalog.religion_groups.contains(node.key);
 		if(religion || catalog.goods_keys_seen.contains(node.key)) {
 			size_t count = 0;
-			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+			for(const size_t p : preview_provinces_of(catalog.owners, scope.country, catalog.province_profiles.size()))
 				if(catalog.owners[p] == scope.country && (religion ? catalog.province_profiles[p].religion_key : catalog.province_profiles[p].goods_key) == node.key) ++count;
 			return double(count) >= number();
 		}
@@ -2768,7 +2773,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	// num_of_provinces_in_states = N: the country's provinces in its states.
 	if(kid == preview_tkey("num_of_provinces_in_states") && !node.block && !scope.province) {
 		double count = 0;
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		for(const size_t p : preview_provinces_of(catalog.owners, scope.country, catalog.province_profiles.size()))
 			if(catalog.owners[p] == scope.country && catalog.states.contains(catalog.province_profiles[p].area_key + "|" + std::to_string(scope.country))) ++count;
 		return count >= number();
 	}
@@ -2864,7 +2869,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	if(!node.block && !scope.province && !value.empty() && std::isdigit(static_cast<unsigned char>(value[0])) &&
 			std::ranges::any_of(catalog.building_defs, [&](auto const& b) { return b.key == node.key; })) {
 		double count = 0;
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		for(const size_t p : preview_provinces_of(catalog.owners, scope.country, catalog.province_profiles.size()))
 			if(catalog.owners[p] == scope.country && std::ranges::find(catalog.province_profiles[p].buildings, node.key) != catalog.province_profiles[p].buildings.end()) ++count;
 		return count >= number();
 	}
@@ -2919,7 +2924,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		}
 	if(kid == preview_tkey("num_of_ports")) {
 		double ports = 0;
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		for(const size_t p : preview_provinces_of(catalog.owners, scope.country, catalog.province_profiles.size()))
 			if(catalog.owners[p] == scope.country && catalog.province_profiles[p].coastal) ++ports;
 		return ports >= number();
 	}
@@ -3172,7 +3177,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	// the rule is inferred from the game's description, not traced).
 	if(kid == preview_tkey("dominant_religion") && !node.block && !scope.province && c.owned) {
 		std::unordered_map<std::string, double> weight;
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		for(const size_t p : preview_provinces_of(catalog.owners, scope.country, catalog.province_profiles.size()))
 			if(catalog.owners[p] == scope.country) {
 				auto const& pr = catalog.province_profiles[p];
 				weight[pr.religion_key] += double(pr.development[0] + pr.development[1] + pr.development[2]);
@@ -4604,8 +4609,7 @@ inline void preview_declare_war(preview_catalog& catalog, unsigned attacker, uns
 	war.goal_prestige = g.prestige_factor;
 	war.superiority = g.type == "superiority"sv;
 	if(g.demand_provinces)
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
-			if(catalog.owners[p] != defender) continue;
+		for(const size_t p : preview_provinces_of(catalog.owners, defender, catalog.province_profiles.size())) {
 			bool allowed = true;
 			if(g.allowed_provinces && g.document < catalog.event_documents.size())
 				allowed = preview_eval_trigger(*catalog.event_documents[g.document], g.allowed_provinces,
@@ -5449,8 +5453,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		std::vector<bool> neighbor;
 		if(key.ends_with("neighbor_country")) {
 			neighbor.assign(catalog.countries.size(), false);
-			for(size_t p = 1; p < catalog.owners.size() && p < catalog.neighbors.size(); ++p) {
-				if(catalog.owners[p] != self) continue;
+			for(const size_t p : preview_provinces_of(catalog.owners, self, catalog.neighbors.size())) {
 				for(const auto q : catalog.neighbors[p])
 					if(q < catalog.owners.size() && catalog.owners[q] && catalog.owners[q] != self) neighbor[catalog.owners[q]] = true;
 			}
@@ -5527,7 +5530,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 		auto area_of = [&](size_t p) { return p < areas.size() ? areas[p] : uint16_t(0); };
 		std::vector<uint16_t> owned;
 		std::set<uint16_t> owned_areas, seized;
-		for(size_t p = 1; p < catalog.owners.size(); ++p)
+		for(const size_t p : preview_provinces_of(catalog.owners, ctx.country))
 			if(catalog.owners[p] == ctx.country) { owned.push_back(uint16_t(p)); if(area_of(p)) owned_areas.insert(area_of(p)); }
 		const int scale = std::min<int>(101, int(owned_areas.size()) / 10 + 1);
 		const uint16_t cap = uint16_t(c.capital);
@@ -6399,7 +6402,7 @@ inline void preview_run_effect(mercator::eu4::script::Document const& doc, uint3
 	}
 	// set_in_empire = yes / no (country scope): all the country's provinces join or leave the Holy Roman Empire.
 	if(key == "set_in_empire"sv && (value == "yes"sv || value == "no"sv)) {
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		for(const size_t p : preview_provinces_of(catalog.owners, ctx.country, catalog.province_profiles.size()))
 			if(catalog.owners[p] == ctx.country) catalog.province_profiles[p].hre = value == "yes"sv;
 		return;
 	}
@@ -7200,7 +7203,7 @@ inline std::array<double, 3> preview_ai_power_needs(preview_catalog const& catal
 	// rounded to whole points.
 	{
 		double balance = 0;
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		for(const size_t p : preview_provinces_of(catalog.owners, id, catalog.province_profiles.size()))
 			if(catalog.owners[p] == id && !preview_ai_has_core(catalog, uint16_t(p), id) &&
 					!std::ranges::any_of(c.coring, [&](auto const& entry) { return entry.province == p; }))
 				balance += preview_core_cost(catalog, uint16_t(p), id) / 100.0;
@@ -8802,8 +8805,7 @@ inline double preview_root_out_share(preview_catalog const& catalog, preview_cou
 }
 inline double preview_autonomy_adjusted_development(preview_catalog const& catalog, unsigned country) {
 	double total = 0;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
-		if(catalog.owners[p] != country) continue;
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size())) {
 		auto const& profile = catalog.province_profiles[p];
 		total += double(profile.development[0] + profile.development[1] + profile.development[2]) * (1.0 - preview_effective_autonomy(catalog, p) / 100.0);
 	}
@@ -8856,7 +8858,7 @@ inline double preview_great_power_score(preview_catalog const& catalog, unsigned
 	if(!id || id >= catalog.countries.size()) return 0.0;
 	const auto development_of = [&](unsigned who) {
 		double d = 0;
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+		for(const size_t p : preview_provinces_of(catalog.owners, who, catalog.province_profiles.size()))
 			if(catalog.owners[p] == who) { auto const& v = catalog.province_profiles[p].development; d += v[0] + v[1] + v[2]; }
 		return d;
 	};
@@ -9435,7 +9437,7 @@ inline void preview_loot_month(preview_catalog& catalog, int today) {
 // (FUN_140b3f580): the investment's cost, less the cost of the investor's investment of the same category in the area
 // (an upgrade), times 1 + trade_company_investment_cost (modifier 0x154).
 inline uint16_t preview_investment_scope(preview_catalog const& catalog, unsigned country, std::string const& area) {
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size()))
 		if(catalog.owners[p] == country && catalog.province_profiles[p].area_key == area) return uint16_t(p);
 	return 0;
 }
@@ -9846,7 +9848,7 @@ inline void preview_celestial_month(preview_catalog& catalog) {
 	for(auto const& k : catalog.countries)
 		if(k.owned && k.overlord == emperor && k.subject_type == "tributary_state"sv) tributary_dev += double(k.total_development);
 	double devastated = 0;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size() && p < catalog.province_devastation.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, emperor, catalog.province_profiles.size(), catalog.province_devastation.size()))
 		if(catalog.owners[p] == emperor) {
 			auto const& dev = catalog.province_profiles[p].development;
 			devastated += double(dev[0] + dev[1] + dev[2]) * catalog.province_devastation[p] / 100.0;
@@ -9935,8 +9937,7 @@ inline void preview_war_exhaustion_month(preview_catalog& catalog) {
 		// as a port: coastal here; inferred).
 		if(at_war) {
 			double all = 0, cut = 0;
-			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
-				if(catalog.owners[p] != id) continue;
+			for(const size_t p : preview_provinces_of(catalog.owners, id, catalog.province_profiles.size())) {
 				auto const& profile = catalog.province_profiles[p];
 				const double weight = double(profile.development[0] + profile.development[1] + profile.development[2]) *
 					(1.0 - preview_effective_autonomy(catalog, p) / 100.0);
@@ -9965,7 +9966,7 @@ inline double preview_reform_progress_month(preview_catalog const& catalog, unsi
 	auto const& k = catalog.countries[id];
 	double autonomy = 0;
 	size_t count = 0;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, id, catalog.province_profiles.size()))
 		if(catalog.owners[p] == id) { autonomy += catalog.province_profiles[p].local_autonomy; ++count; }
 	if(count) autonomy /= double(count);
 	const double base = 10.0 / 12.0 * 100.0 / (100.0 + autonomy);
@@ -10211,8 +10212,7 @@ inline double preview_governing_used(preview_catalog const& catalog, unsigned id
 	const double territory_part = 1.0 + preview_country_modifier(k, "governing_cost") + preview_country_modifier(k, "territories_governing_cost");
 	const uint32_t capital_area = k.capital && k.capital < catalog.province_profiles.size() ? catalog.province_profiles[k.capital].area : 0u;
 	double used = 0;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
-		if(catalog.owners[p] != id) continue;
+	for(const size_t p : preview_provinces_of(catalog.owners, id, catalog.province_profiles.size())) {
 		auto const& profile = catalog.province_profiles[p];
 		if(only_area && profile.area_key != *only_area) continue;
 		if(only_province && p != only_province) continue;
@@ -10497,7 +10497,7 @@ template<class Random>
 inline void preview_roll_province_events(preview_catalog& catalog, unsigned country, int year, Random& random) {
 	std::uniform_real_distribution<double> roll(0.0, 1.0);
 	std::vector<uint16_t> owned;
-	for(size_t p = 1; p < catalog.owners.size(); ++p) if(catalog.owners[p] == country) owned.push_back(uint16_t(p));
+	for(const size_t p : preview_provinces_of(catalog.owners, country)) if(catalog.owners[p] == country) owned.push_back(uint16_t(p));
 	if(owned.empty()) return;
 	for(size_t index = 0; index < catalog.country_events.size(); ++index) {
 		auto const& e = catalog.country_events[index];
@@ -10552,7 +10552,7 @@ inline void preview_roll_events_for(preview_catalog& catalog, std::vector<unsign
 			rolls.push_back({country, index, 0, dice});
 		}
 		std::vector<uint16_t> owned;
-		for(size_t p = 1; p < catalog.owners.size(); ++p) if(catalog.owners[p] == country) owned.push_back(uint16_t(p));
+		for(const size_t p : preview_provinces_of(catalog.owners, country)) if(catalog.owners[p] == country) owned.push_back(uint16_t(p));
 		if(!owned.empty()) {
 			for(size_t index = 0; index < catalog.country_events.size(); ++index) {
 				auto const& e = catalog.country_events[index];

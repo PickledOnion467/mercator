@@ -43,7 +43,7 @@ inline int preview_annex_progress(preview_catalog const& catalog, unsigned overl
 	auto const& o = catalog.countries[overlord];
 	auto const& s = catalog.countries[subject];
 	// The subject at war with one of its provinces held by another.
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, subject, catalog.controllers.size()))
 		if(catalog.owners[p] == subject && catalog.controllers[p] && catalog.controllers[p] != subject) return 0;
 	if(o.military.power[1] < 1.0) return 0;
 	const double ld = std::clamp(s.liberty_desire, 0.0, 100.0);
@@ -64,7 +64,7 @@ inline int preview_annex_cost(preview_catalog const& catalog, unsigned overlord,
 	const double unit = std::max(0.1, per * (1.0 + preview_country_modifier(o, "all_power_cost")) * (1.0 - efficiency) *
 		(1.0 + preview_country_modifier(o, "diplomatic_annexation_cost")));
 	double development = 0;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, subject, catalog.province_profiles.size()))
 		if(catalog.owners[p] == subject) {
 			auto const& profile = catalog.province_profiles[p];
 			if(std::ranges::find(profile.core_countries, overlord) != profile.core_countries.end()) continue; // the overlord's cores (+0x490; ANNEXTOTALAMOUNT)
@@ -76,7 +76,7 @@ inline int preview_annex_cost(preview_catalog const& catalog, unsigned overlord,
 // The subject's provinces go to the overlord and the subject relation ends.
 inline std::vector<uint16_t> preview_complete_annexation(preview_catalog& catalog, unsigned overlord, unsigned subject) {
 	std::vector<uint16_t> changed;
-	for(size_t p = 1; p < catalog.owners.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, subject))
 		if(catalog.owners[p] == subject) {
 			catalog.owners[p] = overlord;
 			if(p < catalog.controllers.size()) catalog.controllers[p] = overlord;
@@ -151,7 +151,7 @@ inline std::vector<uint16_t> preview_ai_annex_month(preview_catalog& catalog, un
 			if(catalog.start_days + int(catalog.today) - catalog.countries[s].subject_since < catalog.defines.get_int("NDiplomacy.INTEGRATE_VASSAL_MIN_YEARS", 10) * 365) continue;
 			if(preview_annex_progress(catalog, o, s) <= 0) continue;
 			double dev = 0;
-			for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+			for(const size_t p : preview_provinces_of(catalog.owners, s, catalog.province_profiles.size()))
 				if(catalog.owners[p] == s) { auto const& d = catalog.province_profiles[p].development; dev += d[0] + d[1] + d[2]; }
 			if(dev > best_dev) { best_dev = dev; best = s; }
 		}

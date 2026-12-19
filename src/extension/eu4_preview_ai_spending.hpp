@@ -49,8 +49,7 @@ inline uint16_t preview_ai_development_pick(preview_catalog& catalog, unsigned c
 	const int cap_base = catalog.defines.get_int("NAI.DEVELOPMENT_CAP_BASE", 10), cap_mult = catalog.defines.get_int("NAI.DEVELOPMENT_CAP_MULT", 2);
 	uint16_t best = 0;
 	int64_t best_value = 0;
-	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
-		if(catalog.owners[p] != country) continue;
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size())) {
 		auto const& prof = catalog.province_profiles[p];
 		if(prof.kind != preview_province_kind::land) continue;
 		const int autonomy = int(std::lround(prof.local_autonomy * 1000.0));

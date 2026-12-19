@@ -822,7 +822,7 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 				if(preview_has_casus_belli(catalog, a, t, key, year) == true) { cb = true; cb_key = &key; break; }
 			if(debug) {
 				int claims = 0;
-				for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+				for(const size_t p : preview_provinces_of(catalog.owners, t, catalog.province_profiles.size()))
 					if(catalog.owners[p] == t && std::ranges::find(catalog.province_profiles[p].claim_countries, a) != catalog.province_profiles[p].claim_countries.end()) ++claims;
 				const auto conquest = preview_has_casus_belli(catalog, a, t, "cb_conquest", year);
 				std::fprintf(stderr, "ai war cb %s -> %s %s claims %d conquest %d in_order %d\n", ca.tag.c_str(), catalog.countries[t].tag.c_str(),
@@ -954,7 +954,7 @@ inline int preview_ai_war_enthusiasm(preview_catalog const& catalog, preview_cat
 	if(auto const* cache = preview_war_cache(); cache && c < cache->owned.size())
 		for(auto const& [p, controller] : cache->owned[c]) { ++owned; if(in(theirs, controller)) ++lost; }
 	else
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
+		for(const size_t p : preview_provinces_of(catalog.owners, c, catalog.controllers.size()))
 			if(catalog.owners[p] == c) { ++owned; if(in(theirs, catalog.controllers[p])) ++lost; }
 	int desperation = owned ? int(int64_t(lost) * 1000 / owned * permille("NAI.PEACE_DESPERATION_FACTOR", 40.0) / 1000 / 1000) : 0;
 	// Casus belli.

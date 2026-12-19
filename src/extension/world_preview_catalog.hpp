@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <map>
 #include "eu4_ui_layout.hpp"
 #include "mercator/eu4/script.hpp"
@@ -845,6 +846,30 @@ public:
 	T const* find() const { return static_cast<T const*>(value); }
 	void reset() { if(value) destroy(value); value = nullptr; }
 };
+// The provinces `owner` owns in ascending order, below every given limit: what `for(size_t p = 1; p < limit; ++p)
+// if(owners[p] == owner)` visits. The search for the next one is vectorised (std::find over the owners), so a country's
+// few provinces cost far less than a test of every province on the map. It reads the owners as the loop advances, so a
+// body that changes ownership sees what the plain loop would.
+struct preview_owned_range {
+	unsigned const* first;
+	unsigned const* last;
+	unsigned owner;
+	struct iterator {
+		unsigned const* at;
+		preview_owned_range const* range;
+		size_t operator*() const { return size_t(at - range->first); }
+		iterator& operator++() { at = std::find(at + 1, range->last, range->owner); return *this; }
+		bool operator!=(iterator const& other) const { return at != other.at; }
+	};
+	iterator begin() const { return {first == last ? last : std::find(first + 1, last, owner), this}; }
+	iterator end() const { return {last, this}; }
+};
+template<typename... Limits>
+preview_owned_range preview_provinces_of(std::vector<unsigned> const& owners, size_t owner, Limits... limits) {
+	size_t limit = owners.size();
+	((limit = std::min(limit, size_t(limits))), ...);
+	return {owners.data(), owners.data() + limit, unsigned(owner)};
+}
 struct preview_catalog {
 	// common/dynasty_colors through the mod overlay, in load order (the dynasty map mode's palette, FUN_1405b9980).
 	std::vector<std::array<int, 3>> dynasty_colors;
@@ -1807,7 +1832,7 @@ inline void preview_log_province(preview_catalog& catalog, std::string const& ty
 inline void preview_drop_stale_states(preview_catalog& catalog, unsigned country) {
 	if(!country || catalog.states.empty()) return;
 	std::unordered_set<std::string_view> owned;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size()))
 		if(catalog.owners[p] == country) owned.insert(catalog.province_profiles[p].area_key);
 	const std::string suffix = "|" + std::to_string(country);
 	std::erase_if(catalog.states, [&](auto const& entry) {

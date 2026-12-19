@@ -153,7 +153,7 @@ inline double preview_institution_share(preview_catalog const& catalog, unsigned
 // reads here) x the years since the start date's year), x (1 + embracement_cost); at least 1.
 inline double preview_embrace_cost(preview_catalog const& catalog, unsigned country, size_t k) {
 	double sum = 0;
-	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.province_institutions.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size(), catalog.province_institutions.size()))
 		if(catalog.owners[p] == country && preview_owned_land(catalog, p) && catalog.province_institutions[p][k] < 100.f)
 			sum += catalog.defines.get("NCountry.EMBRACE_INSTITUTION_COST", 2.5) * preview_embrace_development(catalog, p);
 	const int years = preview_calendar_year(catalog) - catalog.start_days / 365;

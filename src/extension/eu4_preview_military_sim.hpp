@@ -176,6 +176,7 @@ inline bool preview_at_war(preview_catalog const& catalog, unsigned a, unsigned 
 	if(!a || !b || a == b) return false;
 	for(auto const& war : catalog.wars) {
 		const bool a_att = std::ranges::find(war.attackers, a) != war.attackers.end(), a_def = std::ranges::find(war.defenders, a) != war.defenders.end();
+		if(!a_att && !a_def) continue;
 		const bool b_att = std::ranges::find(war.attackers, b) != war.attackers.end(), b_def = std::ranges::find(war.defenders, b) != war.defenders.end();
 		if((a_att && b_def) || (a_def && b_att)) return true;
 	}
@@ -2346,18 +2347,19 @@ inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owne
 	auto const& d = catalog.defines;
 	const double dev_factor = d.get("NCountry.STATE_MAINTENANCE_DEV_FACTOR", .007), distance_factor = d.get("NCountry.STATE_MAINTENANCE_DISTANCE_FACTOR", .001);
 	const double continent_factor = d.get("NCountry.STATE_MAINTENANCE_CONTINENT_FACTOR", .25), culture_factor = d.get("NCountry.STATE_MAINTENANCE_CULTURE_FACTOR", .25);
-	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
-		if(catalog.owners[p] != owner) continue;
+	const double country_factor = preview_start_modifier(country, "state_maintenance_modifier");
+	const auto own_group = catalog.culture_group_of(country.culture_key);
+	for(const size_t p : preview_provinces_of(catalog.owners, owner, catalog.province_profiles.size())) {
 		auto const& profile = catalog.province_profiles[p];
 		if(profile.kind != preview_province_kind::land) continue;
 		if(only_area && profile.area != only_area) continue;
 		const double development = profile.development[0] + profile.development[1] + profile.development[2];
-		double factor = 1.0 + preview_start_modifier(country, "state_maintenance_modifier") + profile.local_state_maintenance; // + the province's local_state_maintenance_modifier (goods, buildings, modifiers)
+		double factor = 1.0 + country_factor + profile.local_state_maintenance; // + the province's local_state_maintenance_modifier (goods, buildings, modifiers)
 		if(profile.area && profile.area == home.area) factor -= .5;
 		if(profile.continent != home.continent) factor += continent_factor;
 		// STATE_MAINTENANCE_CULTURE_FACTOR only when the culture is not accepted and is of another culture group than the
 		// owner's primary culture (FUN_140a27d90: the +0x88 culture group test after FUN_1402fc3e0).
-		if(!accepted(profile.culture) && catalog.culture_group_of(profile.culture_key) != catalog.culture_group_of(country.culture_key)) factor += culture_factor;
+		if(!accepted(profile.culture) && catalog.culture_group_of(profile.culture_key) != own_group) factor += culture_factor;
 		const auto at = where(uint16_t(p));
 		const double h = std::pow(std::sin((at.x - home_at.x) / 2.0), 2.0) + std::cos(at.x) * std::cos(home_at.x) * std::pow(std::sin((at.y - home_at.y) / 2.0), 2.0);
 		factor += distance_factor * 2.0 * std::asin(std::sqrt(std::clamp(h, 0.0, 1.0))) * map_width / (2.0 * 3.14159265358979323846);
@@ -2371,8 +2373,7 @@ inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owne
 // the rest carry modifiers from ideas or government.
 inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner) {
 	double cost = 0;
-	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
-		if(catalog.owners[p] != owner) continue;
+	for(const size_t p : preview_provinces_of(catalog.owners, owner, catalog.province_profiles.size())) {
 		double fort = 0;
 		for(auto const& building : catalog.province_profiles[p].buildings)
 			if(building == "fort_15th"sv) fort += 1;
@@ -2387,7 +2388,7 @@ inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner
 // A country's forts and how many are mothballed (FUN_140116420 counts the forts, FUN_14011ed70 the mothballed ones).
 inline std::pair<unsigned, unsigned> preview_fort_counts(preview_catalog const& catalog, unsigned country) {
 	unsigned forts = 0, mothballed = 0;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.fort_levels.size()))
 		if(catalog.owners[p] == country && catalog.fort_levels[p]) {
 			++forts;
 			if(p < catalog.fort_mothballed.size() && catalog.fort_mothballed[p]) ++mothballed;
@@ -2398,7 +2399,7 @@ inline std::pair<unsigned, unsigned> preview_fort_counts(preview_catalog const& 
 // EU4's confirmation (CONFIRM_MOTHBALL_ALL_TITLE) and the mothballed garrison's depletion (sieges start at full garrison).
 inline void preview_set_all_forts_mothballed(preview_catalog& catalog, unsigned country, bool mothball) {
 	catalog.fort_mothballed.resize(catalog.owners.size(), 0);
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.fort_levels.size()))
 		if(catalog.owners[p] == country && catalog.fort_levels[p]) catalog.fort_mothballed[p] = mothball ? 1 : 0;
 }
 // The AI mothballs forts (eu4.exe FUN_140157890, the fort minister; FUN_140144a30 marks the provinces within
@@ -2415,12 +2416,12 @@ inline void preview_ai_mothball(preview_catalog& catalog, unsigned player) {
 		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
 			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end(); });
 		if(at_war) {
-			for(size_t p = 1; p < catalog.owners.size(); ++p) if(catalog.owners[p] == id) catalog.fort_mothballed[p] = 0;
+			for(const size_t p : preview_provinces_of(catalog.owners, id)) if(catalog.owners[p] == id) catalog.fort_mothballed[p] = 0;
 			continue;
 		}
 		// Comparison mode: the save's mothballed forts in place of the approximation (the fort minister is not fully traced).
 		if(!catalog.rolled_mothballed.empty()) {
-			for(size_t p = 1; p < catalog.owners.size(); ++p)
+			for(const size_t p : preview_provinces_of(catalog.owners, id))
 				if(catalog.owners[p] == id) catalog.fort_mothballed[p] = catalog.rolled_mothballed.contains(uint16_t(p)) ? 1 : 0;
 			continue;
 		}
@@ -2431,7 +2432,7 @@ inline void preview_ai_mothball(preview_catalog& catalog, unsigned player) {
 			c.ai_personality == "ai_capitalist"sv ? d.get("NAIEconomy.FORT_FRACTION_CAPITALIST", .8) : 1.0);
 		while(preview_fort_upkeep(catalog, id) > fraction * income) {
 			size_t best = 0;
-			for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p)
+			for(const size_t p : preview_provinces_of(catalog.owners, id, catalog.fort_levels.size()))
 				if(catalog.owners[p] == id && catalog.fort_levels[p] && !catalog.fort_mothballed[p] && (!best || catalog.fort_levels[p] > catalog.fort_levels[best]))
 					best = p;
 			if(!best) break;
