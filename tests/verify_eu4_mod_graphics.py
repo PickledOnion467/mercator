@@ -35,6 +35,12 @@ def dds(root, path, width, height, pixel):
     raw = b"".join(bytes(pixel(x, y)) for y in range(height) for x in range(width))
     file.write_bytes(b"DDS " + struct.pack("<31I", *(header + fmt + [0x1000, 0, 0, 0, 0])) + raw)
 
+def tga(root, path, width, height, pixel):
+    file = root / path
+    file.parent.mkdir(parents=True, exist_ok=True)
+    raw = b"".join(bytes(pixel(x, y)[::-1]) for y in range(height) for x in range(width))
+    file.write_bytes(struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, width, height, 24, 0x20) + raw)
+
 def zone(x, y):
     if ((x - 240) / 177)**2 + ((y - 189) / 147)**2 <= 1:
         if (x - 165)**2 + (y - 153)**2 < 26**2:
@@ -85,7 +91,8 @@ terrain={ flats={ type=coast color={ 1 } } uplands={ type=cultured_moor color={ 
     text(base, "common/country_tags/fixture.txt",
          'Z01="countries/Fixture Alder.txt"\nZ02="countries/Fixture Beech.txt"\n')
     text(base, "common/tradenodes/fixture.txt", "fixture_node={ location=1 members={ 1 2 3 } }\n")
-    text(base, "common/defines.lua", "LIGHT_DIRECTION_X = 0,\nLIGHT_DIRECTION_Y = -1,\nLIGHT_DIRECTION_Z = 0,\n")
+    text(base, "common/defines.lua", "LIGHT_DIRECTION_X = 0,\nLIGHT_DIRECTION_Y = -1,\nLIGHT_DIRECTION_Z = 0,\n"
+         "NGraphics = {\n MIN_PROVINCES_FOR_NAME_ON_MAP = 1,\n},\n")  # each fixture country owns one province
     for ident, tag, name, color in ((1, "Z01", "Alder", "189 69 43"), (2, "Z02", "Beech", "72 134 65")):
         text(base, f"common/countries/Fixture {name}.txt", f'color={{ {color} }}\ngraphical_culture=fixturegfx\n')
         text(base, f"history/countries/{tag} - {name}.txt", f"capital={ident}\ngovernment=monarchy\n")
@@ -113,8 +120,8 @@ terrain={ flats={ type=coast color={ 1 } } uplands={ type=cultured_moor color={ 
     bmp(base, "map/world_normal.bmp", 65, 33, norm)
     dds(high, "map/terrain/colormap_water.dds", 32, 16,
         lambda x, y: (152 + y, 86 + 3 * x, 18 + y, 255))
-    dds(high, "map/terrain/noise-2d.dds", 32, 32,
-        lambda x, y: ((x * 79 + y * 91) % 256, (x * 113 + y * 47) % 256, (x * 31 + y * 179) % 256, 255))
+    tga(high, "map/terrain/fractal_noise.tga", 32, 32,
+        lambda x, y: ((x * 79 + y * 91) % 256, (x * 113 + y * 47) % 256, (x * 31 + y * 179) % 256))
     dds(high, "gfx/fonts/fixture-page.dds", 64, 64,
         lambda x, y: (240, 155, 40, 255 if x % 8 in (2, 3, 5) or y % 8 in (2, 6) else 0))
     font = 'common lineHeight=12 scaleW=64 scaleH=64 pages=1\npage id=0 file="fixture-page.dds"\n'
@@ -170,7 +177,7 @@ def verify(engine, assets, game, work):
                 or "fixture-page.dds" not in layered or "label_glyphs=5" not in layered):
             raise RuntimeError(f"Directory replacement or declared font atlas failed\n{lower}\n{layered}")
         normalized = layered.replace("\\", "/")
-        for path in ("override/map/terrain/colormap_water.dds", "override/map/terrain/noise-2d.dds"):
+        for path in ("override/map/terrain/colormap_water.dds", "override/map/terrain/fractal_noise.tga"):
             if path not in normalized:
                 raise RuntimeError(f"Missing water asset override {path}\n{layered}")
 
