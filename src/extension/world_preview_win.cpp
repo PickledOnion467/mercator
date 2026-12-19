@@ -3985,7 +3985,10 @@ struct preview {
 		std::vector<uint8_t> water_provinces(catalog.owners.size());
 		const auto first_water = province::to_map_id(state.province_definitions.first_sea_province);
 		for(size_t id = 1; id < water_provinces.size(); ++id) water_provinces[id] = first_water && id >= first_water;
-		build_preview_label_paths(catalog, raster.size_x, raster.size_y, raster.province_id_map, territory, water_provinces);
+		{
+			const preview_clock_profile _p("labels: country paths");
+			build_preview_label_paths(catalog, raster.size_x, raster.size_y, raster.province_id_map, territory, water_provinces);
+		}
 		for(size_t i = 1; i < catalog.countries.size(); ++i) {
 			auto& entry = catalog.countries[i];
 			if(dirty_label_countries[i]) {
@@ -6839,6 +6842,33 @@ void verify_vanilla_ownership(preview& view, imported_eu4 const& imported, std::
 		throw std::runtime_error("An unchanged view recalculated its label layout");
 	view.set_province_ownership(troyes, france, france);
 	view.draw();
+	{
+		// Province names: only the renamed province is laid out again, which must give what laying out every name gives.
+		const auto overview = camera.zoom;
+		camera.zoom = 43.f;
+		view.draw();
+		view.set_province_ownership(troyes, burgundy, burgundy);
+		const auto names_began = std::chrono::steady_clock::now();
+		view.draw();
+		const auto renamed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - names_began).count();
+		const std::vector<preview_label_ink> ink(view.labels.province_ink().begin(), view.labels.province_ink().end());
+		const std::vector<glm::vec4> uv(view.labels.province_ink_uv().begin(), view.labels.province_ink_uv().end());
+		view.labels.invalidate_province_names();
+		const auto full_began = std::chrono::steady_clock::now();
+		view.draw();
+		if(capture) stats << "# renamed_province_draw_ms=" << renamed_ms << "\tall_province_names_draw_ms="
+			<< std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - full_began).count() << '\n';
+		const auto full_ink = view.labels.province_ink();
+		const auto full_uv = view.labels.province_ink_uv();
+		if(ink.size() != full_ink.size() || uv.size() != full_uv.size() ||
+				(!ink.empty() && (std::memcmp(ink.data(), full_ink.data(), full_ink.size_bytes()) ||
+				std::memcmp(uv.data(), full_uv.data(), full_uv.size_bytes()))))
+			throw std::runtime_error("A renamed province's name differs from a full layout of the province names");
+		if(ink.empty() && view.labels.uses_installed_font()) throw std::runtime_error("No province name was laid out close to the map");
+		view.set_province_ownership(troyes, france, france);
+		camera.zoom = overview;
+		view.draw();
+	}
 	settings = saved_settings;
 	view.update_label();
 	if(capture) stats << "# tiles=" << update.tiles << "\tsegments=" << update.segments
