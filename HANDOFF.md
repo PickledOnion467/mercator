@@ -78,7 +78,7 @@ Questions the owner hasn't answered yet:
 
 ## 3. State now
 
-- **Engine optimisation (2026-12-19, the owner's current goal)**: about 1.55x faster day steps with PGO, 1.4x without,
+- **Engine optimisation (2026-12-19, the owner's current goal)**: 1.6-1.7x faster day steps with PGO, about 1.5x without,
   results bit for bit the same. Measurements, how to repeat them and what is left: ENGINE_PERFORMANCE.md. Reference hashes
   on EU4 1.37.5, 1100 days: state 4A6B080FF366D7F8, units CD199F857443DCAD. GPU work is paused by the owner. The EU4
   install is 1.37.5 again (1.31.0 on 18-19 December was a temporary, deliberate downgrade).
