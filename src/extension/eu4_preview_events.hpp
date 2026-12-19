@@ -1076,6 +1076,25 @@ inline uint16_t preview_trigger_key_id(std::string_view key) {
 	return found == ids.end() ? preview_no_tkey : found->second;
 }
 __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator::eu4::script::Document const& doc, uint32_t index, preview_trigger_scope const& scope, uint16_t kid);
+// Each area's, region's, superregion's and continent's provinces in ascending order (preview_catalog::places), built on the
+// first use: the import fixes them. The lock is taken only to build it.
+inline auto const& preview_places(preview_catalog const& catalog) {
+	if(!std::atomic_ref<int>(catalog.places_ready).load(std::memory_order_acquire)) {
+		const std::lock_guard places_lock(preview_eval_cache_mutex);
+		if(!catalog.places_ready) {
+			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+				auto const& pr = catalog.province_profiles[p];
+				for(auto const* k : {&pr.area_key, &pr.region_key, &pr.superregion_key, &pr.continent_key}) {
+					if(k->empty()) continue;
+					auto& list = catalog.places[*k];
+					if(list.empty() || list.back() != uint16_t(p)) list.push_back(uint16_t(p));
+				}
+			}
+			std::atomic_ref<int>(catalog.places_ready).store(1, std::memory_order_release);
+		}
+	}
+	return catalog.places;
+}
 // A script value without its quotes: the value itself when it has none (nearly always), so no string is built; otherwise
 // `storage`, which must outlive the result.
 inline std::string const& preview_unquoted(std::string const& value, std::string& storage) {
@@ -1805,21 +1824,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		// ROOT }, and 1020 is in japan_region, so the scope cannot mean all its provinces). Not traced in eu4.exe.
 		// Each place's provinces in ascending order (preview_catalog::places, built once per catalog, not a scan of every
 		// province per check). The lock is taken only to build it: the AI's parallel picks read it many times a day.
-		if(!std::atomic_ref<int>(catalog.places_ready).load(std::memory_order_acquire)) {
-			const std::lock_guard places_lock(preview_eval_cache_mutex);
-			if(!catalog.places_ready) {
-				for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
-					auto const& pr = catalog.province_profiles[p];
-					for(auto const* k : {&pr.area_key, &pr.region_key, &pr.superregion_key, &pr.continent_key}) {
-						if(k->empty()) continue;
-						auto& list = catalog.places[*k];
-						if(list.empty() || list.back() != uint16_t(p)) list.push_back(uint16_t(p));
-					}
-				}
-				std::atomic_ref<int>(catalog.places_ready).store(1, std::memory_order_release);
-			}
-		}
-		auto const& places = catalog.places;
+		auto const& places = preview_places(catalog);
 		const auto place = places.find(node.key);
 		if(place != places.end()) {
 			// type = all: every province of it must hold (eu4's scope blocks take type = all / any; any is the default).
@@ -7549,7 +7554,10 @@ inline void preview_ai_mission_wants(preview_catalog& catalog, unsigned country,
 				}
 				if(n.block && n.key == "limit"sv) continue;
 				if(n.block && n.key.ends_with("_area")) {
-					for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+					auto const& places = preview_places(catalog);
+					const auto place = places.find(n.key);
+					if(place == places.end()) continue;
+					for(const size_t p : place->second) {
 						if(catalog.province_profiles[p].area_key != n.key || !candidate(p)) continue;
 						auto inner = scope;
 						inner.root = country;
@@ -7598,8 +7606,7 @@ inline void preview_ai_mission_wants(preview_catalog& catalog, unsigned country,
 			if(std::ranges::find(prof.core_countries, country) != prof.core_countries.end() ||
 					std::ranges::find(prof.claim_countries, country) != prof.claim_countries.end()) consider(uint16_t(q));
 		}
-		for(size_t q = 1; q < catalog.owners.size() && q < catalog.neighbors.size(); ++q) {
-			if(catalog.owners[q] != country) continue;
+		for(const size_t q : preview_provinces_of(catalog.owners, country, catalog.neighbors.size())) {
 			for(const auto r : catalog.neighbors[q]) {
 				consider(r);
 				if(r < catalog.water_province.size() && catalog.water_province[r] && r < catalog.neighbors.size())

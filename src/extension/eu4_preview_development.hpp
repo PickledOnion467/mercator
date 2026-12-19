@@ -31,11 +31,10 @@ inline double preview_development_cost(preview_catalog const& catalog, uint16_t 
 	if(!profile.culture_key.empty() && profile.culture_key == c.culture_key) scale += preview_country_modifier(c, "development_cost_in_primary_culture");
 	if(c.capital == p) {
 		double raw = 0;
-		for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
-			if(catalog.owners[q] == country) {
-				auto const& d = catalog.province_profiles[q].development;
-				raw += d[0] + d[1] + d[2];
-			}
+		for(const size_t q : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size())) {
+			auto const& d = catalog.province_profiles[q].development;
+			raw += d[0] + d[1] + d[2];
+		}
 		scale -= std::min(0.5, raw / 100.0 * catalog.defines.get("NCountry.PS_IMPROVE_PROVINCE_CAPITAL_DISCOUNT", 0.05));
 	}
 	scale = std::clamp(scale, 0.1, 100.0);
