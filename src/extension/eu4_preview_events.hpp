@@ -1090,10 +1090,35 @@ inline auto const& preview_places(preview_catalog const& catalog) {
 					if(list.empty() || list.back() != uint16_t(p)) list.push_back(uint16_t(p));
 				}
 			}
+			catalog.province_of_id.clear();
+			for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+				const size_t id = catalog.province_profiles[p].original_id;
+				if(id >= catalog.province_of_id.size()) catalog.province_of_id.resize(id + 1, 0);
+				if(!catalog.province_of_id[id]) catalog.province_of_id[id] = uint16_t(p);
+			}
+			catalog.plain_trigger_keys.assign(preview_trigger_keys.size(), 0);
+			for(size_t k = 0; k < preview_trigger_keys.size(); ++k)
+				catalog.plain_trigger_keys[k] = !catalog.scripted_triggers.contains(preview_trigger_keys[k]) &&
+					std::ranges::none_of(catalog.advisor_types, [&](auto const& t) { return t.key == preview_trigger_keys[k]; });
 			std::atomic_ref<int>(catalog.places_ready).store(1, std::memory_order_release);
 		}
 	}
 	return catalog.places;
+}
+// The province with an EU4 province id (the first, as a scan finds it), or 0.
+inline uint16_t preview_province_of_id(preview_catalog const& catalog, unsigned id) {
+	preview_places(catalog);
+	if(id < catalog.province_of_id.size())
+		if(const auto p = catalog.province_of_id[id]; p && p < catalog.province_profiles.size() && catalog.province_profiles[p].original_id == id) return p;
+	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) if(catalog.province_profiles[p].original_id == id) return uint16_t(p);
+	return 0;
+}
+// Whether the country with this tag holds land (false: no such country).
+inline bool preview_tag_exists(preview_catalog const& catalog, std::string const& tag) {
+	if(const auto found = catalog.tag_index.find(tag); found != catalog.tag_index.end() && found->second < catalog.countries.size() &&
+			catalog.countries[found->second].tag == tag) return catalog.countries[found->second].owned > 0;
+	for(auto const& other : catalog.countries) if(other.tag == tag) return other.owned > 0;
+	return false;
 }
 // A script value without its quotes: the value itself when it has none (nearly always), so no string is built; otherwise
 // `storage`, which must outlive the result.
@@ -1189,7 +1214,9 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 			!(value == "ROOT"sv || value == "FROM"sv || value == "PREV"sv || value == "THIS"sv)) {
 		auto const& k = node.key;
 		const auto plain = [&] {
-			return !catalog.scripted_triggers.contains(k) && std::ranges::none_of(catalog.advisor_types, [&](auto const& t) { return t.key == k; });
+			if(kid == preview_no_tkey) return !catalog.scripted_triggers.contains(k) && std::ranges::none_of(catalog.advisor_types, [&](auto const& t) { return t.key == k; });
+			preview_places(catalog);
+			return catalog.plain_trigger_keys[kid] != 0;
 		};
 		if(kid == preview_tkey("has_estate") && plain()) return std::ranges::find(c.estate_keys, value) != c.estate_keys.end();
 		if(kid == preview_tkey("has_government_attribute") && c.government_attributes_known && plain()) {
@@ -1219,8 +1246,7 @@ inline std::optional<bool> preview_eval_trigger_node_impl(mercator::eu4::script:
 		if(kid == preview_tkey("has_any_estates") && (yes || no) && plain()) return !c.estate_keys.empty() == yes;
 		if(kid == preview_tkey("exists") && plain()) {
 			if(yes || no) return (c.owned > 0) == yes;
-			for(auto const& other : catalog.countries) if(other.tag == value) return other.owned > 0;
-			return false;
+			return preview_tag_exists(catalog, value);
 		}
 		if(kid == preview_tkey("is_at_war") && (yes || no) && plain())
 			return std::ranges::any_of(catalog.wars, [&](auto const& w) {
@@ -1340,14 +1366,12 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		// A province by its history id (`789 = { owned_by = ROOT }`): the block in that province's scope.
 		if(node.block && !node.key.empty() && std::isdigit(static_cast<unsigned char>(node.key[0]))) {
 			const unsigned id = unsigned(std::atoi(node.key.c_str()));
-			for(size_t p = 1; p < catalog.province_profiles.size(); ++p)
-				if(catalog.province_profiles[p].original_id == id) {
-					auto inner = scope;
-					if(!inner.root) inner.root = scope.country;
-					inner.province = uint16_t(p);
-					return preview_eval_trigger(doc, index, inner);
-				}
-			return std::nullopt;
+			const auto p = preview_province_of_id(catalog, id);
+			if(!p) return std::nullopt;
+			auto inner = scope;
+			if(!inner.root) inner.root = scope.country;
+			inner.province = p;
+			return preview_eval_trigger(doc, index, inner);
 		}
 		// any_province: a scan of the whole map in every country's monthly roll made the rolls 40-50% slower. A block whose
 		// first condition is a province attribute with a fixed value (culture, culture_group, religion_group, area, region,
@@ -1586,13 +1610,16 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 		}
 		// has_opinion_modifier = { who modifier }: the scope holds the modifier towards `who`; reverse_: `who` towards the scope.
 		if(node.block && (kid == preview_tkey("has_opinion_modifier") || kid == preview_tkey("reverse_has_opinion_modifier"))) {
-			std::string who, modifier;
+			static const std::string none;
+			auto const* who_text = &none;
+			auto const* modifier_text = &none;
 			for(auto part = node.first_child; part; part = doc.nodes[part].next_sibling) {
-				if(doc.nodes[part].key == "who"sv) who = doc.nodes[part].value;
-				else if(doc.nodes[part].key == "modifier"sv) modifier = doc.nodes[part].value;
+				if(doc.nodes[part].key == "who"sv) who_text = &doc.nodes[part].value;
+				else if(doc.nodes[part].key == "modifier"sv) modifier_text = &doc.nodes[part].value;
 			}
-			std::erase(who, '"');
-			std::erase(modifier, '"');
+			std::string who_storage, modifier_storage;
+			auto const& who = preview_unquoted(*who_text, who_storage);
+			auto const& modifier = preview_unquoted(*modifier_text, modifier_storage);
 			const auto other = preview_scope_country(scope, who);
 			if(!other) return std::nullopt;
 			if(!*other || *other >= catalog.countries.size()) return false;
@@ -2625,8 +2652,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 			return scope.province < catalog.colonial_region_key.size() && catalog.colonial_region_key[scope.province] == value;
 		// exists = TAG from a province scope: the country exists (as from a country scope).
 		if(kid == preview_tkey("exists") && !(yes || no)) {
-			for(auto const& other : catalog.countries) if(other.tag == value) return other.owned > 0;
-			return false;
+			return preview_tag_exists(catalog, value);
 		}
 		// is_strongest_trade_power = X (province): X has the largest trade power share in the province's trade node (the
 		// shares as preview_trading_bonus_month keeps them).
@@ -3302,8 +3328,7 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	}
 	if(kid == preview_tkey("exists")) {
 		if(yes || no) return (c.owned > 0) == yes;
-		for(auto const& other : catalog.countries) if(other.tag == value) return other.owned > 0;
-		return false;
+		return preview_tag_exists(catalog, value);
 	}
 	// had_recent_war = N (eu4.exe FUN_140c86d70): true at war (country byte +0x289b); otherwise the whole months from the
 	// last war's end to today (year x 12 + month), divided by 12 and truncated, are at most N.
@@ -3373,9 +3398,8 @@ __declspec(noinline) std::optional<bool> preview_eval_trigger_node_slow(mercator
 	if(kid == preview_tkey("owns") || kid == preview_tkey("capital")) {
 		const auto id = unsigned(number());
 		if(kid == preview_tkey("capital")) return c.capital < catalog.province_profiles.size() && catalog.province_profiles[c.capital].original_id == id;
-		for(size_t p = 1; p < catalog.owners.size(); ++p)
-			if(catalog.province_profiles[p].original_id == id) return catalog.owners[p] == scope.country;
-		return false;
+		const auto p = preview_province_of_id(catalog, id);
+		return p && p < catalog.owners.size() && catalog.owners[p] == scope.country;
 	}
 	return std::nullopt;
 }

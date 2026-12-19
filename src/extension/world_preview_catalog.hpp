@@ -1303,6 +1303,10 @@ struct preview_catalog {
 	// Filled when first asked, under preview_eval_cache_mutex, with places_ready (atomic_ref) set after it. It belongs to
 	// this catalog, so another catalog (the interface's copy, a study's) never rebuilds it under a reader.
 	mutable std::unordered_map<std::string, std::vector<uint16_t>, preview_fast_hash, std::equal_to<>> places;
+	// Filled with it: the province of each EU4 province id (0: none), and for each of preview_trigger_keys whether no scripted
+	// trigger or advisor type has that name.
+	mutable std::vector<uint16_t> province_of_id;
+	mutable std::vector<char> plain_trigger_keys;
 	mutable int places_ready = 0;
 	// Countries each country borders by land (owned provinces adjacent), rebuilt once a day when asked (has_opinion).
 	mutable std::vector<std::vector<unsigned>> border_countries;

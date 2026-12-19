@@ -26,7 +26,8 @@ $linker = (Select-String -Path (Join-Path $tree 'CMakeCache.txt') -Pattern '^CMA
 $tools = Split-Path $linker
 $runtime = Join-Path $release 'pgort140.dll'
 Copy-Item (Join-Path $tools 'pgort140.dll') $runtime
-$result = & "$PSScriptRoot/bench.ps1" -Exe (Join-Path $release 'Mercator.exe') -Game $Game -Days $Days -Runs 1 -Label pgo-training
+# One core and the AI on one thread: with many threads updating the shared counters, training took 20 minutes and more.
+$result = & "$PSScriptRoot/bench.ps1" -Exe (Join-Path $release 'Mercator.exe') -Game $Game -Days $Days -Runs 1 -Label pgo-training -NoWait -Serial -Affinity 4
 $result
 Remove-Item $runtime
 if("$result" -notmatch 'exit=0') { throw 'training run failed' }

@@ -15,10 +15,10 @@ namespace {
 inline bool preview_discovery_spread(preview_catalog const& catalog, preview_country const& k, uint16_t p) {
 	const int today = int(catalog.today);
 	// The defines are read only once a date is found: most provinces have none.
-	if(p < catalog.discovery_group_day.size())
+	if(p < catalog.discovery_group_day.size() && !catalog.discovery_group_day[p].empty())
 		if(auto it = catalog.discovery_group_day[p].find(k.technology_group_key); it != catalog.discovery_group_day[p].end() &&
 				it->second + int(std::min(1e9, catalog.defines.get("NCountry.PROVINCE_DISCOVERY_YEARS_TECHNOLOGY", 50.0) * 365.0)) <= today) return true;
-	if(p < catalog.discovery_religion_day.size())
+	if(p < catalog.discovery_religion_day.size() && !catalog.discovery_religion_day[p].empty())
 		if(auto it = catalog.discovery_religion_day[p].find(k.religion_key); it != catalog.discovery_religion_day[p].end() &&
 				it->second + int(std::min(1e9, catalog.defines.get("NCountry.PROVINCE_DISCOVERY_YEARS_RELIGION", 100.0) * 365.0)) <= today) return true;
 	return false;
