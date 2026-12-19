@@ -647,6 +647,22 @@ if(MERCATOR_EU4_SDK)
 	endfunction()
 	add_pinned_mercator_sdk("${_sdk_dir}")
 	target_link_libraries(Alice PRIVATE mercator_eu4)
+	# Profile-guided optimisation of the Release executable with MSVC (tools/perf/pgo.ps1 runs all the steps). The objects
+	# are already /GL, so only the link changes. INSTRUMENT: a build that records a profile; USE: one optimised with it.
+	set(MERCATOR_PGO "OFF" CACHE STRING "Profile-guided optimisation: OFF, INSTRUMENT or USE")
+	set_property(CACHE MERCATOR_PGO PROPERTY STRINGS OFF INSTRUMENT USE)
+	set(_pgd "${CMAKE_BINARY_DIR}/pgo/Mercator.pgd")
+	# The profiling link warns of a guarded division by 0 in scripting/triggers.cpp, which main.cpp includes; the PGO modes above turn it off too.
+	set_source_files_properties(src/main.cpp PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/wd4723>")
+	if(MSVC AND MERCATOR_PGO STREQUAL "INSTRUMENT")
+		file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/pgo")
+		target_link_options(Alice PRIVATE "$<$<CONFIG:Release>:/GENPROFILE:PGD=${_pgd}>")
+	elseif(MSVC AND MERCATOR_PGO STREQUAL "USE")
+		if(NOT EXISTS "${_pgd}")
+			message(FATAL_ERROR "MERCATOR_PGO=USE needs ${_pgd}: run tools/perf/pgo.ps1")
+		endif()
+		target_link_options(Alice PRIVATE "$<$<CONFIG:Release>:/USEPROFILE:PGD=${_pgd}>")
+	endif()
 	set_source_files_properties(src/extension/world_preview_win.cpp PROPERTIES COMPILE_DEFINITIONS MERCATOR_EU4_PREVIEW=1)
 endif()
 
