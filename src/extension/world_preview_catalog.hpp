@@ -1,4 +1,6 @@
 #pragma once
+#include <algorithm>
+#include <charconv>
 #include <map>
 #include "eu4_ui_layout.hpp"
 #include "mercator/eu4/script.hpp"
@@ -211,7 +213,7 @@ struct preview_country {
 	double navy_tradition = 0; // country +0xe44, 0-100 (army tradition is military.army_tradition, +0xe40)
 	double absolutism = 0; // country +0x4c, 0 to max_absolutism
 	// The scale of each level-scaled static modifier (legitimacy, horde_unity ...) now in start_modifiers.
-	std::unordered_map<std::string, double> static_scale_applied;
+	std::unordered_map<std::string, double, preview_fast_hash, std::equal_to<>> static_scale_applied;
 	double revanchism = 0; // 0..100 (eu4_preview_war.hpp preview_enforce_peace, eu4_preview_events.hpp preview_revanchism_month)
 	bool war_exhaustion_lower_bound = false;
 	double war_exhaustion_applied = 0; // the war exhaustion whose static modifier is in start_modifiers
@@ -648,13 +650,13 @@ struct preview_sprite {
 enum class preview_map_mode : unsigned {
 	political, terrain, province_ids, countries, cultures, religions, development, goods, areas, regions,
 	superregions, continents, trade, impassable, administrative, diplomatic, military, terrain_types,
-	climate, winter, monsoon, empire, relations, coalition, institutions, dynasty, devastation, local_autonomy, fort_level, unrest, supply_limit, states, manpower, trade_value, rivals, truce, opinion, great_powers, government, accepted_cultures, overseas, military_access, count
+	climate, winter, monsoon, empire, relations, coalition, institutions, dynasty, devastation, local_autonomy, fort_level, unrest, supply_limit, states, manpower, trade_value, rivals, truce, opinion, great_powers, government, accepted_cultures, overseas, military_access, great_projects, count
 };
 inline constexpr std::array preview_map_mode_names{
 	L"Political", L"Terrain", L"Province IDs", L"Countries", L"Culture", L"Religion", L"Development", L"Trade goods",
 	L"Areas", L"Regions", L"Superregions", L"Continents", L"Trade nodes", L"Impassable terrain",
 	L"Administrative development", L"Diplomatic development", L"Military development", L"Terrain categories",
-	L"Climate", L"Winter severity", L"Monsoon severity", L"Empire", L"Diplomacy", L"Coalition", L"Institutions", L"Dynasty", L"Devastation", L"Local autonomy", L"Fort level", L"Unrest", L"Supply limit", L"States and territories", L"Manpower", L"Trade value", L"Rivals", L"Truce", L"Opinion", L"Great powers", L"Government", L"Accepted cultures", L"Overseas", L"Military access"};
+	L"Climate", L"Winter severity", L"Monsoon severity", L"Empire", L"Diplomacy", L"Coalition", L"Institutions", L"Dynasty", L"Devastation", L"Local autonomy", L"Fort level", L"Unrest", L"Supply limit", L"States and territories", L"Manpower", L"Trade value", L"Rivals", L"Truce", L"Opinion", L"Great powers", L"Government", L"Accepted cultures", L"Overseas", L"Military access", L"Great projects"};
 static_assert(preview_map_mode_names.size() == unsigned(preview_map_mode::count));
 enum class preview_management_page : unsigned { inspector, government, diplomacy, economy, military, technology, ideas, religion, missions, court, subjects, trade, stability, decisions, estates, count };
 inline constexpr std::array management_page_labels{L"", L"Government", L"Diplomacy", L"Economy", L"Military", L"Technology", L"Ideas", L"Religion", L"Missions", L"Court", L"Subjects", L"Trade", L"Stability", L"Decisions", L"Estates"};
@@ -845,6 +847,36 @@ public:
 	T const* find() const { return static_cast<T const*>(value); }
 	void reset() { if(value) destroy(value); value = nullptr; }
 };
+// Whether a war side (or another short list of countries) holds `who`: a plain loop, cheaper than the library's vectorised
+// search on the few entries these lists have.
+inline bool preview_list_has(std::vector<unsigned> const& list, unsigned who) {
+	for(const unsigned x : list) if(x == who) return true;
+	return false;
+}
+// The provinces `owner` owns in ascending order, below every given limit: what `for(size_t p = 1; p < limit; ++p)
+// if(owners[p] == owner)` visits. The search for the next one is vectorised (std::find over the owners), so a country's
+// few provinces cost far less than a test of every province on the map. It reads the owners as the loop advances, so a
+// body that changes ownership sees what the plain loop would.
+struct preview_owned_range {
+	unsigned const* first;
+	unsigned const* last;
+	unsigned owner;
+	struct iterator {
+		unsigned const* at;
+		preview_owned_range const* range;
+		size_t operator*() const { return size_t(at - range->first); }
+		iterator& operator++() { at = std::find(at + 1, range->last, range->owner); return *this; }
+		bool operator!=(iterator const& other) const { return at != other.at; }
+	};
+	iterator begin() const { return {first == last ? last : std::find(first + 1, last, owner), this}; }
+	iterator end() const { return {last, this}; }
+};
+template<typename... Limits>
+preview_owned_range preview_provinces_of(std::vector<unsigned> const& owners, size_t owner, Limits... limits) {
+	size_t limit = owners.size();
+	((limit = std::min(limit, size_t(limits))), ...);
+	return {owners.data(), owners.data() + limit, unsigned(owner)};
+}
 struct preview_catalog {
 	// common/dynasty_colors through the mod overlay, in load order (the dynasty map mode's palette, FUN_1405b9980).
 	std::vector<std::array<int, 3>> dynasty_colors;
@@ -868,7 +900,9 @@ struct preview_catalog {
 	// common/ages in file order (the order eu4.exe advances through): key, title, can_start (event_documents index and
 	// node; 0: none) and whether it has an absolutism block (which enables absolutism), and the progress towards the next
 	// age (game +0x2428, 0-100).
-	struct age_def { std::string key; std::wstring title; uint32_t document = 0, can_start = 0; bool absolutism = false; };
+	struct age_def { std::string key; std::wstring title; uint32_t document = 0, can_start = 0; bool absolutism = false;
+		std::vector<std::pair<std::string, int64_t>> absolutism_actions; // the absolutism block: action -> change, thousandths
+	};
 	std::vector<age_def> age_defs;
 	double age_progress = 0;
 	// The great powers (eu4_preview_events.hpp preview_rank_great_powers), best first; empty until first ranked.
@@ -924,7 +958,7 @@ struct preview_catalog {
 	// save's imperial_influence) and its active decree (empty: none). Not modelled: the yearly Mandate change and decrees.
 	// Great project definitions (common/great_projects) by key, read as eu4.exe's tier parser FUN_1407d3bd0 does: the
 	// script blocks (province scope, in event_documents[document]; 0: none) and per tier (tier_0 .. tier_3, records of
-	// 0x690 bytes from the definition's +0x2e8) its upgrade_time months (+0x10), cost_to_upgrade factor (+0x48),
+	// 0x690 bytes from the definition's +0x2e8) its upgrade_time in days (+0x10), cost_to_upgrade factor (+0x48),
 	// province_modifiers (+0x80), area_modifier (+0x1f0), region_modifier (+0x360), country_modifiers (+0x4d0),
 	// conditional_modifier entries (+0x640: a trigger and a modifier, added to the country's set while it holds) and
 	// on_upgraded (+0x658).
@@ -932,15 +966,16 @@ struct preview_catalog {
 	struct great_project_def {
 		uint32_t document = 0, can_use = 0, can_upgrade = 0, keep = 0, build_trigger = 0, on_built = 0, on_destroyed = 0;
 		std::string type;              // monument, canal ...
-		double build_cost = 0, build_months = 0;
+		double build_cost = 0, build_days = 0;
 		int starting_tier = 0;
 		std::array<std::vector<std::pair<std::string, double>>, 4> province_modifiers, area_modifiers, region_modifiers, country_modifiers;
 		std::array<std::vector<great_project_conditional>, 4> conditional_modifiers;
-		std::array<double, 4> upgrade_months{}, upgrade_cost{};
+		std::array<double, 4> upgrade_days{}, upgrade_cost{};
 		std::array<uint32_t, 4> on_upgraded{};
 	};
-	// A great project upgrade under way: started by its owner, it raises the tier when its months run out.
-	struct great_project_upgrade { uint16_t province = 0; std::string key; int to_tier = 0; uint16_t months_left = 0; unsigned country = 0; };
+	// A great project upgrade under way (an EU4 construction of kind 1, constructioncommands.cpp): started by its owner on
+	// `start`, it raises the tier on `end`, which the boosts bring forward.
+	struct great_project_upgrade { uint16_t province = 0; std::string key; int to_tier = 0; int start = 0, end = 0; unsigned country = 0; double paid = 0; }; // days from the start date; a boost can move them before it
 	std::vector<great_project_upgrade> great_project_upgrades;
 	std::unordered_map<std::string, great_project_def> great_project_defs;
 	unsigned celestial_emperor = 0;
@@ -1189,7 +1224,7 @@ struct preview_catalog {
 	bool institutions_started = false; // province presence filled from the `history` triggers
 	bool startup_fired = false; // on_startup has fired for every country (the first day)
 	bool history_effects_run = false; // the country histories' effects have run (preview_run_history_effects)
-	std::unordered_map<std::string, bool> states; // area_key + "|" + owner index: the areas that are states
+	std::unordered_map<std::string, bool, preview_fast_hash, std::equal_to<>> states; // area_key + "|" + owner index: the areas that are states
 	// Prosperity (preview_prosperity_month): per state (the same keys), 0..100; 100 is prosperous. prosperity_applied:
 	// per province, whether the prosperity static modifier's terms are applied to it.
 	std::unordered_map<std::string, double> state_prosperity;
@@ -1205,7 +1240,7 @@ struct preview_catalog {
 	// months (years x 12; -1: no expiry), yearly_decay, min (-200), max (200), max_vassal (0: max applies),
 	// max_in_other_direction (the cap of the improver's own half, FUN_140a73ad0).
 	struct opinion_modifier { int opinion = 0, months = -1, min = -200, max = 200, max_vassal = 0, max_in_other_direction = 0; double decay = 0; };
-	std::unordered_map<std::string, opinion_modifier> opinion_modifiers;
+	std::unordered_map<std::string, opinion_modifier, preview_fast_hash, std::equal_to<>> opinion_modifiers;
 	std::unordered_map<std::string, bool> personal_union_groups;
 	// common/cb_types: each type's default months (0: none) and whether only scripts grant it (is_triggered_only).
 	struct cb_type { int months = 0; bool triggered_only = false, valid_for_subject = true;
@@ -1256,7 +1291,7 @@ struct preview_catalog {
 	std::vector<std::pair<int, double>> defender_tiers;
 	// common/professionalism: each shown level's army_professionalism and marker_sprite (the military view's markers).
 	std::vector<std::pair<double, std::string>> professionalism_markers;
-	std::unordered_set<std::string> religion_misguided; // religions with misguided_heretic = yes
+	std::unordered_set<std::string, preview_fast_hash, std::equal_to<>> religion_misguided; // religions with misguided_heretic = yes
 	std::vector<std::string> tech_group_order; // common/technology.txt groups in file order (GFX_tech_group_strip frame = index + 1)
 	std::unordered_set<std::string> primitive_tech_groups; // common/technology.txt groups with is_primitive = yes
 	std::unordered_set<std::string> religion_uses; // "religion:uses_X" for each uses_X = yes in common/religions
@@ -1268,6 +1303,10 @@ struct preview_catalog {
 	// Filled when first asked, under preview_eval_cache_mutex, with places_ready (atomic_ref) set after it. It belongs to
 	// this catalog, so another catalog (the interface's copy, a study's) never rebuilds it under a reader.
 	mutable std::unordered_map<std::string, std::vector<uint16_t>, preview_fast_hash, std::equal_to<>> places;
+	// Filled with it: the province of each EU4 province id (0: none), and for each of preview_trigger_keys whether no scripted
+	// trigger or advisor type has that name.
+	mutable std::vector<uint16_t> province_of_id;
+	mutable std::vector<char> plain_trigger_keys;
 	mutable int places_ready = 0;
 	// Countries each country borders by land (owned provinces adjacent), rebuilt once a day when asked (has_opinion).
 	mutable std::vector<std::vector<unsigned>> border_countries;
@@ -1408,6 +1447,30 @@ struct preview_catalog {
 		struct participant { unsigned country = 0; std::array<double, 21> losses{}; };
 		std::vector<participant> participants; };
 	std::vector<war> wars;
+	// The history wars' files (history/wars): by the war's name, the first day of its first add_attacker / add_defender
+	// (calendar days) and its war_goal's casus_belli and type, for the war overview of the wars running at the start.
+	struct history_war { int start_days = 0; std::string casus_belli, war_goal; };
+	std::unordered_map<std::wstring, history_war> history_wars;
+	// common/parliament_issues (eu4_preview_parliament.hpp): blocks in event_documents[document], 0 when absent;
+	// backing_percentage -1 and the durations 0 take the NDiplomacy defaults. Each issue's `modifier` is registered as
+	// the named modifier parliament_issue_<key>.
+	struct parliament_issue { std::string key; uint32_t document = 0, allow = 0, chance = 0, effect = 0, ai_will_do = 0; int category = 0, backing_percentage = -1, effect_duration = 0, debate_duration = 0; std::wstring title; };
+	std::vector<parliament_issue> parliament_issues;
+	// common/parliament_bribes: each bribe's trigger, effect and chance blocks (event_documents[document]); a later
+	// file's bribe of the same key replaces the earlier one.
+	struct parliament_bribe { std::string key; uint32_t document = 0, trigger = 0, effect = 0, chance = 0, ai_will_do = 0; std::wstring name; };
+	std::vector<parliament_bribe> parliament_bribes;
+	// common/scripted_functions: the hard-coded checks made scriptable (can_add_seat_in_parliament, can_increase_stability,
+	// ...). Each is a list of conditions (potential, allow, tooltip) in event_documents[document]; a later file's
+	// function of the same name replaces the earlier one (mods).
+	struct scripted_function_condition { uint32_t potential = 0, allow = 0; std::string tooltip; };
+	struct scripted_function { uint32_t document = 0; std::vector<scripted_function_condition> conditions; };
+	std::unordered_map<std::string, scripted_function> scripted_functions;
+	// A country's parliament: the issues on offer, the debated issue (its start day and each seat's backing), the issue
+	// last enacted and the last debate's result (1 won, -1 lost, 0 none).
+	struct parliament_state { std::vector<std::string> offered; std::string issue; int debate_start = 0; std::vector<std::pair<uint16_t, bool>> backing; std::string enacted; int enacted_until = 0; int last_result = 0; int reset_until = 0;
+		std::vector<int> bribes; /* per backing entry: its parliament_bribes index, -1 none (FUN_140965100) */ };
+	std::map<unsigned, parliament_state> parliaments;
 	preview_military_sim_rules sim_rules; // resolved from the defines at the import
 	// Provinces ceded by event effects (cede_province), applied after the day's events (the window redraws the owners).
 	std::vector<std::pair<uint16_t, unsigned>> pending_cessions;
@@ -1509,7 +1572,8 @@ struct preview_catalog {
 	std::vector<battle> battles;
 	// A siege: the besieging side's owner, days in the current phase, the accumulated status bonus and breaches, and the
 	// garrison (men).
-	struct siege { uint16_t province = 0; unsigned besieger = 0; unsigned days = 0, phases = 0; int bonus = 0, breaches = 0; double garrison = 0; bool assaulting = false; int last_roll = 0; int started = 0; bool stormed = false; };
+	struct siege { uint16_t province = 0; unsigned besieger = 0; unsigned days = 0, phases = 0; int bonus = 0, breaches = 0; double garrison = 0; bool assaulting = false; int last_roll = 0; int started = 0; bool stormed = false;
+		int garrison_morale = 0; int assault_day = -1; int attacker_die = 0, defender_die = 0; }; // morale in thousandths (siege +0x50); assault phase day (+0x38) and dice (sides +0x18)
 	std::vector<siege> sieges;
 	// A colony in progress (eu4_preview_colonies.hpp): its colonist travels, then settlers grow (thousandths; complete
 	// at 1,000 settlers).
@@ -1523,7 +1587,7 @@ struct preview_catalog {
 	glm::vec2 map_size{}; // map texels, set by the daily simulation (the AI's border distances outside it)
 	// Discovery spread (eu4.exe province +0x5a8 / +0x5c0): per province, the day each technology group and each religion
 	// first discovered it (preview_discovery_month).
-	std::vector<std::unordered_map<std::string, int>> discovery_group_day, discovery_religion_day;
+	std::vector<std::unordered_map<std::string, int, preview_fast_hash, std::equal_to<>>> discovery_group_day, discovery_religion_day; // only looked up, never iterated
 	// Colonial nations (eu4_preview_colonies.hpp): the dormant country slots C00.. (MAX_COLONIAL_NATIONS) they are made
 	// in, and what a new one starts with: the republic's basic reform, crown_colony_government and rank 1's modifiers,
 	// and the colonial_ideas national ideas.
@@ -1665,6 +1729,9 @@ struct preview_catalog {
 	}
 	std::vector<int64_t> development{0};
 	std::vector<preview_site> sites;
+	// Ports of coastal provinces nobody owns at the start (no port model drawn): (source id, normalized position), so
+	// a colony's fleets still dock at its port.
+	std::vector<std::pair<unsigned, glm::vec2>> unowned_ports;
 	std::vector<preview_ground_object> ground_objects;
 	std::vector<preview_model> models;
 	std::vector<preview_foliage> foliage;
@@ -1776,7 +1843,7 @@ inline void preview_log_province(preview_catalog& catalog, std::string const& ty
 inline void preview_drop_stale_states(preview_catalog& catalog, unsigned country) {
 	if(!country || catalog.states.empty()) return;
 	std::unordered_set<std::string_view> owned;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size()))
 		if(catalog.owners[p] == country) owned.insert(catalog.province_profiles[p].area_key);
 	const std::string suffix = "|" + std::to_string(country);
 	std::erase_if(catalog.states, [&](auto const& entry) {
@@ -1792,7 +1859,15 @@ inline double preview_effective_autonomy(preview_catalog const& catalog, size_t 
 	auto const& profile = catalog.province_profiles[p];
 	double autonomy = profile.local_autonomy;
 	const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
-	if(owner && !catalog.states.empty() && !profile.area_key.empty() && !catalog.states.contains(profile.area_key + "|" + std::to_string(owner))) {
+	const auto is_state = [&] { // the key "area|owner", built in a buffer each thread keeps
+		thread_local std::string key;
+		char number[12];
+		key.assign(profile.area_key);
+		key += '|';
+		key.append(number, std::to_chars(number, number + sizeof(number), owner).ptr);
+		return catalog.states.contains(key);
+	};
+	if(owner && !catalog.states.empty() && !profile.area_key.empty() && !is_state()) {
 		const bool core = std::find(profile.core_countries.begin(), profile.core_countries.end(), owner) != profile.core_countries.end();
 		autonomy = std::max(autonomy, core ? catalog.territory_core_min_autonomy : catalog.territory_non_core_min_autonomy);
 	}

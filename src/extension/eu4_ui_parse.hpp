@@ -204,8 +204,9 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		widget.smooth_list = type == "smoothlistboxtype";
 		widget.slider_on_edge = read("mercator_slider_on_edge") == "yes";
 		widget.slider_always = read("mercator_slider_always") == "yes";
-		widget.repeat_across = read("mercator_repeat_across") == "yes" || read("mercator_repeat_across") == "left";
+		widget.repeat_across = read("mercator_repeat_across") == "yes" || read("mercator_repeat_across") == "left" || read("mercator_repeat_across") == "right";
 		widget.repeat_from_left = read("mercator_repeat_across") == "left";
+		widget.repeat_from_right = read("mercator_repeat_across") == "right"; // OverlappingElementsBoxType format = right
 		widget.shield = read("mercator_shield");
 		const auto flow = preview_ui_fold(read("mercator_flow"));
 		widget.flow = flow == "left" ? 1 : flow == "right" ? 2 : flow == "down" ? 3 : 0;
@@ -230,7 +231,7 @@ inline preview_ui_document parse_preview_ui(mercator::eu4::script::Document cons
 		// view_edicts_button "View Edicts" have no format and are drawn centred).
 		if(alignment.empty() && widget.kind == preview_widget_kind::button) widget.alignment = ui::alignment::centered;
 		const auto clipping = preview_ui_fold(read("clipping"));
-		widget.clip_children = widget.kind == preview_widget_kind::list || clipping == "yes" || clipping == "1";
+		widget.clip_children = (widget.kind == preview_widget_kind::list && clipping != "no") || clipping == "yes" || clipping == "1";
 		mapped[i] = uint32_t(layout.widgets.size());
 		layout.widgets.push_back(std::move(widget));
 	}

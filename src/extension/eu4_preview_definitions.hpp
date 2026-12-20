@@ -1,4 +1,5 @@
 #pragma once
+#include "eu4_modifier_order.hpp"
 #include <unordered_set>
 #include "mercator/eu4/data_files.hpp"
 #include "eu4_preview_defines.hpp"
@@ -1161,6 +1162,9 @@ inline void read_preview_estates(mercator::eu4::script::Document const& doc, std
 // Whether EU4 shows a modifier as a percentage. The installed definitions do not say; this follows
 // the convention that whole-number values and the yearly/monthly accumulators are flat amounts.
 inline bool preview_modifier_is_percent(std::string_view key, double value) {
+	// eu4.exe's own flag where the modifier is one of its registered ones (eu4_modifier_flags); the rules below are the
+	// fallback for modifiers made at load (estate influence and loyalty, ...).
+	if(const auto flags = eu4_modifier_flags_of(key)) return (*flags & eu4_modifier_percent) != 0;
 	static constexpr std::string_view flat[]{"navy_tradition", "army_tradition", "prestige", "legitimacy", "devotion",
 		"horde_unity", "republican_tradition", "meritocracy", "inflation_reduction", "papal_influence", "max_absolutism",
 		"land_morale", "naval_morale", "military_tactics", "supply_limit", "maneuver_value", "infantry_fire", "infantry_shock",
@@ -1168,6 +1172,15 @@ inline bool preview_modifier_is_percent(std::string_view key, double value) {
 	if(key.starts_with("yearly_") || key.starts_with("monthly_")) return false;
 	if(std::ranges::find(flat, key) != std::end(flat)) return key == "land_morale" || key == "naval_morale" ? std::abs(value) < 1 : false;
 	return value != std::floor(value);
+}
+// The colour code FUN_1408e6c70 opens a value with: yellow at zero or for neutral modifiers; otherwise green when the
+// value is on the modifier's good side (eu4_modifier_good: above zero), red when not. Modifiers eu4.exe makes at load
+// count as good when positive.
+inline char const* preview_modifier_colour(std::string_view key, double value) {
+	const auto flags = eu4_modifier_flags_of(key);
+	if(value == 0 || (flags && (*flags & eu4_modifier_neutral))) return "\u00a7Y";
+	const bool good_positive = !flags || (*flags & eu4_modifier_good);
+	return (value > 0) == good_positive ? "\u00a7G" : "\u00a7R";
 }
 // "+10%", "-1", "+0.25": sign always shown, two decimals at most.
 inline std::string preview_modifier_value_text(std::string_view key, double value) {
@@ -1210,12 +1223,61 @@ inline void preview_sort_modifiers(preview_modifier_list& modifiers, std::unorde
 		return x->second < y->second;
 	});
 }
-// EU4's tradition and ambition figures: one decimal for percentages ("+20.0%"), two otherwise ("+1.00").
+// A modifier's value as eu4.exe writes it (FUN_1408e6c70). The value is held in thousandths and its digits are cut,
+// not rounded, except where eu4.exe first adds +-5 (two-decimal values). '+' only above zero.
+//  - No value: has_banners, has_carolean and the local_has_<unit> modifiers (indexes 0x104-0x105, 0x1d0-0x1d1 and the
+//    0x226 / 0x277 bitmask sets).
+//  - yearly_innovativeness: three decimals below 1, else two. global/local_autonomy: two decimals, three when the
+//    thousandths digit is set. army/navy_tradition: two decimals (rounded). tax_income / global_tax_income: two
+//    decimals (rounded) and the ducat sign. local/global_manpower: x 1000 as a whole number (men). local/global_sailors
+//    and the whole-number set below: whole numbers. liberty_desire and reduced_liberty_desire(_on_same/other_continent):
+//    one decimal and '%'. monthly_piety, yearly_patriarch_authority, monthly_piety_accelerator: x 100, one decimal.
+//  - Otherwise percentages (flag 0x01) x 100 with one decimal and '%', the rest two decimals (rounded).
 inline std::string preview_tradition_value_text(std::string_view key, double value) {
-	const bool percent = preview_modifier_is_percent(key, value);
-	char buffer[32];
-	std::snprintf(buffer, sizeof buffer, percent ? "%+.1f%%" : "%+.2f", percent ? value * 100 : value);
-	return buffer;
+	static constexpr std::array<std::string_view, 16> no_value{"has_banners", "local_has_banners", "has_carolean", "local_has_carolean",
+		"local_has_tercio", "local_has_musketeers", "local_has_samurai", "local_has_geobukseon", "local_has_man_of_war", "local_has_galleon",
+		"local_has_galleass", "local_has_caravel", "local_has_voc_indiamen", "local_has_streltsy", "local_has_qizilbash", "local_has_mamluks"};
+	if(std::ranges::find(no_value, key) != no_value.end()) return {};
+	// FUN_1408e6c70 writes these modifiers as whole numbers (value x 1000 / 1000, truncated), e.g. a reform's
+	// governing_capacity "+50". Their indexes are picked by bitmasks there; the names are from the modifier table.
+	static constexpr std::array<std::string_view, 38> whole{"fort_level", "advisor_pool", "free_leader_pool", "diplomatic_upkeep",
+		"years_of_nationalism", "local_years_of_nationalism", "num_accepted_cultures", "allowed_num_of_buildings",
+		"allowed_num_of_manufactories", "country_admin_power", "country_diplomatic_power", "country_military_power",
+		"artillery_levels_available_vs_fort", "possible_policy", "free_policy", "possible_adm_policy", "possible_dip_policy",
+		"possible_mil_policy", "free_adm_policy", "free_dip_policy", "free_mil_policy", "global_allowed_num_of_buildings",
+		"relation_with_heretics", "governing_capacity", "local_governing_cost_increase", "state_governing_cost_increase",
+		"relation_with_heathens", "relation_with_same_religion", "relation_with_same_culture", "relation_with_same_culture_group",
+		"relation_with_accepted_culture", "relation_with_other_culture", "national_focus_years", "reasons_to_elect",
+		"reverse_relation_with_same_religion", "global_allowed_num_of_manufactories", "reverse_relation_with_heretic_religion",
+		"reverse_relation_with_heathen_religion"};
+	const long long v = std::llround(value * 1000.0);
+	const std::string sign = v > 0 ? "+" : "";
+	// t thousandths with `decimals` digits after the point, cut.
+	const auto fixed = [](long long t, int decimals) {
+		std::string out = t < 0 ? "-" : "";
+		const long long a = t < 0 ? -t : t;
+		out += std::to_string(a / 1000);
+		if(decimals > 0) {
+			char frac[8];
+			std::snprintf(frac, sizeof frac, "%03lld", a % 1000);
+			out += '.';
+			out.append(frac, size_t(decimals));
+		}
+		return out;
+	};
+	const auto rounded = [](long long t) { return t > 0 ? t + 5 : t < 0 ? t - 5 : t; };
+	if(key == "yearly_innovativeness") return sign + fixed(v, (v < 0 ? -v : v) < 1000 ? 3 : 2);
+	if(key == "global_autonomy" || key == "local_autonomy") return sign + fixed(v, v % 10 != 0 ? 3 : 2);
+	if(key == "army_tradition" || key == "navy_tradition") return sign + fixed(rounded(v), 2);
+	if(key == "tax_income" || key == "global_tax_income") return sign + fixed(rounded(v), 2) + "\xc2\xa4"; // U+00A4, drawn as the ducat icon
+	if(key == "local_manpower" || key == "global_manpower") return sign + std::to_string(v);
+	if(key == "local_sailors" || key == "global_sailors" || std::ranges::find(whole, key) != whole.end()) return sign + std::to_string(v / 1000);
+	if(key == "liberty_desire" || key == "reduced_liberty_desire" || key == "reduced_liberty_desire_on_same_continent" ||
+			key == "reduced_liberty_desire_on_other_continent")
+		return sign + fixed(v, 1) + "%";
+	if(key == "monthly_piety" || key == "yearly_patriarch_authority" || key == "monthly_piety_accelerator") return sign + fixed(v * 100, 1);
+	if(preview_modifier_is_percent(key, value)) return sign + fixed(v * 100, 1) + "%";
+	return sign + fixed(rounded(v), 2);
 }
 
 // Localisation keys EU4 uses for a modifier's display name, most specific first.

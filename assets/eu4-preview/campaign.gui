@@ -460,6 +460,58 @@ guiTypes = {
 				format = "center"
 			}
 		}
+		# The player's wars (menubar.gui WarOverviewButtonWindow at (-840, -65) from the lower right, 300 x 40; its
+		# WarOverviewButtonList at x -20, format right; each waroverview_shieldItem 60 x 40: the enemy leader's shield
+		# GFX_shield_medium at (-1, -14) under GFX_button_war_overview at (-3, -15), the war score "progress" (-3, 38) in vic_18,
+		# the war_enthusiasm_icon at (40, 20)).
+		containerWindowType = {
+			name = "war_overview_buttons"
+			position = { x = -860 y = -80 }
+			size = { x = 300 y = 82 }
+			orientation = "LOWER_RIGHT"
+			mercator_style = "floating"
+			listBoxType = {
+				name = "war_overview_button_list"
+				position = { x = 0 y = 0 }
+				size = { x = 300 y = 82 }
+				mercator_repeat = "war_icons"
+				mercator_repeat_across = "right"
+				containerWindowType = {
+					name = "waroverview_shieldItem"
+					position = { x = 0 y = 0 }
+					size = { x = 60 y = 82 } # EU4's 60 x 40 from 15 px lower; the art reaches 15 above and 26 below it
+					iconType = {
+						name = "waroverview_icon"
+						position = { x = -1 y = 1 }
+						size = { x = 64 y = 64 }
+						mercator_country_binding = "row_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_medium"
+					}
+					guiButtonType = {
+						name = "button_war_overview_item"
+						position = { x = -3 y = 0 }
+						quadTextureSprite = "GFX_button_war_overview"
+						mercator_action = "war_icon"
+						mercator_argument = "row"
+						mercator_tooltip = "{row_tip}"
+					}
+					instantTextBoxType = {
+						name = "progress"
+						position = { x = -3 y = 53 }
+						size = { x = 64 y = 24 }
+						font = "vic_18"
+						format = "center"
+						mercator_binding = "row_progress"
+					}
+					iconType = {
+						name = "war_enthusiasm_icon"
+						position = { x = 40 y = 35 }
+						mercator_sprite_binding = "row_enthusiasm"
+					}
+				}
+			}
+		}
 		# Ledger button and window (installed minimappanel.gui and ledger.gui geometry).
 		containerWindowType = {
 			name = "ledger"
@@ -1903,24 +1955,45 @@ guiTypes = {
 				}
 			}
 			# EU4's reform view (interface/countryreformview.gui gov_view_reform_select) in place of the government page while
-			# it is open: its positions, moved so its background (at -28, 185 in the view, the view at 20, 40) sits at (-16, 108)
-			# in this window, below the window's title (EU4's placement relative to the country window is not confirmed). Each level is an entry like gov_view_reform_level_entry: banner, icon grid, name and effect.
+			# it is open. x: EU4's offsets (shown at 20 in the government view, its background at -28, that view's background at
+			# -7) put the reform background 1 px left of the government background, centred on it (571 vs 576 px; the owner
+			# saw it off-centre at -16). y: 88, up to the Government banner so nothing of the page shows above it (owner request;
+			# not confirmed). Each level is an entry like gov_view_reform_level_entry: banner, icon grid, name and effect.
 			containerWindowType = {
 				name = "reform_list_window"
-				position = { x = -16 y = 108 }
+				position = { x = -1 y = 88 }
 				size = { x = 540 y = 500 }
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					size = { x = 540 y = 652 }
+				}
+				if_resolution = {
+					min_height = 1048
+					size = { x = 540 y = 832 }
+				}
 				mercator_when = "page_government&reform_list_shown"
 				iconType = {
 					name = "reform_domesticpanel_overlay"
 					position = { x = 0 y = 0 }
 					spriteType = "GFX_reform_government_bg"
+					# countryreformview.gui: _large at 868-1047 tall, _huge from 1048.
+					if_resolution = {
+						min_height = 868
+						max_height = 1047
+						spriteType = "GFX_reform_government_bg_large"
+					}
+					if_resolution = {
+						min_height = 1048
+						spriteType = "GFX_reform_government_bg_huge"
+					}
 				}
 				iconType = {
 					name = "government_type_icon"
-					position = { x = 22 y = 43 }
-					size = { x = 40 y = 40 }
+					position = { x = 22 y = 43 } # countryreformview.gui (-6, 228) less the background's (-28, 185)
 					spriteType = "GFX_government_type_icon_big"
-					mercator_style = "contain"
+					scale = 0.8
+					mercator_frame_binding = "nation_government_frame"
 				}
 				instantTextBoxType = {
 					name = "government_type"
@@ -1928,7 +2001,7 @@ guiTypes = {
 					size = { x = 400 y = 32 }
 					font = "vic_29"
 					format = "left"
-					mercator_binding = "nation_government"
+					mercator_binding = "nation_government_name" # FUN_141057ba0 sets it from FUN_140317a60, the rank name
 				}
 				instantTextBoxType = {
 					name = "reform_upgrades_available"
@@ -1945,6 +2018,16 @@ guiTypes = {
 					font = "vic_18"
 					format = "right"
 					mercator_binding = "reform_view_next"
+				}
+				# countryreformview.gui expand_administration_button (462, 223): the top-right button, which opens the parliament
+				# window for a country with one (owner screenshot of England); its art and EU4's rule for it are not traced.
+				guiButtonType = {
+					name = "parliament_button"
+					position = { x = 490 y = 38 }
+					quadTextureSprite = "GFX_government_boost_states"
+					mercator_action = "parliament_open"
+					mercator_when = "nation_has_parliament"
+					mercator_tooltip = "{pw_title}"
 				}
 				iconType = {
 					name = "reform_progress"
@@ -1971,17 +2054,29 @@ guiTypes = {
 					name = "reform_level_list"
 					position = { x = 23 y = 140 }
 					size = { x = 507 y = 306 }
+					if_resolution = {
+						min_height = 868
+						max_height = 1047
+						size = { x = 507 y = 458 }
+					}
+					if_resolution = {
+						min_height = 1048
+						size = { x = 507 y = 638 }
+					}
+					scrollbartype = "standardlistbox_slider"
 					mercator_repeat = "reform_view"
 					clipping = "yes"
+					# countryreformview.gui gov_view_reform_level_entry_1-4 (110, 180, 260, 340 tall for 1-4 rows of reforms, the row
+					# height set per tier by row_height): the title banner, the reforms 4 to a row (reform_level_N lists at 2, 23 + 80 (N-1),
+					# cells of 62 with the icon 10 down), and the selected reform's name with its modifier grid, or the tier's state text.
 					containerWindowType = {
 						name = "reform_level_entry"
 						position = { x = 0 y = 0 }
-						size = { x = 490 y = 156 }
+						size = { x = 490 y = 110 }
 						iconType = {
 							name = "reform_level_title_banner"
 							position = { x = -10 y = -4 }
 							spriteType = "GFX_government_reform_banner"
-							mercator_tooltip = "{row_tooltip}"
 						}
 						instantTextBoxType = {
 							name = "reform_level_title"
@@ -1991,196 +2086,415 @@ guiTypes = {
 							format = "left"
 							mercator_binding = "row_label"
 						}
-						iconType = {
-							name = "reform_taken_icon_1"
-							position = { x = 2 y = 28 }
-							size = { x = 57 y = 57 }
-							mercator_sprite_binding = "row_icon_1"
-							mercator_style = "contain"
-							mercator_when = "row_icon_1_taken"
-							mercator_tooltip = "{row_icon_1_tooltip}"
-						}
 						guiButtonType = {
 							name = "reform_icon_1"
-							position = { x = 2 y = 28 }
+							position = { x = 2 y = 33 }
 							size = { x = 57 y = 57 }
 							mercator_sprite_binding = "row_icon_1"
 							mercator_style = "contain"
-							mercator_when = "row_icon_1_option"
+							mercator_when = "row_icon_1_shown"
 							mercator_enabled_when = "row_icon_1_enabled"
 							mercator_action = "reform_choose"
 							mercator_argument = "1"
 							mercator_tooltip = "{row_icon_1_tooltip}"
 						}
 						iconType = {
-							name = "reform_taken_icon_2"
-							position = { x = 62 y = 28 }
-							size = { x = 57 y = 57 }
-							mercator_sprite_binding = "row_icon_2"
-							mercator_style = "contain"
-							mercator_when = "row_icon_2_taken"
-							mercator_tooltip = "{row_icon_2_tooltip}"
+							name = "reform_selected_frame_1"
+							position = { x = 2 y = 33 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_1_taken"
 						}
 						guiButtonType = {
 							name = "reform_icon_2"
-							position = { x = 62 y = 28 }
+							position = { x = 64 y = 33 }
 							size = { x = 57 y = 57 }
 							mercator_sprite_binding = "row_icon_2"
 							mercator_style = "contain"
-							mercator_when = "row_icon_2_option"
+							mercator_when = "row_icon_2_shown"
 							mercator_enabled_when = "row_icon_2_enabled"
 							mercator_action = "reform_choose"
 							mercator_argument = "2"
 							mercator_tooltip = "{row_icon_2_tooltip}"
 						}
 						iconType = {
-							name = "reform_taken_icon_3"
-							position = { x = 122 y = 28 }
-							size = { x = 57 y = 57 }
-							mercator_sprite_binding = "row_icon_3"
-							mercator_style = "contain"
-							mercator_when = "row_icon_3_taken"
-							mercator_tooltip = "{row_icon_3_tooltip}"
+							name = "reform_selected_frame_2"
+							position = { x = 64 y = 33 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_2_taken"
 						}
 						guiButtonType = {
 							name = "reform_icon_3"
-							position = { x = 122 y = 28 }
+							position = { x = 126 y = 33 }
 							size = { x = 57 y = 57 }
 							mercator_sprite_binding = "row_icon_3"
 							mercator_style = "contain"
-							mercator_when = "row_icon_3_option"
+							mercator_when = "row_icon_3_shown"
 							mercator_enabled_when = "row_icon_3_enabled"
 							mercator_action = "reform_choose"
 							mercator_argument = "3"
 							mercator_tooltip = "{row_icon_3_tooltip}"
 						}
 						iconType = {
-							name = "reform_taken_icon_4"
-							position = { x = 182 y = 28 }
-							size = { x = 57 y = 57 }
-							mercator_sprite_binding = "row_icon_4"
-							mercator_style = "contain"
-							mercator_when = "row_icon_4_taken"
-							mercator_tooltip = "{row_icon_4_tooltip}"
+							name = "reform_selected_frame_3"
+							position = { x = 126 y = 33 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_3_taken"
 						}
 						guiButtonType = {
 							name = "reform_icon_4"
-							position = { x = 182 y = 28 }
+							position = { x = 188 y = 33 }
 							size = { x = 57 y = 57 }
 							mercator_sprite_binding = "row_icon_4"
 							mercator_style = "contain"
-							mercator_when = "row_icon_4_option"
+							mercator_when = "row_icon_4_shown"
 							mercator_enabled_when = "row_icon_4_enabled"
 							mercator_action = "reform_choose"
 							mercator_argument = "4"
 							mercator_tooltip = "{row_icon_4_tooltip}"
 						}
 						iconType = {
-							name = "reform_taken_icon_5"
-							position = { x = 2 y = 90 }
-							size = { x = 57 y = 57 }
-							mercator_sprite_binding = "row_icon_5"
-							mercator_style = "contain"
-							mercator_when = "row_icon_5_taken"
-							mercator_tooltip = "{row_icon_5_tooltip}"
+							name = "reform_selected_frame_4"
+							position = { x = 188 y = 33 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_4_taken"
 						}
 						guiButtonType = {
 							name = "reform_icon_5"
-							position = { x = 2 y = 90 }
+							position = { x = 2 y = 113 }
 							size = { x = 57 y = 57 }
 							mercator_sprite_binding = "row_icon_5"
 							mercator_style = "contain"
-							mercator_when = "row_icon_5_option"
+							mercator_when = "row_icon_5_shown"
 							mercator_enabled_when = "row_icon_5_enabled"
 							mercator_action = "reform_choose"
 							mercator_argument = "5"
 							mercator_tooltip = "{row_icon_5_tooltip}"
 						}
 						iconType = {
-							name = "reform_taken_icon_6"
-							position = { x = 62 y = 90 }
-							size = { x = 57 y = 57 }
-							mercator_sprite_binding = "row_icon_6"
-							mercator_style = "contain"
-							mercator_when = "row_icon_6_taken"
-							mercator_tooltip = "{row_icon_6_tooltip}"
+							name = "reform_selected_frame_5"
+							position = { x = 2 y = 113 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_5_taken"
 						}
 						guiButtonType = {
 							name = "reform_icon_6"
-							position = { x = 62 y = 90 }
+							position = { x = 64 y = 113 }
 							size = { x = 57 y = 57 }
 							mercator_sprite_binding = "row_icon_6"
 							mercator_style = "contain"
-							mercator_when = "row_icon_6_option"
+							mercator_when = "row_icon_6_shown"
 							mercator_enabled_when = "row_icon_6_enabled"
 							mercator_action = "reform_choose"
 							mercator_argument = "6"
 							mercator_tooltip = "{row_icon_6_tooltip}"
 						}
 						iconType = {
-							name = "reform_taken_icon_7"
-							position = { x = 122 y = 90 }
-							size = { x = 57 y = 57 }
-							mercator_sprite_binding = "row_icon_7"
-							mercator_style = "contain"
-							mercator_when = "row_icon_7_taken"
-							mercator_tooltip = "{row_icon_7_tooltip}"
+							name = "reform_selected_frame_6"
+							position = { x = 64 y = 113 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_6_taken"
 						}
 						guiButtonType = {
 							name = "reform_icon_7"
-							position = { x = 122 y = 90 }
+							position = { x = 126 y = 113 }
 							size = { x = 57 y = 57 }
 							mercator_sprite_binding = "row_icon_7"
 							mercator_style = "contain"
-							mercator_when = "row_icon_7_option"
+							mercator_when = "row_icon_7_shown"
 							mercator_enabled_when = "row_icon_7_enabled"
 							mercator_action = "reform_choose"
 							mercator_argument = "7"
 							mercator_tooltip = "{row_icon_7_tooltip}"
 						}
 						iconType = {
-							name = "reform_taken_icon_8"
-							position = { x = 182 y = 90 }
-							size = { x = 57 y = 57 }
-							mercator_sprite_binding = "row_icon_8"
-							mercator_style = "contain"
-							mercator_when = "row_icon_8_taken"
-							mercator_tooltip = "{row_icon_8_tooltip}"
+							name = "reform_selected_frame_7"
+							position = { x = 126 y = 113 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_7_taken"
 						}
 						guiButtonType = {
 							name = "reform_icon_8"
-							position = { x = 182 y = 90 }
+							position = { x = 188 y = 113 }
 							size = { x = 57 y = 57 }
 							mercator_sprite_binding = "row_icon_8"
 							mercator_style = "contain"
-							mercator_when = "row_icon_8_option"
+							mercator_when = "row_icon_8_shown"
 							mercator_enabled_when = "row_icon_8_enabled"
 							mercator_action = "reform_choose"
 							mercator_argument = "8"
 							mercator_tooltip = "{row_icon_8_tooltip}"
 						}
+						iconType = {
+							name = "reform_selected_frame_8"
+							position = { x = 188 y = 113 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_8_taken"
+						}
+						guiButtonType = {
+							name = "reform_icon_9"
+							position = { x = 2 y = 193 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_9"
+							mercator_style = "contain"
+							mercator_when = "row_icon_9_shown"
+							mercator_enabled_when = "row_icon_9_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "9"
+							mercator_tooltip = "{row_icon_9_tooltip}"
+						}
+						iconType = {
+							name = "reform_selected_frame_9"
+							position = { x = 2 y = 193 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_9_taken"
+						}
+						guiButtonType = {
+							name = "reform_icon_10"
+							position = { x = 64 y = 193 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_10"
+							mercator_style = "contain"
+							mercator_when = "row_icon_10_shown"
+							mercator_enabled_when = "row_icon_10_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "10"
+							mercator_tooltip = "{row_icon_10_tooltip}"
+						}
+						iconType = {
+							name = "reform_selected_frame_10"
+							position = { x = 64 y = 193 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_10_taken"
+						}
+						guiButtonType = {
+							name = "reform_icon_11"
+							position = { x = 126 y = 193 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_11"
+							mercator_style = "contain"
+							mercator_when = "row_icon_11_shown"
+							mercator_enabled_when = "row_icon_11_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "11"
+							mercator_tooltip = "{row_icon_11_tooltip}"
+						}
+						iconType = {
+							name = "reform_selected_frame_11"
+							position = { x = 126 y = 193 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_11_taken"
+						}
+						guiButtonType = {
+							name = "reform_icon_12"
+							position = { x = 188 y = 193 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_12"
+							mercator_style = "contain"
+							mercator_when = "row_icon_12_shown"
+							mercator_enabled_when = "row_icon_12_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "12"
+							mercator_tooltip = "{row_icon_12_tooltip}"
+						}
+						iconType = {
+							name = "reform_selected_frame_12"
+							position = { x = 188 y = 193 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_12_taken"
+						}
+						guiButtonType = {
+							name = "reform_icon_13"
+							position = { x = 2 y = 273 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_13"
+							mercator_style = "contain"
+							mercator_when = "row_icon_13_shown"
+							mercator_enabled_when = "row_icon_13_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "13"
+							mercator_tooltip = "{row_icon_13_tooltip}"
+						}
+						iconType = {
+							name = "reform_selected_frame_13"
+							position = { x = 2 y = 273 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_13_taken"
+						}
+						guiButtonType = {
+							name = "reform_icon_14"
+							position = { x = 64 y = 273 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_14"
+							mercator_style = "contain"
+							mercator_when = "row_icon_14_shown"
+							mercator_enabled_when = "row_icon_14_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "14"
+							mercator_tooltip = "{row_icon_14_tooltip}"
+						}
+						iconType = {
+							name = "reform_selected_frame_14"
+							position = { x = 64 y = 273 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_14_taken"
+						}
+						guiButtonType = {
+							name = "reform_icon_15"
+							position = { x = 126 y = 273 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_15"
+							mercator_style = "contain"
+							mercator_when = "row_icon_15_shown"
+							mercator_enabled_when = "row_icon_15_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "15"
+							mercator_tooltip = "{row_icon_15_tooltip}"
+						}
+						iconType = {
+							name = "reform_selected_frame_15"
+							position = { x = 126 y = 273 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_15_taken"
+						}
+						guiButtonType = {
+							name = "reform_icon_16"
+							position = { x = 188 y = 273 }
+							size = { x = 57 y = 57 }
+							mercator_sprite_binding = "row_icon_16"
+							mercator_style = "contain"
+							mercator_when = "row_icon_16_shown"
+							mercator_enabled_when = "row_icon_16_enabled"
+							mercator_action = "reform_choose"
+							mercator_argument = "16"
+							mercator_tooltip = "{row_icon_16_tooltip}"
+						}
+						iconType = {
+							name = "reform_selected_frame_16"
+							position = { x = 188 y = 273 }
+							spriteType = "GFX_reform_selected_frame"
+							mercator_when = "row_icon_16_taken"
+						}
 						instantTextBoxType = {
 							name = "selected_reform_title"
-							position = { x = 250 y = 32 }
-							size = { x = 235 y = 22 }
+							position = { x = 270 y = 32 }
+							size = { x = 236 y = 22 }
 							font = "vic_22"
 							format = "left"
 							mercator_binding = "row_value"
 						}
 						instantTextBoxType = {
 							name = "selected_reform_description"
-							position = { x = 251 y = 56 }
-							size = { x = 235 y = 90 }
+							position = { x = 271 y = 56 }
+							size = { x = 236 y = 60 }
 							font = "vic_18"
 							format = "left"
 							mercator_style = "body"
 							mercator_binding = "row_description"
+						}
+						iconType = {
+							name = "modifier_icon_1"
+							position = { x = 265 y = 49 }
+							scale = 0.5
+							mercator_sprite_binding = "row_modifier_1_icon"
+							mercator_when = "row_modifier_1_icon"
+						}
+						instantTextBoxType = {
+							name = "modifier_desc_1"
+							position = { x = 293 y = 53 }
+							size = { x = 64 y = 22 }
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_modifier_1_desc"
+						}
+						iconType = {
+							name = "modifier_icon_2"
+							position = { x = 345 y = 49 }
+							scale = 0.5
+							mercator_sprite_binding = "row_modifier_2_icon"
+							mercator_when = "row_modifier_2_icon"
+						}
+						instantTextBoxType = {
+							name = "modifier_desc_2"
+							position = { x = 373 y = 53 }
+							size = { x = 64 y = 22 }
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_modifier_2_desc"
+						}
+						iconType = {
+							name = "modifier_icon_3"
+							position = { x = 425 y = 49 }
+							scale = 0.5
+							mercator_sprite_binding = "row_modifier_3_icon"
+							mercator_when = "row_modifier_3_icon"
+						}
+						instantTextBoxType = {
+							name = "modifier_desc_3"
+							position = { x = 453 y = 53 }
+							size = { x = 64 y = 22 }
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_modifier_3_desc"
+						}
+						iconType = {
+							name = "modifier_icon_4"
+							position = { x = 265 y = 79 }
+							scale = 0.5
+							mercator_sprite_binding = "row_modifier_4_icon"
+							mercator_when = "row_modifier_4_icon"
+						}
+						instantTextBoxType = {
+							name = "modifier_desc_4"
+							position = { x = 293 y = 83 }
+							size = { x = 64 y = 22 }
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_modifier_4_desc"
+						}
+						iconType = {
+							name = "modifier_icon_5"
+							position = { x = 345 y = 79 }
+							scale = 0.5
+							mercator_sprite_binding = "row_modifier_5_icon"
+							mercator_when = "row_modifier_5_icon"
+						}
+						instantTextBoxType = {
+							name = "modifier_desc_5"
+							position = { x = 373 y = 83 }
+							size = { x = 64 y = 22 }
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_modifier_5_desc"
+						}
+						iconType = {
+							name = "modifier_icon_6"
+							position = { x = 425 y = 79 }
+							scale = 0.5
+							mercator_sprite_binding = "row_modifier_6_icon"
+							mercator_when = "row_modifier_6_icon"
+						}
+						instantTextBoxType = {
+							name = "modifier_desc_6"
+							position = { x = 453 y = 83 }
+							size = { x = 64 y = 22 }
+							font = "vic_18"
+							format = "left"
+							mercator_binding = "row_modifier_6_desc"
 						}
 					}
 				}
 				guiButtonType = {
 					name = "back_button"
 					position = { x = 208 y = 450 }
+					if_resolution = {
+						min_height = 868
+						max_height = 1047
+						position = { x = 208 y = 603 }
+					}
+					if_resolution = {
+						min_height = 1048
+						position = { x = 208 y = 783 }
+					}
 					quadTextureSprite = "button_type_7"
 					buttonText = "Back"
 					buttonFont = "vic_18"
@@ -3391,7 +3705,7 @@ guiTypes = {
 							mercator_frame_binding = "diplomacy_declare_frame"
 							mercator_when = "row_heading&!row_category"
 							mercator_action = "declare_war"
-							mercator_tooltip = "Declare War: start a war with this country. Not in the first 30 days (DAYS_TO_DECLARE_WAR), nor on an ally or a subject. Casus belli, war goals and calls to arms (allies decide by the AI, which is not simulated) are not modelled: only the two countries fight."
+							mercator_tooltip = "{row_label}: at peace, start a war with this country (not in the first 30 days, DAYS_TO_DECLARE_WAR, nor on an ally or a subject); at war, open the peace offer. The Declare War screen (casus belli, calls to arms) is not done yet."
 						}
 						# Its label: centred on the 195 x 27 button, 1 px left of Mercator's centring (measured on 09_diplo_england_actions).
 						instantTextBoxType = {
@@ -18746,6 +19060,1740 @@ guiTypes = {
 				mercator_action = "message_settings_cancel"
 			}
 		}
+		# EU4's DeclareWarDialog (interface/countrydiplomacyview.gui, copied with its if_resolution variants; FUN_140ee6ac0,
+		# FUN_140ee7290 and FUN_140ee78d0 fill it), opened by the diplomacy view's Declare War when a war may be declared. The
+		# casus belli list (war_goals) holds the casus bellis the player has against the target (preview_has_casus_belli, in
+		# common/cb_types order); no_wargoal_banner picks none; the picked one's banner shows frame 2. Description: the picked
+		# casus belli's <key>_desc (nocasusbelli_desc for none). allies / enemies: the two sides preview_war_sides gives,
+		# without their leaders; each side's regiments by kind and in all ("k" for thousands, as the map's counters). Not done:
+		# the aggressive expansion line, the colonial war toggle, favour costs and per-ally call checkboxes (allies who would
+		# join are called), promise-land and the fog-of-war note.
+		containerWindowType = {
+			name = "declare_war_dialog"
+			mercator_style = "floating"
+			mercator_when = "declare_war_shown"
+			backGround=""
+			position = { x = 290 y = 125 } # EU4: (290, -15) in countrydiplomacyview, whose origin is (0, 140) here
+			size = { x=520 y=476 }
+			moveable = 0
+			dontRender = ""
+			horizontalBorder= ""
+			verticalBorder= ""
+			fullScreen = no
+
+			iconType =
+			{
+				name ="Background"
+				if_resolution = {
+					max_height = 867
+					spriteType = "GFX_diplomacy_declare_war_bg"
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					spriteType = "GFX_diplomacy_declare_war_bg_large"
+				}
+				if_resolution = {
+					min_height = 1048
+					spriteType = "GFX_diplomacy_declare_war_bg_huge"
+				}
+				position = { x= -12 y = -15 }
+				Orientation = "UPPER_LEFT"
+			}
+
+			instantTextBoxType = {
+					name = "Title"
+					mercator_binding = "dw_title"
+					position = { x = 117 y = 135 }
+					textureFile = ""
+					font = "vic_22s"
+					borderSize = {x = 0 y = 0}
+					text = ""
+					maxWidth = 316
+					maxHeight = 40
+
+					format = centre
+				}
+
+			instantTextBoxType = {
+				name = "Description"
+				mercator_binding = "dw_description"
+				mercator_valign = "top"
+				position = { x = 45 y = 212 }
+				textureFile = ""
+				font = "vic_18"
+				borderSize = {x = 0 y = 0}
+				text = ""
+				maxWidth = 255
+				if_resolution = {
+					max_height = 867
+					maxHeight = 160
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					maxHeight = 258
+				}
+				if_resolution = {
+					min_height = 1048
+					maxHeight = 346
+				}
+				format = left
+				scrollbartype = "standardtext_slider"
+			}
+
+			windowType = {
+				name = "aggressive_expansion"
+				mercator_when = "dw_ae"
+				backGround=""
+				position = { x=270 y=168 }
+				size = { x=130 y=18 }
+				moveable = 0
+				dontRender = ""
+				horizontalBorder= ""
+				verticalBorder= ""
+				fullScreen = no
+
+				iconType = {
+					name ="aggressive_expansion_icon"
+					spriteType = "GFX_aggresive_exp_icon"
+					position = { x= -30 y = -2 }
+					Orientation = "UPPER_LEFT"
+				}
+
+				instantTextBoxType = {
+						name = "aggressive_expansion_desc"
+						mercator_binding = "dw_ae"
+						position = { x = 5 y = 5 }
+						textureFile = ""
+						font = "vic_18"
+						borderSize = {x = 0 y = 0}
+						text = "AGGRESSIVE!"
+						maxWidth = 275
+						maxHeight = 18
+						format = left
+					}
+			}
+
+			instantTextBoxType = {
+				name = "war_goals_title"
+				mercator_binding = "dw_cbs_title"
+				position = { x = 330 y = 205 }
+				textureFile = ""
+				font = "vic_22"
+				borderSize = {x = 0 y = 0}
+				text = "CASUS_BELLIS"
+				maxWidth = 200
+				maxHeight = 32
+				format = left
+			}
+
+			guiButtonType = {
+				name ="colonial_war_button"
+				mercator_when = "dw_colonial"
+
+				position = { x= 110 y = 174 }
+				quadTextureSprite ="GFX_checkbox_gold_24"
+				tooltip = ""
+				tooltipText =""
+				delayedTooltipText = ""
+				buttonFont = "vic_18"
+				frame = 2
+			}
+
+			instantTextBoxType = {
+				name = "colonial_war_text"
+				mercator_when = "dw_colonial"
+				position = { x = 130 y = 178 }
+				textureFile = ""
+				font = "vic_18"
+				borderSize = {x = 4 y =0}
+				text = "TOGGLE_COLONIAL_WAR"
+				maxWidth = 130
+				maxHeight = 24
+				Orientation = "UPPER_LEFT"
+				fixedsize = yes
+				truncate = yes
+			}
+
+			guiButtonType = {
+				name ="no_wargoal_banner"
+				mercator_frame_binding = "dw_no_cb_frame"
+				mercator_action = "declare_war_cb"
+				mercator_argument = "0"
+				quadTextureSprite = "GFX_wargoal_list_button"
+				if_resolution = {
+					max_height = 867
+					position = { x = 335 y = 358 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 335 y = 445 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 335 y = 535 }
+				}
+				Orientation = "UPPER_LEFT"
+				frame = 1
+			}
+
+			iconType = {
+				name ="no_wargoal_icon"
+				spriteType = "GFX_nocasusbelli"
+				if_resolution = {
+					max_height = 867
+					position = { x = 341 y = 362 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 341 y = 449 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 341 y = 539 }
+				}
+				Orientation = "UPPER_LEFT"
+			}
+
+			instantTextBoxType = {
+				name = "no_wargoal_name"
+				mercator_binding = "dw_no_cb_name"
+				if_resolution = {
+					max_height = 867
+					position = { x = 356 y = 362 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 356 y = 449 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 356 y = 539 }
+				}
+				textureFile = ""
+				font = "vic_18"
+				borderSize = {x = 4 y =0}
+				text = "nocasusbelli"
+				maxWidth = 260
+				maxHeight = 24
+				Orientation = "UPPER_LEFT"
+				fixedsize = yes
+				truncate = yes
+			}
+
+			listboxType = {
+				name = "war_goals"
+				mercator_repeat = "declare_war_cbs"
+				clipping = "yes"
+				containerWindowType = {
+					name = "DeclareWarDialog_wargoalentry"
+					position = { x = 0 y = 0 }
+					size = { x = 185 y = 25 } # 24 + the list's spacing of 1
+					guiButtonType = {
+						name = "banner"
+						position = { x = 0 y = 0 }
+						quadTextureSprite = "GFX_wargoal_list_button"
+						mercator_frame_binding = "row_frame"
+						mercator_action = "declare_war_cb"
+						mercator_argument = "row"
+						mercator_tooltip = "{row_tip}"
+					}
+					iconType = {
+						name = "icon"
+						position = { x = 6 y = 4 } # as no_wargoal_icon on no_wargoal_banner
+						mercator_sprite_binding = "row_icon"
+					}
+					instantTextBoxType = {
+						name = "name"
+						position = { x = 21 y = 4 }
+						size = { x = 160 y = 24 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_name"
+					}
+				}
+				position = { x = 335 y = 235 }
+				backGround=""
+				if_resolution = {
+					max_height = 867
+					size = { x = 185 y = 130 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					size = { x = 185 y = 218 }
+				}
+				if_resolution = {
+					min_height = 1048
+					size = { x = 185 y = 306 }
+				}
+				Orientation = "UPPER_LEFT"
+				horizontal = 0
+				spacing = 1
+				scrollbartype = "standardlistbox_slider"
+				borderSize = {x = 0 y = 0}
+			}
+
+			instantTextBoxType = {
+				name = "allies_title"
+				mercator_binding = "dw_allies_title"
+				if_resolution = {
+					max_height = 867
+					position = { x = 285 y = 388 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 285 y = 476 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 280 y = 568 }
+				}
+				textureFile = ""
+				font = "vic_22"
+				borderSize = {x = 0 y = 0}
+				text = "CALL_ALLIES"
+				maxWidth = 256
+				maxHeight = 32
+				format = center
+			}
+
+			listboxType = {
+				name ="allies"
+				mercator_repeat = "declare_war_allies" # EU4: the list at x 331, its rows' flags at -33; here the list starts 33 px left
+				clipping = "no" # the rows' flags sit left of the list, as in EU4
+				containerWindowType = {
+					name = "DeclareWarDialog_allyentry"
+					position = { x = 0 y = 0 }
+					size = { x = 230 y = 22 } # 21 + the list's spacing of 1
+					iconType = {
+						name = "country_flag"
+						position = { x = 0 y = 0 }
+						size = { x = 21 y = 15 }
+						mercator_country_binding = "row_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_flag_smallest"
+					}
+					instantTextBoxType = {
+						name = "name"
+						position = { x = 23 y = 4 }
+						size = { x = 140 y = 24 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_name"
+					}
+				}
+				backGround=""
+				if_resolution = {
+					max_height = 867
+					position = { x = 298 y = 427 }
+					size = { x= 230 y = 50 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 298 y = 515 }
+					size = { x= 230 y = 116 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 298 y = 603 }
+					size = { x= 230 y = 194 }
+				}
+				Orientation = "UPPER_LEFT"
+				horizontal = 0
+				spacing = 1
+				scrollbartype = "standardlistbox_slider"
+				borderSize = {x = 0 y = 0}
+			}
+
+			instantTextBoxType = {
+				name = "enemies_title"
+				mercator_binding = "dw_enemies_title"
+				if_resolution = {
+					max_height = 867
+					position = { x = 18 y = 388 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 18 y = 476 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 18 y = 568 }
+				}
+				textureFile = ""
+				font = "vic_22"
+				borderSize = {x = 0 y = 0}
+				text = "ENEMY_ALLIES"
+				maxWidth = 256
+				maxHeight = 32
+				format = center
+			}
+
+			listboxType = {
+				name ="enemies"
+				mercator_repeat = "declare_war_enemies"
+				clipping = "no" # the rows' flags sit left of the list, as in EU4
+				containerWindowType = {
+					name = "DeclareWarDialog_enemyentry"
+					position = { x = 0 y = 0 }
+					size = { x = 197 y = 22 } # 21 + the list's spacing of 1
+					iconType = {
+						name = "country_flag"
+						position = { x = -6 y = 0 }
+						size = { x = 21 y = 15 }
+						mercator_country_binding = "row_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_flag_smallest"
+					}
+					instantTextBoxType = {
+						name = "name"
+						position = { x = 20 y = 4 }
+						size = { x = 140 y = 24 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_name"
+					}
+				}
+				backGround=""
+				if_resolution = {
+					max_height = 867
+					position = { x = 42 y = 427 }
+					size = { x= 197 y = 50 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 42 y = 515 }
+					size = { x= 197 y = 116 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 42 y = 603 }
+					size = { x= 197 y = 194 }
+				}
+				Orientation = "UPPER_LEFT"
+				horizontal = 0
+				spacing = 1
+				scrollbartype = "standardlistbox_slider"
+				borderSize = {x = 0 y = 0}
+			}
+
+			instantTextBoxType = {
+				name = "enemies_infantry_value"
+				mercator_binding = "dw_enemies_infantry_value"
+				if_resolution = {
+					max_height = 867
+					position = { x = 28 y = 488 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 28 y = 645 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 28 y = 815 }
+				}
+				textureFile = ""
+				font = "vic_18"
+				borderSize = {x = 4 y = 4}
+				text = "100k"
+				maxWidth = 36
+				maxHeight = 26
+				format = right
+			}
+			iconType = {
+				name = "enemies_infantry_icon"
+				if_resolution = {
+					max_height = 867
+					position = { x = 63 y = 486 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 63 y = 640 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 63 y = 810 }
+				}
+				spriteType ="GFX_infantry_icon"
+				scale = 0.7
+			}
+
+			instantTextBoxType = {
+				name = "enemies_cavalry_value"
+				mercator_binding = "dw_enemies_cavalry_value"
+				if_resolution = {
+					max_height = 867
+					position = { x = 82 y = 488 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 82 y = 645 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 82 y = 815 }
+				}
+				textureFile = ""
+				font = "vic_18"
+				borderSize = {x = 4 y = 4}
+				text = "100k"
+				maxWidth = 36
+				maxHeight = 26
+				format = right
+			}
+			iconType = {
+				name = "enemies_cavalry_icon"
+				if_resolution = {
+					max_height = 867
+					position = { x = 118 y = 486 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 118 y = 645 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 118 y = 810 }
+				}
+				spriteType ="GFX_cavalry_icon"
+				scale = 0.7
+			}
+
+			instantTextBoxType = {
+				name = "enemies_artillery_value"
+				mercator_binding = "dw_enemies_artillery_value"
+				if_resolution = {
+					max_height = 867
+					position = { x = 136 y = 488 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 136 y = 645 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 136 y = 815 }
+				}
+				textureFile = ""
+				font = "vic_18"
+				borderSize = {x = 4 y = 4}
+				text = "100k"
+				maxWidth = 36
+				maxHeight = 26
+				format = right
+			}
+			iconType = {
+				name = "enemies_artillery_icon"
+				if_resolution = {
+					max_height = 867
+					position = { x = 170 y = 486 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 170 y = 644 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 170 y = 811 }
+				}
+				spriteType ="GFX_artillery_icon"
+				scale = 0.7
+			}
+
+			instantTextBoxType = {
+				name = "enemies_total_amount_value"
+				mercator_binding = "dw_enemies_total_amount_value"
+				if_resolution = {
+					max_height = 867
+					position = { x = 190 y = 488 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 190 y = 645 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 190 y = 815 }
+				}
+				textureFile = ""
+				font = "vic_18"
+				borderSize = {x = 4 y = 4}
+				text = "100k"
+				maxWidth = 36
+				maxHeight = 26
+				format = right
+			}
+			iconType = {
+				name = "enemies_total_amount_icon"
+				if_resolution = {
+					max_height = 867
+					position = { x = 228 y = 486 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 228 y = 644 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 228 y = 810 }
+				}
+				spriteType ="GFX_land_forcelimit_icon"
+			}
+
+			instantTextBoxType = {
+				name = "allies_infantry_value"
+				mercator_binding = "dw_allies_infantry_value"
+				if_resolution = {
+					max_height = 867
+					position = { x = 292 y = 488 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 292 y = 645 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 292 y = 815 }
+				}
+				textureFile = ""
+				font = "vic_18"
+				borderSize = {x = 4 y = 4}
+				text = "100k"
+				maxWidth = 36
+				maxHeight = 26
+				format = right
+			}
+			iconType = {
+				name = "allies_infantry_icon"
+				if_resolution = {
+					max_height = 867
+					position = { x = 328 y = 486 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 328 y = 644 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 328 y = 810 }
+				}
+				spriteType ="GFX_infantry_icon"
+				scale = 0.7
+			}
+
+			instantTextBoxType = {
+				name = "allies_cavalry_value"
+				mercator_binding = "dw_allies_cavalry_value"
+				if_resolution = {
+					max_height = 867
+					position = { x = 347 y = 488 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 347 y = 645 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 347 y = 815 }
+				}
+				textureFile = ""
+				font = "vic_18"
+				borderSize = {x = 4 y = 4}
+				text = "100k"
+				maxWidth = 36
+				maxHeight = 26
+				format = right
+			}
+			iconType = {
+				name = "allies_cavalry_icon"
+				if_resolution = {
+					max_height = 867
+					position = { x = 383 y = 486 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 383 y = 644 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 383 y = 810 }
+				}
+				spriteType ="GFX_cavalry_icon"
+				scale = 0.7
+			}
+
+			instantTextBoxType = {
+				name = "allies_artillery_value"
+				mercator_binding = "dw_allies_artillery_value"
+				if_resolution = {
+					max_height = 867
+					position = { x = 396 y = 488 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 396 y = 645 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 396 y = 815 }
+				}
+				textureFile = ""
+				font = "vic_18"
+				borderSize = {x = 4 y = 4}
+				text = "100k"
+				maxWidth = 36
+				maxHeight = 26
+				format = right
+			}
+			iconType = {
+				name = "allies_artillery_icon"
+				if_resolution = {
+					max_height = 867
+					position = { x = 430 y = 486 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 430 y = 644 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 430 y = 811 }
+				}
+				spriteType ="GFX_artillery_icon"
+				scale = 0.7
+			}
+
+			instantTextBoxType = {
+				name = "allies_total_amount_value"
+				mercator_binding = "dw_allies_total_amount_value"
+				if_resolution = {
+					max_height = 867
+					position = { x = 452 y = 488 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 452 y = 645 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 452 y = 815 }
+				}
+				textureFile = ""
+				font = "vic_18"
+				borderSize = {x = 4 y = 4}
+				text = "100k"
+				maxWidth = 36
+				maxHeight = 26
+				format = right
+			}
+			iconType = {
+				name = "allies_total_amount_icon"
+				if_resolution = {
+					max_height = 867
+					position = { x = 490 y = 486 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 490 y = 644 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 490 y = 810 }
+				}
+				spriteType ="GFX_land_forcelimit_icon"
+			}
+
+			iconType = {
+				name = "incomplete_enemy_forces_info_icon"
+				mercator_when = "dw_incomplete"
+				if_resolution = {
+					max_height = 867
+					position = { x = 261 y = 483 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 261 y = 639 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 261 y = 807 }
+				}
+				spriteType ="GFX_incomplete_enemy_forces_info"
+			}
+
+			instantTextBoxType = {
+				name = "chance_string"
+				mercator_when = "dw_chance"
+				position = { x = 0 y = 100 }
+				textureFile = ""
+				font = "vic_18"
+				borderSize = {x = 4 y = 4}
+				text = ""
+				maxWidth = 320
+				maxHeight = 200
+
+				format = centre
+			}
+
+			iconType = {
+				name = "LeftShield"
+				position = { x = 32 y = 120 }
+				size = { x = 92 y = 92 }
+				mercator_country_binding = "dw_left_tag"
+				mercator_style = "masked_shield"
+				mercator_shield = "standarddialogshield"
+			}
+
+			iconType = {
+				name = "RightShield"
+				position = { x = 426 y = 120 }
+				size = { x = 92 y = 92 }
+				mercator_country_binding = "dw_right_tag"
+				mercator_style = "masked_shield"
+				mercator_shield = "standarddialogshield"
+			}
+
+			guiButtonType = {
+				name = "AgreeButton"
+				mercator_binding = "dw_agree"
+				mercator_action = "declare_war_confirm"
+				if_resolution = {
+					max_height = 867
+					position = { x = 280 y = 525 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 280 y = 679 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 280 y = 855 }
+				}
+				quadTextureSprite ="button_type_4"
+				tooltip = ""
+				tooltipText =""
+				delayedTooltipText = ""
+				buttonText = "WARTITLE"
+				buttonFont = "vic_18"
+			}
+
+			guiButtonType = {
+				name = "DeclineButton"
+				mercator_binding = "dw_cancel"
+				mercator_action = "declare_war_cancel"
+				if_resolution = {
+					max_height = 867
+					position = { x = 50 y = 525 }
+				}
+				if_resolution = {
+					min_height = 868
+					max_height = 1047
+					position = { x = 50 y = 679 }
+				}
+				if_resolution = {
+					min_height = 1048
+					position = { x = 50 y = 855 }
+				}
+				quadTextureSprite ="button_type_4"
+				tooltip = ""
+				tooltipText =""
+				delayedTooltipText = ""
+				buttonText = "CANCEL_OFFER"
+				shortcut = "z"
+				extra_shortcut = "ESCAPE"
+				buttonFont = "vic_18"
+			}
+
+		}
+		# EU4's waroverview window (waroverview.gui, CENTER at (-367, -332), 734 x 664), opened by a war icon (FUN_141490320
+		# fills it, FUN_14148b710 each country row). The waroverview_losses (0, 465) and waroverview_battles (0, 500) windows are
+		# flattened into it. Shown: the war's name and start year, the casus belli icon, the war goal, the war score marker,
+		# both sides' countries, forces and losses, Close and the peace button. Battles show NO_BATTLES_YET (no battle history
+		# is kept); sorting, the ticking war score, the war goal's progress, unconditional surrender and assume leadership are
+		# not done.
+		containerWindowType = {
+			name = "war_overview"
+			position = { x = -367 y = -332 }
+			size = { x = 734 y = 664 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_when = "war_overview_shown"
+			iconType = {
+				name = "waroverview_bg"
+				position = { x = 0 y = 0 }
+				spriteType = "GFX_war_overview_bg"
+			}
+			instantTextBoxType = {
+				name = "nameofwar"
+				position = { x = 202 y = 43 }
+				size = { x = 360 y = 20 }
+				font = "vic_18"
+				format = "centre"
+				mercator_binding = "wo_name"
+			}
+			instantTextBoxType = {
+				name = "startofwar"
+				position = { x = 202 y = 58 }
+				size = { x = 360 y = 20 }
+				font = "vic_18"
+				format = "centre"
+				mercator_binding = "wo_start"
+			}
+			iconType = {
+				name = "war_cb_icon"
+				position = { x = 90 y = 85 }
+				mercator_sprite_binding = "wo_cb_sprite"
+			}
+			iconType = {
+				name = "war_goal_progress_frame"
+				position = { x = 232 y = 87 }
+				spriteType = "GFX_war_overview_progress_frame"
+			}
+			instantTextBoxType = {
+				name = "war_goal_title"
+				position = { x = 160 y = 93 }
+				size = { x = 360 y = 20 }
+				font = "vic_18"
+				format = "left"
+				mercator_binding = "wo_goal_title"
+			}
+			instantTextBoxType = {
+				name = "war_goal"
+				position = { x = 250 y = 93 }
+				size = { x = 280 y = 20 }
+				font = "vic_18"
+				format = "centre"
+				mercator_binding = "wo_goal"
+			}
+			guiButtonType = {
+				name = "sort_us_name"
+				position = { x = 32 y = 119 }
+				quadTextureSprite = "GFX_sort_104"
+				buttonFont = "vic_18"
+				mercator_binding = "wo_name_header"
+			}
+			iconType = {
+				name = "sort_us_capacity"
+				position = { x = 158 y = 119 }
+				spriteType = "GFX_sort_capacity_icon"
+			}
+			iconType = {
+				name = "sort_us_exhaustion"
+				position = { x = 209 y = 119 }
+				spriteType = "GFX_sort_exhaustion_icon"
+			}
+			iconType = {
+				name = "sort_us_stability"
+				position = { x = 244 y = 119 }
+				spriteType = "GFX_sort_stability_icon"
+			}
+			iconType = {
+				name = "sort_us_blockade"
+				position = { x = 279 y = 119 }
+				spriteType = "GFX_sort_blockade_icon"
+			}
+			iconType = {
+				name = "sort_us_participation"
+				position = { x = 324 y = 119 }
+				spriteType = "GFX_sort_participation_icon"
+			}
+			guiButtonType = {
+				name = "sort_them_name"
+				position = { x = 392 y = 119 }
+				quadTextureSprite = "GFX_sort_104"
+				buttonFont = "vic_18"
+				mercator_binding = "wo_name_header"
+			}
+			iconType = {
+				name = "sort_them_capacity"
+				position = { x = 518 y = 119 }
+				spriteType = "GFX_sort_capacity_icon"
+			}
+			iconType = {
+				name = "sort_them_exhaustion"
+				position = { x = 569 y = 119 }
+				spriteType = "GFX_sort_exhaustion_icon"
+			}
+			iconType = {
+				name = "sort_them_stability"
+				position = { x = 604 y = 119 }
+				spriteType = "GFX_sort_stability_icon"
+			}
+			iconType = {
+				name = "sort_them_blockade"
+				position = { x = 639 y = 119 }
+				spriteType = "GFX_sort_blockade_icon"
+			}
+			iconType = {
+				name = "sort_them_participation"
+				position = { x = 684 y = 119 }
+				spriteType = "GFX_sort_participation_icon"
+			}
+			listBoxType = {
+				name = "us"
+				position = { x = 28 y = 141 }
+				size = { x = 338 y = 195 }
+				mercator_repeat = "war_overview_us"
+				scrollbartype = "standardlistbox_slider"
+				clipping = "yes"
+				containerWindowType = {
+					name = "waroverview_countryItem"
+					position = { x = 0 y = 0 }
+					size = { x = 338 y = 34 } # 32 + the list's spacing of 2
+					iconType = {
+						name = "shield"
+						position = { x = 0 y = 0 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "row_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+					}
+					iconType = {
+						name = "leader"
+						position = { x = 1 y = 15 }
+						spriteType = "GFX_war_leader"
+						mercator_when = "row_leader"
+					}
+					instantTextBoxType = {
+						name = "CountryName"
+						position = { x = 30 y = 8 }
+						size = { x = 94 y = 20 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_name"
+					}
+					instantTextBoxType = {
+						name = "warCapacityValue"
+						position = { x = 139 y = 8 }
+						size = { x = 30 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_enthusiasm"
+					}
+					instantTextBoxType = {
+						name = "warExhaustionValue"
+						position = { x = 180 y = 8 }
+						size = { x = 30 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_exhaustion"
+					}
+					instantTextBoxType = {
+						name = "StabilityValue"
+						position = { x = 216 y = 8 }
+						size = { x = 30 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_stability"
+					}
+					instantTextBoxType = {
+						name = "economyValue"
+						position = { x = 248 y = 8 }
+						size = { x = 48 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_economy"
+					}
+					instantTextBoxType = {
+						name = "participationValue"
+						position = { x = 296 y = 8 }
+						size = { x = 40 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_participation"
+					}
+				}
+			}
+			listBoxType = {
+				name = "them"
+				position = { x = 387 y = 141 }
+				size = { x = 338 y = 195 }
+				mercator_repeat = "war_overview_them"
+				scrollbartype = "standardlistbox_slider"
+				clipping = "yes"
+				containerWindowType = {
+					name = "waroverview_countryItem"
+					position = { x = 0 y = 0 }
+					size = { x = 338 y = 34 } # 32 + the list's spacing of 2
+					iconType = {
+						name = "shield"
+						position = { x = 0 y = 0 }
+						size = { x = 32 y = 32 }
+						mercator_country_binding = "row_tag"
+						mercator_style = "masked_shield"
+						mercator_shield = "GFX_shield_small"
+					}
+					iconType = {
+						name = "leader"
+						position = { x = 1 y = 15 }
+						spriteType = "GFX_war_leader"
+						mercator_when = "row_leader"
+					}
+					instantTextBoxType = {
+						name = "CountryName"
+						position = { x = 30 y = 8 }
+						size = { x = 94 y = 20 }
+						font = "vic_18"
+						format = "left"
+						mercator_binding = "row_name"
+					}
+					instantTextBoxType = {
+						name = "warCapacityValue"
+						position = { x = 139 y = 8 }
+						size = { x = 30 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_enthusiasm"
+					}
+					instantTextBoxType = {
+						name = "warExhaustionValue"
+						position = { x = 180 y = 8 }
+						size = { x = 30 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_exhaustion"
+					}
+					instantTextBoxType = {
+						name = "StabilityValue"
+						position = { x = 216 y = 8 }
+						size = { x = 30 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_stability"
+					}
+					instantTextBoxType = {
+						name = "economyValue"
+						position = { x = 248 y = 8 }
+						size = { x = 48 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_economy"
+					}
+					instantTextBoxType = {
+						name = "participationValue"
+						position = { x = 296 y = 8 }
+						size = { x = 40 y = 20 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_participation"
+					}
+				}
+			}
+			iconType = {
+				name = "ourinf_icon"
+				position = { x = 60 y = 341 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 1
+			}
+			iconType = {
+				name = "ourcav_icon"
+				position = { x = 169 y = 341 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 2
+			}
+			iconType = {
+				name = "ourart_icon"
+				position = { x = 280 y = 341 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 3
+			}
+			iconType = {
+				name = "ourbig_icon"
+				position = { x = 60 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 4
+			}
+			iconType = {
+				name = "ourtrans_icon"
+				position = { x = 142 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 5
+			}
+			iconType = {
+				name = "ourgal_icon"
+				position = { x = 223 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 6
+			}
+			iconType = {
+				name = "oursmall_icon"
+				position = { x = 304 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 7
+			}
+			iconType = {
+				name = "enemyinf_icon"
+				position = { x = 405 y = 341 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 1
+			}
+			iconType = {
+				name = "enemycav_icon"
+				position = { x = 515 y = 341 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 2
+			}
+			iconType = {
+				name = "enemyart_icon"
+				position = { x = 625 y = 341 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 3
+			}
+			iconType = {
+				name = "enemybig_icon"
+				position = { x = 405 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 4
+			}
+			iconType = {
+				name = "enemytrans_icon"
+				position = { x = 487 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 5
+			}
+			iconType = {
+				name = "enemygal_icon"
+				position = { x = 567 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 6
+			}
+			iconType = {
+				name = "enemysmall_icon"
+				position = { x = 649 y = 381 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 7
+			}
+			instantTextBoxType = {
+				name = "ourinf"
+				position = { x = 110 y = 349 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_ourinf"
+			}
+			instantTextBoxType = {
+				name = "ourcav"
+				position = { x = 217 y = 349 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_ourcav"
+			}
+			instantTextBoxType = {
+				name = "ourart"
+				position = { x = 324 y = 349 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_ourart"
+			}
+			instantTextBoxType = {
+				name = "ourbig"
+				position = { x = 84 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_ourbig"
+			}
+			instantTextBoxType = {
+				name = "oursmall"
+				position = { x = 164 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_oursmall"
+			}
+			instantTextBoxType = {
+				name = "ourgal"
+				position = { x = 244 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_ourgal"
+			}
+			instantTextBoxType = {
+				name = "ourtrans"
+				position = { x = 326 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_ourtrans"
+			}
+			instantTextBoxType = {
+				name = "enemyinf"
+				position = { x = 453 y = 349 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemyinf"
+			}
+			instantTextBoxType = {
+				name = "enemycav"
+				position = { x = 562 y = 349 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemycav"
+			}
+			instantTextBoxType = {
+				name = "enemyart"
+				position = { x = 667 y = 349 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemyart"
+			}
+			instantTextBoxType = {
+				name = "enemybig"
+				position = { x = 427 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemybig"
+			}
+			instantTextBoxType = {
+				name = "enemysmall"
+				position = { x = 509 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemysmall"
+			}
+			instantTextBoxType = {
+				name = "enemygal"
+				position = { x = 590 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemygal"
+			}
+			instantTextBoxType = {
+				name = "enemytrans"
+				position = { x = 672 y = 388 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemytrans"
+			}
+			iconType = {
+				name = "waroverview_icon"
+				position = { x = 136 y = 424 } # waroverview_icon_offset (112, 49) + (24, 375); moved right by the score
+				spriteType = "GFX_war_overview_indicator"
+				mercator_offset_binding = "wo_score_offset"
+			}
+			instantTextBoxType = {
+				name = "waroverview_value"
+				position = { x = 147 y = 429 } # waroverview_value_offset (123, 54) + (24, 375)
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "centre"
+				mercator_binding = "wo_score"
+				mercator_offset_binding = "wo_score_offset"
+			}
+			iconType = {
+				name = "ourtroops_lost_icon"
+				position = { x = 60 y = 465 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 1
+			}
+			iconType = {
+				name = "ourtroops_attrit_icon"
+				position = { x = 169 y = 465 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 9
+			}
+			iconType = {
+				name = "ourships_lost_icon"
+				position = { x = 280 y = 465 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 4
+			}
+			iconType = {
+				name = "enemytroops_lost_icon"
+				position = { x = 405 y = 465 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 1
+			}
+			iconType = {
+				name = "enemytroops_attrit_icon"
+				position = { x = 515 y = 465 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 9
+			}
+			iconType = {
+				name = "enemyships_lost_icon"
+				position = { x = 626 y = 465 }
+				spriteType = "GFX_unit_types_strip"
+				frame = 4
+			}
+			instantTextBoxType = {
+				name = "ourtroops_lost"
+				position = { x = 110 y = 475 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_our_lost"
+			}
+			instantTextBoxType = {
+				name = "ourtroops_attrit"
+				position = { x = 217 y = 475 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_our_attrit"
+			}
+			instantTextBoxType = {
+				name = "ourships_lost"
+				position = { x = 324 y = 475 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_our_ships_lost"
+			}
+			instantTextBoxType = {
+				name = "enemytroops_lost"
+				position = { x = 453 y = 475 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemy_lost"
+			}
+			instantTextBoxType = {
+				name = "enemytroops_attrit"
+				position = { x = 562 y = 475 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemy_attrit"
+			}
+			instantTextBoxType = {
+				name = "enemyships_lost"
+				position = { x = 667 y = 475 }
+				size = { x = 30 y = 20 }
+				font = "vic_18"
+				format = "right"
+				mercator_binding = "wo_enemy_ships_lost"
+			}
+			instantTextBoxType = {
+				name = "BattlesHeader"
+				position = { x = 135 y = 510 }
+				size = { x = 505 y = 24 }
+				font = "vic_22"
+				format = "centre"
+				mercator_binding = "wo_battles_header"
+			}
+			guiButtonType = {
+				name = "goto_peace_view"
+				position = { x = 685 y = 68 }
+				spriteType = "GFX_offer_peace_button"
+				mercator_action = "war_overview_peace"
+			}
+			guiButtonType = {
+				name = "close"
+				position = { x = 312 y = 680 }
+				quadTextureSprite = "button_type_1"
+				buttonFont = "vic_18"
+				mercator_binding = "wo_close"
+				mercator_action = "war_overview_close"
+			}
+		}
+		# EU4's parliament window (interface/parliament.gui parliament_window, filled by FUN_1412c1520 / FUN_1412bfa40; rules in
+		# eu4_preview_parliament.hpp). The list rows' banners start at (-26, -15) in their entries: the lists here start that
+		# much up-left (plus the seats list's borderSize 10) with the children moved back. Not done: bribes, Reset, the
+		# next-debate cooldown (NEXT_DEBATE_ALLOWED).
+		containerWindowType = {
+			name = "parliament_window"
+			position = { x = -274 y = -346 }
+			size = { x = 548 y = 691 }
+			orientation = "CENTER"
+			mercator_style = "floating"
+			mercator_when = "parliament_shown"
+			iconType = {
+				name = "parliament_bg"
+				position = { x = 0 y = 0 }
+				spriteType = "GFX_parliament_bg"
+			}
+			instantTextBoxType = {
+				name = "title"
+				position = { x = 0 y = 45 }
+				size = { x = 548 y = 20 }
+				font = "vic_29s"
+				format = "centre"
+				mercator_binding = "pw_title"
+			}
+			iconType = {
+				name = "present_debate_slot"
+				position = { x = 11 y = 78 }
+				spriteType = "GFX_parliament_active_debate_slot"
+			}
+			iconType = {
+				name = "previous_debate_slot"
+				position = { x = 11 y = 240 }
+				spriteType = "GFX_parliament_previous_debate_slot"
+			}
+			guiButtonType = {
+				name = "start_issue"
+				position = { x = 199 y = 380 }
+				quadTextureSprite = "button_type_1"
+				buttonText = "START_DEBATE"
+				buttonFont = "vic_18"
+				mercator_action = "parliament_start"
+				mercator_enabled_when = "pw_can_start"
+				mercator_tooltip = "{pw_start_tooltip}"
+			}
+			instantTextBoxType = {
+				name = "current_issue"
+				position = { x = 0 y = 83 }
+				size = { x = 548 y = 20 }
+				font = "vic_18"
+				format = "centre"
+				mercator_binding = "pw_current_issue"
+			}
+			instantTextBoxType = {
+				name = "current_issue_effect"
+				position = { x = 38 y = 116 }
+				size = { x = 460 y = 92 }
+				font = "vic_18"
+				format = "left"
+				mercator_valign = "top"
+				mercator_binding = "pw_current_effect"
+			}
+			instantTextBoxType = {
+				name = "enacted_modifiers_label"
+				position = { x = 0 y = 246 }
+				size = { x = 548 y = 20 }
+				font = "vic_18"
+				format = "centre"
+				mercator_binding = "pw_enacted_label"
+			}
+			instantTextBoxType = {
+				name = "enacted_modifiers_effect"
+				position = { x = 38 y = 278 }
+				size = { x = 460 y = 92 }
+				font = "vic_18"
+				format = "left"
+				mercator_valign = "top"
+				mercator_binding = "pw_enacted_effect"
+			}
+			instantTextBoxType = {
+				name = "chance_to_win_label"
+				position = { x = 34 y = 219 }
+				size = { x = 150 y = 30 }
+				font = "vic_18"
+				format = "left"
+				mercator_valign = "top"
+				text = "PARLIAMENT_CHANCE_TO_WIN"
+				mercator_when = "pw_debating"
+				mercator_tooltip = "{pw_chance_tooltip}"
+			}
+			instantTextBoxType = {
+				name = "chance_to_win"
+				position = { x = 220 y = 219 }
+				size = { x = 50 y = 30 }
+				font = "vic_18"
+				format = "right"
+				mercator_valign = "top"
+				mercator_binding = "pw_chance_to_win"
+				mercator_tooltip = "{pw_chance_tooltip}"
+			}
+			instantTextBoxType = {
+				name = "chance_to_end_label"
+				position = { x = 278 y = 219 }
+				size = { x = 150 y = 30 }
+				font = "vic_18"
+				format = "left"
+				mercator_valign = "top"
+				text = "PARLIAMENT_CHANCE_DEBATE_ENDS"
+				mercator_when = "pw_debating"
+				mercator_tooltip = "{pw_end_tooltip}"
+			}
+			instantTextBoxType = {
+				name = "chance_to_end"
+				position = { x = 464 y = 219 }
+				size = { x = 50 y = 30 }
+				font = "vic_18"
+				format = "right"
+				mercator_valign = "top"
+				mercator_binding = "pw_chance_to_end"
+				mercator_tooltip = "{pw_end_tooltip}"
+			}
+			instantTextBoxType = {
+				name = "num_seats"
+				position = { x = 214 y = 415 }
+				size = { x = 120 y = 20 }
+				font = "vic_22"
+				format = "centre"
+				mercator_binding = "pw_num_seats"
+			}
+			listBoxType = {
+				name = "seats_listbox"
+				position = { x = 30 y = 433 }
+				size = { x = 472 y = 203 }
+				mercator_repeat = "parliament_seats"
+				scrollbartype = "standardlistbox_slider"
+				clipping = "yes"
+				containerWindowType = {
+					name = "seat_entry"
+					position = { x = 0 y = 0 }
+					size = { x = 466 y = 29 } # 28 + the list's spacing of 1
+					iconType = {
+						name = "seat_banner"
+						position = { x = 0 y = 0 }
+						spriteType = "GFX_nation_decisions_banner"
+						mercator_tint_binding = "row_color"
+					}
+					instantTextBoxType = {
+						name = "province"
+						position = { x = 50 y = 11 }
+						size = { x = 170 y = 20 }
+						font = "vic_18"
+						format = "left"
+						mercator_valign = "top"
+						mercator_binding = "row_name"
+					}
+					# parliament.gui's bribe_button (188, -11 in seat_entry): the seat's bribe, while it opposes the debated issue.
+					guiButtonType = {
+						name = "bribe_button"
+						position = { x = 214 y = 4 }
+						quadTextureSprite = "GFX_bribe_button"
+						mercator_when = "row_bribe_shown"
+						mercator_action = "parliament_bribe"
+						mercator_argument = "row"
+						mercator_tooltip = "{row_bribe_tooltip}"
+						clicksound = decision
+					}
+					instantTextBoxType = {
+						name = "bribe_text"
+						position = { x = 214 y = 4 }
+						size = { x = 247 y = 31 }
+						font = "vic_18"
+						format = "centre"
+						mercator_binding = "row_bribe_name"
+						mercator_when = "row_bribe_shown"
+					}
+				}
+			}
+			guiButtonType = {
+				name = "reset_button"
+				position = { x = 99 y = 647 }
+				quadTextureSprite = "button_type_1"
+				buttonText = "PW_RESET"
+				buttonFont = "vic_18"
+				mercator_action = "parliament_reset"
+				mercator_enabled_when = "pw_reset_allowed"
+				mercator_tooltip = "{pw_reset_tooltip}"
+			}
+			guiButtonType = {
+				name = "close_button"
+				position = { x = 299 y = 647 }
+				quadTextureSprite = "button_type_1"
+				buttonText = "PAPACY_CLOSE"
+				buttonFont = "vic_18"
+				mercator_action = "parliament_close"
+			}
+			containerWindowType = {
+				name = "select_new_issue_window"
+				position = { x = 0 y = -9 }
+				size = { x = 548 y = 700 }
+				mercator_when = "pw_choosing"
+				iconType = {
+					name = "bg"
+					position = { x = 20 y = 43 }
+					spriteType = "GFX_select_new_issue_bg"
+				}
+				instantTextBoxType = {
+					name = "title"
+					position = { x = 60 y = 87 }
+					size = { x = 440 y = 20 }
+					font = "vic_29"
+					format = "centre"
+					mercator_binding = "pw_issue_title"
+				}
+				# list (60, 137), 436 x 500, spacing -50: entries (new_issue_entry, 100 tall) 50 apart.
+				listBoxType = {
+					name = "list"
+					position = { x = 34 y = 122 }
+					size = { x = 462 y = 515 }
+					mercator_repeat = "parliament_issues"
+					scrollbartype = "standardlistbox_slider"
+					clipping = "yes"
+					containerWindowType = {
+						name = "new_issue_entry"
+						position = { x = 0 y = 0 }
+						size = { x = 466 y = 50 }
+						iconType = {
+							name = "banner"
+							position = { x = 0 y = 0 }
+							spriteType = "GFX_nation_decisions_banner"
+							mercator_tint_binding = "row_color"
+						}
+						instantTextBoxType = {
+							name = "name"
+							position = { x = 40 y = 7 }
+							size = { x = 280 y = 20 }
+							font = "vic_22"
+							format = "left"
+							mercator_valign = "top"
+							mercator_binding = "row_name"
+							mercator_tooltip = "{row_effect}"
+						}
+						instantTextBoxType = {
+							name = "effect"
+							position = { x = 40 y = 33 }
+							size = { x = 250 y = 75 }
+							font = "vic_18"
+							format = "left"
+							mercator_valign = "top"
+							mercator_binding = "row_effect"
+						}
+						guiButtonType = {
+							name = "select_button"
+							position = { x = 306 y = 39 }
+							quadTextureSprite = "button_type_1"
+							buttonText = "SELECT"
+							buttonFont = "vic_18"
+							mercator_action = "parliament_issue"
+							mercator_argument = "row"
+						}
+					}
+				}
+				guiButtonType = {
+					name = "back"
+					position = { x = 240 y = 653 }
+					quadTextureSprite = "GFX_button_straight_87_32"
+					buttonText = "BACK"
+					buttonFont = "vic_18"
+					mercator_action = "parliament_back"
+				}
+			}
+		}
 		# EU4's great_powers window (great_powers.gui, CENTER at (-274, -340), 548 x 691), opened by the top bar's
 		# great_power_button. gp_list's rows are gp_entry (FUN_141152800, FUN_141153450): the great powers in rank order,
 		# then the player when not one. Not done: the hegemons strip (OverlappingElementsBox "hegemons", hegemony_entry),
@@ -20768,6 +22816,147 @@ guiTypes = {
 					format = "center"
 					mercator_when = "province_trade_node"
 					mercator_tooltip = "Trade node: {province_trade_node}"
+				}
+				# EU4 provinceview.gui great_projects_window at (15, -105) in buildings_window, whose general_buildings_window
+				# (1, 115) is the buildings pane here at (477, 248), its art 4 px further left: so (487, 28). The list
+				# (great_projects_list at (7, 55), 300 x 180) holds a great_project_entry per project; FUN_141399a20 fills them.
+				containerWindowType = {
+					name = "great_projects_pane"
+					position = { x = 487 y = 28 }
+					size = { x = 320 y = 240 }
+					mercator_when = "gp_shown"
+					mercator_min_viewport = { x = 1280 y = 0 }
+					iconType = {
+						name = "great_projects_window_bg"
+						position = { x = -14 y = 0 }
+						spriteType = "GFX_provinceview_great_projects_bg"
+					}
+					instantTextBoxType = {
+						name = "header_label"
+						position = { x = 16 y = 29 }
+						size = { x = 256 y = 26 }
+						font = "vic_22"
+						mercator_binding = "gp_header"
+						mercator_shadow = "yes"
+					}
+					listBoxType = {
+						name = "great_projects_list"
+						position = { x = 7 y = 55 }
+						size = { x = 300 y = 180 }
+						mercator_repeat = "great_projects"
+						clipping = "yes"
+						containerWindowType = {
+							# great_project_entry (300 x 150, the list's spacing 2)
+							name = "great_project_row"
+							position = { x = 0 y = 0 }
+							size = { x = 300 y = 152 }
+							iconType = {
+								name = "great_project_pic"
+								position = { x = 0 y = 0 }
+								mercator_sprite_binding = "row_gp_picture"
+							}
+							instantTextBoxType = {
+								name = "name_label"
+								position = { x = 17 y = 11 }
+								size = { x = 200 y = 20 }
+								font = "standard_font"
+								mercator_binding = "row_gp_name"
+								mercator_shadow = "yes"
+							}
+							guiButtonType = {
+								name = "move_button"
+								position = { x = 9 y = 28 }
+								quadTextureSprite = "GFX_great_project_level_icon_move"
+								mercator_when = "row_gp_move_shown"
+								mercator_enabled_when = "row_gp_move_ok"
+								mercator_tooltip = "{row_gp_move_tip}"
+							}
+							guiButtonType = {
+								name = "build_upgrade_button"
+								position = { x = 221 y = 7 }
+								quadTextureSprite = "GFX_great_project_level_icon_upgrade_build"
+								mercator_when = "row_gp_ours"
+								mercator_enabled_when = "row_gp_upgrade_ok"
+								mercator_action = "great_project_upgrade"
+								mercator_argument = "row"
+								mercator_tooltip = "{row_gp_upgrade_tip}"
+							}
+							guiButtonType = {
+								name = "use_money_to_boost_button"
+								position = { x = 221 y = 42 }
+								quadTextureSprite = "GFX_great_project_level_icon_upgrade_money"
+								mercator_when = "row_gp_ours"
+								mercator_enabled_when = "row_gp_money_ok"
+								mercator_action = "great_project_boost"
+								mercator_argument = "row"
+								mercator_tooltip = "{row_gp_money_tip}"
+							}
+							guiButtonType = {
+								name = "use_manpower_to_boost_button"
+								position = { x = 221 y = 77 }
+								quadTextureSprite = "GFX_great_project_level_icon_upgrade_manpower"
+								mercator_when = "row_gp_ours"
+								mercator_enabled_when = "row_gp_manpower_ok"
+								mercator_action = "great_project_boost"
+								mercator_argument = "row+100"
+								mercator_tooltip = "{row_gp_manpower_tip}"
+							}
+							iconType = {
+								name = "tier_0_icon"
+								position = { x = 5 y = 104 }
+								spriteType = "GFX_great_project_level_icon_tier_0"
+								mercator_tooltip = "{row_gp_tier0_tip}"
+							}
+							iconType = {
+								name = "tier_1_icon"
+								position = { x = 42 y = 104 }
+								spriteType = "GFX_great_project_level_icon_tier_1"
+								mercator_when = "row_gp_tier1"
+								mercator_tooltip = "{row_gp_tier1_tip}"
+							}
+							iconType = {
+								name = "tier_2_icon"
+								position = { x = 82 y = 104 }
+								spriteType = "GFX_great_project_level_icon_tier_2"
+								mercator_when = "row_gp_tier2"
+								mercator_tooltip = "{row_gp_tier2_tip}"
+							}
+							iconType = {
+								name = "tier_3_icon"
+								position = { x = 122 y = 104 }
+								spriteType = "GFX_great_project_level_icon_tier_3"
+								mercator_when = "row_gp_tier3"
+								mercator_tooltip = "{row_gp_tier3_tip}"
+							}
+							# progress_bar_window at (155, 104): the bar at (10, 19), its frame at (0, 15), the cancel button at (110, 11).
+							iconType = {
+								name = "great_project_progress"
+								position = { x = 165 y = 123 }
+								size = { x = 92 y = 9 }
+								mercator_sprite_binding = "row_gp_progress_texture"
+								mercator_progress = "row_gp_progress_fill"
+								mercator_when = "row_gp_upgrading"
+								mercator_tooltip = "{row_gp_progress_tip}"
+							}
+							iconType = {
+								name = "great_project_progress_frame"
+								position = { x = 155 y = 119 }
+								spriteType = "GFX_provinceView_morale_frame_long"
+								mercator_when = "row_gp_upgrading"
+								mercator_tooltip = "{row_gp_progress_tip}"
+							}
+							guiButtonType = {
+								name = "great_project_cancel"
+								position = { x = 265 y = 115 }
+								quadTextureSprite = "GFX_alerticon_dismiss_always"
+								mercator_when = "row_gp_upgrading"
+								mercator_enabled_when = "row_gp_cancel_ok"
+								mercator_tooltip = "{row_gp_cancel_tip}"
+								mercator_action = "great_project_cancel"
+								mercator_argument = "row"
+							}
+						}
+					}
 				}
 				containerWindowType = {
 					name = "buildings_pane"

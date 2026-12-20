@@ -2,6 +2,7 @@
 // Making a province a core (eu4.exe FUN_1409526d0 case 0x11 for the cost, FUN_1403817b0 for the time).
 #include "world_preview_catalog.hpp"
 #include "eu4_preview_economy.hpp"
+#include "eu4_preview_scripted_functions.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -76,6 +77,7 @@ inline bool preview_start_core(preview_catalog& catalog, uint16_t p, unsigned co
 	if(p >= catalog.owners.size() || catalog.owners[p] != country || preview_has_core(catalog, p, country)) return false;
 	auto& c = catalog.countries[country];
 	if(preview_coring(c, p)) return false;
+	if(!preview_scripted_function_province(catalog, "can_make_core", p, country, nullptr)) return false;
 	if(std::ranges::any_of(catalog.missionaries, [&](auto const& m) { return m.province == p; })) return false; // one action at a time (FUN_140a1baf0)
 	const double cost = preview_core_cost(catalog, p, country);
 	if(c.military.power[0] < cost) return false;
@@ -108,6 +110,7 @@ inline bool preview_can_make_state(preview_catalog const& catalog, unsigned coun
 	if(!country || p >= catalog.province_profiles.size() || p >= catalog.owners.size() || catalog.owners[p] != country) return false;
 	auto const& area = catalog.province_profiles[p].area_key;
 	if(area.empty() || catalog.states.contains(area + "|" + std::to_string(country))) return false;
+	if(!preview_scripted_function_province(catalog, "can_make_state", p, country, nullptr)) return false;
 	for(size_t q = 1; q < catalog.province_profiles.size() && q < catalog.owners.size(); ++q)
 		if(catalog.owners[q] == country && catalog.province_profiles[q].area_key == area && !preview_has_core(catalog, uint16_t(q), country)) return false;
 	return true;
@@ -122,7 +125,8 @@ inline bool preview_can_abandon_state(preview_catalog const& catalog, unsigned c
 	auto const& area = catalog.province_profiles[p].area_key;
 	if(!catalog.states.contains(area + "|" + std::to_string(country))) return false;
 	const auto capital = catalog.countries[country].capital;
-	return !(capital && capital < catalog.province_profiles.size() && catalog.province_profiles[capital].area_key == area);
+	if(capital && capital < catalog.province_profiles.size() && catalog.province_profiles[capital].area_key == area) return false;
+	return preview_scripted_function_province(catalog, "can_abandon_state", p, country, nullptr);
 }
 inline bool preview_abandon_state(preview_catalog& catalog, unsigned country, uint16_t p) {
 	if(!preview_can_abandon_state(catalog, country, p)) return false;

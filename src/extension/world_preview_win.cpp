@@ -941,9 +941,10 @@ struct preview {
 			if(!point) continue;
 			const float dx = float(x - point->x), dy = float(point->y - y);
 			// The counter (world_preview_ui_win.hpp draw_army_counters): its plate spans 56 x 28 layout units centred under
-			// the army, stepped down by its slot.
+			// the army (a fleet's, navy_mapicon, 22 units left of that), stepped down by its slot.
 			const long plate_top = point->y + controls.scale(3) + long(slots[i]) * controls.scale(22);
-			const bool on_counter = std::abs(dx) <= controls.scale(30) && y >= plate_top && y <= plate_top + controls.scale(28);
+			const float plate_dx = dx + (data.catalog.armies[i].navy ? float(controls.scale(22)) : 0.f);
+			const bool on_counter = std::abs(plate_dx) <= controls.scale(30) && y >= plate_top && y <= plate_top + controls.scale(28);
 			const bool on_model = std::abs(dx) <= wide && dy >= 0.f && dy <= tall;
 			if(!on_counter && !on_model) continue;
 			const float d = on_counter ? 0.f : std::abs(dx) + std::abs(dy - tall * .5f);
@@ -1209,10 +1210,9 @@ struct preview {
 			}
 			break;
 		case preview_ui_action::assault:
+			// eu4.exe's assault order (preview_order_assault): it pays the military power and cannot be called off.
 			if(selected_army >= 0 && size_t(selected_army) < data.catalog.armies.size()) {
-				auto const& army = data.catalog.armies[size_t(selected_army)];
-				for(auto& s : data.catalog.sieges)
-					if(s.province == army.location && s.besieger == army.owner && s.breaches > 0) s.assaulting = !s.assaulting;
+				preview_order_assault(data.catalog, size_t(selected_army));
 				frontend.invalidate();
 			}
 			break;
@@ -1507,6 +1507,25 @@ struct preview {
 			// A building slot's demolish button (preview_demolish_building): slot k holds the province's k-th building.
 			if(const auto player = frontend.playing_country(); player && selected && target.argument >= 1) {
 				if(preview_demolish_building(data.catalog, unsigned(player), uint16_t(selected), target.argument - 1)) preview_aggregate_economy(data.catalog);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::great_project_upgrade:
+		case preview_ui_action::great_project_cancel:
+		case preview_ui_action::great_project_boost:
+			// A great project row's build_upgrade_button (preview_start_great_project_upgrade), use_money_to_boost_button
+			// (argument: the row) or use_manpower_to_boost_button (the row + 100); shift repeats a boost up to 5 times
+			// (FUN_14026b8e0). Rows count the province's projects from 1.
+			if(const auto player = frontend.playing_country(); player && selected && selected < data.catalog.province_profiles.size()) {
+				auto const& projects = data.catalog.province_profiles[selected].great_projects;
+				const bool manpower = target.argument > 100;
+				const size_t row = size_t(target.argument % 100);
+				if(row >= 1 && row <= projects.size()) {
+					const std::string key = projects[row - 1].first;
+					if(target.action == preview_ui_action::great_project_cancel) preview_cancel_great_project_upgrade(data.catalog, unsigned(player), uint16_t(selected), key);
+					else if(target.action == preview_ui_action::great_project_upgrade) preview_start_great_project_upgrade(data.catalog, unsigned(player), uint16_t(selected), key);
+					else preview_boost_great_project(data.catalog, unsigned(player), uint16_t(selected), key, manpower, GetKeyState(VK_SHIFT) < 0 ? 5 : 1);
+				}
 				frontend.invalidate();
 			}
 			break;
@@ -2123,10 +2142,110 @@ struct preview {
 			if(const auto player = frontend.playing_country(); player && player < data.catalog.countries.size()) {
 				auto& nation = data.catalog.countries[player];
 				const double cost = preview_stability_cost(data.catalog.defines, nation);
-				if(nation.stability < 3.0 && nation.military.power[0] >= cost) {
+				if(nation.stability < 3.0 && nation.military.power[0] >= cost &&
+					preview_scripted_function(data.catalog, "can_increase_stability", preview_trigger_scope{&data.catalog, unsigned(player), preview_calendar_year(data.catalog)})) {
 					nation.military.power[0] -= cost;
 					preview_set_stability(data.catalog, unsigned(player), nation.stability + 1.0);
+					preview_absolutism_action(data.catalog, unsigned(player), "stability");
 				}
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::war_icon:
+			// A war icon (argument: the enemy war leader): EU4's left click opens the War Overview (WAR_PROGRESS_ICON_D), a
+			// second click on the same war closes it.
+			if(const auto enemy = target.argument; enemy && enemy < data.catalog.countries.size() && frontend.playing_country()) {
+				frontend.war_overview_enemy = frontend.war_overview_enemy == enemy ? 0u : enemy;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::declare_war_cb:
+			// A casus belli row (argument: its place, one-based) or No Casus Belli (0).
+			if(target.argument <= frontend.declare_war_cbs.size()) {
+				frontend.declare_war_cb = target.argument ? frontend.declare_war_cbs[target.argument - 1] : std::string{};
+				frontend.declare_war_cb_set = true;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::declare_war_confirm:
+			// The dialog's Declare War: the war with the picked casus belli, else fallback_wargoal and -2 stability.
+			if(const auto player = frontend.playing_country(), target_country = frontend.declare_war_target;
+					player && target_country && target_country < data.catalog.countries.size()) {
+				auto& c = data.catalog;
+				const auto cb_key = frontend.declare_war_cb;
+				frontend.declare_war_target = 0;
+				preview_declare_war(c, unsigned(player), unsigned(target_country), cb_key, cb_key.empty());
+				auto const& cb = c.wars.back().casus_belli;
+				frontend.recruit_message = L"War declared on " + c.countries[target_country].name +
+					(cb.empty() ? std::wstring(L" without a casus belli (-2 stability).") : L" (" + simple_fs::utf8_to_native(cb) + L").");
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::declare_war_cancel:
+			frontend.declare_war_target = 0;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::parliament_open:
+			// The reform view's parliament button: the parliament window (parliament.gui), toggled.
+			frontend.parliament_open = !frontend.parliament_open && frontend.playing_country() &&
+				preview_has_parliament(data.catalog, unsigned(frontend.playing_country()));
+			frontend.parliament_choosing = false;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::parliament_close:
+			frontend.parliament_open = frontend.parliament_choosing = false;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::parliament_start:
+			// Start Debate: the issue list (select_new_issue_window), drawn when none is on offer (eu4_preview_parliament.hpp).
+			if(const auto player = frontend.playing_country(); player && frontend.parliament_open) {
+				auto& parliament = data.catalog.parliaments[unsigned(player)];
+				if(preview_parliament_can_start(data.catalog, parliament)) {
+					if(parliament.offered.empty()) preview_parliament_offer(data.catalog, unsigned(player), event_dice);
+					frontend.parliament_choosing = true;
+					frontend.invalidate();
+				}
+			}
+			break;
+		case preview_ui_action::parliament_issue:
+			// An issue's Select (argument: its row, one-based): the debate starts and each seat rolls its backing.
+			if(const auto player = frontend.playing_country(); player && target.argument && target.argument <= frontend.parliament_issue_rows.size()) {
+				preview_parliament_start_debate(data.catalog, unsigned(player), frontend.parliament_issue_rows[target.argument - 1], event_dice);
+				frontend.parliament_choosing = false;
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::parliament_reset:
+			// Reset: the debate is dropped and the reset cooldown starts (preview_parliament_reset).
+			if(const auto player = frontend.playing_country(); player && frontend.parliament_open) {
+				preview_parliament_reset(data.catalog, unsigned(player), event_dice);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::parliament_bribe:
+			// A seat's bribe button (argument: the seat's province): its bribe is paid and the seat backs the issue.
+			if(const auto player = frontend.playing_country(); player && target.argument) {
+				auto const& backing = data.catalog.parliaments[unsigned(player)].backing;
+				const auto seat = std::ranges::find(backing, uint16_t(target.argument), &std::pair<uint16_t, bool>::first);
+				if(seat != backing.end()) preview_parliament_bribe(data.catalog, unsigned(player), size_t(seat - backing.begin()), event_dice);
+				frontend.invalidate();
+			}
+			break;
+		case preview_ui_action::parliament_back:
+			frontend.parliament_choosing = false;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::war_overview_close:
+			frontend.war_overview_enemy = 0;
+			frontend.invalidate();
+			break;
+		case preview_ui_action::war_overview_peace:
+			// goto_peace_view: the peace offer to the war's enemy leader, in its diplomacy view.
+			if(const auto enemy = frontend.war_overview_enemy; enemy && enemy < data.catalog.countries.size() && frontend.playing_country()) {
+				frontend.war_overview_enemy = 0;
+				frontend.open_diplomacy(enemy);
+				frontend.open_peace(enemy);
+				refresh_peace_map();
 				frontend.invalidate();
 			}
 			break;
@@ -2220,13 +2339,7 @@ struct preview {
 							state.current_date.value < t.until; }))
 					frontend.recruit_message = L"There is a truce with " + c.countries[target_country].name + L".";
 				else if(preview_allied(c, player, target_country) || subject) frontend.recruit_message = L"You cannot declare war on an ally or a subject.";
-				else {
-					// The first casus belli the player holds (preview_declare_war), else fallback_wargoal and -2 stability.
-					preview_declare_war(c, unsigned(player), unsigned(target_country));
-					auto const& cb = c.wars.back().casus_belli;
-					frontend.recruit_message = L"War declared on " + c.countries[target_country].name +
-						(cb.empty() ? std::wstring(L" without a casus belli (-2 stability).") : L" (" + simple_fs::utf8_to_native(cb) + L").");
-				}
+				else frontend.open_declare_war(unsigned(target_country)); // EU4's DeclareWarDialog: pick the casus belli, then confirm
 				frontend.invalidate();
 			}
 			break;
@@ -2545,6 +2658,7 @@ struct preview {
 		{ const preview_clock_profile _p("expire_country_modifiers"); preview_expire_country_modifiers(sim, sim_date.value); } // timed country modifiers run out
 		{ const preview_clock_profile _p("great_project_modifiers"); preview_great_project_modifiers(sim, int(sim_date.to_ymd(state.start_date).year)); } // monuments' tier modifiers for their owners
 		sim.today = preview_day(sim_date.value);
+		preview_advance_great_projects(sim); // great project upgrades whose end date has come raise their tier
 		{ const preview_clock_profile _p("place_historical_advisors"); preview_place_historical_advisors(sim, int(sim_date.value)); } // history/advisors join pools
 		{ const preview_clock_profile _p("advance_rulers"); preview_advance_rulers(sim, event_dice); } // natural deaths of rulers and heirs, heir births
 		{ const preview_clock_profile _p("advance_leaders"); preview_advance_leaders(sim); } // leader deaths (FUN_140868e80)
@@ -3052,6 +3166,25 @@ struct preview {
 			// Later in the same daily pass, every day: the idea-group choice (FUN_14009dcf0) for a free slot.
 			for(unsigned id = 1; id < sim.countries.size(); ++id)
 				if(!preview_human(sim, id, player_id)) preview_ai_choose_idea_group(sim, id, year, ai_spend_dice);
+			// Later in the same daily pass, every day: the parliament debate choice (FUN_1400a7710, eu4_preview_parliament.hpp).
+			// Its draws come from a generator seeded by the day and country, so the other dice keep their sequences and a
+			// restored campaign (campaign_dice) draws the same.
+			{
+				const preview_clock_profile _p2("ai_parliament");
+				static const unsigned parliament_seed = preview_dice_seed("MERCATOR_AI_PARLIAMENT_SEED", 8u);
+				for(unsigned id = 1; id < sim.countries.size(); ++id) {
+					if(preview_human(sim, id, player_id) || !preview_parliament_ai_due(sim, id)) continue;
+					std::mt19937 parliament_dice{uint32_t(sim.today) * 2654435761u ^ id * 40503u ^ parliament_seed};
+					if(preview_parliament_ai_day(sim, id, parliament_dice) && std::getenv("MERCATOR_AI_SPEND_DEBUG"))
+						std::fprintf(stderr, "ai parliament %s debates %s\n", sim.countries[id].tag.c_str(), sim.parliaments[id].issue.c_str());
+				}
+			}
+			// The AI's assaults (FUN_140156a10, eu4_preview_military_sim.hpp): the army AI runs daily at war (FUN_1400ea250).
+			{
+				const preview_clock_profile _p2("ai_assaults");
+				for(unsigned id = 1; id < sim.countries.size(); ++id)
+					if(!preview_human(sim, id, player_id)) preview_ai_assaults(sim, id);
+			}
 			// The AI building spender (eu4_preview_ai_buildings.hpp, FUN_140119320), every day on its schedule.
 			if(static const bool no_ai_buildings = std::getenv("MERCATOR_NO_AI_BUILDINGS") != nullptr; !no_ai_buildings)
 				for(unsigned id = 1; id < sim.countries.size(); ++id)
@@ -3221,7 +3354,6 @@ struct preview {
 			{ const preview_clock_profile _p("advance_loans"); preview_advance_loans(sim); } // interest, loans due, loans for a negative treasury
 			if(preview_advance_coring(sim)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); } // cores finished: less overextension
 			if(preview_advance_construction(sim)) { const preview_clock_profile _p("aggregate_economy"); preview_aggregate_economy(sim); } // buildings finished
-			preview_advance_great_projects(sim); // great project upgrades count down; finished ones raise their tier
 			{ const preview_clock_profile _p("pay_advisors"); preview_pay_advisors(sim, sim_date.to_ymd(state.start_date).year); } // advisor salaries
 			{ const preview_clock_profile _p("advisors_month"); preview_advisors_month(sim, int(sim.today), event_dice); } // advisors die
 			{ const preview_clock_profile _p("fill_advisor_pools"); preview_fill_advisor_pools(sim, int(sim.today), event_dice); } // new advisors appear
@@ -3235,6 +3367,7 @@ struct preview {
 			{ const preview_clock_profile _p("devastation_month"); preview_devastation_month(sim); } // devastation from occupation, sieges and blockades
 			{ const preview_clock_profile _p("prosperity_month"); preview_prosperity_month(sim, event_dice); } // states' prosperity (FUN_140abbf00)
 			{ const preview_clock_profile _p("revanchism_month"); preview_revanchism_month(sim); }
+			{ const preview_clock_profile _p("parliament_month"); preview_parliament_month(sim, event_dice); } // debates end and resolve
 			{ const preview_clock_profile _p("neighbor_tech_month"); preview_neighbor_tech_month(sim); } // the neighbour technology bonus
 			{ const preview_clock_profile _p("corruption_month"); preview_corruption_month(sim); } // yearly_corruption / 12, its static modifier
 			{ const preview_clock_profile _p("government_values_month"); preview_government_values_month(sim); } // legitimacy, horde unity; prestige and marriage modifiers
@@ -3852,7 +3985,10 @@ struct preview {
 		std::vector<uint8_t> water_provinces(catalog.owners.size());
 		const auto first_water = province::to_map_id(state.province_definitions.first_sea_province);
 		for(size_t id = 1; id < water_provinces.size(); ++id) water_provinces[id] = first_water && id >= first_water;
-		build_preview_label_paths(catalog, raster.size_x, raster.size_y, raster.province_id_map, territory, water_provinces);
+		{
+			const preview_clock_profile _p("labels: country paths");
+			build_preview_label_paths(catalog, raster.size_x, raster.size_y, raster.province_id_map, territory, water_provinces);
+		}
 		for(size_t i = 1; i < catalog.countries.size(); ++i) {
 			auto& entry = catalog.countries[i];
 			if(dirty_label_countries[i]) {
@@ -4400,6 +4536,19 @@ struct preview {
 	// the overlord, empire and colony rules - 141fd7538 (1, 0.8, 0.3); else 141fd67f8 grey 0.5; impassable 0.37.
 	// Mercator models no military access agreements, so the dark green never shows; of the passage rules it applies war
 	// with the owner or controller and the player's own overlord.
+	// EU4's great projects map mode (button GFX_mapmode_great_projects): case 70 of FUN_1412f0b40, body 0x1412f60c0. Each
+	// province starts grey 141fd54c8 (0.5); one with great projects sums tier + 1 over them (the tier byte, FUN_1401163e0)
+	// = n, and sets blue (FUN_141513ad0) and red (FUN_141513a50) to 0.2 (141dc1540) and green (FUN_141513a90) to
+	// n / 10 (141dc181c) + 0.5 (141d99d94), clamped to 0..1. Every province, owned or not. (Its other branch, a prosperous
+	// state's green 141fd5618, only runs when the sum is 0, which a project cannot give.)
+	uint32_t great_projects_color(size_t id) const {
+		auto const& catalog = data.catalog;
+		int n = 0;
+		if(id < catalog.province_profiles.size())
+			for(auto const& [key, tier] : catalog.province_profiles[id].great_projects) n += tier + 1;
+		if(n <= 0) return eu4_float_color(0.5f, 0.5f, 0.5f);
+		return eu4_float_color(0.2f, std::clamp(float(n) / 10.f + 0.5f, 0.f, 1.f), 0.2f);
+	}
 	uint32_t military_access_color(size_t id) const {
 		auto const& catalog = data.catalog;
 		if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) return eu4_float_color(0.37f, 0.37f, 0.37f);
@@ -4423,7 +4572,8 @@ struct preview {
 			map_mode != preview_map_mode::supply_limit && map_mode != preview_map_mode::states &&
 			map_mode != preview_map_mode::manpower && map_mode != preview_map_mode::trade_value && map_mode != preview_map_mode::rivals &&
 			map_mode != preview_map_mode::truce && map_mode != preview_map_mode::opinion &&
-			map_mode != preview_map_mode::great_powers && map_mode != preview_map_mode::government && map_mode != preview_map_mode::accepted_cultures && map_mode != preview_map_mode::overseas && map_mode != preview_map_mode::military_access)) return;
+			map_mode != preview_map_mode::great_powers && map_mode != preview_map_mode::government && map_mode != preview_map_mode::accepted_cultures && map_mode != preview_map_mode::overseas && map_mode != preview_map_mode::military_access &&
+			map_mode != preview_map_mode::great_projects)) return;
 		auto& catalog = data.catalog;
 		const auto focus = relations_country();
 		if(!force && !relations_dirty && focus == relations_key_country && int(catalog.today) == relations_key_day) return;
@@ -4478,6 +4628,10 @@ struct preview {
 				if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::impassable) colors[id] = eu4_float_color(0.37f, 0.37f, 0.37f);
 				else if(id < catalog.province_profiles.size() && catalog.province_profiles[id].kind == preview_province_kind::land)
 					colors[id] = supply_color(supply_high > supply_low ? float(supply[id] - supply_low) / float(supply_high - supply_low) : 0.f);
+				continue;
+			}
+			if(map_mode == preview_map_mode::great_projects) {
+				if(id >= catalog.water_province.size() || !catalog.water_province[id]) colors[id] = great_projects_color(id);
 				continue;
 			}
 			if(!catalog.owners[id]) continue;
@@ -5921,6 +6075,39 @@ struct preview {
 			++draw_calls;
 		}
 		begin_section("draw: counters and map icons");
+		// EU4's fort map icons (FUN_14132ab20), under the unit counters (the owner saw towers cutting off army shields), only in the political map mode (mm_2_political shows Poitou's and Lyonnais'
+		// towers; no other mode does): a province of the player's with a fort (+0x2dd8, or a level +0x2ddc/+0x2de0 above 0)
+		// shows GFX_fort_mapicon while its anchor's depth is within [0.85, 0.995] (FUN_14132e300 with DAT_141dc15dc,
+		// DAT_141dc15f4), unscaled. FUN_141226f20's frame: 1 (grey tower) for a fort building, 3 for a level without one,
+		// 2 or 3 when mothballed (+0x8f4 == 2). The anchor is the graphics object's +0x510 point; taken as the province's
+		// unit position (positions.txt), measured against mm_2_political, not traced. Not yet: the subject, ally and
+		// selected-army branches (country +0x1bc0, +0x1b88 lists; the selected army's prev_no_zoc_icon).
+		if(frontend.active && map_mode == preview_map_mode::political && pose.perspective) {
+			auto const& catalog = data.catalog;
+			const unsigned player = frontend.playing_country();
+			const auto texels = map_size_texels();
+			const float near_plane = pose.near_plane, far_plane = pose.far_plane;
+			std::vector<std::pair<POINT, unsigned>> forts;
+			for(unsigned id = 1; player && id < catalog.province_profiles.size() && id < catalog.owners.size(); ++id) {
+				if(catalog.owners[id] != player) continue;
+				auto const& profile = catalog.province_profiles[id];
+				if(profile.fort_level <= 0.0) continue;
+				if(id >= catalog.army_positions.size() || catalog.army_positions[id].x < 0.f) continue;
+				if(visibility.active() && visibility.target_unexplored(uint16_t(id))) continue;
+				const glm::vec2 uv = catalog.army_positions[id];
+				const float rise = terrain_amount() * map_icon_height(uv.x * texels.x);
+				const glm::vec3 at(map_displacement(uv, pose), rise);
+				const float view = pose.view_depth(at);
+				if(view <= 0.f) continue;
+				const float depth = far_plane / (far_plane - near_plane) * (1.f - near_plane / view);
+				if(depth < 0.85f || depth > 0.995f) continue;
+				const bool mothballed = id < catalog.fort_mothballed.size() && catalog.fort_mothballed[id];
+				const unsigned frame = mothballed ? 2u : profile.fort_buildings > 0.0 ? 0u : 2u;
+				const auto point = pose.screen(at);
+				forts.emplace_back(POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))}, frame);
+			}
+			frontend.draw_fort_icons(width, height, forts);
+		}
 		// EU4's unit counters under each army: wherever the unit models are drawn, and in the campaign.
 		if(frontend.active && sites && show_models && detailed_view() && !units_hidden_by_map_mode()) {
 			std::vector<std::pair<unsigned, POINT>> placed;
@@ -6208,39 +6395,6 @@ struct preview {
 					profile.goods_icon - 1, scale, unsigned(std::lround(alpha * 255.f)));
 			}
 			frontend.draw_goods_icons(width, height, icons);
-		}
-		// EU4's fort map icons (FUN_14132ab20), only in the political map mode (mm_2_political shows Poitou's and Lyonnais'
-		// towers; no other mode does): a province of the player's with a fort (+0x2dd8, or a level +0x2ddc/+0x2de0 above 0)
-		// shows GFX_fort_mapicon while its anchor's depth is within [0.85, 0.995] (FUN_14132e300 with DAT_141dc15dc,
-		// DAT_141dc15f4), unscaled. FUN_141226f20's frame: 1 (grey tower) for a fort building, 3 for a level without one,
-		// 2 or 3 when mothballed (+0x8f4 == 2). The anchor is the graphics object's +0x510 point; taken as the province's
-		// unit position (positions.txt), measured against mm_2_political, not traced. Not yet: the subject, ally and
-		// selected-army branches (country +0x1bc0, +0x1b88 lists; the selected army's prev_no_zoc_icon).
-		if(frontend.active && map_mode == preview_map_mode::political && pose.perspective) {
-			auto const& catalog = data.catalog;
-			const unsigned player = frontend.playing_country();
-			const auto texels = map_size_texels();
-			const float near_plane = pose.near_plane, far_plane = pose.far_plane;
-			std::vector<std::pair<POINT, unsigned>> forts;
-			for(unsigned id = 1; player && id < catalog.province_profiles.size() && id < catalog.owners.size(); ++id) {
-				if(catalog.owners[id] != player) continue;
-				auto const& profile = catalog.province_profiles[id];
-				if(profile.fort_level <= 0.0) continue;
-				if(id >= catalog.army_positions.size() || catalog.army_positions[id].x < 0.f) continue;
-				if(visibility.active() && visibility.target_unexplored(uint16_t(id))) continue;
-				const glm::vec2 uv = catalog.army_positions[id];
-				const float rise = terrain_amount() * map_icon_height(uv.x * texels.x);
-				const glm::vec3 at(map_displacement(uv, pose), rise);
-				const float view = pose.view_depth(at);
-				if(view <= 0.f) continue;
-				const float depth = far_plane / (far_plane - near_plane) * (1.f - near_plane / view);
-				if(depth < 0.85f || depth > 0.995f) continue;
-				const bool mothballed = id < catalog.fort_mothballed.size() && catalog.fort_mothballed[id];
-				const unsigned frame = mothballed ? 2u : profile.fort_buildings > 0.0 ? 0u : 2u;
-				const auto point = pose.screen(at);
-				forts.emplace_back(POINT{LONG(std::clamp(point.x, -100000.f, 100000.f)), LONG(std::clamp(point.y, -100000.f, 100000.f))}, frame);
-			}
-			frontend.draw_fort_icons(width, height, forts);
 		}
 		draw_selection_box();
 		// "Show on map" texts over their provinces, under the interface.
@@ -6688,6 +6842,33 @@ void verify_vanilla_ownership(preview& view, imported_eu4 const& imported, std::
 		throw std::runtime_error("An unchanged view recalculated its label layout");
 	view.set_province_ownership(troyes, france, france);
 	view.draw();
+	{
+		// Province names: only the renamed province is laid out again, which must give what laying out every name gives.
+		const auto overview = camera.zoom;
+		camera.zoom = 43.f;
+		view.draw();
+		view.set_province_ownership(troyes, burgundy, burgundy);
+		const auto names_began = std::chrono::steady_clock::now();
+		view.draw();
+		const auto renamed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - names_began).count();
+		const std::vector<preview_label_ink> ink(view.labels.province_ink().begin(), view.labels.province_ink().end());
+		const std::vector<glm::vec4> uv(view.labels.province_ink_uv().begin(), view.labels.province_ink_uv().end());
+		view.labels.invalidate_province_names();
+		const auto full_began = std::chrono::steady_clock::now();
+		view.draw();
+		if(capture) stats << "# renamed_province_draw_ms=" << renamed_ms << "\tall_province_names_draw_ms="
+			<< std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - full_began).count() << '\n';
+		const auto full_ink = view.labels.province_ink();
+		const auto full_uv = view.labels.province_ink_uv();
+		if(ink.size() != full_ink.size() || uv.size() != full_uv.size() ||
+				(!ink.empty() && (std::memcmp(ink.data(), full_ink.data(), full_ink.size_bytes()) ||
+				std::memcmp(uv.data(), full_uv.data(), full_uv.size_bytes()))))
+			throw std::runtime_error("A renamed province's name differs from a full layout of the province names");
+		if(ink.empty() && view.labels.uses_installed_font()) throw std::runtime_error("No province name was laid out close to the map");
+		view.set_province_ownership(troyes, france, france);
+		camera.zoom = overview;
+		view.draw();
+	}
 	settings = saved_settings;
 	view.update_label();
 	if(capture) stats << "# tiles=" << update.tiles << "\tsegments=" << update.segments
@@ -6932,6 +7113,21 @@ LRESULT preview_proc_body(preview* view, HWND hwnd, UINT message, WPARAM key, LP
 		if(view->frontend.colonial_popup_open()) {
 			if(key == VK_BACK && !view->frontend.colonial_name_edit.empty()) { view->frontend.colonial_name_edit.pop_back(); view->frontend.invalidate(); }
 			else if(key == VK_RETURN || key == VK_ESCAPE) view->activate_ui({preview_ui_action::colonial_ok});
+			return 0;
+		}
+		// The declare war dialog's DeclineButton answers ESCAPE (extra_shortcut).
+		if(view->frontend.declare_war_target && key == VK_ESCAPE) {
+			view->activate_ui({preview_ui_action::declare_war_cancel});
+			return 0;
+		}
+		// The issue list's Back and the parliament window's close_button answer ESCAPE (parliament.gui).
+		if(view->frontend.parliament_open && key == VK_ESCAPE) {
+			view->activate_ui({view->frontend.parliament_choosing ? preview_ui_action::parliament_back : preview_ui_action::parliament_close});
+			return 0;
+		}
+		// The war overview's close button answers ESCAPE.
+		if(view->frontend.war_overview_enemy && key == VK_ESCAPE) {
+			view->activate_ui({preview_ui_action::war_overview_close});
 			return 0;
 		}
 		// The great powers window's close_button answers ESCAPE.
@@ -7385,8 +7581,6 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 			return 0;
 		}
 #endif
-		// A launch with no capture opens on EU4's main menu; captures and tests start in the country selection.
-		if(frontend_ui && !verify) view.open_main_menu();
 		wchar_t refraction_setting[2]{};
 		if(eu4 && GetEnvironmentVariableW(L"MERCATOR_WATER_REFRACTION", refraction_setting, 2) == 1) {
 			view.refraction.source_shading = refraction_setting[0] == L'2';
@@ -7648,7 +7842,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 #ifdef MERCATOR_EU4_PREVIEW
 		if(frontend_ui) {
 			campaign_start_setup();
+			// A launch with no capture opens on EU4's main menu; captures and tests start in the country selection. It opens
+			// after the loading's fit and view setup above, which would otherwise replace the menu camera (NFrontend) with the
+			// whole flat map, and after the terrain has loaded, so the menu shows the terrain map mode.
+			if(!verify) view.open_main_menu();
 			start_tag_campaign(true);
+			// MERCATOR_LAUNCH_CAPTURE=<file.bmp>: the first frame of a normal launch (the main menu, or the MERCATOR_START_TAG
+			// campaign), saved, then exit: checks what a player sees on launch without a desktop (with MERCATOR_HIDDEN_WINDOW).
+			if(wchar_t launch_capture[512] = {}; !verify && GetEnvironmentVariableW(L"MERCATOR_LAUNCH_CAPTURE", launch_capture, DWORD(std::size(launch_capture)))) {
+				view.draw();
+				view.draw();
+				glFinish();
+				view.capture(launch_capture);
+				return 0;
+			}
 			// MERCATOR_CLOCK_PROFILE=<days>: run that many days through update_calendar at full speed and write the time each step
 			// took (milliseconds, totals) to stderr.
 			if(char days_text[16] = {}; GetEnvironmentVariableA("MERCATOR_CLOCK_PROFILE", days_text, sizeof(days_text))) run_clock_days(days_text);
@@ -7693,7 +7900,8 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					map_dump << id_of(p) << " " << (pr.area_key.empty() ? "-" : pr.area_key) << " " << (pr.region_key.empty() ? "-" : pr.region_key) << " "
 						<< (pr.superregion_key.empty() ? "-" : pr.superregion_key) << " " << (pr.continent_key.empty() ? "-" : pr.continent_key) << " "
 						<< pr.trade_node_index << " " << int(pr.coastal) << " " << int(pr.hre) << " " << int(p < c.water_province.size() ? c.water_province[p] : 0)
-						<< " " << (p < c.army_positions.size() ? c.army_positions[p].x : -1.f) << " " << (p < c.army_positions.size() ? c.army_positions[p].y : -1.f);
+						<< " " << (p < c.army_positions.size() ? c.army_positions[p].x : -1.f) << " " << (p < c.army_positions.size() ? c.army_positions[p].y : -1.f)
+						<< " port " << (p < c.port_positions.size() ? c.port_positions[p].x : -1.f) << " " << (p < c.port_positions.size() ? c.port_positions[p].y : -1.f) << " :";
 					if(p < c.neighbors.size()) for(const auto q : c.neighbors[p]) map_dump << " " << id_of(q);
 					map_dump << "\n";
 				}
@@ -8266,6 +8474,59 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 				view.frontend.selected_army = own_army;
 				view.frontend.invalidate();
 				snap("-panel", 900);
+				// The parliament window (MERCATOR_PARLIAMENT_STUDY=1): -parliament (open), -parliament-issues (Start Debate's
+				// issue list) and -parliament-debate (a debate on the first issue), with the state written to the report.
+				if(GetEnvironmentVariableW(L"MERCATOR_PARLIAMENT_STUDY", nullptr, 0) > 1 && view.frontend.playing_country()) {
+					const auto me = unsigned(view.frontend.playing_country());
+					view.selected_army = view.frontend.selected_army = -1;
+					view.activate_ui({preview_ui_action::reform_open, 0});
+					snap("-reform-view", 900); // the government reform view with its parliament button
+					view.selected_army = view.frontend.selected_army = own_army;
+					view.activate_ui({preview_ui_action::parliament_open});
+					snap("-parliament", 900);
+					view.activate_ui({preview_ui_action::parliament_start});
+					snap("-parliament-issues", 900);
+					auto const& parliament = data.catalog.parliaments[me];
+					study_report << "parliament open=" << view.frontend.parliament_open << " seats=" << preview_parliament_seats(data.catalog, me).size()
+						<< " offered=" << parliament.offered.size() << ":";
+					for(auto const& key : parliament.offered) study_report << " " << key;
+					study_report << "\n";
+					if(!view.frontend.parliament_issue_rows.empty()) {
+						view.activate_ui({preview_ui_action::parliament_issue, 1});
+						int backing = 0;
+						for(auto const& [seat, backs] : parliament.backing) backing += backs;
+						study_report << "parliament debate=" << parliament.issue << " backing=" << backing << "/" << parliament.backing.size()
+							<< " win=" << preview_parliament_chance_to_win(parliament) << " end_day=" << preview_parliament_debate_end(data.catalog, me, parliament)
+							<< " end_chance=" << preview_parliament_chance_to_end(data.catalog, me) << std::endl;
+						snap("-parliament-debate", 900);
+						// Bribes: each seat's, then the first opposing seat bribed (its power paid, the seat now backing).
+						for(size_t k = 0; k < parliament.backing.size(); ++k)
+							std::fprintf(stderr, "parliament seat %u backs=%d bribe=%s\n", unsigned(parliament.backing[k].first), int(parliament.backing[k].second),
+								k < parliament.bribes.size() && parliament.bribes[k] >= 0 ? data.catalog.parliament_bribes[size_t(parliament.bribes[k])].key.c_str() : "-");
+						for(size_t k = 0; k < parliament.backing.size(); ++k)
+							if(!parliament.backing[k].second && k < parliament.bribes.size() && parliament.bribes[k] >= 0) {
+								const auto text = preview_parliament_bribe_text(data.catalog, me, parliament.bribes[k], data.catalog.province_name(parliament.backing[k].first));
+								std::fprintf(stderr, "parliament bribe tooltip: %s\n", simple_fs::native_to_utf8(text).c_str());
+								auto const& power = data.catalog.countries[me].military.power;
+								const double before[3]{power[0], power[1], power[2]};
+								const auto treasury = data.catalog.countries[me].military.treasury;
+								view.activate_ui({preview_ui_action::parliament_bribe, unsigned(parliament.backing[k].first)});
+								std::fprintf(stderr, "parliament bribed seat %u: backs=%d power %.0f/%.0f/%.0f -> %.0f/%.0f/%.0f treasury %.1f -> %.1f win=%d\n",
+									unsigned(parliament.backing[k].first), int(parliament.backing[k].second), before[0], before[1], before[2], power[0], power[1], power[2],
+									treasury, data.catalog.countries[me].military.treasury, preview_parliament_chance_to_win(parliament));
+								snap("-parliament-bribed", 900);
+								break;
+							}
+						// Reset: the debate drops, a second reset waits PARLIAMENT_RESET_COOLDOWN years.
+						view.activate_ui({preview_ui_action::parliament_reset});
+						const bool can_start = preview_parliament_can_start(data.catalog, parliament);
+						view.activate_ui({preview_ui_action::parliament_issue, 1});
+						std::fprintf(stderr, "parliament reset: issue='%s' reset_until=%d today=%d can_start=%d can_reset_again=%d\n", parliament.issue.c_str(),
+							parliament.reset_until, int(data.catalog.today), int(can_start), int(preview_parliament_can_reset(data.catalog, parliament)));
+						snap("-parliament-reset", 900);
+					}
+					view.activate_ui({preview_ui_action::parliament_close});
+				}
 				// Reorganizing (reorg_open from the unit panel): the window with the army and a new unit, after one regiment and
 				// then every infantry regiment moved across (-reorg); the armies are restored after.
 				{
@@ -8464,7 +8725,10 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					view.activate_ui({preview_ui_action::declare_war, 0});
 					study_report << "declare_day0=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << "\n";
 					view.state.current_date = sys::date(preview_day(view.state.current_date.value + 30));
-					view.activate_ui({preview_ui_action::declare_war, 0});
+					view.activate_ui({preview_ui_action::declare_war, 0}); // opens the declare war dialog
+					study_report << "declare_dialog=" << (view.frontend.declare_war_target == castile) << " cbs=" << view.frontend.declare_war_cbs.size()
+						<< " allies=" << view.frontend.declare_war_allies.size() << " enemies=" << view.frontend.declare_war_enemies.size() << "\n";
+					view.activate_ui({preview_ui_action::declare_war_confirm, 0});
 					view.refresh_state_sounds();
 					study_report << "declare_day31=" << simple_fs::native_to_utf8(view.frontend.recruit_message) << " wars=" << (catalog.wars.size() - wars_before)
 						<< " sound=" << view.last_state_sound << "\n";
@@ -10499,6 +10763,32 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 								view.draw();
 								view.capture(capture.parent_path() / (capture.stem().wstring() + L"-area-prosperity.bmp"));
 								view.activate_ui({preview_ui_action::area_view, 0});
+								// The province window's great projects (provinceview.gui great_projects_window): one row per project in
+								// Paris, the upgrade started from the first row's button with its price paid, its progress bar shown.
+								{
+									auto const& paris_projects = cat.province_profiles[paris].great_projects;
+									view.draw();
+									require(view.frontend.great_project_rows.size() == paris_projects.size(), "The province window does not list each great project");
+									if(!paris_projects.empty() && paris_projects.front().second < 3) {
+										auto& treasury = cat.countries[france].military.treasury;
+										const double saved_treasury = treasury;
+										treasury = 100000.0;
+										const auto first = paris_projects.front().first;
+										const double price = preview_great_project_upgrade_cost(cat, unsigned(france), uint16_t(paris), first, paris_projects.front().second + 1);
+										view.activate_ui({preview_ui_action::great_project_upgrade, 1});
+										require(preview_great_project_upgrading(cat, uint16_t(paris), first) && treasury == 100000.0 - price,
+											"The great project upgrade button did not start a paid upgrade");
+										view.activate_ui({preview_ui_action::great_project_boost, 1});
+										view.draw();
+										auto const& gp_row = view.frontend.great_project_rows.front();
+										require(std::ranges::any_of(gp_row, [](auto const& f) { return f.first == "row_gp_upgrading"; }),
+											"The great project row does not show the upgrade under way");
+										std::fprintf(stderr, "great projects paris=%zu first=%s price=%.3f treasury=%.3f\n", paris_projects.size(), first.c_str(), price, treasury);
+										view.capture(capture.parent_path() / (capture.stem().wstring() + L"-great-projects.bmp"));
+										std::erase_if(cat.great_project_upgrades, [&](auto const& u) { return u.province == paris; });
+										treasury = saved_treasury;
+									}
+								}
 								// The devastation map mode: Paris's prosperous state green, a devastated province red, others grey.
 								cat.state_prosperity[key] = 100.0;
 								size_t rouen_id = 1;
@@ -10664,6 +10954,20 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 										access_palette[english] == view.eu4_float_color(preview_at_war(cat, unsigned(france), unsigned(england)) ? 1.f : 0.5f, preview_at_war(cat, unsigned(france), unsigned(england)) ? 0.8f : 0.5f, preview_at_war(cat, unsigned(france), unsigned(england)) ? 0.3f : 0.5f),
 										"The military access map mode's colours are wrong");
 									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-access.bmp"));
+								}
+								// Great projects: Paris (Notre-Dame and Versailles at their start tiers) green by the tiers' sum, a
+								// province without one grey.
+								view.select_map_mode(preview_map_mode::great_projects);
+								view.draw();
+								{
+									int n = 0;
+									for(auto const& project : cat.province_profiles[paris].great_projects) n += project.second + 1;
+									size_t plain = 1;
+									while(plain < cat.province_profiles.size() && (cat.water_province[plain] || !cat.province_profiles[plain].great_projects.empty())) ++plain;
+									auto const& projects_palette = cat.palettes[unsigned(preview_map_mode::great_projects) - 2];
+									require(n > 0 && projects_palette[paris] == view.eu4_float_color(0.2f, std::min(1.f, float(n) / 10.f + 0.5f), 0.2f) &&
+										projects_palette[plain] == view.eu4_float_color(0.5f, 0.5f, 0.5f), "The great projects map mode's colours are wrong");
+									view.capture(capture.parent_path() / (capture.stem().wstring() + L"-mapmode-great-projects.bmp"));
 								}
 								// Movement arrows: a French army ordered two provinces on shows EU4's moveArrow along its path (the start
 								// armies come back from where this part of the run parks them).
@@ -11183,6 +11487,57 @@ int run_world_preview(sys::state& state, int argc, wchar_t** argv) {
 					click(*view.frontend.point({preview_ui_action::toggle, menu}));
 					view.draw();
 					require(view.frontend.widget_collapsed(menu) && view.frontend.playing_country() == france, "The in-game menu did not close");
+				}
+				// The start's truces from history wars (Varna's: the Ottomans with Hungary, Karaman's leaving 1444.8.1), as in
+				// England1444_11_13; none between two of Varna's attackers.
+				{
+					const auto truce_between = [&](char const* a, char const* b) {
+						const auto x = catalog.tag_index.find(a), y = catalog.tag_index.find(b);
+						return x != catalog.tag_index.end() && y != catalog.tag_index.end() && std::ranges::any_of(catalog.truces, [&](auto const& t) {
+							return ((t.first == x->second && t.second == y->second) || (t.first == y->second && t.second == x->second)) && t.until > catalog.today; });
+					};
+					require(truce_between("TUR", "HUN") && truce_between("TUR", "KAR") && truce_between("MLO", "VEN") && !truce_between("HUN", "SER"),
+						"The start's history-war truces are wrong");
+				}
+				// The war icons beside the minimap: a war with England shows England's shield, the war score and an enthusiasm icon.
+				{
+					preview_catalog::war probe;
+					probe.attackers = {unsigned(france)};
+					probe.defenders = {unsigned(england)};
+					probe.name = L"Test war";
+					data.catalog.wars.push_back(probe);
+					view.frontend.invalidate();
+					view.draw();
+					auto const& icons = view.frontend.war_icon_rows;
+					require(icons.size() == 1 && icons[0].enemy == unsigned(england) && icons[0].enthusiasm.starts_with("GFX_war_enthusiasm_"),
+						"The war icon for a war with England is missing");
+					if(view.width == 2560) view.capture(capture.parent_path() / (capture.stem().wstring() + L"-war-icons.bmp"));
+					// Its click opens the war overview: France's side and England's, the war's name; Escape closes it.
+					view.activate_ui({preview_ui_action::war_icon, unsigned(england)});
+					view.draw();
+					require(view.frontend.war_overview_enemy == unsigned(england) && view.frontend.war_overview_rows[0].size() == 1 &&
+						view.frontend.war_overview_rows[0][0].country == unsigned(france) && view.frontend.war_overview_rows[1].size() == 1 &&
+						view.frontend.war_overview_rows[1][0].leader, "The war icon did not open the war overview");
+					if(view.width == 2560) view.capture(capture.parent_path() / (capture.stem().wstring() + L"-war-overview.bmp"));
+					SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
+					require(view.frontend.war_overview_enemy == 0, "Escape did not close the war overview");
+					data.catalog.wars.pop_back();
+					view.frontend.invalidate();
+					view.draw();
+					// The declare war dialog on England: its casus belli list (No Casus Belli picked when none is held), England's
+					// side, and Escape closing it without a war.
+					const auto wars_before = data.catalog.wars.size();
+					view.frontend.open_diplomacy(unsigned(england));
+					view.frontend.open_declare_war(unsigned(england));
+					view.draw();
+					require(view.frontend.declare_war_target == unsigned(england) &&
+						(view.frontend.declare_war_cbs.empty() ? view.frontend.declare_war_cb.empty() : view.frontend.declare_war_cb == view.frontend.declare_war_cbs.front()),
+						"The declare war dialog did not open on England");
+					if(view.width == 2560) view.capture(capture.parent_path() / (capture.stem().wstring() + L"-declare-war.bmp"));
+					view.activate_ui({preview_ui_action::declare_war_cb, 0});
+					require(view.frontend.declare_war_cb.empty(), "No Casus Belli was not picked");
+					SendMessageW(view.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
+					require(view.frontend.declare_war_target == 0 && data.catalog.wars.size() == wars_before, "Escape did not close the declare war dialog");
 				}
 				// Right-clicking a foreign country's land opens its diplomacy view, as in EU4; the capture shows it.
 				{

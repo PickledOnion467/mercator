@@ -6,6 +6,7 @@
 #include "eu4_preview_development.hpp"
 #include "eu4_preview_ideas.hpp"
 #include "eu4_preview_cores.hpp"
+#include "eu4_preview_events.hpp"
 #include <algorithm>
 #include <array>
 #include <random>
@@ -33,33 +34,34 @@ inline double preview_ai_max_power(preview_catalog const& catalog, preview_count
 // Not ported (taken as neutral): the two building flags (x 1000 / 900, x 4/3, cost / 2), the capital's and the home
 // trade node's factors, the gold-mine depletion term for diplomatic power, FUN_140a1d200 (x 0.75), FUN_1403e6ec0 beyond
 // ownership.
-inline uint16_t preview_ai_development_pick(preview_catalog& catalog, unsigned country, size_t k, int t) {
-	auto& c = catalog.countries[country];
-	if(catalog.original_development.size() != catalog.province_profiles.size()) {
-		catalog.original_development.assign(catalog.province_profiles.size(), 0);
-		for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
-			auto const& d = catalog.province_profiles[p].development;
-			catalog.original_development[p] = d[0] + d[1] + d[2];
-		}
+// options: what does not depend on k or t (s before its threshold, the autonomy) for the country's provinces, worked out on
+// the first call and kept by the caller while nothing the cost depends on changes.
+struct preview_development_options {
+	struct entry { uint16_t province; int autonomy; int64_t s; };
+	bool ready = false;
+	std::vector<entry> list;
+};
+// The development each province started with, recorded the first time the AI considers developing.
+inline void preview_note_original_development(preview_catalog& catalog) {
+	if(catalog.original_development.size() == catalog.province_profiles.size()) return;
+	catalog.original_development.assign(catalog.province_profiles.size(), 0);
+	for(size_t p = 1; p < catalog.province_profiles.size(); ++p) {
+		auto const& d = catalog.province_profiles[p].development;
+		catalog.original_development[p] = d[0] + d[1] + d[2];
 	}
+}
+inline void preview_fill_development_options(preview_catalog const& catalog, unsigned country, preview_development_options& options) {
+	options.ready = true;
+	options.list.clear();
+	auto const& c = catalog.countries[country];
 	const auto culture_group = catalog.culture_group_of(c.culture_key);
 	const auto religion_group = catalog.religion_group_of(c.religion_key);
 	const int64_t base = std::max<int64_t>(1, catalog.defines.get_int("NCountry.PS_IMPROVE_PROVINCE_BASE", 50));
-	const int cap_base = catalog.defines.get_int("NAI.DEVELOPMENT_CAP_BASE", 10), cap_mult = catalog.defines.get_int("NAI.DEVELOPMENT_CAP_MULT", 2);
-	uint16_t best = 0;
-	int64_t best_value = 0;
-	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
-		if(catalog.owners[p] != country) continue;
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size())) {
 		auto const& prof = catalog.province_profiles[p];
 		if(prof.kind != preview_province_kind::land) continue;
 		const int autonomy = int(std::lround(prof.local_autonomy * 1000.0));
 		if(autonomy > 50000) continue;
-		const auto& d = prof.development;
-		const int dev = d[0] + d[1] + d[2];
-		if(t > 0) {
-			const int cap = std::max(cap_base, cap_mult * catalog.original_development[p]);
-			if(int64_t(cap) * 1000 / t <= dev) continue;
-		}
 		const int64_t cost = int64_t(std::lround(preview_development_cost(catalog, uint16_t(p), country) * 1000.0));
 		if(cost <= 0) continue;
 		int64_t s = base * 1000 * 1000 / cost; // (base x 1000) x 1000 / (cost x 1000): 1000 at a cost of the base
@@ -68,7 +70,22 @@ inline uint16_t preview_ai_development_pick(preview_catalog& catalog, unsigned c
 			s = catalog.culture_group_of(prof.culture_key) == culture_group ? s * 1000 / 1500 : s * 1000 / 2000;
 		if(!prof.religion_key.empty() && prof.religion_key != c.religion_key)
 			s = catalog.religion_group_of(prof.religion_key) == religion_group ? s * 1000 / 1500 : s * 1000 / 2000;
+		options.list.push_back({uint16_t(p), autonomy, s});
+	}
+}
+inline uint16_t preview_ai_development_pick(preview_catalog const& catalog, unsigned country, size_t k, int t, preview_development_options& options) {
+	if(!options.ready) preview_fill_development_options(catalog, country, options);
+	const int cap_base = catalog.defines.get_int("NAI.DEVELOPMENT_CAP_BASE", 10), cap_mult = catalog.defines.get_int("NAI.DEVELOPMENT_CAP_MULT", 2);
+	uint16_t best = 0;
+	int64_t best_value = 0;
+	for(auto const& [p, autonomy, s] : options.list) {
 		if(s < t) continue;
+		const auto& d = catalog.province_profiles[p].development;
+		const int dev = d[0] + d[1] + d[2];
+		if(t > 0) {
+			const int cap = std::max(cap_base, cap_mult * catalog.original_development[p]);
+			if(int64_t(cap) * 1000 / t <= dev) continue;
+		}
 		int64_t value = (1000 - autonomy / 100) * ((int64_t(10000) * 1000 / 1000) * s / 1000) / 1000;
 		const int P = d[k], A = d[(k + 1) % 3], B = d[(k + 2) % 3];
 		if(P > 3 * A || P > 3 * B) continue;
@@ -78,6 +95,11 @@ inline uint16_t preview_ai_development_pick(preview_catalog& catalog, unsigned c
 		if(value > best_value || !best) { best_value = value; best = uint16_t(p); }
 	}
 	return best;
+}
+inline uint16_t preview_ai_development_pick(preview_catalog& catalog, unsigned country, size_t k, int t) {
+	preview_note_original_development(catalog);
+	preview_development_options options;
+	return preview_ai_development_pick(catalog, country, k, t, options);
 }
 // The AI makes states (FUN_1400a63c0, every day in the AI pass FUN_1400b0fa0). While the governing capacity used
 // (+0xe2c) is below the capacity (FUN_1403f2e10), each area the country owns land in but that is not its state
@@ -95,16 +117,19 @@ inline bool preview_ai_make_states(preview_catalog& catalog, unsigned player) {
 	std::unordered_map<std::string, size_t> index;
 	std::unordered_map<std::string, unsigned> area_size;
 	if(catalog.states.empty()) return false;
+	std::string state_key; // "area|owner", in one buffer for all provinces
 	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
 		auto const& profile = catalog.province_profiles[p];
 		if(profile.kind != preview_province_kind::land || profile.area_key.empty()) continue;
 		++area_size[profile.area_key];
 		const unsigned o = catalog.owners[p];
 		if(!o || preview_human(catalog, o, player) || o >= catalog.countries.size()) continue;
-		std::string key = profile.area_key + "|" + std::to_string(o);
-		if(catalog.states.contains(key)) continue;
+		state_key.assign(profile.area_key);
+		state_key += '|';
+		state_key += std::to_string(o);
+		if(catalog.states.contains(state_key)) continue;
 		const double development = double(profile.development[0] + profile.development[1] + profile.development[2]);
-		const auto [at, made] = index.try_emplace(std::move(key), list.size());
+		const auto [at, made] = index.try_emplace(state_key, list.size());
 		if(made) list.push_back({o, &profile.area_key, uint16_t(p), 0, 0.0});
 		list[at->second].owned += 1;
 		list[at->second].development += development;
@@ -280,16 +305,17 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 	if(debug && country == 1) std::fprintf(stderr, "ai spend day %d\n", int(catalog.today));
 	const double max_power = preview_ai_max_power(catalog, c);
 	// FUN_1400b6d00: +1 stability when PS_BOOST_STABILITY's cost is within the administrative power above the pool.
-	// can_increase_stability (FUN_140382970) is empty in common/scripted_functions: below 3. Comparison runs replay the
+	// can_increase_stability (FUN_140382970; empty in vanilla common/scripted_functions, read for mods) and below 3. Comparison runs replay the
 	// save's stability buys instead (MERCATOR_ROLLS_FILE "stability"), so there the step ends the block without buying.
 	static const bool comparison = std::getenv("MERCATOR_ROLLS_FILE") != nullptr;
-	const bool can_stab = c.stability < 3.0;
+	const bool can_stab = c.stability < 3.0 && preview_scripted_function(catalog, "can_increase_stability", preview_trigger_scope{&catalog, country, preview_scripted_function_year(catalog)});
 	const auto stability = [&] {
 		const double cost = preview_stability_cost(catalog.defines, c);
 		if(comparison || cost > c.military.power[0] - c.ai_pool[0]) return;
 		c.military.power[0] -= cost;
 		preview_ai_pool_add(catalog.defines, c, 0, -int(cost));
 		preview_set_stability(catalog, country, c.stability + 1.0);
+		preview_absolutism_action(catalog, country, "stability");
 		if(debug) std::fprintf(stderr, "ai spend %s stability -> %d\n", c.tag.c_str(), int(c.stability));
 		changed = true;
 	};
@@ -301,6 +327,7 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 	const double inflation_step = catalog.defines.get("NEconomy.INFLATION_ACTION_REDUCTION", 2.0);
 	const auto reduce_inflation = [&] {
 		if(c.military.inflation <= 0.0 || preview_country_modifier(c, "may_not_reduce_inflation") > 0.0) return;
+		if(!preview_scripted_function_country(catalog, "can_reduce_inflation", country, nullptr)) return;
 		const double cost = std::floor(catalog.defines.get("NCountry.PS_REDUCE_INFLATION", 75.0) * (1.0 + preview_country_modifier(c, "inflation_action_cost")) *
 			std::max(0.1, 1.0 + preview_country_modifier(c, "all_power_cost")));
 		if(cost > c.military.power[0] - c.ai_pool[0]) return;
@@ -324,12 +351,14 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 		return !std::ranges::any_of(catalog.missionaries, [&](auto const& m) { return m.province == p; });
 	};
 	bool any_coreable = false;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size() && !any_coreable; ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size())) {
 		any_coreable = coreable(uint16_t(p));
+		if(any_coreable) break;
+	}
 	const auto core = [&] {
 		const auto group = catalog.culture_group_of(c.culture_key);
 		std::vector<std::pair<int64_t, uint16_t>> list;
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
+		for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size())) {
 			if(!coreable(uint16_t(p))) continue;
 			int64_t v = int64_t(preview_core_cost(catalog, uint16_t(p), country)) * 1000;
 			auto const& culture = catalog.province_profiles[p].culture_key;
@@ -345,7 +374,9 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 			changed = true;
 		}
 	};
+	preview_development_options options;
 	for(size_t t = 0; t < 3; ++t) {
+		if(changed) options.ready = false; // a purchase may have changed what development costs
 		// The administrative opening: coring first at 25% overextension (country +0xe48 >= 250), stability below 0,
 		// coring, stability below 1 (the capital move, FUN_14009e830, is not ported).
 		if(t == 0) {
@@ -400,11 +431,13 @@ inline bool preview_ai_spend_power(preview_catalog& catalog, unsigned country, i
 		};
 		// FUN_1400bde10 + FUN_1400be370: true when a province qualifies (the block ends there).
 		const auto develop = [&](int threshold) {
-			if(developed || !preview_ai_development_pick(catalog, country, t, threshold)) return false;
+			preview_note_original_development(catalog);
+			if(developed) return false;
 			if(war && threshold > 330) return false; // the at-war flag (country +0x289b) skips every call above 330
+			if(!preview_ai_development_pick(catalog, country, t, threshold, options)) return false;
 			if(c.military.power[t] < max_power / 2) return true;
 			if(dice() % 3 != 1) return true;
-			const auto p = preview_ai_development_pick(catalog, country, t, threshold);
+			const auto p = preview_ai_development_pick(catalog, country, t, threshold, options);
 			const double before = c.military.power[t];
 			if(p && preview_buy_development(catalog, p, country, t)) {
 				preview_ai_pool_add(catalog.defines, c, t, -int(before - c.military.power[t]));

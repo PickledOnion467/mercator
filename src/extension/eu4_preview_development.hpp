@@ -31,11 +31,10 @@ inline double preview_development_cost(preview_catalog const& catalog, uint16_t 
 	if(!profile.culture_key.empty() && profile.culture_key == c.culture_key) scale += preview_country_modifier(c, "development_cost_in_primary_culture");
 	if(c.capital == p) {
 		double raw = 0;
-		for(size_t q = 1; q < catalog.owners.size() && q < catalog.province_profiles.size(); ++q)
-			if(catalog.owners[q] == country) {
-				auto const& d = catalog.province_profiles[q].development;
-				raw += d[0] + d[1] + d[2];
-			}
+		for(const size_t q : preview_provinces_of(catalog.owners, country, catalog.province_profiles.size())) {
+			auto const& d = catalog.province_profiles[q].development;
+			raw += d[0] + d[1] + d[2];
+		}
 		scale -= std::min(0.5, raw / 100.0 * catalog.defines.get("NCountry.PS_IMPROVE_PROVINCE_CAPITAL_DISCOUNT", 0.05));
 	}
 	scale = std::clamp(scale, 0.1, 100.0);
@@ -45,6 +44,8 @@ inline double preview_development_cost(preview_catalog const& catalog, uint16_t 
 // Buys one point of base tax (part 0, administrative power), production (1, diplomatic) or manpower (2, military).
 inline bool preview_buy_development(preview_catalog& catalog, uint16_t p, unsigned country, size_t part) {
 	if(part > 2 || p >= catalog.owners.size() || catalog.owners[p] != country) return false;
+	static const std::string improve[3] = {"can_improve_tax", "can_improve_production", "can_improve_manpower"};
+	if(!preview_scripted_function_province(catalog, improve[part], p, country, nullptr)) return false;
 	auto& c = catalog.countries[country];
 	const double cost = preview_development_cost(catalog, p, country);
 	if(cost <= 0 || c.military.power[part] < cost) return false;

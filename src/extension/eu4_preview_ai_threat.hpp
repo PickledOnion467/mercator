@@ -36,7 +36,10 @@ inline preview_threat_map preview_threat_inputs(preview_catalog const& catalog) 
 			for(const auto q : catalog.neighbors[p])
 				if(q < catalog.owners.size() && catalog.owners[q] && catalog.owners[q] != owner) ++m.borders[owner][catalog.owners[q]];
 	}
-	for(unsigned id = 1; id < n; ++id) m.strength[id] = std::llround(preview_ai_land_strength(catalog, id) * 32768.0);
+	std::vector<std::vector<uint32_t>> armies(n); // one pass over the armies instead of one for every country
+	for(size_t i = 0; i < catalog.armies.size(); ++i)
+		if(!catalog.armies[i].navy && catalog.armies[i].owner < n) armies[catalog.armies[i].owner].push_back(uint32_t(i));
+	for(unsigned id = 1; id < n; ++id) if(!armies[id].empty()) m.strength[id] = std::llround(preview_ai_land_strength(catalog, id, &armies[id]) * 32768.0);
 	return m;
 }
 
@@ -142,6 +145,28 @@ inline bool preview_block_target_free(preview_catalog const& catalog, mercator::
 	}
 	return true;
 }
+// The whole cache for one holder, so that several threads can then read it: preview_any_casus_belli writes to a filled
+// cache no more. cacheable (preview_cb_self_cacheable) is the same for every holder.
+inline void preview_fill_cb_self_cache(preview_catalog const& catalog, unsigned holder, preview_cb_self_cache& cache, std::vector<int8_t> const& cacheable) {
+	const int year = int((catalog.start_days + catalog.today) / 365);
+	cache.cacheable = cacheable;
+	cache.result.assign(cacheable.size(), -2);
+	size_t k = 0;
+	for(auto const& [type, def] : catalog.cb_types) {
+		const size_t at = k++;
+		if(cacheable[at] != 1) continue;
+		const auto held = preview_eval_trigger(*catalog.event_documents[def.document], def.prerequisites_self, {&catalog, holder, year, 0, holder});
+		cache.result[at] = held == false ? int8_t(0) : held ? int8_t(1) : int8_t(-1);
+	}
+}
+// For each casus belli type, whether its prerequisites_self can be kept for a holder (0 also where there is none to keep).
+inline std::vector<int8_t> preview_cb_self_cacheable(preview_catalog const& catalog) {
+	std::vector<int8_t> out;
+	for(auto const& [type, def] : catalog.cb_types)
+		out.push_back(!def.triggered_only && def.document < catalog.event_documents.size() && def.prerequisites_self &&
+			preview_block_target_free(catalog, *catalog.event_documents[def.document], def.prerequisites_self) ? 1 : 0);
+	return out;
+}
 // Whether holder has any casus belli on target: preview_has_casus_belli over every type, true when one holds.
 inline bool preview_any_casus_belli(preview_catalog const& catalog, unsigned holder, unsigned target, preview_cb_self_cache* cache = nullptr) {
 	const int year = int((catalog.start_days + catalog.today) / 365);
@@ -187,7 +212,8 @@ struct preview_threat_entry { std::array<int, 10> terms{}; unsigned b = 0; int v
 // Returns every B scored above 1,000.
 inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog const& catalog, preview_threat_map const& m,
 		std::vector<std::vector<uint16_t>> const& owned, unsigned a, glm::vec2 map_size,
-		std::vector<std::vector<uint16_t>> const* all_borders = nullptr) { // all_borders: preview_border_provinces of each country, precomputed
+		std::vector<std::vector<uint16_t>> const* all_borders = nullptr, // all_borders: preview_border_provinces of each country, precomputed
+		std::vector<preview_cb_self_cache>* cb_self = nullptr) { // cb_self: preview_fill_cb_self_cache of each country, or none
 	std::vector<preview_threat_entry> out;
 	if(a == 0 || a >= catalog.countries.size() || m.provinces[a] == 0) return out;
 	const auto border_a = all_borders ? (*all_borders)[a] : preview_border_provinces(catalog, owned, a);
@@ -288,7 +314,8 @@ inline std::vector<preview_threat_entry> preview_ai_threat_list(preview_catalog 
 		}
 		// B holds a casus belli on A and A none on B: + 50,000 x min(n_B, 4) (FUN_14036e510; the usability test against
 		// MAX_ANNEX_SIZE / MAX_WARSCORE is not modelled).
-		if(preview_any_casus_belli(catalog, b, a) && !preview_any_casus_belli(catalog, a, b)) cb_add = 50000 * std::min(n_b, 4);
+		if(preview_any_casus_belli(catalog, b, a, cb_self ? &(*cb_self)[b] : nullptr) &&
+				!preview_any_casus_belli(catalog, a, b, cb_self ? &(*cb_self)[a] : nullptr)) cb_add = 50000 * std::min(n_b, 4);
 		score += cb_add;
 		terms[9] = cb_add != 0;
 		const int64_t capped = std::min<int64_t>(r, 0x20000);
@@ -822,7 +849,7 @@ inline void preview_ai_war_day(preview_catalog& catalog, unsigned player, glm::v
 				if(preview_has_casus_belli(catalog, a, t, key, year) == true) { cb = true; cb_key = &key; break; }
 			if(debug) {
 				int claims = 0;
-				for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+				for(const size_t p : preview_provinces_of(catalog.owners, t, catalog.province_profiles.size()))
 					if(catalog.owners[p] == t && std::ranges::find(catalog.province_profiles[p].claim_countries, a) != catalog.province_profiles[p].claim_countries.end()) ++claims;
 				const auto conquest = preview_has_casus_belli(catalog, a, t, "cb_conquest", year);
 				std::fprintf(stderr, "ai war cb %s -> %s %s claims %d conquest %d in_order %d\n", ca.tag.c_str(), catalog.countries[t].tag.c_str(),
@@ -954,7 +981,7 @@ inline int preview_ai_war_enthusiasm(preview_catalog const& catalog, preview_cat
 	if(auto const* cache = preview_war_cache(); cache && c < cache->owned.size())
 		for(auto const& [p, controller] : cache->owned[c]) { ++owned; if(in(theirs, controller)) ++lost; }
 	else
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.controllers.size(); ++p)
+		for(const size_t p : preview_provinces_of(catalog.owners, c, catalog.controllers.size()))
 			if(catalog.owners[p] == c) { ++owned; if(in(theirs, catalog.controllers[p])) ++lost; }
 	int desperation = owned ? int(int64_t(lost) * 1000 / owned * permille("NAI.PEACE_DESPERATION_FACTOR", 40.0) / 1000 / 1000) : 0;
 	// Casus belli.

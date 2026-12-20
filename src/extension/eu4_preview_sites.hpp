@@ -17,7 +17,14 @@ inline void read_preview_sites(mercator::eu4::DataFiles const& files, mercator::
 	};
 	for(unsigned id = 1; id < raster.provinces.size(); ++id) {
 		const auto& province = raster.provinces[id];
-		if(!sdk.owner[id] || !province.pixel_count || province.sea || province.lake || province.wasteland) continue;
+		if(!province.pixel_count || province.sea || province.lake || province.wasteland) continue;
+		if(!sdk.owner[id]) {
+			glm::vec2 port{-1.f};
+			const auto from = raster.geometry.begin(uint16_t(id)), to = raster.geometry.end(uint16_t(id));
+			if(coordinates(geo.port(id), port) && std::any_of(from, to, [&](auto const& edge) { return raster.provinces[edge.to].sea; }))
+				catalog.unowned_ports.emplace_back(id, port);
+			continue;
+		}
 
 		glm::vec2 city{};
 		if(coordinates(geo.city(id), city) == id) {
@@ -35,13 +42,14 @@ inline void read_preview_sites(mercator::eu4::DataFiles const& files, mercator::
 			}
 		}
 		const auto from = raster.geometry.begin(uint16_t(id)), to = raster.geometry.end(uint16_t(id));
-		glm::vec2 port{};
-		const auto port_id = coordinates(geo.port(id), port);
-		const auto connected = [&](auto condition) {
-			return std::any_of(from, to, [&](auto const& edge) { return raster.provinces[edge.to].sea && condition(edge.to); });
-		};
-		if(port_id && connected([](auto) { return true; }) &&
-				(port_id == id || connected([&](auto neighbor) { return neighbor == port_id; })))
+		// Every province with a sea neighbour has its port at positions.txt's port point, whatever pixel lies under it:
+		// London's (2813, 1547) falls on Kent by a pixel's rounding, yet EU4 docks London's fleets there.
+		glm::vec2 port{-1.f};
+		const auto port_point = geo.port(id);
+		const bool in_map = port_point.defined() && port_point.x >= 0 && port_point.x < raster.width &&
+			port_point.image_y(raster.height) >= 0 && port_point.image_y(raster.height) < raster.height;
+		if(in_map) coordinates(port_point, port);
+		if(in_map && std::any_of(from, to, [&](auto const& edge) { return raster.provinces[edge.to].sea; }))
 			catalog.sites.push_back({port, id, preview_site_type::port});
 	}
 }

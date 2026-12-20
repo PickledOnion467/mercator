@@ -489,7 +489,11 @@ inline int preview_ai_alliance_day(preview_catalog& catalog, unsigned player, gl
 			if(serial || preview_trigger_profile_on || preview_undecided_keys) for(const auto c : ids) f(c);
 			else std::for_each(std::execution::par, ids.begin(), ids.end(), f);
 		};
-		each([&](unsigned c) { threats[c] = preview_ai_threat_list(catalog, cache.inputs, owned, c, map_size, &cache.borders); });
+		// Each country's own share of the casus belli checks first, instead of once per pair of countries.
+		const auto cacheable = preview_cb_self_cacheable(catalog);
+		std::vector<preview_cb_self_cache> cb_self(n);
+		each([&](unsigned c) { preview_fill_cb_self_cache(catalog, c, cb_self[c], cacheable); });
+		each([&](unsigned c) { threats[c] = preview_ai_threat_list(catalog, cache.inputs, owned, c, map_size, &cache.borders, &cb_self); });
 		cache.befriend.assign(n, {});
 		each([&](unsigned c) { cache.befriend[c] = preview_ai_befriend_list(catalog, cache.inputs, cache.borders, threats, c, map_size, &owned_all); });
 		// The friendly attitudes (CalcAttitudes, FUN_140184180), each country's own list from the previous one.

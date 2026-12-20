@@ -420,6 +420,9 @@ inline void collect_preview_models(mercator::eu4::DataFiles const& files, mercat
 			if(site.type == preview_site_type::port)
 				if(const auto found = compact_of.find(site.original_id); found != compact_of.end() && found->second < catalog.port_positions.size())
 					catalog.port_positions[found->second] = site.position;
+		for(auto const& [id, position] : catalog.unowned_ports)
+			if(const auto found = compact_of.find(id); found != compact_of.end() && found->second < catalog.port_positions.size())
+				catalog.port_positions[found->second] = position;
 	}
 	// EU4 stands its animated `flag` map item (gfx/models/Mapitems/flag.mesh) at each owned province's city; the
 	// cloth's second UV set samples the owner's flag (pdxmesh.shader PdxMeshTextureAtlas).

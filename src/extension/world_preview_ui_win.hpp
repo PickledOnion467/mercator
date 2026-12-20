@@ -14,8 +14,11 @@
 #include "eu4_preview_ideas.hpp"
 #include "eu4_preview_buildings.hpp"
 #include "eu4_preview_great_projects.hpp"
+#include "eu4_preview_ai_threat.hpp" // preview_ai_war_enthusiasm (the war icons)
 #include "eu4_preview_advisors.hpp"
 #include "eu4_preview_colonies.hpp"
+#include "eu4_preview_parliament.hpp"
+#include "eu4_modifier_order.hpp"
 #include <set>
 #include "../gui/gui_text_bindings.hpp"
 #include <deque>
@@ -51,9 +54,9 @@ inline void font_audit_note(std::string_view kind, std::string_view where, std::
 	std::ofstream(std::filesystem::path(path), std::ios::app | std::ios::binary) << line << '\n';
 }
 
-enum class preview_ui_action { none, single_player, main_menu, random_country, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus, diplomacy_tab,
+enum class preview_ui_action { none, single_player, main_menu, random_country, country, fit, terrain, calendar, slower, faster, campaign, back, inspect, map_modes, map_mode, minimap, zoom_in, zoom_out, management, inspect_owner, close, tooltip, toggle, quit, diplomacy_category, recruit, army_close, assault, declare_war, boost_stability, merchant, protect_trade, peace_send, peace_close, peace_toggle, peace_clear, peace_suggest, peace_gold_more, peace_gold_less, take_loan, repay_loan, repay_all_loans, event_choose, research_tech, embrace_institution, make_core, buy_development, idea_slot, idea_choose, idea_select_close, build_open, build_choose, build_close, advisor_hire, advisor_fire, reform_open, reform_choose, reform_close, add_trade_company, area_view, invest, make_state, abandon_state, send_missionary, change_autonomy, state_sort, idea_abandon, building_demolish, great_project_upgrade, great_project_boost, great_project_cancel, war_icon, advisor_promote, root_out, maintenance, diplomacy_sort, set_focus, diplomacy_tab,
 	map_mode_slot, map_mode_category, map_mode_pick, map_mode_remove, map_mode_add, map_mode_list_close, diplomatic_action, toggle_shadows,
-	merchant_collect, merchant_transfer, merchant_recall, merchant_cancel, take_decision, reduce_war_exhaustion, army_goto, army_next, army_prev, army_disband, army_split, army_detach_siege, recruit_general, policy_slot, policy_choose, policy_close, leader_open, leader_choose, leader_none, leader_close, leader_dismiss, leader_detach, army_force_march, army_consolidate, religion_send, army_scorch, recruit_leader, culture_promote, culture_demote, culture_select, army_attach, army_allow_attach, army_merge, reorg_open, reorg_close, reorg_move, reorg_kind, reorg_select, army_detach_damaged, monarch_general, war_taxes, debase_currency, go_bankrupt, siege_view_close, siege_view_toggle, mothball_all_forts, activate_all_forts, promote_mercantilism, strengthen_government, upgrade_rank, complete_mission, send_colonist, colonial_ok, colonial_type, steer_trade, alert, message_popup_ok, message_popup_goto, message_settings_open, message_settings_toggle, message_settings_ok, message_settings_cancel, great_powers_open, great_powers_close };
+	merchant_collect, merchant_transfer, merchant_recall, merchant_cancel, take_decision, reduce_war_exhaustion, army_goto, army_next, army_prev, army_disband, army_split, army_detach_siege, recruit_general, policy_slot, policy_choose, policy_close, leader_open, leader_choose, leader_none, leader_close, leader_dismiss, leader_detach, army_force_march, army_consolidate, religion_send, army_scorch, recruit_leader, culture_promote, culture_demote, culture_select, army_attach, army_allow_attach, army_merge, reorg_open, reorg_close, reorg_move, reorg_kind, reorg_select, army_detach_damaged, monarch_general, war_taxes, debase_currency, go_bankrupt, siege_view_close, siege_view_toggle, mothball_all_forts, activate_all_forts, promote_mercantilism, strengthen_government, upgrade_rank, complete_mission, send_colonist, colonial_ok, colonial_type, steer_trade, alert, message_popup_ok, message_popup_goto, message_settings_open, message_settings_toggle, message_settings_ok, message_settings_cancel, great_powers_open, great_powers_close, war_overview_close, war_overview_peace, declare_war_cb, declare_war_confirm, declare_war_cancel, parliament_open, parliament_close, parliament_start, parliament_issue, parliament_back, parliament_reset, parliament_bribe };
 
 struct preview_ui_target {
 	preview_ui_action action{};
@@ -430,7 +433,7 @@ public:
 		{64, "GFX_mapmode_patriarchs", "MAPMODE_PATRIARCHS", preview_map_mode::count},
 		{67, "GFX_mapmode_super_region", "MAPMODE_SUPER_REGION", preview_map_mode::superregions},
 		{69, "GFX_mapmode_revolution", "MAPMODE_REVOLUTION", preview_map_mode::count},
-		{70, "GFX_mapmode_great_projects", "MAPMODE_GREAT_PROJECTS", preview_map_mode::count},
+		{70, "GFX_mapmode_great_projects", "MAPMODE_GREAT_PROJECTS", preview_map_mode::great_projects},
 		{74, "GFX_mapmode_religious_leagues", "MAPMODE_RELIGIOUS_LEAGUES", preview_map_mode::count},
 		{75, "GFX_mapmode_piracy", "MAPMODE_PIRACY", preview_map_mode::count},
 		{76, "GFX_mapmode_razing", "MAPMODE_RAZING", preview_map_mode::count},
@@ -487,6 +490,8 @@ private:
 	std::vector<RECT> campaign_surfaces, campaign_opaque;
 	// Repeated lists: data providers by list name, the row being painted, and where named widgets landed.
 	std::function<size_t(std::string_view)> repeat_count;
+	// A list row's own height in layout units (0: the row template's), for lists whose rows differ (the reform view's tiers).
+	std::function<int(std::string_view, size_t)> repeat_row_height;
 	std::function<unsigned(std::string_view, size_t)> repeat_id;
 	std::function<std::wstring(std::string_view, size_t, std::string_view)> repeat_field;
 	std::optional<size_t> painting_row;
@@ -684,7 +689,7 @@ private:
 				}
 				return ui::widget_metrics{w, h, scrolled == campaign_scroll.end() ? 0 : scrolled->second, style.visible, position};
 			});
-		// Lists repeated over data rows (mercator_repeat) paint their row template after the loop, once per row.
+		// Lists repeated over data rows (mercator_repeat) paint their row template once per row, after the list's own subtree.
 		std::vector<uint32_t> repeat_lists;
 		for(uint32_t i = root + 1; i < subtree_end; ++i)
 			if(!widgets[i].repeat.empty()) {
@@ -694,7 +699,102 @@ private:
 		const auto in_repeat = [&](uint32_t i) {
 			return std::ranges::any_of(repeat_lists, [&](uint32_t list) { return i > list && i < widgets[list].subtree_end; });
 		};
+		// Each list's rows are painted once its own subtree is done, before the widgets after it in the document, so later
+		// windows (a dialog over the diplomacy view's action list) cover them as in EU4.
+		const auto paint_repeat = [&](uint32_t list) {
+			const auto& placement = items[list - root];
+			const auto& list_node = widgets[list];
+			if(!placement.visible || list + 1 >= list_node.subtree_end || document != campaign_layout) return;
+			const auto visible = intersect(placement.bounds, placement.clip);
+			if(visible.empty()) return;
+			const size_t count = repeat_count ? repeat_count(list_node.repeat) : 0;
+			const float unit = placement.scale > 0 ? placement.scale : zoom;
+			if(list_node.repeat_across) {
+				// Rows side by side at the template's width, the whole row centred in the list; no scrolling.
+				repeat_list_widgets[list_node.repeat] = list;
+				const int row_width = std::max(1, int(std::lround(widgets[list + 1].width * unit)));
+				const int first_left = placement.bounds.left + (list_node.repeat_from_left ? 0 :
+					list_node.repeat_from_right ? placement.bounds.width() - int(count) * row_width : (placement.bounds.width() - int(count) * row_width) / 2);
+				for(size_t row = 0; row < count; ++row) {
+					painting_repeat = list_node.repeat;
+					painting_row = row;
+					painting_row_id = repeat_id ? std::optional<unsigned>(repeat_id(list_node.repeat, row)) : std::nullopt;
+					auto row_host = placement;
+					row_host.bounds.left = first_left + int(row) * row_width;
+					row_host.bounds.right = row_host.bounds.left + row_width;
+					row_host.clip = visible;
+					const auto previous_unscrolled = unscrolled_list;
+					unscrolled_list = list;
+					paint_widgets(out, document, list, bindings, row_host, unit, offset, hits, present, paint_text, ink);
+					unscrolled_list = previous_unscrolled;
+				}
+				painting_row.reset();
+				painting_row_id.reset();
+				painting_repeat.clear();
+				return;
+			}
+			const int row_height = std::max(1, int(std::lround(widgets[list + 1].height * unit)));
+			// Each row's top; a row may set its own height (repeat_row_height).
+			std::vector<int> row_tops(count + 1, 0);
+			for(size_t row = 0; row < count; ++row) {
+				const int own = repeat_row_height ? repeat_row_height(list_node.repeat, row) : 0;
+				row_tops[row + 1] = row_tops[row] + (own > 0 ? std::max(1, int(std::lround(own * unit))) : row_height);
+			}
+			const int limit = std::max(0, row_tops[count] - visible.height());
+			auto& scrolled = campaign_scroll[list];
+			if(pending_reveal && repeat_id)
+				for(size_t row = 0; row < count; ++row)
+					if(repeat_id(list_node.repeat, row) == pending_reveal) {
+						const int top = row_tops[row], height = row_tops[row + 1] - row_tops[row];
+						if(top < scrolled || top + height > scrolled + visible.height())
+							scrolled = top - (visible.height() - height) / 2;
+						pending_reveal = 0;
+						break;
+					}
+			scrolled = std::clamp(scrolled, 0, limit);
+			campaign_scroll_regions.push_back({visible, list, limit});
+			repeat_list_widgets[list_node.repeat] = list;
+			size_t first = 0;
+			while(first < count && row_tops[first + 1] <= scrolled) ++first;
+			size_t last = first;
+			while(last < count && row_tops[last] < scrolled + visible.height()) ++last;
+			for(size_t row = first; row < last; ++row) {
+				painting_repeat = list_node.repeat;
+				painting_row = row;
+				painting_row_id = repeat_id ? std::optional<unsigned>(repeat_id(list_node.repeat, row)) : std::nullopt;
+				// Rows sit at their scrolled position; the row's own layout must not scroll again.
+				auto row_host = placement;
+				row_host.bounds.top = placement.bounds.top + row_tops[row] - scrolled;
+				// Rows may hang below their own slot (EU4's mission arrows span into the next tier); the list
+				// viewport still clips, and later rows paint over the overhang. Row templates size themselves.
+				row_host.bounds.bottom = std::max(row_host.bounds.top + (row_tops[row + 1] - row_tops[row]), visible.bottom);
+				row_host.clip = visible;
+				const auto previous_unscrolled = unscrolled_list;
+				unscrolled_list = list;
+				paint_widgets(out, document, list, bindings, row_host, unit, offset, hits, present, paint_text, ink);
+				unscrolled_list = previous_unscrolled;
+			}
+			painting_row.reset();
+			painting_row_id.reset();
+			painting_repeat.clear();
+		};
+		size_t next_repeat = 0;
+		// Scrollbars of the campaign's lists, each once its list's subtree is painted.
+		const size_t scrollbars_before = document == campaign_layout ? campaign_scroll_regions.size() : 0;
+		std::vector<bool> scrollbar_done;
+		const auto paint_scrollbars = [&](uint32_t upto) {
+			if(document != campaign_layout) return;
+			scrollbar_done.resize(campaign_scroll_regions.size() - scrollbars_before);
+			for(size_t r = 0; r < scrollbar_done.size(); ++r) {
+				auto const& region = campaign_scroll_regions[scrollbars_before + r];
+				if(scrollbar_done[r] || widgets[region.widget].subtree_end > upto) continue;
+				scrollbar_done[r] = true;
+				paint_scrollbar(out, region, zoom);
+			}
+		};
 		for(uint32_t i = root + 1; i < subtree_end; ++i) {
+			while(next_repeat < repeat_lists.size() && widgets[repeat_lists[next_repeat]].subtree_end <= i) paint_repeat(repeat_lists[next_repeat++]);
+			paint_scrollbars(i);
 			if(in_repeat(i)) continue;
 			auto const& node = widgets[i];
 			const auto control = find_binding(i);
@@ -942,76 +1042,47 @@ private:
 				}
 			}
 		}
-		for(const auto list : repeat_lists) {
-			const auto& placement = items[list - root];
-			const auto& list_node = widgets[list];
-			if(!placement.visible || list + 1 >= list_node.subtree_end || document != campaign_layout) continue;
-			const auto visible = intersect(placement.bounds, placement.clip);
-			if(visible.empty()) continue;
-			const size_t count = repeat_count ? repeat_count(list_node.repeat) : 0;
-			const float unit = placement.scale > 0 ? placement.scale : zoom;
-			if(list_node.repeat_across) {
-				// Rows side by side at the template's width, the whole row centred in the list; no scrolling.
-				repeat_list_widgets[list_node.repeat] = list;
-				const int row_width = std::max(1, int(std::lround(widgets[list + 1].width * unit)));
-				const int first_left = placement.bounds.left + (list_node.repeat_from_left ? 0 : (placement.bounds.width() - int(count) * row_width) / 2);
-				for(size_t row = 0; row < count; ++row) {
-					painting_repeat = list_node.repeat;
-					painting_row = row;
-					painting_row_id = repeat_id ? std::optional<unsigned>(repeat_id(list_node.repeat, row)) : std::nullopt;
-					auto row_host = placement;
-					row_host.bounds.left = first_left + int(row) * row_width;
-					row_host.bounds.right = row_host.bounds.left + row_width;
-					row_host.clip = visible;
-					const auto previous_unscrolled = unscrolled_list;
-					unscrolled_list = list;
-					paint_widgets(out, document, list, bindings, row_host, unit, offset, hits, present, paint_text, ink);
-					unscrolled_list = previous_unscrolled;
-				}
-				painting_row.reset();
-				painting_row_id.reset();
-				painting_repeat.clear();
-				continue;
-			}
-			const int row_height = std::max(1, int(std::lround(widgets[list + 1].height * unit)));
-			const int limit = std::max(0, int(count) * row_height - visible.height());
-			auto& scrolled = campaign_scroll[list];
-			if(pending_reveal && repeat_id)
-				for(size_t row = 0; row < count; ++row)
-					if(repeat_id(list_node.repeat, row) == pending_reveal) {
-						const int top = int(row) * row_height;
-						if(top < scrolled || top + row_height > scrolled + visible.height())
-							scrolled = top - (visible.height() - row_height) / 2;
-						pending_reveal = 0;
-						break;
-					}
-			scrolled = std::clamp(scrolled, 0, limit);
-			campaign_scroll_regions.push_back({visible, list, limit});
-			repeat_list_widgets[list_node.repeat] = list;
-			const size_t first = size_t(scrolled / row_height);
-			const size_t last = std::min(count, size_t((scrolled + visible.height()) / row_height + 1));
-			for(size_t row = first; row < last; ++row) {
-				painting_repeat = list_node.repeat;
-				painting_row = row;
-				painting_row_id = repeat_id ? std::optional<unsigned>(repeat_id(list_node.repeat, row)) : std::nullopt;
-				// Rows sit at their scrolled position; the row's own layout must not scroll again.
-				auto row_host = placement;
-				row_host.bounds.top = placement.bounds.top + int(row) * row_height - scrolled;
-				// Rows may hang below their own slot (EU4's mission arrows span into the next tier); the list
-				// viewport still clips, and later rows paint over the overhang. Row templates size themselves.
-				row_host.bounds.bottom = std::max(row_host.bounds.top + row_height, visible.bottom);
-				row_host.clip = visible;
-				const auto previous_unscrolled = unscrolled_list;
-				unscrolled_list = list;
-				paint_widgets(out, document, list, bindings, row_host, unit, offset, hits, present, paint_text, ink);
-				unscrolled_list = previous_unscrolled;
-			}
-			painting_row.reset();
-			painting_row_id.reset();
-			painting_repeat.clear();
-		}
+		while(next_repeat < repeat_lists.size()) paint_repeat(repeat_lists[next_repeat++]);
+		paint_scrollbars(UINT32_MAX);
 	}
 
+	// A campaign list's scrollbar, painted when its list's subtree is done (paint_widgets), so later windows cover it.
+	void paint_scrollbar(canvas const& out, scroll_region const& region, float zoom) {
+		if(!region.limit && !campaign_layout->widgets[region.widget].slider_always) return;
+		const auto current = campaign_scroll.find(region.widget);
+		const int offset = current == campaign_scroll.end() || !region.limit ? 0 : std::clamp(current->second, 0, region.limit);
+		// A list naming EU4's standardlistbox_slider (interface/core.gui; scrollbartype): GFX_scroll_up at the list's top, GFX_scroll_down at its
+		// bottom, GFX_scroll_track between them and the GFX_scroll_drager knob, 16 px wide. Placed as measured on
+		// EU4's day-zero captures (the diplomacy opinion list and the trade node list): 10 px right of a listboxType; a
+		// smoothListboxType's (the mission tree) starts at its right edge. Other lists keep a thin bar inside their right edge.
+		const auto* up = named_artwork("GFX_scroll_up");
+		const auto* down = named_artwork("GFX_scroll_down");
+		const auto* track = named_artwork("GFX_scroll_track");
+		const auto* knob = named_artwork("GFX_scroll_drager");
+		if(up && down && track && knob && campaign_layout->widgets[region.widget].scrollbar == "standardlistbox_slider") {
+			auto const& list_widget = campaign_layout->widgets[region.widget];
+			const int w = scale(16), left = region.bounds.right + (list_widget.smooth_list || list_widget.slider_on_edge ? 0 : scale(10));
+			const RECT top_arrow{left, region.bounds.top, left + w, region.bounds.top + w};
+			const RECT bottom_arrow{left, region.bounds.bottom - w, left + w, region.bounds.bottom};
+			const RECT rail{left + scale(2), top_arrow.bottom, left + scale(14), bottom_arrow.top};
+			if(rail.bottom - rail.top >= w) {
+				out.blit(*track, rail, 255, &rail, 0, zoom); // corneredTileSpriteType: its 4 px borders keep their size
+				const int travel = rail.bottom - rail.top - w;
+				const int y = rail.top + (region.limit ? int((long long)travel * offset / region.limit) : 0);
+				const RECT grip{left, y, left + w, y + w};
+				out.blit(*knob, grip, 255, &grip);
+			}
+			out.blit(*up, top_arrow, 255, &top_arrow);
+			out.blit(*down, bottom_arrow, 255, &bottom_arrow);
+			return;
+		}
+		if(!region.limit) return;
+		const int span = region.bounds.height(), grip = std::clamp(span * span / (span + region.limit), std::min(span, scale(10)), span);
+		const int x = region.bounds.right - scale(3);
+		const int top = region.bounds.top + (span - grip) * offset / region.limit;
+		out.fill({x, region.bounds.top, region.bounds.right, region.bounds.bottom}, RGB(101, 74, 49));
+		out.fill({x, top, region.bounds.right, top + grip}, RGB(194, 148, 82));
+	}
 	void paint_clock(std::wstring_view date, bool running, unsigned speed) {
 		const auto bounds = logical_rect(clock_bounds);
 		// In the campaign the installed clock frame keeps its alpha over the map; elsewhere it sits on a panel.
@@ -2298,7 +2369,20 @@ private:
 				for(auto const& unit : catalog.armies[a].units) if(unit.strength > .001f) ships.push_back(&unit);
 			return ships;
 		};
+		repeat_row_height = [&](std::string_view list, size_t row) -> int {
+			if(list == "reform_view") return row < reform_view_rows.size() ? reform_view_rows[row].height : 0;
+			return 0;
+		};
 		repeat_count = [&](std::string_view list) -> size_t {
+			if(list == "great_projects") return great_project_rows.size();
+			if(list == "war_icons") return war_icon_rows.size();
+			if(list == "declare_war_cbs") return declare_war_cbs.size();
+			if(list == "declare_war_allies") return declare_war_allies.size();
+			if(list == "declare_war_enemies") return declare_war_enemies.size();
+			if(list == "war_overview_us") return war_overview_rows[0].size();
+			if(list == "parliament_seats") return parliament_seat_rows.size();
+			if(list == "parliament_issues") return parliament_issue_rows.size();
+			if(list == "war_overview_them") return war_overview_rows[1].size();
 			if(list == "countries") return rows.size();
 			if(list == "merchant_transit") return merchant_node && merchant_node < catalog.trade_outgoing.size() ? catalog.trade_outgoing[merchant_node].size() : 0u;
 			if(list == "bookmarks") return catalog.bookmarks.size();
@@ -2340,6 +2424,17 @@ private:
 			return 0;
 		};
 		repeat_id = [&](std::string_view list, size_t row) -> unsigned {
+			if(list == "great_projects") return unsigned(row) + 1; // the project's place in the province's list, one-based
+			if(list == "war_icons") return row < war_icon_rows.size() ? war_icon_rows[row].enemy : 0u;
+			if(list == "war_overview_us" || list == "war_overview_them") {
+				auto const& side = war_overview_rows[list == "war_overview_them" ? 1 : 0];
+				return row < side.size() ? side[row].country : 0u;
+			}
+			if(list == "declare_war_cbs") return unsigned(row) + 1; // 0 is No Casus Belli
+			if(list == "parliament_seats") return row < parliament_seat_rows.size() ? unsigned(parliament_seat_rows[row]) : 0u;
+			if(list == "parliament_issues") return unsigned(row) + 1; // the issue's place in parliament_issue_rows, one-based
+			if(list == "declare_war_allies") return row < declare_war_allies.size() ? declare_war_allies[row] : 0u;
+			if(list == "declare_war_enemies") return row < declare_war_enemies.size() ? declare_war_enemies[row] : 0u;
 			if(list == "countries") return row < rows.size() ? rows[row] : 0;
 			if(list == "bookmark_countries") return row < catalog.bookmark_countries.size() ? catalog.bookmark_countries[row].id : 0u;
 			if(list.starts_with("idea_groups_")) { auto const& rows_of = idea_select_category(list); return row < rows_of.size() ? unsigned(rows_of[row]) + 1 : 0u; }
@@ -2371,6 +2466,88 @@ private:
 		};
 		repeat_field = [&catalog, country, subject, nation_country, &record_list, &records, &nation, &trade_nodes, &decision_rows, &religion_other_rows, &religion_modifiers, home_node, battle_ships, this,
 			culture_state_development, state_core_development, accepted_order, other_order, interest_provinces, &leader_rows](std::string_view list, size_t row, std::string_view field) -> std::wstring {
+			if(list == "declare_war_cbs") {
+				if(row >= declare_war_cbs.size()) return {};
+				auto const& key = declare_war_cbs[row];
+				const auto text = [&](std::string const& k) {
+					const auto found = catalog.event_texts.find(k);
+					return found != catalog.event_texts.end() && !found->second.empty() ? found->second : simple_fs::utf8_to_native(k);
+				};
+				if(field == "row_name") return text(key);
+				if(field == "row_icon") return simple_fs::utf8_to_native("GFX_" + key);
+				if(field == "row_frame") return key == declare_war_cb ? L"2" : L"1";
+				if(field == "row_tip") return text(key + "_desc");
+				return {};
+			}
+			if(list == "declare_war_allies" || list == "declare_war_enemies") {
+				auto const& side = list == "declare_war_allies" ? declare_war_allies : declare_war_enemies;
+				if(row >= side.size()) return {};
+				if(field == "row_tag") return simple_fs::utf8_to_native(catalog.countries[side[row]].tag);
+				if(field == "row_name") return catalog.countries[side[row]].name;
+				return {};
+			}
+			if(list == "parliament_seats") {
+				if(row >= parliament_seat_rows.size()) return {};
+				if(field == "row_name") return catalog.province_name(parliament_seat_rows[row]);
+				if(field.starts_with("row_bribe")) {
+					const auto found = catalog.parliaments.find(unsigned(campaign_country));
+					if(found == catalog.parliaments.end() || found->second.issue.empty()) return {};
+					auto const& state = found->second;
+					const auto seat = std::ranges::find(state.backing, parliament_seat_rows[row], &std::pair<uint16_t, bool>::first);
+					const size_t at = size_t(seat - state.backing.begin());
+					if(seat == state.backing.end() || seat->second || at >= state.bribes.size() || state.bribes[at] < 0) return {};
+					if(field == "row_bribe_shown") return L"yes";
+					if(field == "row_bribe_name") return catalog.parliament_bribes[size_t(state.bribes[at])].name;
+					if(field == "row_bribe_tooltip") return preview_parliament_bribe_text(catalog, unsigned(campaign_country), state.bribes[at], catalog.province_name(parliament_seat_rows[row]));
+					return {};
+				}
+				if(field == "row_color") // FUN_1412c28a0: NGui PARLIAMENT_SEAT_COLOR
+					return std::to_wstring(int(catalog.defines.get("NGui.PARLIAMENT_SEAT_COLOR_R", 60))) + L"," + std::to_wstring(int(catalog.defines.get("NGui.PARLIAMENT_SEAT_COLOR_G", 117))) +
+						L"," + std::to_wstring(int(catalog.defines.get("NGui.PARLIAMENT_SEAT_COLOR_B", 165)));
+				return {};
+			}
+			if(list == "parliament_issues") {
+				if(row >= parliament_issue_rows.size()) return {};
+				const auto* issue = preview_parliament_issue(catalog, parliament_issue_rows[row]);
+				if(!issue) return {};
+				if(field == "row_name") return issue->title;
+				if(field == "row_color") // NGui PARLIAMENT_DEBATE_COLOR (read with the seat colour; its use on this banner is assumed)
+					return std::to_wstring(int(catalog.defines.get("NGui.PARLIAMENT_DEBATE_COLOR_R", 60))) + L"," + std::to_wstring(int(catalog.defines.get("NGui.PARLIAMENT_DEBATE_COLOR_G", 117))) +
+						L"," + std::to_wstring(int(catalog.defines.get("NGui.PARLIAMENT_DEBATE_COLOR_B", 165)));
+				if(field == "row_effect") {
+					const auto found = catalog.modifier_texts.find("parliament_issue_" + issue->key);
+					return found != catalog.modifier_texts.end() ? found->second.second : std::wstring{};
+				}
+				return {};
+			}
+			if(list == "war_overview_us" || list == "war_overview_them") {
+				auto const& side = war_overview_rows[list == "war_overview_them" ? 1 : 0];
+				if(row >= side.size()) return {};
+				auto const& r = side[row];
+				if(field == "row_tag") return simple_fs::utf8_to_native(catalog.countries[r.country].tag);
+				if(field == "row_name") return catalog.countries[r.country].name;
+				if(field == "row_leader") return r.leader ? L"yes" : L"";
+				if(field == "row_enthusiasm") return r.enthusiasm;
+				if(field == "row_exhaustion") return r.exhaustion;
+				if(field == "row_stability") return r.stability;
+				if(field == "row_economy") return r.economy;
+				if(field == "row_participation") return L"-";
+				return {};
+			}
+			if(list == "war_icons") {
+				if(row >= war_icon_rows.size()) return {};
+				auto const& w = war_icon_rows[row];
+				if(field == "row_tag") return simple_fs::utf8_to_native(catalog.countries[w.enemy].tag);
+				if(field == "row_progress") return std::to_wstring(w.score) + L"%";
+				if(field == "row_enthusiasm") return simple_fs::utf8_to_native(w.enthusiasm);
+				if(field == "row_tip") return w.tip;
+				return {};
+			}
+			if(list == "great_projects") {
+				if(row >= great_project_rows.size()) return {};
+				for(auto const& [k, v] : great_project_rows[row]) if(k == field) return v;
+				return {};
+			}
 			if(list == "advisor_pool") {
 				if(!court_pool_country || court_pool_country >= catalog.countries.size()) return {};
 				auto const& nation_of = catalog.countries[court_pool_country];
@@ -2395,17 +2572,25 @@ private:
 				if(field == "row_heading") return entry.heading ? std::wstring(L"yes") : std::wstring{};
 				if(field == "row_option") return entry.heading ? std::wstring{} : std::wstring(L"yes");
 				if(field == "row_description") return entry.description;
-				// row_icon_K, row_icon_K_shown, row_icon_K_enabled, row_icon_K_taken, row_icon_K_tooltip (K = 1-8).
-				if(field.starts_with("row_icon_") && field.size() >= 10) {
-					const size_t k = size_t(field[9] - '1');
-					if(k >= entry.icons.size()) return {};
-					auto const& icon = entry.icons[k];
-					const auto rest = field.substr(10);
+				// row_icon_K, row_icon_K_shown, row_icon_K_enabled, row_icon_K_taken, row_icon_K_tooltip (K = 1-16), and the
+				// taken reform's row_modifier_K_icon / row_modifier_K_desc (K = 1-6).
+				if(field.starts_with("row_icon_") || field.starts_with("row_modifier_")) {
+					const bool modifier = field.starts_with("row_modifier_");
+					auto rest = field.substr(modifier ? 13 : 9);
+					size_t k = 0, digits = 0;
+					while(digits < rest.size() && rest[digits] >= '0' && rest[digits] <= '9') k = k * 10 + size_t(rest[digits++] - '0');
+					if(!digits || k == 0) return {};
+					rest = rest.substr(digits);
+					if(modifier) {
+						if(k > entry.modifiers.size()) return {};
+						return rest == "_icon" ? entry.modifiers[k - 1].first : rest == "_desc" ? entry.modifiers[k - 1].second : std::wstring{};
+					}
+					if(k > entry.icons.size()) return {};
+					auto const& icon = entry.icons[k - 1];
 					if(rest.empty()) return icon.sprite;
 					if(rest == "_shown") return L"yes";
 					if(rest == "_enabled") return icon.enabled ? std::wstring(L"yes") : std::wstring{};
 					if(rest == "_taken") return icon.taken ? std::wstring(L"yes") : std::wstring{};
-					if(rest == "_option") return icon.taken ? std::wstring{} : std::wstring(L"yes");
 					if(rest == "_tooltip") return icon.tooltip;
 				}
 				return {};
@@ -3398,16 +3583,9 @@ private:
 			values.emplace_back("diplomacy_opinions_frame", tab == 1 ? std::wstring_view(L"2") : std::wstring_view(L"1"));
 			values.emplace_back("diplomacy_feedback_frame", tab == 2 ? std::wstring_view(L"2") : std::wstring_view(L"1"));
 			values.emplace_back("diplomacy_tab_actions", tab == 0 ? std::wstring_view(L"yes") : std::wstring_view{});
-			// GFX_diploaction_sub_buttons: frame 1 (green) when war can be declared on the viewed country, 2 (red) when not: in
-			// the first NDiplomacy.DAYS_TO_DECLARE_WAR days, at war already, or allied or in a subject relation with it.
-			{
-				const unsigned target = nation_country;
-				const bool early = double(catalog.today) < catalog.defines.get("NDiplomacy.DAYS_TO_DECLARE_WAR", 30.0);
-				const bool bound = target != country && (preview_at_war(catalog, country, target) || preview_allied(catalog, country, target) ||
-					std::ranges::any_of(catalog.countries[country].subjects, [&](auto const& s) { return s.first == target; }) ||
-					std::ranges::any_of(catalog.countries[target].subjects, [&](auto const& s) { return s.first == country; }));
-				values.emplace_back("diplomacy_declare_frame", early || bound || target == country ? std::wstring_view(L"2") : std::wstring_view(L"1"));
-			}
+			// GFX_diploaction_sub_buttons: EU4 draws the Declare War / Sue for Peace entry with frame 2 (red) whether or not war can
+			// be declared; frame 1 (green) is not used there (the owner's observation, and 09_diplo_england_actions).
+			values.emplace_back("diplomacy_declare_frame", std::wstring_view(L"2"));
 			values.emplace_back("diplomacy_tab_opinions", tab == 1 ? std::wstring_view(L"yes") : std::wstring_view{});
 			// Trust and favors: 50 and 0 for every pair (not simulated yet; EU4 shows England's trust in France as 40 on day zero).
 			values.emplace_back("diplomacy_trust_value", L"50");
@@ -3438,8 +3616,8 @@ private:
 		// The relation rows (eu4.exe FUN_140f01fb0), in its order: alliances; one row per subject sprite (the subject type's
 		// diplomacy_overlord_sprite, "LEADSUBJECTSLIST"); the overlord (diplomacy_subject_sprite, "WEAKSUBJECTSLIST"); royal
 		// marriages; casus belli held ("HASCBON"); guaranteed by; guaranteeing; military access given and held. Overlord and
-		// subject give each other access, as France's appanages fill both access rows on day zero (05_country_tab_2). War,
-		// truce, relation-improvement, trade, coalition and the later rows are not modelled.
+		// subject give each other access, as France's appanages fill both access rows on day zero (05_country_tab_2). The
+		// relation-improvement, trade, coalition and later rows are not modelled.
 		diplomacy_rows_live.clear();
 		// Only the diplomacy page lists these rows; its casus belli scan tests every CB type against every country, too
 		// slow for each repaint of the running game's top bar (about 90 ms a day at the 1444 start).
@@ -3461,6 +3639,13 @@ private:
 				const auto found = catalog.subject_diplomacy_sprites.find(type);
 				return found != catalog.subject_diplomacy_sprites.end() ? found->second : std::pair<std::string, std::string>{};
 			};
+			// First the wars (GFX_diplomacy_war, ATWARWITH: every country it fights), then the truces (GFX_diplomacy_truce,
+			// TRUCEWITH), as FUN_140f01fb0 adds them before the relation-improvement and alliance rows.
+			for(unsigned c = 1; c < catalog.countries.size(); ++c)
+				if(c != nation_country && preview_at_war(catalog, nation_country, c)) add("GFX_diplomacy_war", L"At war with", c);
+			for(auto const& t : catalog.truces)
+				if(t.until > catalog.today && (t.first == nation_country || t.second == nation_country))
+					add("GFX_diplomacy_truce", L"Truce with", t.first == nation_country ? t.second : t.first);
 			for(const auto ally : k.allies) add("GFX_diplomacy_alliances", L"Allies", ally);
 			std::vector<unsigned> subjects;
 			for(unsigned c = 1; c < catalog.countries.size(); ++c)
@@ -3544,9 +3729,14 @@ private:
 			}
 		} else diplomacy_opinion_rows.clear(), diplomacy_opinion_country = 0;
 		diplomacy_action_rows.clear();
-		// The first entry reads Declare War even at war (the capture of England's view, at war with France on day zero), drawn red
-		// when war cannot be declared (diplomacy_declare_frame); at war its click still opens Mercator's peace offer.
-		diplomacy_action_rows.push_back({-1, false, L"Declare War", "GFX_diplomacy_action_declarewar"});
+		// The first entry: Declare War (WARTITLE), or Sue for Peace (PEACETITLE) when the player is at war with the viewed country;
+		// at war its click opens the peace offer.
+		{
+			const bool fighting = country && nation_country && nation_country != country && preview_at_war(catalog, country, nation_country);
+			const auto title = catalog.event_texts.find(fighting ? "PEACETITLE" : "WARTITLE");
+			diplomacy_action_rows.push_back({-1, false, title != catalog.event_texts.end() && !title->second.empty() ? title->second :
+				std::wstring(fighting ? L"Sue for Peace" : L"Declare War"), "GFX_diplomacy_action_declarewar"});
+		}
 		for(unsigned c = 0; c < category_sprites.size(); ++c) {
 			diplomacy_action_rows.push_back({int(c), false, catalog.diplomatic_categories[c], std::string(category_sprites[c])});
 			if(!diplomacy_open_categories[c]) continue;
@@ -3800,7 +3990,8 @@ private:
 			// stability_boost is enabled below +3 (can_increase_stability) when the administrative power covers the cost;
 			// overex_manage only with overextended provinces (FUN_140f87e80). Reduce, the native policies and the disasters
 			// stay disabled: those actions and disaster progress are not simulated.
-			if(k.stability < 3.0 && preview_stability_cost(catalog.defines, k) <= k.military.power[0]) tech_values.emplace_back("stab_can_boost", L"yes");
+			if(k.stability < 3.0 && preview_stability_cost(catalog.defines, k) <= k.military.power[0] &&
+				preview_scripted_function(catalog, "can_increase_stability", preview_trigger_scope{&catalog, unsigned(&k - catalog.countries.data()), preview_calendar_year(catalog)})) tech_values.emplace_back("stab_can_boost", L"yes");
 			if(k.overextension > 0) tech_values.emplace_back("stab_can_manage", L"yes");
 			if(nation_country == campaign_country && preview_can_reduce_war_exhaustion(catalog, k)) tech_values.emplace_back("stab_can_reduce", L"yes");
 			tech_values.emplace_back("stab_reduce_cost", std::to_wstring(std::llround(preview_reduce_war_exhaustion_cost(catalog, k))));
@@ -4042,6 +4233,376 @@ private:
 			tech_values.emplace_back(std::string(idea_summary_value_keys[i]), summary.empty() ? summary : summary.front() == L'-' ?
 				L"\u00a7R" + summary + L"\u00a7!" : L"\u00a7G" + summary + L"\u00a7!");
 		}
+		// The province window's great project entry (provinceview.gui great_projects_window / great_project_entry), filled as
+		// FUN_141399a20 does: the picture "GFX_great_project_" + key; the tier 0 icon always and tier N's once reached; the
+		// upgrade and boost buttons for the owner (EU4 also for its overlord: not done); boosts enabled while the means are
+		// there and the construction unfinished; the progress bar while an upgrade runs; the move button away from the capital.
+		// One row per project in the province, in its list order (Paris has Notre Dame and Versailles at the start).
+		// The player's war icons (menubar.gui waroverview_shieldItem in WarOverviewButtonList; filled by FUN_1408137c0): one per
+		// country at war with the player that leads its side (war +0x48 / +0x78 first), its flag on GFX_shield_medium; "progress"
+		// the war score (FUN_140d91d70) as a whole percent; war_enthusiasm_icon GFX_war_enthusiasm_high when the other side's
+		// desire for peace (FUN_140d95b20; Mercator: preview_ai_war_enthusiasm, positive when willing) is below
+		// NAI.WAR_ENTHUSIASM_HIGH_THRESHOLD (DAT_14233f1a0), _low above NAI.WAR_ENTHUSIASM_LOW_THRESHOLD (DAT_14233f19c),
+		// _medium between.
+		war_icon_rows.clear();
+		if(campaign_country) {
+			const unsigned me = unsigned(campaign_country);
+			const int high = int(catalog.defines.get("NAI.WAR_ENTHUSIASM_HIGH_THRESHOLD", -20.0));
+			const int low = int(catalog.defines.get("NAI.WAR_ENTHUSIASM_LOW_THRESHOLD", 0.0));
+			const auto hint = catalog.event_texts.find("WAR_PROGRESS_ICON_D");
+			for(auto const& war : catalog.wars) {
+				const bool attacking = std::ranges::find(war.attackers, me) != war.attackers.end();
+				if(!attacking && std::ranges::find(war.defenders, me) == war.defenders.end()) continue;
+				auto const& them = attacking ? war.defenders : war.attackers;
+				if(them.empty() || std::ranges::any_of(war_icon_rows, [&](auto const& r) { return r.enemy == them.front(); })) continue;
+				const int desire = preview_ai_war_enthusiasm(catalog, war, them.front());
+				war_icon_rows.push_back({them.front(), int(std::lround(preview_war_score(catalog, war, attacking))),
+					desire < high ? "GFX_war_enthusiasm_high" : desire > low ? "GFX_war_enthusiasm_low" : "GFX_war_enthusiasm_medium",
+					war.name + L"\n" + (hint != catalog.event_texts.end() ? hint->second : std::wstring{})});
+			}
+		}
+		// The war overview (waroverview.gui; filled by FUN_141490320, rows by FUN_14148b710) for the war between the player and
+		// war_overview_enemy; closed when no such war runs. Header: the war's name, " Started " (STARTED) and the year it was
+		// declared (history wars: their file's first add), the casus belli's icon "GFX_" + the CB (shown when that sprite
+		// exists), the war goal (its type's name; nowargoal for none). The war score marker (waroverview_icon and _value)
+		// moves right of waroverview_icon_offset / _value_offset (112, 49 / 123, 54) by 24 + (s + MAX_WARSCORE) / 200 x 450
+		// and down 375 (s the score in percent from the player's side; 200 and 450 DAT_141dc18ec / 141dc1920). Forces: each
+		// side's regiments (men, strength x 1000) and ships by kind; losses: the war's battle and attrition losses of
+		// regiments and all losses of ships per side (which of the save's loss counts make "ships lost" is not traced).
+		// Rows: GFX_war_leader on each side's leader; war capacity WAR_ENTHUSIASM_HIGH / _MEDIUM / _LOW as the icons;
+		// war exhaustion to one decimal (country +0xd10 / 1000), stability (+0xbd8 / 1000), economy the monthly balance to two
+		// decimals and the ducat sign (approximated by the ledger's income less expenses; EU4 sums country +0x7b4 + 0x7b8 -
+		// 0x840 - 0x844). Participation is not modelled ("-"). Not done: sorting, the ticking war score, the war goal's
+		// progress bar, battles (NO_BATTLES_YET), unconditional surrender and assume leadership.
+		// The declare war dialog (see campaign.gui's declare_war_dialog).
+		declare_war_cbs.clear();
+		declare_war_allies.clear();
+		declare_war_enemies.clear();
+		if(declare_war_target && campaign_country && declare_war_target < catalog.countries.size() && declare_war_target != unsigned(campaign_country)) {
+			const unsigned me = unsigned(campaign_country), them = declare_war_target;
+			const auto loc = [&](std::string const& key) {
+				const auto found = catalog.event_texts.find(key);
+				return found != catalog.event_texts.end() && !found->second.empty() ? found->second : simple_fs::utf8_to_native(key);
+			};
+			declare_war_cbs = preview_declarable_casus_belli(catalog, me, them);
+			if(!declare_war_cb_set || (!declare_war_cb.empty() && std::ranges::find(declare_war_cbs, declare_war_cb) == declare_war_cbs.end()))
+				declare_war_cb = declare_war_cbs.empty() ? std::string{} : declare_war_cbs.front();
+			const auto cb_def = catalog.cb_types.find(declare_war_cb);
+			auto [attackers, defenders] = preview_war_sides(catalog, me, them, nullptr, cb_def != catalog.cb_types.end() && cb_def->second.coalition);
+			declare_war_allies.assign(attackers.begin() + (attackers.empty() ? 0 : 1), attackers.end());
+			declare_war_enemies.assign(defenders.begin() + (defenders.empty() ? 0 : 1), defenders.end());
+			tech_values.emplace_back("declare_war_shown", L"yes");
+			tech_values.emplace_back("dw_title", loc("WARTITLE"));
+			tech_values.emplace_back("dw_description", declare_war_cb.empty() ? loc("nocasusbelli_desc") : loc(declare_war_cb + "_desc"));
+			tech_values.emplace_back("dw_cbs_title", loc("CASUS_BELLIS"));
+			tech_values.emplace_back("dw_no_cb_name", loc("nocasusbelli"));
+			tech_values.emplace_back("dw_no_cb_frame", declare_war_cb.empty() ? L"2" : L"1");
+			tech_values.emplace_back("dw_allies_title", loc("CALL_ALLIES"));
+			tech_values.emplace_back("dw_enemies_title", loc("ENEMY_ALLIES"));
+			tech_values.emplace_back("dw_agree", loc("WARTITLE"));
+			tech_values.emplace_back("dw_cancel", loc("CANCEL_OFFER"));
+			tech_values.emplace_back("dw_left_tag", simple_fs::utf8_to_native(catalog.countries[me].tag));
+			tech_values.emplace_back("dw_right_tag", simple_fs::utf8_to_native(catalog.countries[them].tag));
+			const auto forces = [&](std::vector<unsigned> const& side, std::string const& prefix) {
+				std::array<double, 3> men{};
+				for(auto const& army : catalog.armies) {
+					if(army.navy || std::ranges::find(side, army.owner) == side.end()) continue;
+					for(auto const& unit : army.units) {
+						if(unit.type >= catalog.unit_types.size()) continue;
+						if(const auto k = preview_loss_slot(catalog, unit.type) / 3; k < 3) men[k] += unit.strength * 1000.0;
+					}
+				}
+				const auto thousands = [](double v) {
+					const long long m = std::llround(v);
+					return m < 1000 ? std::to_wstring(m) : std::to_wstring(m / 1000) + L"k";
+				};
+				tech_values.emplace_back("dw_" + prefix + "_infantry_value", thousands(men[0]));
+				tech_values.emplace_back("dw_" + prefix + "_cavalry_value", thousands(men[1]));
+				tech_values.emplace_back("dw_" + prefix + "_artillery_value", thousands(men[2]));
+				tech_values.emplace_back("dw_" + prefix + "_total_amount_value", thousands(men[0] + men[1] + men[2]));
+			};
+			forces(attackers, "allies");
+			forces(defenders, "enemies");
+		} else declare_war_target = 0;
+		parliament_seat_rows.clear();
+		parliament_issue_rows.clear();
+		if(campaign_country && preview_has_parliament(catalog, unsigned(campaign_country))) tech_values.emplace_back("nation_has_parliament", L"yes");
+		if(parliament_open && (!campaign_country || !preview_has_parliament(catalog, unsigned(campaign_country)))) parliament_open = parliament_choosing = false;
+		if(parliament_open) {
+			// FUN_1412c1520 (the window) and FUN_1412bfa40 (its texts and tooltips).
+			const unsigned me = unsigned(campaign_country);
+			auto const& nation_entry = catalog.countries[me];
+			const auto loc = [&](std::string const& key, std::wstring const& fallback) { return preview_loc_or(catalog, key, fallback); };
+			// "$KEY$" and its formatted forms ("$KEY|Y$"): the value, in the named colour.
+			const auto put = [](std::wstring text, std::wstring_view key, std::wstring const& value) {
+				const std::wstring_view name = key.substr(0, key.size() - 1); // "$KEY"
+				for(size_t at = 0; (at = text.find(name, at)) != std::wstring::npos;) {
+					const auto after = at + name.size();
+					if(after < text.size() && (text[after] == L'$' || text[after] == L'|')) {
+						const auto close = text.find(L'$', after);
+						if(close == std::wstring::npos) break;
+						// A colour letter after '|' (Y, G, R ...) colours the value, as EU4 does.
+						const bool coloured = text[after] == L'|' && after + 1 < close && std::iswupper(text[after + 1]);
+						const std::wstring shown = coloured ? std::wstring(L"\u00a7") + text[after + 1] + value + L"\u00a7!" : value;
+						text.replace(at, close + 1 - at, shown);
+						at += shown.size();
+					} else at = after;
+				}
+				return text;
+			};
+			std::wstring name = loc(nation_entry.tag + "_parliament_name", {});
+			if(name.empty() && !nation_entry.culture_group_key.empty()) name = loc(nation_entry.culture_group_key + "_parliament_name", {});
+			if(name.empty()) name = loc("default_parliament_name", L"Parliament");
+			static const preview_catalog::parliament_state none{};
+			const auto state_it = catalog.parliaments.find(me);
+			auto const& state = state_it != catalog.parliaments.end() ? state_it->second : none;
+			parliament_seat_rows = preview_parliament_seats(catalog, me);
+			const auto issue_text = [&](std::string const& key) {
+				const auto found = catalog.modifier_texts.find("parliament_issue_" + key);
+				return found != catalog.modifier_texts.end() ? found->second : std::pair<std::wstring, std::wstring>{};
+			};
+			tech_values.emplace_back("parliament_shown", L"yes");
+			tech_values.emplace_back("pw_title", put(put(loc("PARL_TITLE_TEXT", L"$ADJ$ $NAME$"), L"$ADJ$", nation_entry.adjective), L"$NAME$", name));
+			tech_values.emplace_back("pw_num_seats", put(loc("PARL_NUM_SEATS", L"Seats ($NUM$)"), L"$NUM$", std::to_wstring(parliament_seat_rows.size())));
+			if(!state.issue.empty()) {
+				const auto [title, effect] = issue_text(state.issue);
+				tech_values.emplace_back("pw_debating", L"yes");
+				tech_values.emplace_back("pw_current_issue", put(loc("PARLIAMENT_CURRENT_ISSUE_TITLE", L"Debated Issue: $NAME$"), L"$NAME$", title));
+				tech_values.emplace_back("pw_current_effect", effect);
+				tech_values.emplace_back("pw_chance_to_win", std::to_wstring(preview_parliament_chance_to_win(state)) + L"%");
+				tech_values.emplace_back("pw_chance_to_end", std::to_wstring(preview_parliament_chance_to_end(catalog, me)) + L"%");
+				int backing = 0;
+				for(auto const& [seat, backs] : state.backing) backing += backs;
+				tech_values.emplace_back("pw_chance_tooltip", put(put(put(loc("PARLIAMENT_BACKING_PROG", L"$CURR$ of our $TOTAL$ seats are currently backing us, giving us a $CHANCE$% chance of winning the debate."),
+					L"$CURR$", std::to_wstring(backing)), L"$TOTAL$", std::to_wstring(state.backing.size())), L"$CHANCE$", std::to_wstring(preview_parliament_chance_to_win(state))));
+				const auto until = preview_parliament_debate_end(catalog, me, state);
+				tech_values.emplace_back("pw_end_tooltip", put(put(put(loc("PARLIAMENT_DEBATE_UNTIL", L"The debate will continue until at least $DATE$, after which it has a $CHANCE$% chance of ending each month."),
+					L"$DATE$", preview_format_date(catalog, catalog.start_days + until)), L"$CHANCE$", std::to_wstring(preview_parliament_chance_to_end(catalog, me))),
+					L"$PRESTIGE$", std::to_wstring(int(catalog.defines.get("NCountry.PARLIAMENT_PRESTIGE_HIT", -20.0)))));
+			}
+			// The start button (FUN_1412bfa40's start_issue tooltip): NEXT_DEBATE_ALLOWED with the day the enacted issue's
+			// years run out, else START_DEBATE_TOOLTIP with its delayed text.
+			if(preview_parliament_can_start(catalog, state)) {
+				tech_values.emplace_back("pw_can_start", L"yes");
+				tech_values.emplace_back("pw_start_tooltip", loc("START_DEBATE_TOOLTIP", L"Start Debate") + L"\n" + put(put(loc("START_DEBATE_TOOLTIP_DELAYED", L""),
+					L"$YEARS$", std::to_wstring(catalog.defines.get_int("NCountry.PARLIAMENT_DEBATE_DURATION", 5))), L"$PRESTIGE$", std::to_wstring(int(catalog.defines.get("NCountry.PARLIAMENT_PRESTIGE_HIT", -20.0)))));
+			} else if(state.issue.empty())
+				tech_values.emplace_back("pw_start_tooltip", put(put(loc("NEXT_DEBATE_ALLOWED", L"Next debate: $DATE$"), L"$NAME$", name),
+					L"$DATE$", preview_format_date(catalog, catalog.start_days + state.enacted_until)));
+			// Reset (FUN_1412bfa40's reset_button tooltip): RESET_DEBATE, then NO_ACTIVE_DEBATE or the cooldown.
+			{
+				std::wstring tip = loc("RESET_DEBATE", L"Cancel the current debate in Parliament.");
+				if(state.issue.empty()) tip += L"\n" + loc("NO_ACTIVE_DEBATE", L"There is no active debate in Parliament.");
+				else if(!preview_parliament_can_reset(catalog, state))
+					tip += L"\n" + put(put(loc("RESET_PARLIAMENT_DEBATE_COOLDOWN", L"Reset again on $UNTIL$."), L"$YEARS$", std::to_wstring(catalog.defines.get_int("NCountry.PARLIAMENT_RESET_COOLDOWN", 20))),
+						L"$UNTIL$", preview_format_date(catalog, catalog.start_days + state.reset_until));
+				else tip += L"\n" + loc("RESET_DEBATE_DELAYED", L"This will allow a new debate to start.");
+				if(preview_parliament_can_reset(catalog, state)) tech_values.emplace_back("pw_reset_allowed", L"yes");
+				tech_values.emplace_back("pw_reset_tooltip", tip);
+			}
+			if(!state.enacted.empty() && int(catalog.today) < state.enacted_until) {
+				const auto [title, effect] = issue_text(state.enacted);
+				tech_values.emplace_back("pw_enacted_label", put(loc("PARLIAMENT_ENACTED_ISSUE_TITLE", L"Enacted Issue: $NAME$"), L"$NAME$", title));
+				tech_values.emplace_back("pw_enacted_effect", effect);
+			}
+			if(parliament_choosing && state.issue.empty()) {
+				parliament_issue_rows = state.offered;
+				tech_values.emplace_back("pw_choosing", L"yes");
+				tech_values.emplace_back("pw_issue_title", put(loc("PARL_ISSUE_TITLE", L"Select Issue to push through $NAME$"), L"$NAME$", name));
+			} else parliament_choosing = false;
+		}
+		war_overview_rows[0].clear();
+		war_overview_rows[1].clear();
+		if(war_overview_enemy && campaign_country) {
+			const unsigned me = unsigned(campaign_country);
+			preview_catalog::war const* shown = nullptr;
+			bool attacking = false;
+			for(auto const& war : catalog.wars) {
+				attacking = std::ranges::find(war.attackers, me) != war.attackers.end();
+				if(!attacking && std::ranges::find(war.defenders, me) == war.defenders.end()) continue;
+				auto const& them = attacking ? war.defenders : war.attackers;
+				if(!them.empty() && them.front() == war_overview_enemy) { shown = &war; break; }
+			}
+			if(!shown) war_overview_enemy = 0;
+			else {
+				auto const& war = *shown;
+				const auto loc = [&](char const* key) {
+					const auto found = catalog.event_texts.find(key);
+					return found != catalog.event_texts.end() ? found->second : simple_fs::utf8_to_native(key);
+				};
+				const auto begun = catalog.history_wars.find(war.name);
+				const bool from_begun = war.start == 0 && begun != catalog.history_wars.end();
+				const int start_day = from_begun ? begun->second.start_days : catalog.start_days + int(war.start);
+				const std::string cb = !war.casus_belli.empty() ? war.casus_belli : from_begun ? begun->second.casus_belli : std::string{};
+				const std::string goal = !war.war_goal.empty() ? war.war_goal : from_begun ? begun->second.war_goal : std::string{};
+				tech_values.emplace_back("war_overview_shown", L"yes");
+				tech_values.emplace_back("wo_name", war.name);
+				tech_values.emplace_back("wo_start", loc("STARTED") + std::to_wstring(start_day / 365));
+				tech_values.emplace_back("wo_cb_sprite", cb.empty() ? std::wstring{} : simple_fs::utf8_to_native("GFX_" + cb));
+				tech_values.emplace_back("wo_goal_title", loc("WAR_GOAL"));
+				tech_values.emplace_back("wo_goal", goal.empty() ? loc("nowargoal") : loc(goal.c_str()));
+				const double max_score = catalog.defines.get("NDiplomacy.MAX_WARSCORE", 100.0);
+				const int score = int(std::lround(preview_war_score(catalog, war, attacking)));
+				const int shift = int((double(score) * 100.0 / max_score + 100.0) / 200.0 * 450.0);
+				tech_values.emplace_back("wo_score", std::to_wstring(score) + L"%");
+				tech_values.emplace_back("wo_score_offset", std::to_wstring(shift) + L",0");
+				tech_values.emplace_back("wo_close", loc("CLOSE"));
+				tech_values.emplace_back("wo_name_header", loc("NAME"));
+				tech_values.emplace_back("wo_battles_header", loc("NO_BATTLES_YET"));
+				const int high = int(catalog.defines.get("NAI.WAR_ENTHUSIASM_HIGH_THRESHOLD", -20.0));
+				const int low = int(catalog.defines.get("NAI.WAR_ENTHUSIASM_LOW_THRESHOLD", 0.0));
+				for(int s = 0; s < 2; ++s) {
+					auto const& side = (s == 0) == attacking ? war.attackers : war.defenders;
+					std::array<double, 3> men{};
+					std::array<int, 4> ships{}; // heavy, light, galley, transport
+					double lost = 0, attrit = 0, ships_lost = 0;
+					for(auto const id : side) {
+						auto const& c = catalog.countries[id];
+						const int desire = preview_ai_war_enthusiasm(catalog, war, id);
+						wchar_t buffer[48];
+						std::swprintf(buffer, 48, L"%.1f", c.war_exhaustion);
+						std::wstring exhaustion = buffer;
+						std::swprintf(buffer, 48, L"%d", int(c.stability));
+						std::wstring stability = buffer;
+						const auto ledger = preview_monthly_ledger(catalog, id);
+						std::swprintf(buffer, 48, L"%.2f\u00a4", ledger.income() - ledger.expenses());
+						war_overview_rows[size_t(s)].push_back({id, id == side.front(),
+							loc(desire < high ? "WAR_ENTHUSIASM_HIGH" : desire > low ? "WAR_ENTHUSIASM_LOW" : "WAR_ENTHUSIASM_MEDIUM"),
+							std::move(exhaustion), std::move(stability), buffer});
+						for(auto const& army : catalog.armies) {
+							if(army.owner != id) continue;
+							for(auto const& unit : army.units) {
+								if(unit.type >= catalog.unit_types.size()) continue;
+								const auto k = preview_loss_slot(catalog, unit.type) / 3;
+								if(army.navy) { if(k >= 3 && k < 7) ++ships[k - 3]; }
+								else if(k < 3) men[k] += unit.strength * 1000.0;
+							}
+						}
+						if(const auto part = std::ranges::find(war.participants, id, &preview_catalog::war::participant::country); part != war.participants.end())
+							for(size_t k = 0; k < 7; ++k) {
+								if(k < 3) { lost += part->losses[k * 3]; attrit += part->losses[k * 3 + 1]; }
+								else ships_lost += part->losses[k * 3] + part->losses[k * 3 + 1] + part->losses[k * 3 + 2];
+							}
+					}
+					const std::string p = s == 0 ? "wo_our" : "wo_enemy";
+					const auto whole = [](double v) { return std::to_wstring((long long)std::lround(v)); };
+					tech_values.emplace_back(p + "inf", whole(men[0]));
+					tech_values.emplace_back(p + "cav", whole(men[1]));
+					tech_values.emplace_back(p + "art", whole(men[2]));
+					tech_values.emplace_back(p + "big", std::to_wstring(ships[0]));
+					tech_values.emplace_back(p + "small", std::to_wstring(ships[1]));
+					tech_values.emplace_back(p + "gal", std::to_wstring(ships[2]));
+					tech_values.emplace_back(p + "trans", std::to_wstring(ships[3]));
+					tech_values.emplace_back(p + "_lost", whole(lost));
+					tech_values.emplace_back(p + "_attrit", whole(attrit));
+					tech_values.emplace_back(p + "_ships_lost", whole(ships_lost));
+				}
+			}
+		}
+		great_project_rows.clear();
+		if(province_land && !profile.great_projects.empty()) {
+			tech_values.emplace_back("gp_shown", L"yes");
+			const auto header = preview_localised(catalog, "LEDGER_GREAT_PROJECTS");
+			tech_values.emplace_back("gp_header", header.empty() ? preview_script_text("LEDGER_GREAT_PROJECTS") : header);
+		}
+		for(size_t gp_row = 0; province_land && gp_row < profile.great_projects.size(); ++gp_row) {
+			auto const& [gp_key, gp_tier] = profile.great_projects[gp_row];
+			auto& row_values = great_project_rows.emplace_back();
+			const auto gp_def = catalog.great_project_defs.find(gp_key);
+			const auto gp_loc = [&](std::string_view key) {
+				auto text = preview_localised(catalog, std::string(key));
+				return text.empty() ? preview_script_text(key) : text;
+			};
+			// $KEY$ and $KEY|Y$ or $KEY|%1Y$ (a yellow value) in a localised text.
+			const auto gp_fill = [](std::wstring text, std::wstring_view key, std::wstring const& value) {
+				for(size_t at = 0; (at = text.find(L"$" + std::wstring(key), at)) != text.npos;) {
+					const size_t after = at + 1 + key.size();
+					if(after >= text.size() || (text[after] != L'$' && text[after] != L'|')) { at = after; continue; } // a longer key
+					const size_t close = text.find(L'$', after);
+					if(close == text.npos) break;
+					// The format after '|' (Y, %1Y: yellow; the digits are decimals, given here by the caller).
+					const bool yellow = text[after] == L'|' && text.substr(after, close - after).find(L'Y') != std::wstring::npos;
+					text.replace(at, close - at + 1, yellow ? L"\u00a7Y" + value + L"\u00a7!" : value);
+				}
+				return text;
+			};
+			const std::wstring gp_name = gp_loc(gp_key);
+			const std::wstring gp_type = gp_loc(gp_def != catalog.great_project_defs.end() && gp_def->second.type == "canal" ? "CANAL_TYPE_NAME" : "MONUMENT_TYPE_NAME");
+			const std::string picture = "GFX_great_project_" + gp_key;
+			row_values.emplace_back("row_gp_picture", simple_fs::utf8_to_native(named_artwork(picture) ? picture : std::string("GFX_great_project_place_holder")));
+			row_values.emplace_back("row_gp_name", gp_name);
+			static constexpr std::array<char const*, 4> tier_names{"TIER_0_DESCRIPTION", "TIER_1_DESCRIPTION", "TIER_2_DESCRIPTION", "TIER_3_DESCRIPTION"};
+			for(int t = 0; t < 4; ++t) {
+				const std::string n = std::to_string(t);
+				if(t <= gp_tier) row_values.emplace_back("row_gp_tier" + n, L"yes");
+				// FUN_14139ac40: the tier's description against the current one.
+				const char* how = t < gp_tier ? "WORSE_TIER_DESCRIPTION" : t == gp_tier ? "MATCHING_TIER_DESCRIPTION" : "BETTER_TIER_DESCRIPTION";
+				row_values.emplace_back("row_gp_tier" + n + "_tip", gp_fill(gp_fill(gp_loc(how), L"TYPE", gp_type), L"TIERDESCRIPTION", gp_loc(tier_names[size_t(t)])));
+			}
+			const unsigned gp_player = campaign_country ? unsigned(campaign_country) : 0u;
+			const bool gp_ours = gp_player && owner == gp_player;
+			if(gp_ours) {
+				row_values.emplace_back("row_gp_ours", L"yes");
+				// The upgrade (UPGRADE_GREAT_PROJECT_COST, or why not).
+				std::wstring tip;
+				if(gp_tier >= 3) tip = gp_fill(gp_loc("CANNOT_UPGRADE_GREAT_PROJECT_ALREADY_AT_MAX"), L"TYPE", gp_type);
+				else {
+					const double cost = preview_great_project_upgrade_cost(catalog, gp_player, uint16_t(province), gp_key, gp_tier + 1);
+					const unsigned days = preview_great_project_upgrade_days(catalog, gp_player, uint16_t(province), gp_key, gp_tier + 1);
+					wchar_t buffer[32];
+					swprintf(buffer, 32, L"%.2f", cost);
+					tip = gp_fill(gp_fill(gp_fill(gp_fill(gp_loc("UPGRADE_GREAT_PROJECT_COST"), L"TYPE", gp_type), L"NAME", gp_name), L"COST", buffer),
+						L"UPGRADE_TIME_DAYS", std::to_wstring(days));
+					tip = gp_fill(gp_fill(tip, L"COST_BREAKDOWN", L""), L"UPGRADE_TIME_DAYS_DESC", L"");
+					if(preview_can_upgrade_great_project(catalog, gp_player, uint16_t(province), gp_key)) row_values.emplace_back("row_gp_upgrade_ok", L"yes");
+				}
+				row_values.emplace_back("row_gp_upgrade_tip", tip);
+				for(const bool manpower : {false, true}) {
+					const auto terms = preview_great_project_boost_terms(catalog, manpower);
+					const auto refusal = preview_great_project_boost_refusal(catalog, gp_player, uint16_t(province), gp_key, manpower);
+					const std::string k = manpower ? "gp_manpower" : "gp_money";
+					std::wstring boost_tip;
+					if(refusal.empty()) {
+						row_values.emplace_back("row_" + k + "_ok", L"yes");
+						const std::wstring amount = std::to_wstring((long long)terms.cost);
+						boost_tip = gp_fill(gp_fill(gp_loc(manpower ? "SPEND_MANPOWER_TO_BOOST_PROGRESS" : "SPEND_MONEY_TO_BOOST_PROGRESS"), manpower ? L"NUMBER" : L"COST", amount),
+							L"DAYS", std::to_wstring(terms.days)) + L"\n" +
+							gp_fill(gp_fill(gp_loc(manpower ? "SHIFT_SPEND_MANPOWER_TO_BOOST_PROGRESS" : "SHIFT_SPEND_MONEY_TO_BOOST_PROGRESS"), manpower ? L"NUMBER" : L"COST", amount),
+							L"DAYS", std::to_wstring(terms.days));
+					} else boost_tip = gp_loc(refusal);
+					row_values.emplace_back("row_" + k + "_tip", boost_tip);
+				}
+				if(owner < catalog.countries.size() && catalog.countries[owner].capital != province) {
+					row_values.emplace_back("row_gp_move_shown", L"yes");
+					row_values.emplace_back("row_gp_move_tip", gp_fill(gp_fill(gp_fill(gp_loc("MOVE_GREAT_PROJECT"), L"TYPE", gp_type), L"NAME", gp_name),
+						L"PROVINCE", catalog.province_name(catalog.countries[owner].capital)) + L"\n\nMoving great projects is not simulated yet.");
+				}
+			}
+			if(const auto* up = preview_great_project_upgrading(catalog, uint16_t(province), gp_key); up && up->country == gp_player) {
+				row_values.emplace_back("row_gp_upgrading", L"yes");
+				// GFX_provinceView_progressbar is a progressbartype: its green textureFile1, cut to the elapsed share.
+				row_values.emplace_back("row_gp_progress_texture", L"gfx/interface/provinceView_progressbar_w92_h11_green.dds");
+				const double span = std::max(1.0, double(up->end) - double(up->start));
+				row_values.emplace_back("row_gp_progress_fill", std::to_wstring(std::clamp((double(catalog.today) - double(up->start)) / span, 0.0, 1.0)));
+				static constexpr std::array<int, 13> before{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365};
+				static constexpr std::array<char const*, 12> months{"January", "February", "March", "April", "May", "June",
+					"July", "August", "September", "October", "November", "December"};
+				const int when = catalog.start_days + up->end, day_of_year = when % 365;
+				size_t m = 0;
+				while(m < 11 && day_of_year >= before[m + 1]) ++m;
+				const std::wstring date = std::to_wstring(day_of_year - before[m] + 1) + L" " + gp_loc(months[m]) + L" " + std::to_wstring(when / 365);
+				row_values.emplace_back("row_gp_progress_tip", gp_fill(gp_fill(gp_fill(gp_loc("GREAT_PROJECT_UPGRADE_CONSTRUCTION_DESC"), L"TYPE", gp_type),
+					L"NAME", gp_name), L"DATE", date));
+				// The confirm dialog's CANCEL_GREAT_PROJECT_UPGRADE_PROGRESS share (FUN_141398460) under the button's title.
+				row_values.emplace_back("row_gp_cancel_ok", L"yes");
+				const double share = preview_great_project_cancel_share(catalog, *up);
+				wchar_t share_text[16];
+				std::swprintf(share_text, std::size(share_text), L"%.0f%%", share * 100.0);
+				row_values.emplace_back("row_gp_cancel_tip", gp_loc("CANCEL_GREAT_PROJECT_UPGRADE") + L"\n" +
+					gp_fill(gp_fill(gp_fill(gp_loc("CANCEL_GREAT_PROJECT_UPGRADE_PROGRESS"), L"BUILDING", gp_name), L"PROVINCE", catalog.province_name(uint16_t(province))),
+						L"PERCENTAGE_RETURNED", share_text));
+			}
+		}
 		for(auto const& [key, shown] : tech_values) values.emplace_back(key, shown);
 		values.emplace_back("nation_provinces", nation_provinces);
 		values.emplace_back("nation_development", nation_development);
@@ -4087,7 +4648,7 @@ private:
 				army_status = L"Standing in " + place(army.location);
 				const auto siege = std::ranges::find(catalog.sieges, army.location, &preview_catalog::siege::province);
 				if(siege != catalog.sieges.end() && siege->besieger == army.owner) {
-					if(siege->breaches > 0) army_can_assault = L"yes";
+					if(preview_assault_refusal(catalog, size_t(selected_army)).empty()) army_can_assault = L"yes"; // FUN_140381070
 					const int level = army.location < catalog.province_profiles.size() ? int(std::lround(catalog.province_profiles[army.location].fort_level)) : 0;
 					const unsigned holder = army.location < catalog.controllers.size() ? catalog.controllers[army.location] : 0u;
 					const unsigned phase_days = preview_siege_phase_days(catalog, catalog.sim_rules, army.location, siege->besieger, holder);
@@ -4645,57 +5206,125 @@ private:
 			std::swprintf(status, 160, L"Reform progress %.1f; the next reform costs %.0f", reformer.reform_progress, preview_next_reform_cost(catalog, reformer));
 			reform_owned.emplace_back("reform_list_status", std::wstring(status) + (reform_rows.empty() ? L". No further reform." : L"."));
 			// EU4's reform view (interface/countryreformview.gui gov_view_reform_select): the progress line and the levels.
+			// EU4's header (FUN_141057ba0): the progress label is "progress/cost" with the bar at progress/cost, the
+			// whole progress once every level is filled, and REFORM_ENACT_FOR_FREE while the next level costs nothing.
 			const double next_cost = preview_next_reform_cost(catalog, reformer);
+			const auto levels_of = catalog.reform_levels.find(reformer.government_key);
+			const size_t level_count = levels_of != catalog.reform_levels.end() ? levels_of->second.size() : 0;
+			const size_t filled_now = preview_reform_levels_filled(catalog, reformer);
+			const bool all_filled = filled_now >= level_count;
 			wchar_t progress[96];
-			std::swprintf(progress, 96, L"%.1f/%.0f", reformer.reform_progress, next_cost);
-			reform_owned.emplace_back("reform_view_progress", std::wstring(progress));
+			// FUN_141706270 of progress / 1000: whole points.
+			if(all_filled) std::swprintf(progress, 96, L"%d", int(reformer.reform_progress));
+			else std::swprintf(progress, 96, L"%d/%d", int(reformer.reform_progress), int(next_cost));
+			reform_owned.emplace_back("reform_view_progress", all_filled || next_cost > 0 ? std::wstring(progress) :
+				preview_loc_or(catalog, "REFORM_ENACT_FOR_FREE", L"Enact the First Tier Reform for free"));
 			// EU4's reform_progress bar (countrygovernmentview.gfx: the green texture), filled to progress / the next cost.
 			reform_owned.emplace_back("reform_view_bar_texture", L"gfx/interface/modifier_progress_w480_h18_green.dds");
-			reform_owned.emplace_back("reform_view_fill", std::to_wstring(next_cost > 0 ? std::clamp(reformer.reform_progress / next_cost, 0.0, 1.0) : 1.0));
-			reform_owned.emplace_back("reform_view_available", std::wstring(L"Upgrades available: ") + (reform_rows.empty() ? L"0" : std::to_wstring(std::ranges::count_if(reform_rows, [](auto const& r) { return r.second; }))));
-			std::swprintf(progress, 96, L"Next reform costs %.0f", next_cost);
-			reform_owned.emplace_back("reform_view_next", reform_rows.empty() ? std::wstring(L"Every reform level is filled") : std::wstring(progress));
+			reform_owned.emplace_back("reform_view_fill", std::to_wstring(!all_filled && next_cost > 0 ? std::clamp(reformer.reform_progress / next_cost, 0.0, 1.0) : 1.0));
+			// N_REFORM_UPGRADES_AVAILABLE with FUN_14040b350's count: from the next level on, each level whose cost the
+			// remaining progress covers is counted and paid, while any progress remains.
+			int affordable = 0;
+			{
+				double left = reformer.reform_progress;
+				for(size_t tier = filled_now; tier < level_count && left > 0.0; ++tier) {
+					const double cost = tier == 0 ? 0.0 : catalog.defines.get("NGovernment.GOVERNMENT_REFORM_BASE_COST", 100.0) +
+						catalog.defines.get("NGovernment.GOVERNMENT_REFORM_COST_INCREASE", 40.0) * double(tier - 1);
+					if(cost <= left) { left -= cost; ++affordable; }
+				}
+			}
+			const auto put_key = [](std::wstring text, std::wstring_view key, std::wstring const& value) {
+				for(const std::wstring mark : {L"$" + std::wstring(key) + L"$", L"$" + std::wstring(key) + L"|Y$"})
+					if(const auto at = text.find(mark); at != std::wstring::npos) return text.replace(at, mark.size(), (mark.size() > key.size() + 2 ? L"\u00a7Y" + value + L"\u00a7!" : value));
+				return text;
+			};
+			reform_owned.emplace_back("reform_view_available", put_key(preview_loc_or(catalog, "N_REFORM_UPGRADES_AVAILABLE", L"Reforms available: $UPGRADES|Y$"), L"UPGRADES", std::to_wstring(affordable)));
+			// The next line: NO_MORE_UPGRADES once every level is filled, ALREADY_REACHED_TOOLTIP when the progress covers
+			// the next cost, else NEXT_UPGRADE_AVAILABLE with the expected date (country +0x9a70). Approximation: that date
+			// is taken as the first of the month in which this month's gain would cover the cost; how eu4.exe computes
+			// +0x9a70 is not traced, and with no gain the line is left empty.
+			std::wstring next_line;
+			if(all_filled) next_line = preview_loc_or(catalog, "NO_MORE_UPGRADES", L"You have unlocked all the Government Reform Tiers");
+			else if(reformer.reform_progress >= next_cost) next_line = preview_loc_or(catalog, "ALREADY_REACHED_TOOLTIP", L"We have enough to enact the next reform now!");
+			else if(const double gain = preview_reform_progress_month(catalog, campaign_country); gain > 0) {
+				static constexpr std::array<int, 13> month_start{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365};
+				const int now = catalog.start_days + catalog.today;
+				int month = 0;
+				while(month < 11 && now % 365 >= month_start[month + 1]) ++month;
+				const int months = int(std::ceil((next_cost - reformer.reform_progress) / gain));
+				const int target = (now / 365 + (month + months) / 12) * 365 + month_start[(month + months) % 12];
+				next_line = put_key(preview_loc_or(catalog, "NEXT_UPGRADE_AVAILABLE", L"Next Reform Tier: $NEXT|Y$"), L"NEXT", preview_format_date(catalog, target));
+			}
+			reform_owned.emplace_back("reform_view_next", next_line);
 			reform_view_rows.clear();
 			const auto levels = catalog.reform_levels.find(reformer.government_key);
 			const auto names = catalog.reform_level_names.find(reformer.government_key);
 			const size_t filled = preview_reform_levels_filled(catalog, reformer);
+			// FUN_141057ba0 passes FUN_14040d7a0's result to every tier: reform progress at least the expand-administration
+			// cost (FUN_14040d940: a define, taken as NCountry.EXPAND_ADMIN_COST, x (1 + expand_administration_cost), at least
+			// 1). Without it an empty tier reads REFORM_LEVEL_LOCKED / REFORM_LEVEL_LOCKED_DESC (the owner's day-zero capture).
+			double expand_modifier = 0;
+			if(const auto m = reformer.start_modifiers.find("expand_administration_cost"); m != reformer.start_modifiers.end()) expand_modifier = m->second;
+			const bool can_pick = reformer.reform_progress >= std::max(1.0, catalog.defines.get("NCountry.EXPAND_ADMIN_COST", 20.0) * (1.0 + expand_modifier));
+			const preview_trigger_scope reform_scope{&catalog, unsigned(campaign_country), preview_calendar_year(catalog)};
 			if(levels != catalog.reform_levels.end())
-				for(size_t level = 0; level < levels->second.size() && level <= filled; ++level) {
+				// Every level, as FUN_141057ba0 lists them, each titled REFORM_LEVEL_TITLE "Tier $LEVEL$: $NAME|Y$"; its
+				// reforms are those whose potential holds and the one taken (FUN_1407a5880), 4 to a row, and the entry is
+				// gov_view_reform_level_entry_<rows> (110, 180, 260, 340 tall).
+				for(size_t level = 0; level < levels->second.size(); ++level) {
 					reform_view_row level_row;
 					level_row.heading = true;
-					level_row.label = names != catalog.reform_level_names.end() && level < names->second.size() ? names->second[level] : L"Level " + std::to_wstring(level + 1);
+					const std::wstring level_name = names != catalog.reform_level_names.end() && level < names->second.size() ? names->second[level] : std::wstring{};
+					level_row.label = put_key(put_key(preview_loc_or(catalog, "REFORM_LEVEL_TITLE", L"Tier $LEVEL$: $NAME|Y$"), L"LEVEL", std::to_wstring(level + 1)), L"NAME", level_name);
 					const auto describe = [&](std::string const& key, reform_view_icon& icon) {
 						const auto found = catalog.reform_data_by_key.find(key);
 						const std::wstring name = found != catalog.reform_data_by_key.end() && !found->second.name.empty() ? found->second.name : simple_fs::utf8_to_native(key);
 						icon.sprite = found != catalog.reform_data_by_key.end() ? found->second.icon : std::wstring{};
 						icon.tooltip = name + (found != catalog.reform_data_by_key.end() ? L"\n" + found->second.effect : std::wstring{});
-						return std::pair{name, found != catalog.reform_data_by_key.end() ? found->second.effect : std::wstring{}};
+						return name;
 					};
-					if(level < filled) {
-						for(auto const& key : levels->second[level])
-							if(std::ranges::find(reformer.reform_keys, key) != reformer.reform_keys.end()) {
-								reform_view_icon icon;
-								icon.taken = true;
-								const auto [name, effect] = describe(key, icon);
-								level_row.value = name;
-								// The effect text: [Country.GetNobilityName]-style placeholders as their word, and three lines here
-								// (the icon's tooltip has it all).
-								level_row.description = reform_effect_lines(effect, 3);
-								level_row.tooltip = icon.tooltip;
-								level_row.icons.push_back(std::move(icon));
-							}
-					} else {
-						level_row.value = L"Choose a reform";
-						level_row.description = reform_rows.empty() ? std::wstring(L"No reform can be picked.") :
-							reformer.reform_progress >= next_cost ? std::wstring(L"Click a reform to enact it.") : std::wstring(L"Not enough reform progress yet.");
-						for(size_t k = 0; k < reform_rows.size() && k < 8; ++k) {
-							reform_view_icon icon;
-							describe(reform_rows[k].first, icon);
-							icon.enabled = reform_rows[k].second && reformer.reform_progress >= next_cost;
-							if(!reform_rows[k].second) icon.tooltip += L"\n(requirements not met)";
-							level_row.icons.push_back(std::move(icon));
+					const bool next_level = level == filled;
+					std::string taken_key;
+					for(auto const& key : levels->second[level]) {
+						if(level_row.icons.size() >= 16) break;
+						const bool taken = std::ranges::find(reformer.reform_keys, key) != reformer.reform_keys.end();
+						if(!taken) {
+							const auto found = catalog.reform_condition_nodes.find(key);
+							if(found == catalog.reform_condition_nodes.end()) continue;
+							if(found->second.potential && preview_eval_trigger(*catalog.event_documents[found->second.document], found->second.potential, reform_scope) != true) continue;
 						}
+						reform_view_icon icon;
+						const auto name = describe(key, icon);
+						icon.taken = taken;
+						if(taken) { taken_key = key; level_row.value = name; level_row.tooltip = icon.tooltip; }
+						// A reform of the next level is picked through reform_rows (its icon k is option k).
+						if(next_level && !taken) {
+							const auto option = std::ranges::find(reform_rows, key, &std::pair<std::string, bool>::first);
+							icon.enabled = can_pick && option != reform_rows.end() && option->second && reformer.reform_progress >= next_cost;
+							if(option != reform_rows.end() && !option->second) icon.tooltip += L"\n(requirements not met)";
+						}
+						level_row.icons.push_back(std::move(icon));
 					}
+					if(!taken_key.empty()) {
+						// The taken reform's modifiers as EU4 lists them: icon and value, up to six, in eu4.exe's modifier order.
+						if(const auto data = catalog.reform_data_by_key.find(taken_key); data != catalog.reform_data_by_key.end()) {
+							auto terms = data->second.modifiers;
+							std::ranges::stable_sort(terms, {}, [](auto const& t) { return eu4_modifier_rank(t.first); });
+							level_row.modifiers = preview_estate_modifier_lines(catalog, reformer, terms, 1.0);
+							if(level_row.modifiers.size() > 6) level_row.modifiers.resize(6);
+						}
+					} else if(!can_pick) {
+						level_row.value = preview_loc_or(catalog, "REFORM_LEVEL_LOCKED", L"Locked");
+						level_row.description = preview_loc_or(catalog, "REFORM_LEVEL_LOCKED_DESC", L"You cannot select any of these.");
+					} else if(next_level) {
+						level_row.value = preview_loc_or(catalog, "REFORM_UPGRADES_AVAILABLE", L"Reform available");
+						level_row.description = preview_loc_or(catalog, "REFORM_UPGRADES_AVAILABLE_DESC", L"Spend one of your Upgrades to select one of the options.");
+					} else {
+						level_row.value = preview_loc_or(catalog, "REFORM_LEVEL_LOCKED", L"Locked");
+						level_row.description = preview_loc_or(catalog, "REFORM_LEVEL_NEEDS_PREVIOUS_DESC", L"You need to enact the previous tiers before selecting any of these.");
+					}
+					static constexpr std::array<int, 4> entry_height{110, 180, 260, 340};
+					level_row.height = entry_height[std::min<size_t>(3, level_row.icons.empty() ? 0 : (level_row.icons.size() - 1) / 4)];
 					reform_view_rows.push_back(std::move(level_row));
 				}
 		}
@@ -6822,42 +7451,6 @@ private:
 			paint_backdrop(out, artwork(root.backdrop), native_rect(host.bounds), campaign_surfaces.back(), RGB(42, 34, 27), zoom);
 		}
 		paint_widgets(out, campaign_layout, active_root(), campaign_controls, host, zoom, {}, targets, present, text, ink);
-		for(auto const& region : campaign_scroll_regions) {
-			if(!region.limit && !campaign_layout->widgets[region.widget].slider_always) continue;
-			const auto current = campaign_scroll.find(region.widget);
-			const int offset = current == campaign_scroll.end() || !region.limit ? 0 : std::clamp(current->second, 0, region.limit);
-			// A list naming EU4's standardlistbox_slider (interface/core.gui; scrollbartype): GFX_scroll_up at the list's top, GFX_scroll_down at its
-			// bottom, GFX_scroll_track between them and the GFX_scroll_drager knob, 16 px wide. Placed as measured on
-			// EU4's day-zero captures (the diplomacy opinion list and the trade node list): 10 px right of a listboxType; a
-			// smoothListboxType's (the mission tree) starts at its right edge. Other lists keep a thin bar inside their right edge.
-			const auto* up = named_artwork("GFX_scroll_up");
-			const auto* down = named_artwork("GFX_scroll_down");
-			const auto* track = named_artwork("GFX_scroll_track");
-			const auto* knob = named_artwork("GFX_scroll_drager");
-			if(up && down && track && knob && campaign_layout->widgets[region.widget].scrollbar == "standardlistbox_slider") {
-				auto const& list_widget = campaign_layout->widgets[region.widget];
-				const int w = scale(16), left = region.bounds.right + (list_widget.smooth_list || list_widget.slider_on_edge ? 0 : scale(10));
-				const RECT top_arrow{left, region.bounds.top, left + w, region.bounds.top + w};
-				const RECT bottom_arrow{left, region.bounds.bottom - w, left + w, region.bounds.bottom};
-				const RECT rail{left + scale(2), top_arrow.bottom, left + scale(14), bottom_arrow.top};
-				if(rail.bottom - rail.top >= w) {
-					out.blit(*track, rail, 255, &rail, 0, zoom); // corneredTileSpriteType: its 4 px borders keep their size
-					const int travel = rail.bottom - rail.top - w;
-					const int y = rail.top + (region.limit ? int((long long)travel * offset / region.limit) : 0);
-					const RECT grip{left, y, left + w, y + w};
-					out.blit(*knob, grip, 255, &grip);
-				}
-				out.blit(*up, top_arrow, 255, &top_arrow);
-				out.blit(*down, bottom_arrow, 255, &bottom_arrow);
-				continue;
-			}
-			if(!region.limit) continue;
-			const int span = region.bounds.height(), grip = std::clamp(span * span / (span + region.limit), std::min(span, scale(10)), span);
-			const int x = region.bounds.right - scale(3);
-			const int top = region.bounds.top + (span - grip) * offset / region.limit;
-			out.fill({x, region.bounds.top, region.bounds.right, region.bounds.bottom}, RGB(101, 74, 49));
-			out.fill({x, top, region.bounds.right, top + grip}, RGB(194, 148, 82));
-		}
 		// Font audit: every on-screen control's tooltip, bindings filled in, must be drawable in vic_18.
 		if(font_audit_enabled())
 			if(const auto* audit_font = installed_font("vic_18"))
@@ -7225,9 +7818,33 @@ public:
 		return text.substr(0, at) + L" ...";
 	}
 	struct reform_view_icon { std::wstring sprite, tooltip; bool enabled = false, taken = false; };
-	struct reform_view_row { bool heading = false; std::wstring label, value, tooltip, description; unsigned option = 0; std::vector<reform_view_icon> icons; };
+	struct reform_view_row { bool heading = false; std::wstring label, value, tooltip, description; unsigned option = 0; std::vector<reform_view_icon> icons;
+		std::vector<std::pair<std::wstring, std::wstring>> modifiers; int height = 0; };
 	std::vector<reform_view_row> reform_view_rows;
 	std::vector<uint16_t> build_rows; // catalog.building_defs indices
+	// The province window's great project rows (list "great_projects"): each project's row_gp_* fields.
+	std::vector<std::vector<std::pair<std::string, std::wstring>>> great_project_rows;
+	struct war_icon_row { unsigned enemy = 0; int score = 0; std::string enthusiasm; std::wstring tip; };
+	std::vector<war_icon_row> war_icon_rows;
+	// waroverview.gui's waroverview window, opened by a war icon: the war with this enemy war leader (0: closed). Its two
+	// country lists (us, them; waroverview_countryItem rows filled by FUN_14148b710), each row's values as shown.
+	unsigned war_overview_enemy = 0;
+	// countrydiplomacyview.gui's DeclareWarDialog: the country war would be declared on (0: closed), the casus belli picked
+	// (empty: No Casus Belli; declare_war_cb_set false until the player picks, when the first held one is preselected),
+	// and the lists as shown.
+	unsigned declare_war_target = 0;
+	std::string declare_war_cb;
+	bool declare_war_cb_set = false;
+	std::vector<std::string> declare_war_cbs;
+	std::vector<unsigned> declare_war_allies, declare_war_enemies;
+	void open_declare_war(unsigned target) { declare_war_target = target; declare_war_cb.clear(); declare_war_cb_set = false; invalidate(); }
+	struct war_overview_row { unsigned country = 0; bool leader = false; std::wstring enthusiasm, exhaustion, stability, economy; };
+	// parliament.gui's parliament_window (eu4_preview_parliament.hpp): open, its select_new_issue_window open, and the
+	// rows as shown (seats_listbox: the seats' provinces; the issue list: catalog.parliament_issues keys).
+	bool parliament_open = false, parliament_choosing = false;
+	std::vector<uint16_t> parliament_seat_rows;
+	std::vector<std::string> parliament_issue_rows;
+	std::array<std::vector<war_overview_row>, 2> war_overview_rows;
 	uint16_t build_province = 0; // the province the build list is for
 	std::vector<uint16_t> idea_select_rows; // catalog.idea_groups indices the player may choose
 	std::array<std::vector<uint16_t>, 3> idea_select_by_category;
@@ -7409,7 +8026,7 @@ public:
 			main_menu_root = campaign_layout->find(0, "mercator_main_menu");
 			if(campaign_root) {
 				constexpr std::array actions{
-										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech}, std::pair{"embrace_institution", preview_ui_action::embrace_institution}, std::pair{"make_core", preview_ui_action::make_core}, std::pair{"buy_development", preview_ui_action::buy_development}, std::pair{"idea_slot", preview_ui_action::idea_slot}, std::pair{"idea_choose", preview_ui_action::idea_choose}, std::pair{"idea_select_close", preview_ui_action::idea_select_close}, std::pair{"build_open", preview_ui_action::build_open}, std::pair{"build_choose", preview_ui_action::build_choose}, std::pair{"build_close", preview_ui_action::build_close}, std::pair{"advisor_hire", preview_ui_action::advisor_hire}, std::pair{"advisor_fire", preview_ui_action::advisor_fire}, std::pair{"reform_open", preview_ui_action::reform_open}, std::pair{"reform_choose", preview_ui_action::reform_choose}, std::pair{"reform_close", preview_ui_action::reform_close}, std::pair{"add_trade_company", preview_ui_action::add_trade_company}, std::pair{"area_view", preview_ui_action::area_view}, std::pair{"invest", preview_ui_action::invest}, std::pair{"make_state", preview_ui_action::make_state}, std::pair{"abandon_state", preview_ui_action::abandon_state}, std::pair{"send_missionary", preview_ui_action::send_missionary}, std::pair{"change_autonomy", preview_ui_action::change_autonomy}, std::pair{"state_sort", preview_ui_action::state_sort}, std::pair{"idea_abandon", preview_ui_action::idea_abandon}, std::pair{"building_demolish", preview_ui_action::building_demolish}, std::pair{"advisor_promote", preview_ui_action::advisor_promote}, std::pair{"root_out", preview_ui_action::root_out}, std::pair{"maintenance", preview_ui_action::maintenance}, std::pair{"diplomacy_sort", preview_ui_action::diplomacy_sort}, std::pair{"set_focus", preview_ui_action::set_focus}, std::pair{"diplomacy_tab", preview_ui_action::diplomacy_tab}, std::pair{"diplomatic_action", preview_ui_action::diplomatic_action}, std::pair{"toggle_shadows", preview_ui_action::toggle_shadows}, std::pair{"merchant_collect", preview_ui_action::merchant_collect}, std::pair{"merchant_transfer", preview_ui_action::merchant_transfer}, std::pair{"merchant_recall", preview_ui_action::merchant_recall}, std::pair{"merchant_cancel", preview_ui_action::merchant_cancel}, std::pair{"take_decision", preview_ui_action::take_decision}, std::pair{"reduce_war_exhaustion", preview_ui_action::reduce_war_exhaustion}, std::pair{"army_goto", preview_ui_action::army_goto}, std::pair{"army_next", preview_ui_action::army_next}, std::pair{"army_prev", preview_ui_action::army_prev}, std::pair{"army_disband", preview_ui_action::army_disband}, std::pair{"army_split", preview_ui_action::army_split}, std::pair{"army_detach_siege", preview_ui_action::army_detach_siege}, std::pair{"recruit_general", preview_ui_action::recruit_general}, std::pair{"policy_slot", preview_ui_action::policy_slot}, std::pair{"policy_choose", preview_ui_action::policy_choose}, std::pair{"policy_close", preview_ui_action::policy_close}, std::pair{"leader_open", preview_ui_action::leader_open}, std::pair{"leader_choose", preview_ui_action::leader_choose}, std::pair{"leader_none", preview_ui_action::leader_none}, std::pair{"leader_close", preview_ui_action::leader_close}, std::pair{"leader_dismiss", preview_ui_action::leader_dismiss}, std::pair{"leader_detach", preview_ui_action::leader_detach}, std::pair{"army_force_march", preview_ui_action::army_force_march}, std::pair{"army_consolidate", preview_ui_action::army_consolidate}, std::pair{"religion_send", preview_ui_action::religion_send}, std::pair{"army_scorch", preview_ui_action::army_scorch}, std::pair{"recruit_leader", preview_ui_action::recruit_leader}, std::pair{"culture_promote", preview_ui_action::culture_promote}, std::pair{"culture_demote", preview_ui_action::culture_demote}, std::pair{"culture_select", preview_ui_action::culture_select}, std::pair{"army_attach", preview_ui_action::army_attach}, std::pair{"army_allow_attach", preview_ui_action::army_allow_attach}, std::pair{"army_merge", preview_ui_action::army_merge}, std::pair{"reorg_open", preview_ui_action::reorg_open}, std::pair{"reorg_close", preview_ui_action::reorg_close}, std::pair{"reorg_move", preview_ui_action::reorg_move}, std::pair{"reorg_kind", preview_ui_action::reorg_kind}, std::pair{"reorg_select", preview_ui_action::reorg_select}, std::pair{"army_detach_damaged", preview_ui_action::army_detach_damaged}, std::pair{"monarch_general", preview_ui_action::monarch_general}, std::pair{"war_taxes", preview_ui_action::war_taxes}, std::pair{"debase_currency", preview_ui_action::debase_currency}, std::pair{"go_bankrupt", preview_ui_action::go_bankrupt}, std::pair{"siege_view_close", preview_ui_action::siege_view_close}, std::pair{"siege_view_toggle", preview_ui_action::siege_view_toggle}, std::pair{"mothball_all_forts", preview_ui_action::mothball_all_forts}, std::pair{"activate_all_forts", preview_ui_action::activate_all_forts}, std::pair{"promote_mercantilism", preview_ui_action::promote_mercantilism}, std::pair{"strengthen_government", preview_ui_action::strengthen_government}, std::pair{"upgrade_rank", preview_ui_action::upgrade_rank}, std::pair{"complete_mission", preview_ui_action::complete_mission}, std::pair{"send_colonist", preview_ui_action::send_colonist}, std::pair{"colonial_ok", preview_ui_action::colonial_ok}, std::pair{"colonial_type", preview_ui_action::colonial_type}, std::pair{"message_popup_ok", preview_ui_action::message_popup_ok}, std::pair{"message_popup_goto", preview_ui_action::message_popup_goto}, std::pair{"message_settings_open", preview_ui_action::message_settings_open}, std::pair{"message_settings_toggle", preview_ui_action::message_settings_toggle}, std::pair{"message_settings_ok", preview_ui_action::message_settings_ok}, std::pair{"message_settings_cancel", preview_ui_action::message_settings_cancel}, std::pair{"great_powers_open", preview_ui_action::great_powers_open}, std::pair{"great_powers_close", preview_ui_action::great_powers_close},
+										std::pair{"inspect", preview_ui_action::inspect}, std::pair{"inspect_owner", preview_ui_action::inspect_owner}, std::pair{"diplomacy_category", preview_ui_action::diplomacy_category}, std::pair{"recruit", preview_ui_action::recruit}, std::pair{"army_close", preview_ui_action::army_close}, std::pair{"assault", preview_ui_action::assault}, std::pair{"declare_war", preview_ui_action::declare_war}, std::pair{"boost_stability", preview_ui_action::boost_stability}, std::pair{"merchant", preview_ui_action::merchant}, std::pair{"protect_trade", preview_ui_action::protect_trade}, std::pair{"peace_send", preview_ui_action::peace_send}, std::pair{"peace_close", preview_ui_action::peace_close}, std::pair{"peace_toggle", preview_ui_action::peace_toggle}, std::pair{"peace_clear", preview_ui_action::peace_clear}, std::pair{"peace_suggest", preview_ui_action::peace_suggest}, std::pair{"peace_gold_more", preview_ui_action::peace_gold_more}, std::pair{"peace_gold_less", preview_ui_action::peace_gold_less}, std::pair{"take_loan", preview_ui_action::take_loan}, std::pair{"repay_loan", preview_ui_action::repay_loan}, std::pair{"repay_all_loans", preview_ui_action::repay_all_loans}, std::pair{"event_choose", preview_ui_action::event_choose}, std::pair{"research_tech", preview_ui_action::research_tech}, std::pair{"embrace_institution", preview_ui_action::embrace_institution}, std::pair{"make_core", preview_ui_action::make_core}, std::pair{"buy_development", preview_ui_action::buy_development}, std::pair{"idea_slot", preview_ui_action::idea_slot}, std::pair{"idea_choose", preview_ui_action::idea_choose}, std::pair{"idea_select_close", preview_ui_action::idea_select_close}, std::pair{"build_open", preview_ui_action::build_open}, std::pair{"build_choose", preview_ui_action::build_choose}, std::pair{"build_close", preview_ui_action::build_close}, std::pair{"advisor_hire", preview_ui_action::advisor_hire}, std::pair{"advisor_fire", preview_ui_action::advisor_fire}, std::pair{"reform_open", preview_ui_action::reform_open}, std::pair{"reform_choose", preview_ui_action::reform_choose}, std::pair{"reform_close", preview_ui_action::reform_close}, std::pair{"add_trade_company", preview_ui_action::add_trade_company}, std::pair{"area_view", preview_ui_action::area_view}, std::pair{"invest", preview_ui_action::invest}, std::pair{"make_state", preview_ui_action::make_state}, std::pair{"abandon_state", preview_ui_action::abandon_state}, std::pair{"send_missionary", preview_ui_action::send_missionary}, std::pair{"change_autonomy", preview_ui_action::change_autonomy}, std::pair{"state_sort", preview_ui_action::state_sort}, std::pair{"idea_abandon", preview_ui_action::idea_abandon}, std::pair{"building_demolish", preview_ui_action::building_demolish}, std::pair{"great_project_upgrade", preview_ui_action::great_project_upgrade}, std::pair{"great_project_boost", preview_ui_action::great_project_boost}, std::pair{"great_project_cancel", preview_ui_action::great_project_cancel}, std::pair{"war_icon", preview_ui_action::war_icon}, std::pair{"advisor_promote", preview_ui_action::advisor_promote}, std::pair{"root_out", preview_ui_action::root_out}, std::pair{"maintenance", preview_ui_action::maintenance}, std::pair{"diplomacy_sort", preview_ui_action::diplomacy_sort}, std::pair{"set_focus", preview_ui_action::set_focus}, std::pair{"diplomacy_tab", preview_ui_action::diplomacy_tab}, std::pair{"diplomatic_action", preview_ui_action::diplomatic_action}, std::pair{"toggle_shadows", preview_ui_action::toggle_shadows}, std::pair{"merchant_collect", preview_ui_action::merchant_collect}, std::pair{"merchant_transfer", preview_ui_action::merchant_transfer}, std::pair{"merchant_recall", preview_ui_action::merchant_recall}, std::pair{"merchant_cancel", preview_ui_action::merchant_cancel}, std::pair{"take_decision", preview_ui_action::take_decision}, std::pair{"reduce_war_exhaustion", preview_ui_action::reduce_war_exhaustion}, std::pair{"army_goto", preview_ui_action::army_goto}, std::pair{"army_next", preview_ui_action::army_next}, std::pair{"army_prev", preview_ui_action::army_prev}, std::pair{"army_disband", preview_ui_action::army_disband}, std::pair{"army_split", preview_ui_action::army_split}, std::pair{"army_detach_siege", preview_ui_action::army_detach_siege}, std::pair{"recruit_general", preview_ui_action::recruit_general}, std::pair{"policy_slot", preview_ui_action::policy_slot}, std::pair{"policy_choose", preview_ui_action::policy_choose}, std::pair{"policy_close", preview_ui_action::policy_close}, std::pair{"leader_open", preview_ui_action::leader_open}, std::pair{"leader_choose", preview_ui_action::leader_choose}, std::pair{"leader_none", preview_ui_action::leader_none}, std::pair{"leader_close", preview_ui_action::leader_close}, std::pair{"leader_dismiss", preview_ui_action::leader_dismiss}, std::pair{"leader_detach", preview_ui_action::leader_detach}, std::pair{"army_force_march", preview_ui_action::army_force_march}, std::pair{"army_consolidate", preview_ui_action::army_consolidate}, std::pair{"religion_send", preview_ui_action::religion_send}, std::pair{"army_scorch", preview_ui_action::army_scorch}, std::pair{"recruit_leader", preview_ui_action::recruit_leader}, std::pair{"culture_promote", preview_ui_action::culture_promote}, std::pair{"culture_demote", preview_ui_action::culture_demote}, std::pair{"culture_select", preview_ui_action::culture_select}, std::pair{"army_attach", preview_ui_action::army_attach}, std::pair{"army_allow_attach", preview_ui_action::army_allow_attach}, std::pair{"army_merge", preview_ui_action::army_merge}, std::pair{"reorg_open", preview_ui_action::reorg_open}, std::pair{"reorg_close", preview_ui_action::reorg_close}, std::pair{"reorg_move", preview_ui_action::reorg_move}, std::pair{"reorg_kind", preview_ui_action::reorg_kind}, std::pair{"reorg_select", preview_ui_action::reorg_select}, std::pair{"army_detach_damaged", preview_ui_action::army_detach_damaged}, std::pair{"monarch_general", preview_ui_action::monarch_general}, std::pair{"war_taxes", preview_ui_action::war_taxes}, std::pair{"debase_currency", preview_ui_action::debase_currency}, std::pair{"go_bankrupt", preview_ui_action::go_bankrupt}, std::pair{"siege_view_close", preview_ui_action::siege_view_close}, std::pair{"siege_view_toggle", preview_ui_action::siege_view_toggle}, std::pair{"mothball_all_forts", preview_ui_action::mothball_all_forts}, std::pair{"activate_all_forts", preview_ui_action::activate_all_forts}, std::pair{"promote_mercantilism", preview_ui_action::promote_mercantilism}, std::pair{"strengthen_government", preview_ui_action::strengthen_government}, std::pair{"upgrade_rank", preview_ui_action::upgrade_rank}, std::pair{"complete_mission", preview_ui_action::complete_mission}, std::pair{"send_colonist", preview_ui_action::send_colonist}, std::pair{"colonial_ok", preview_ui_action::colonial_ok}, std::pair{"colonial_type", preview_ui_action::colonial_type}, std::pair{"message_popup_ok", preview_ui_action::message_popup_ok}, std::pair{"message_popup_goto", preview_ui_action::message_popup_goto}, std::pair{"message_settings_open", preview_ui_action::message_settings_open}, std::pair{"message_settings_toggle", preview_ui_action::message_settings_toggle}, std::pair{"message_settings_ok", preview_ui_action::message_settings_ok}, std::pair{"message_settings_cancel", preview_ui_action::message_settings_cancel}, std::pair{"great_powers_open", preview_ui_action::great_powers_open}, std::pair{"great_powers_close", preview_ui_action::great_powers_close}, std::pair{"war_overview_close", preview_ui_action::war_overview_close}, std::pair{"war_overview_peace", preview_ui_action::war_overview_peace}, std::pair{"declare_war_cb", preview_ui_action::declare_war_cb}, std::pair{"declare_war_confirm", preview_ui_action::declare_war_confirm}, std::pair{"declare_war_cancel", preview_ui_action::declare_war_cancel}, std::pair{"parliament_open", preview_ui_action::parliament_open}, std::pair{"parliament_close", preview_ui_action::parliament_close}, std::pair{"parliament_start", preview_ui_action::parliament_start}, std::pair{"parliament_issue", preview_ui_action::parliament_issue}, std::pair{"parliament_back", preview_ui_action::parliament_back}, std::pair{"parliament_reset", preview_ui_action::parliament_reset}, std::pair{"parliament_bribe", preview_ui_action::parliament_bribe},
 					std::pair{"map_modes", preview_ui_action::map_modes},
 					std::pair{"terrain", preview_ui_action::terrain}, std::pair{"fit", preview_ui_action::fit},
 					std::pair{"calendar", preview_ui_action::calendar}, std::pair{"back", preview_ui_action::back},
@@ -7605,8 +8222,9 @@ void main() {
 		if(!active || !program || placed.empty()) return;
 		const float z = float(layout_dpi) / 96.f;
 		const auto u = [z](float v) { return long(std::lround(v * z)); };
-		const int w = int(u(86)), h = int(u(50));
-		const auto* plate = named_artwork("GFX_unit_panel_bg");
+		const int w = int(u(86)), h = int(u(54)); // the navy counter's flag reaches y 53
+		const auto* army_plate = named_artwork("GFX_unit_panel_bg");
+		const auto* navy_plate = named_artwork("GFX_Navy_panel_bg");
 		const auto* relation_art = named_artwork("GFX_unit_panel_relation");
 		const bool srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
 		glDisable(GL_FRAMEBUFFER_SRGB);
@@ -7662,11 +8280,18 @@ void main() {
 				canvas out(w, h, true);
 				if(!out.pixels) continue;
 				const RECT whole{0, 0, w, h};
-				const RECT plate_rect{u(23), u(21), u(79), u(49)};
+				// mapicons.gui: unit_mapicon for an army (unit_panel_bg (23, 21), unit_panel_relation (19, 27), unit_strength
+				// (24, 29), the morale bar at (75, 33), holder_shield GFX_shield_small at (0, 22)); navy_mapicon for a fleet,
+				// mirrored (GFX_Navy_panel_bg (1, 21), relation (6, 27), strength (7, 29), the bar at (12, 33), holder_shield
+				// GFX_Navy_shield_small at (47, 18)). Both windows are 80 x 40, CENTER, so they share the anchor.
+				const bool fleet = army.navy;
+				const auto* plate = fleet && navy_plate ? navy_plate : army_plate;
+				const float plate_x = fleet ? 1.f : 23.f, relation_x = fleet ? 6.f : 19.f, text_x = fleet ? 7.f : 24.f, bar_x = fleet ? 12.f : 75.f;
+				const RECT plate_rect{u(plate_x), u(21), u(plate_x + 56), u(49)};
 				if(plate) out.blit(*plate, plate_rect); // blit walks its clip: the plate itself
 				else out.fill(plate_rect, RGB(52, 52, 60));
 				// The relation frame covers Unit_Panel_bg's magenta field; without the sprite the field is tinted the same way.
-				const RECT relation_rect{u(19), u(27), u(83), u(43)};
+				const RECT relation_rect{u(relation_x), u(27), u(relation_x + 64), u(43)};
 				if(relation_art && relation < relation_art->frames) out.blit(*relation_art, relation_rect, 255, &relation_rect, relation);
 				else {
 					const std::array<std::array<int, 3>, 4> fields{{{31, 73, 36}, {18, 58, 100}, {51, 51, 51}, {80, 13, 13}}};
@@ -7685,7 +8310,7 @@ void main() {
 					out.tint({plate_rect.left, plate_rect.top, plate_rect.right, plate_rect.top + u(2)}, RGB(237, 207, 146), 255);
 					out.tint({plate_rect.left, plate_rect.bottom - u(2), plate_rect.right, plate_rect.bottom}, RGB(237, 207, 146), 255);
 				}
-				const RECT text_rect{u(24), u(25), u(74), u(47)};
+				const RECT text_rect{u(text_x), u(25), u(text_x + 50), u(47)};
 				// EU4 writes the strength in Arial12 (mapicons.gui unit_strength). GDI clears alpha where it draws, so each
 				// pixel's own alpha is restored: the plate's transparent rows above and below its field stay transparent.
 				{
@@ -7696,7 +8321,7 @@ void main() {
 					// Arial12 where installed, centred in the text box; GDI Arial otherwise.
 					// unit_strength: (24, 29), 50 wide, centred.
 					const auto* counter_font = installed_font("Arial12");
-					RECT r = counter_font ? RECT{u(24), u(29), u(74), u(29) + scale(counter_font->line_height)} : RECT{u(26), u(25), u(74), u(45)};
+					RECT r = counter_font ? RECT{u(text_x), u(29), u(text_x + 50), u(29) + scale(counter_font->line_height)} : RECT{u(text_x + 2), u(25), u(text_x + 50), u(45)};
 					if(!counter_font || !counter_font->draw(out, strength, r, scale(counter_font->line_height), ui::alignment::centered, RGB(255, 255, 255))) {
 						const auto font = CreateFontW(-int(u(13)), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
 							CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Arial");
@@ -7712,8 +8337,10 @@ void main() {
 					for(long y = text_rect.top; y < std::min(long(h), text_rect.bottom); ++y)
 						for(long x = text_rect.left; x < std::min(long(w), text_rect.right); ++x) out.pixels[4 * (size_t(y) * w + x) + 3] = alpha_before[restored++];
 				}
-				if(const auto* flag_art = country_flag(catalog, army.owner))
-					paint_masked_shield(out, *flag_art, {0, u(22), u(32), u(54)}, logical_rect(whole), "GFX_shield_small"); // holder_shield (0, 22)
+				if(const auto* flag_art = country_flag(catalog, army.owner)) {
+					if(fleet) paint_masked_shield(out, *flag_art, {u(47), u(18), u(82), u(53)}, logical_rect(whole), "GFX_Navy_shield_small"); // 35 x 35
+					else paint_masked_shield(out, *flag_art, {0, u(22), u(32), u(54)}, logical_rect(whole), "GFX_shield_small"); // holder_shield (0, 22)
+				}
 				// The morale bar (unit_panel_moral_bar: GFX_unitpanel_moralebar_on_map, a 14 x 8 progressbartype, rotated):
 				// textureFile1 (unitpanel_moralebar_5.dds, green) up to the share, textureFile2 (_4, red) above it. Measured
 				// on four mm_2_political counters, the texel (u, v) lands at (68 + v, 41 - u): the bar stands in the plate's
@@ -7723,9 +8350,11 @@ void main() {
 				if(full_bar && empty_bar && full_bar->width == empty_bar->width && full_bar->height == empty_bar->height) {
 					GdiFlush();
 					const int length = full_bar->width, thickness = full_bar->height;
+					// The army's bar at gui x 75 lands at 68 (the rotation's pivot); the fleet's at 12 is taken to land 7 left likewise.
+					const float bar_left = bar_x - 7.f;
 					for(long y = u(41 + 1 - float(length)); y < std::min(long(h), u(42)); ++y)
-						for(long x = u(68); x < std::min(long(w), u(68 + float(thickness))); ++x) {
-							const int v = int(float(x) / z) - 68, along = 41 - int(float(y) / z);
+						for(long x = u(bar_left); x < std::min(long(w), u(bar_left + float(thickness))); ++x) {
+							const int v = int(float(x) / z - bar_left), along = 41 - int(float(y) / z);
 							if(v < 0 || v >= thickness || along < 0 || along >= length || y < 0 || x < 0) continue;
 							const auto* bar = (along + .5) / length <= share ? full_bar : empty_bar;
 							const unsigned char* t = bar->rgba.data() + 4 * (size_t(v) * bar->width + along);

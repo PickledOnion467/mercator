@@ -61,7 +61,7 @@ inline int preview_fabricate_cost(preview_catalog const& catalog, unsigned actor
 		return cap && cap < catalog.province_profiles.size() && catalog.province_profiles[cap].hre;
 	};
 	int claims = 0;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, target, catalog.province_profiles.size()))
 		if(catalog.owners[p] == target && std::ranges::find(catalog.province_profiles[p].claim_countries, actor) != catalog.province_profiles[p].claim_countries.end())
 			++claims;
 	int factor = 1000 + int(std::lround(preview_country_modifier(a, "fabricate_claims_cost") * 1000.0));

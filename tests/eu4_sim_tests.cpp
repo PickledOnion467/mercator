@@ -53,6 +53,7 @@
 #include "eu4_preview_alerts.hpp"
 #include "eu4_preview_disasters.hpp"
 #include "eu4_preview_great_projects.hpp"
+#include "eu4_preview_parliament.hpp"
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -403,6 +404,151 @@ int main(int argc, char** argv) {
 		expect(lucky_after(base_game, 0, 1444) == "AAABBBDDD", "Base historical lucky nations");
 		expect(lucky_after(base_game, 1, 1444) == "BBBDDD", "The player must not be a lucky nation");
 		expect(lucky_after(modded, 0, 1444) == "DDD", "A mod's historial_lucky.txt did not replace the base list");
+		{
+			// The AI's debate choice (FUN_1400a7710): offered issues whose allow holds, scored by ai_will_do plus a random
+			// whole number below it; the best above zero is debated, and none starts while a debate is under way.
+			preview_catalog catalog;
+			catalog.countries.resize(2);
+			catalog.countries[1].owned = 1;
+			catalog.countries[1].tag = "AAA";
+			catalog.countries[1].reform_keys = {"parl_reform"};
+			catalog.reform_data_by_key["parl_reform"].attributes = {"has_parliament"};
+			auto doc = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"issue_a = { ai_will_do = { factor = 0 } }"
+				" issue_b = { ai_will_do = { factor = 1 modifier = { factor = 5 tag = AAA } } }"
+				" issue_c = { allow = { tag = BBB } ai_will_do = { factor = 1000 } }"));
+			catalog.event_documents.push_back(doc);
+			for(auto n = doc->nodes[0].first_child; n; n = doc->nodes[n].next_sibling) {
+				preview_catalog::parliament_issue issue;
+				issue.key = doc->nodes[n].key;
+				for(auto f = doc->nodes[n].first_child; f; f = doc->nodes[f].next_sibling) {
+					if(doc->nodes[f].key == "allow") issue.allow = f;
+					if(doc->nodes[f].key == "ai_will_do") issue.ai_will_do = f;
+				}
+				catalog.parliament_issues.push_back(std::move(issue));
+			}
+			catalog.parliaments[1].offered = {"issue_a", "issue_b", "issue_c"};
+			std::mt19937 dice{7};
+			expect(preview_parliament_ai_day(catalog, 1, dice) && catalog.parliaments[1].issue == "issue_b",
+				"The AI did not debate the offered issue with the best ai_will_do whose allow holds");
+			expect(catalog.parliaments[1].offered.size() == 3, "A debate's start cleared the offered issues (FUN_140963f10 keeps them)");
+			expect(!preview_parliament_ai_day(catalog, 1, dice) && catalog.parliaments[1].issue == "issue_b",
+				"The AI started a debate while one was under way");
+			// Seats (FUN_140962440 / FUN_140962540): below the target the AI seats its best-weighted core in a state, the
+			// capital (x10) here, and the new seat rolls into the debate under way.
+			catalog.owners.assign(4, 1);
+			catalog.owners[0] = 0;
+			catalog.province_profiles.resize(4);
+			catalog.countries[1].capital = 2;
+			for(uint16_t p = 1; p < 4; ++p) {
+				auto& prof = catalog.province_profiles[p];
+				prof.core_countries = {1};
+				prof.area_key = "area_x";
+				prof.development = {3, 3, 3};
+			}
+			catalog.states["area_x|1"] = true;
+			expect(preview_parliament_seat_target(catalog, 1) == 1, "Seat target is not max(1, home cores / 5)");
+			catalog.parliament_issues[1].backing_percentage = 100;
+			preview_parliament_ai_day(catalog, 1, dice);
+			expect(catalog.province_profiles[2].parliament && !catalog.province_profiles[1].parliament &&
+				catalog.parliaments[1].backing.size() == 1 && catalog.parliaments[1].backing[0] == std::pair<uint16_t, bool>{2, true},
+				"The AI did not seat its capital, or the new seat did not join the debate");
+			preview_parliament_ai_day(catalog, 1, dice);
+			expect(preview_parliament_seats(catalog, 1).size() == 1, "The AI added a seat beyond its target");
+			// Bribes: only at a 0% chance to win, rarely (100 x seats in 10000 a day over the years left); the seat then backs.
+			auto bribe_doc = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse("b = { ai_will_do = { factor = 1 } }"));
+			catalog.event_documents.push_back(bribe_doc);
+			preview_catalog::parliament_bribe bribe;
+			bribe.key = "b";
+			bribe.document = uint32_t(catalog.event_documents.size() - 1);
+			bribe.ai_will_do = bribe_doc->nodes[bribe_doc->nodes[0].first_child].first_child;
+			catalog.parliament_bribes = {bribe};
+			catalog.parliaments[1].backing[0].second = false;
+			catalog.parliaments[1].bribes = {0};
+			bool bribed = false;
+			for(int day = 0; day < 20000 && !bribed; ++day) bribed = preview_parliament_ai_bribe(catalog, 1, dice);
+			// The only seat now backs: a 100% chance to win resolves the debate at once (FUN_1402a4250 -> FUN_140963020).
+			expect(bribed && catalog.parliaments[1].issue.empty() && catalog.parliaments[1].last_result == 1 &&
+				!preview_parliament_ai_bribe(catalog, 1, dice),
+				"A bribe to a 100% chance to win did not pass the issue at once, or the AI bribed with no debate");
+			// Scripted functions (common/scripted_functions, FUN_140acd150): a condition fails only when its potential holds
+			// and its allow does not; province functions see ROOT = the province. A mod forbidding new seats stops the AI.
+			auto functions = std::make_shared<mercator::eu4::script::Document>(mercator::eu4::script::parse(
+				"can_add_seat_in_parliament = { condition = { tooltip = NO_SEAT potential = { owner = { tag = AAA } } allow = { always = no } } }\n"
+				"can_reduce_war_exhaustion = { condition = { potential = { tag = BBB } allow = { always = no } } }\n"
+				"can_change_national_focus = { condition = { allow = { always = no } } }\n"
+				"can_improve_tax = { condition = { allow = { always = no } } }"));
+			catalog.event_documents.push_back(functions);
+			const auto fdoc = uint32_t(catalog.event_documents.size() - 1);
+			for(auto top = functions->nodes[0].first_child; top; top = functions->nodes[top].next_sibling) {
+				preview_catalog::scripted_function function{fdoc, {}};
+				const auto cond = functions->nodes[top].first_child;
+				preview_catalog::scripted_function_condition condition;
+				for(auto f = functions->nodes[cond].first_child; f; f = functions->nodes[f].next_sibling) {
+					if(functions->nodes[f].key == "potential") condition.potential = f;
+					else if(functions->nodes[f].key == "allow") condition.allow = f;
+					else if(functions->nodes[f].key == "tooltip") condition.tooltip = functions->nodes[f].value;
+				}
+				function.conditions.push_back(condition);
+				catalog.scripted_functions[functions->nodes[top].key] = function;
+			}
+			std::string const* failed = nullptr;
+			expect(!preview_scripted_function_province(catalog, "can_add_seat_in_parliament", 1, 1, &failed) && failed && *failed == "NO_SEAT",
+				"A failing scripted function condition passed, or lost its tooltip");
+			expect(preview_scripted_function(catalog, "can_reduce_war_exhaustion", preview_trigger_scope{&catalog, 1, 1444}) &&
+				preview_scripted_function(catalog, "can_make_core", preview_trigger_scope{&catalog, 1, 1444}),
+				"A scripted function failed with its potential false, or a missing one failed");
+			catalog.province_profiles[2].parliament = false;
+			catalog.parliaments[1].backing.clear();
+			catalog.parliaments[1].bribes.clear();
+			preview_parliament_ai_day(catalog, 1, dice);
+			expect(preview_parliament_seats(catalog, 1).empty(), "The AI added a seat that can_add_seat_in_parliament forbids");
+			catalog.countries[1].military.focus = -1;
+			catalog.countries[1].military.power = {999.0, 999.0, 999.0};
+			expect(!preview_set_focus(catalog, catalog.countries[1], 1) && !preview_buy_development(catalog, 1, 1, 0),
+				"A focus change or a tax purchase went through although its scripted function forbids it");
+			catalog.scripted_functions.erase("can_change_national_focus");
+			expect(preview_set_focus(catalog, catalog.countries[1], 1), "A focus change failed without its scripted function");
+			// Age absolutism actions (FUN_14008cd10 / FUN_1402a0a20): the age's change, scaled by development / 20 for a
+			// province action, within 0 and max_absolutism.
+			catalog.age_defs.resize(1);
+			catalog.age_defs[0].absolutism_actions = {{"stability", 1000}, {"manual_seat_in_parliament", -2000}};
+			catalog.current_age_index = 1;
+			catalog.countries[1].start_modifiers["max_absolutism"] = 100.0;
+			catalog.countries[1].absolutism = 10.0;
+			preview_absolutism_action(catalog, 1, "stability");
+			preview_absolutism_action(catalog, 1, "manual_seat_in_parliament", 2); // development 9: -2 x 9 / 20 = -0.9
+			preview_absolutism_action(catalog, 1, "harsh_treatment");
+			catalog.age_defs[0].absolutism_actions.emplace_back("debase_currency", -1000);
+			preview_absolutism_action(catalog, 1, "debase_currency", 0, 3000); // three charges: -3
+			preview_absolutism_action(catalog, 1, "stability", 0, 3000); // +3
+			expect(std::abs(catalog.countries[1].absolutism - 10.1) < 1e-9, "Age absolutism actions not applied as eu4.exe does");
+			// Automatic seats (FUN_14037a6a0): the capital at once, and none beyond the target (max(1, 3 / 5) = 1).
+			for(uint16_t p = 1; p < 4; ++p) catalog.province_profiles[p].parliament = false;
+			catalog.parliaments[1].issue.clear();
+			preview_parliament_automatic_seats(catalog, dice);
+			expect(catalog.province_profiles[2].parliament && preview_parliament_seats(catalog, 1).size() == 1,
+				"The capital did not get its automatic seat");
+			for(int month = 0; month < 120; ++month) preview_parliament_automatic_seats(catalog, dice);
+			expect(preview_parliament_seats(catalog, 1).size() == 1, "Automatic seats went past the target");
+			// Offered issues (FUN_140965d80): up to num_of_parliament_issues of the allowed ones (no `chance` block here, so
+			// each weighs 1; issue_c's allow fails); the issue in effect is skipped.
+			catalog.countries[1].start_modifiers["num_of_parliament_issues"] = 3;
+			catalog.parliaments[1].offered.clear();
+			catalog.parliaments[1].enacted.clear();
+			preview_parliament_offer(catalog, 1, dice);
+			expect(catalog.parliaments[1].offered.size() == 2 && std::ranges::find(catalog.parliaments[1].offered, "issue_c") == catalog.parliaments[1].offered.end(),
+				"Offered issues not chosen as eu4.exe does");
+			catalog.parliaments[1].offered.clear();
+			catalog.parliaments[1].enacted = "issue_b";
+			catalog.parliaments[1].enacted_until = int(catalog.today) + 365;
+			preview_parliament_offer(catalog, 1, dice);
+			expect(catalog.parliaments[1].offered == std::vector<std::string>{"issue_a"}, "The issue in effect was offered again");
+			catalog.current_age_index = 0;
+			catalog.reform_data_by_key["parl_reform"].attributes.clear();
+			catalog.parliaments.clear();
+			expect(!preview_parliament_ai_due(catalog, 1), "The AI considered a debate without a parliament");
+		}
 		// Casus belli triggers: core_claim needs a core, claim a claim (cb_core / cb_conquest).
 		{
 			// Disasters (eu4_preview_disasters.hpp, FUN_1403e0c30): a synthetic disaster rises by its holding progress
@@ -1576,6 +1722,41 @@ int main(int argc, char** argv) {
 			a.forced_march = false; a.general.clear(); catalog.countries[1].start_modifiers.clear();
 			a.units.push_back(preview_regiment{uint16_t(1)});
 			expect(same_speed(preview_army_speed_factor(catalog, a, rules), 0.5), "artillery did not set the army's speed");
+		}
+		// Ordering an assault (FUN_140381070 check; FUN_140951980 type 9 cost).
+		{
+			preview_catalog catalog;
+			catalog.countries.resize(3);
+			catalog.owners = {0, 2};
+			catalog.controllers = {0, 2};
+			catalog.province_profiles.resize(2);
+			catalog.unit_types.push_back({"inf", "infantry"});
+			preview_army a;
+			a.owner = 1;
+			a.location = 1;
+			a.units.push_back(preview_regiment{0, 1.f, 2.f});
+			catalog.armies.push_back(a);
+			expect(preview_assault_refusal(catalog, 0) == "NOAS_NO_FORT", "an assault was allowed without a fort");
+			catalog.province_profiles[1].fort_level = 2;
+			expect(preview_assault_refusal(catalog, 0) == "NOAS_NO_BREACH", "an assault was allowed without a breach");
+			catalog.sieges.push_back({1, 1});
+			catalog.sieges[0].breaches = 1;
+			expect(preview_assault_refusal(catalog, 0) == "NOAS_NO_POINTS", "an assault was allowed without military power");
+			catalog.countries[1].military.power[2] = 7;
+			catalog.armies[0].units[0].morale = .4f;
+			expect(preview_assault_refusal(catalog, 0) == "NOAS_LOW_MORALE", "an assault was allowed below half morale");
+			catalog.armies[0].units[0].morale = 2.f;
+			catalog.countries[1].start_modifiers["assault_fort_cost_modifier"] = -.5;
+			catalog.defines.values["NCountry.PS_ASSAULT"] = 10;
+			expect(preview_order_assault(catalog, 0) && catalog.sieges[0].assaulting && catalog.countries[1].military.power[2] == 2,
+				"the assault did not start for PS_ASSAULT x (1 + assault_fort_cost_modifier)");
+			expect(preview_assault_refusal(catalog, 0) == "NOAS_ALREADY_ASSAULTING", "an assault could be ordered twice");
+			catalog.sieges[0].assaulting = false;
+			catalog.named_modifiers["cheap_walls"] = {{"local_assault_fort_cost_modifier", -.3}};
+			catalog.province_profiles[1].event_modifiers.push_back({"cheap_walls"});
+			expect(preview_assault_cost(catalog, catalog.countries[1], 1) == 2, "local_assault_fort_cost_modifier did not lower the assault's cost");
+			catalog.controllers[1] = 1;
+			expect(preview_assault_refusal(catalog, 0) == "NOAS_YOU_ARE_DEFENDING", "an assault was allowed on one's own fort");
 		}
 		// Scorched earth (FUN_140344a40 check, FUN_140d58840 effect, the scorched_earth modifier's terms).
 		{
@@ -2770,8 +2951,8 @@ int main(int argc, char** argv) {
 			auto const& doc = *catalog.event_documents[0];
 			preview_catalog::great_project_def def;
 			preview_read_great_project(doc, doc.nodes[0].first_child, def);
-			expect(def.type == "monument" && def.build_cost == 700 && def.build_months == 40 && def.upgrade_cost[2] == 600 &&
-				def.upgrade_months[3] == 24 && def.area_modifiers[1].size() == 1 && def.region_modifiers[1].size() == 1 &&
+			expect(def.type == "monument" && def.build_cost == 700 && def.build_days == 1200 && def.upgrade_cost[2] == 600 &&
+				def.upgrade_days[3] == 720 && def.area_modifiers[1].size() == 1 && def.region_modifiers[1].size() == 1 &&
 				def.conditional_modifiers[1].size() == 2 && def.on_upgraded[1] && def.can_upgrade, "a modded great project was not read whole");
 			catalog.great_project_defs["modded_spire"] = def;
 			catalog.province_profiles[1].great_projects = {{"modded_spire", 0}};
@@ -2781,12 +2962,24 @@ int main(int argc, char** argv) {
 			catalog.province_profiles[1].local_great_project_upgrade_cost = -0.25;
 			owner.start_modifiers["great_project_upgrade_time"] = 0.5;
 			expect(preview_great_project_upgrade_cost(catalog, 1, 1, "modded_spire", 1) == 150.0 &&
-				preview_great_project_upgrade_months(catalog, 1, 1, "modded_spire", 1) == 9, "the upgrade price or time ignores the modifiers");
+				preview_great_project_upgrade_days(catalog, 1, 1, "modded_spire", 1) == 270, "the upgrade price or days ignore the modifiers (6 months = 180 days)");
 			expect(!preview_can_upgrade_great_project(catalog, 2, 1, "modded_spire"), "another country may upgrade the project");
 			expect(preview_start_great_project_upgrade(catalog, 1, 1, "modded_spire") && owner.military.treasury == 850.0 &&
 				!preview_can_upgrade_great_project(catalog, 1, 1, "modded_spire"), "starting the upgrade did not pay once");
-			for(int m = 0; m < 8; ++m) preview_advance_great_projects(catalog);
+			expect(owner.military.expense_book[35] == 150.0, "the upgrade was not booked as great project spending");
+			// Boosts (defines through the overlay in a mod; here the fallbacks): 250 ducats or 10,000 men for 730 days, at most
+			// 5 with shift, refused without the means. 270 days minus one boost leaves the end before today: finished.
+			owner.military.manpower = 5000;
+			expect(preview_great_project_boost_refusal(catalog, 1, 1, "modded_spire", true) == "CANNOT_SPEND_MANPOWER_TO_BOOST_PROGRESS_NOT_ENOUGH_MANPOWER" &&
+				preview_great_project_boost_refusal(catalog, 2, 1, "modded_spire", false) == "CANNOT_BOOST_PROGRESS_NO_CONSTRUCTION",
+				"a boost was allowed without manpower or without a construction");
+			catalog.today = 10;
+			for(int d = 0; d < 259; ++d) preview_advance_great_projects(catalog);
 			expect(preview_great_project_tier(catalog, 1, "modded_spire") == 0, "the upgrade finished early");
+			catalog.today = 269;
+			preview_advance_great_projects(catalog);
+			expect(preview_great_project_tier(catalog, 1, "modded_spire") == 0, "the upgrade finished a day early");
+			catalog.today = 270;
 			preview_advance_great_projects(catalog);
 			expect(preview_great_project_tier(catalog, 1, "modded_spire") == 1 && catalog.province_profiles[1].flags.contains("spire_raised"),
 				"the upgrade did not raise the tier and run on_upgraded");
@@ -2811,6 +3004,29 @@ int main(int argc, char** argv) {
 			expect(preview_great_project_tier(catalog, 1, "modded_spire") == 2, "add_great_project_tier did not add a tier");
 			preview_great_project_modifiers(catalog, 1450);
 			expect(pp[1].local_build_cost == 0.0 && preview_country_modifier(owner, "prestige") == 0.0, "the tier 1 modifiers stayed at tier 2");
+			// Tier 3: 24 months = 720 days, x 1.5 = 1080. Shift-boosting stops after two: the end has passed.
+			owner.military.treasury = 600 + 2 * 250 + 100; // the price 1200 x 0.5
+			expect(preview_start_great_project_upgrade(catalog, 1, 1, "modded_spire"), "the tier 3 upgrade did not start");
+			// Cancelling (FUN_141398460): all 600 back at no progress; half once past REGAIN_COST_BEFORE_PROGRESS (0.1 of 1080
+			// days); only the builder may cancel.
+			expect(!preview_cancel_great_project_upgrade(catalog, 2, 1, "modded_spire"), "another country cancelled the upgrade");
+			expect(preview_cancel_great_project_upgrade(catalog, 1, 1, "modded_spire") && owner.military.treasury == 1200.0 &&
+				!preview_great_project_upgrading(catalog, 1, "modded_spire"), "an early cancel did not return the whole price");
+			expect(preview_start_great_project_upgrade(catalog, 1, 1, "modded_spire"), "the tier 3 upgrade did not restart");
+			catalog.today += 200;
+			expect(preview_cancel_great_project_upgrade(catalog, 1, 1, "modded_spire") && owner.military.treasury == 900.0,
+				"a late cancel did not return half the price");
+			catalog.today -= 200;
+			owner.military.treasury = 1200.0;
+			expect(preview_start_great_project_upgrade(catalog, 1, 1, "modded_spire"), "the tier 3 upgrade did not start again");
+			const auto* up = preview_great_project_upgrading(catalog, 1, "modded_spire");
+			expect(up && up->end == int(catalog.today) + 1080, "the tier 3 upgrade does not end 1080 days on");
+			expect(preview_boost_great_project(catalog, 1, 1, "modded_spire", false, 5) == 2 && owner.military.treasury == 100.0 &&
+				up->end <= int(catalog.today), "shift-boosting did not spend twice and bring the end 1460 days forward");
+			expect(preview_great_project_boost_refusal(catalog, 1, 1, "modded_spire", false) == "CANNOT_SPEND_MONEY_TO_BOOST_PROGRESS_NOT_ENOUGH_CASH",
+				"a boost was allowed without cash");
+			preview_advance_great_projects(catalog);
+			expect(preview_great_project_tier(catalog, 1, "modded_spire") == 3, "the boosted upgrade did not finish");
 		}
 		// Forming a nation (change_tag): the country takes the dormant tag's name, flag and national ideas (the old traditions
 		// and unlocked ideas come off its modifiers, the new ones go on, as many ideas unlocked), the dormant slot keeps the
@@ -3608,6 +3824,97 @@ int main(int argc, char** argv) {
 				auto const& m = catalog.countries[1].military;
 				expect(preview_start_building(catalog, 1, 1, 0) && m.expense_book[13] == 200 && m.expense_book[14] == 0, "a fort building is booked as fort construction");
 				expect(preview_start_building(catalog, 2, 1, 1) && m.expense_book[14] == 100 && m.expense_book[13] == 200, "another building is booked as a building");
+			}
+			// The assault day (FUN_14023ce40): a level-1 fort's 1,000 men against 10 infantry, both dice 4 with a breach.
+			// Width min(10,000, 1,000 x 5) = 5,000; a = d = 25 + 25 x 6 = 175. Garrison loss 5,000 x 175 x 0.05 (in the
+			// exe's truncating thousandths, 8 per thousand) = 40 men; attacker loss 1,000 x 0.175 = 175 men, 35 for each of
+			// the first five regiments (their men reach the width); the outnumbered garrison loses 0.175 morale.
+			{
+				preview_catalog catalog;
+				catalog.sim_rules = preview_military_sim_rules::from(catalog.defines);
+				catalog.countries.resize(3);
+				catalog.countries[1].owned = catalog.countries[2].owned = true;
+				catalog.owners = {0, 1, 2};
+				catalog.controllers = {0, 1, 2};
+				catalog.province_profiles.resize(3);
+				catalog.province_profiles[2].fort_level = 1;
+				catalog.neighbors = {{}, {2}, {1}};
+				preview_unit_type infantry;
+				infantry.key = "synthetic_infantry";
+				infantry.kind = "infantry";
+				catalog.unit_types.push_back(infantry);
+				preview_army army;
+				army.owner = 1;
+				army.location = 2;
+				army.units.assign(10, preview_regiment{0, 1.f, 3.f});
+				catalog.armies.push_back(army);
+				preview_catalog::war war;
+				war.attackers = {1};
+				war.defenders = {2};
+				catalog.wars.push_back(war);
+				std::mt19937 dice(1);
+				preview_advance_sieges(catalog, dice);
+				expect(catalog.sieges.size() == 1 && std::abs(catalog.sieges[0].garrison - 1000.0) < 1e-9, "the assault test's siege did not start with 1,000 men");
+				auto& s = catalog.sieges[0];
+				s.assaulting = true;
+				s.breaches = 1;
+				s.garrison_morale = 1000;
+				s.assault_day = 1;
+				s.attacker_die = s.defender_die = 4;
+				preview_advance_sieges(catalog, dice);
+				auto const& units = catalog.armies[0].units;
+				expect(std::abs(catalog.sieges[0].garrison - 960.0) < 1e-6 && catalog.sieges[0].garrison_morale == 825,
+					"the assault did not cost the garrison 40 men and 0.175 morale");
+				expect(units.size() == 10 && std::abs(units[4].strength - .965f) < 1e-5f && std::abs(units[5].strength - 1.f) < 1e-6f &&
+					std::abs(units[0].morale - 2.825f) < 1e-5f && std::abs(units[5].morale - 3.f) < 1e-6f,
+					"the assault did not cost the first five regiments 35 men and 0.175 morale each");
+			}
+			// The AI's assault (FUN_140156a10): 10 infantry at full morale against a breached fort's 400 men at 1.0 morale
+			// score 1,500 x 1000 / 560 + 200 = 2,878 > 1,499, so it assaults and pays PS_ASSAULT from its short-term pool;
+			// with 4,000 enemy men next door (above its 10,000 / 4,000) it does not.
+			for(const bool threatened : {false, true}) {
+				preview_catalog catalog;
+				catalog.sim_rules = preview_military_sim_rules::from(catalog.defines);
+				catalog.countries.resize(3);
+				catalog.countries[1].owned = catalog.countries[2].owned = true;
+				catalog.countries[1].military.land_morale = 3;
+				catalog.countries[1].military.power[2] = 50;
+				catalog.countries[1].ai_pool[2] = 20;
+				catalog.owners = {0, 1, 2, 2};
+				catalog.controllers = {0, 1, 2, 2};
+				catalog.province_profiles.resize(4);
+				catalog.province_profiles[2].fort_level = 1;
+				catalog.neighbors = {{}, {2}, {1, 3}, {2}};
+				preview_unit_type infantry;
+				infantry.key = "synthetic_infantry";
+				infantry.kind = "infantry";
+				catalog.unit_types.push_back(infantry);
+				preview_army army;
+				army.owner = 1;
+				army.location = 2;
+				army.units.assign(10, preview_regiment{0, 1.f, 3.f});
+				catalog.armies.push_back(army);
+				if(threatened) {
+					preview_army enemy;
+					enemy.owner = 2;
+					enemy.location = 3;
+					enemy.units.assign(4, preview_regiment{0, 1.f, 3.f});
+					catalog.armies.push_back(enemy);
+				}
+				preview_catalog::war war;
+				war.attackers = {1};
+				war.defenders = {2};
+				catalog.wars.push_back(war);
+				std::mt19937 dice(1);
+				preview_advance_sieges(catalog, dice);
+				auto& s = catalog.sieges.at(0);
+				s.breaches = 1;
+				s.garrison = 400;
+				s.garrison_morale = 1000;
+				const bool ordered = preview_ai_assaults(catalog, 1);
+				if(threatened) expect(!ordered && !catalog.sieges[0].assaulting, "the AI assaulted with too many enemies next door");
+				else expect(ordered && catalog.sieges[0].assaulting && catalog.countries[1].ai_pool[2] == 15 && catalog.countries[1].military.power[2] == 45,
+					"the AI did not assault a weak breached fort, paying PS_ASSAULT from its pool");
 			}
 			// The siege phase (eu4.exe FUN_14023fce0): a level-2 fort besieged by 20 infantry falls when a phase's roll plus
 			// bonus reaches SIEGE_WIN, so the mod's 15 takes it sooner than the base game's 20 over the same 200 seeds.

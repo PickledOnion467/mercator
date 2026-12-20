@@ -1103,6 +1103,11 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 	// start has the start date, one that left wars before the start has its last rem_attacker/rem_defender date (102 of 102),
 	// and one with none has 1.1.1. Countries whose history only has later wars get dates after the start in the save by a
 	// rule not identified (121 of the 164 that exist); theirs stays unknown.
+	// The same walk gives the start's truces: a country leaving a history war on or before the start date
+	// (rem_attacker / rem_defender) takes a truce with each country then on the other side, dated that day, for
+	// NDiplomacy.TRUCE_YEARS; one still running at the start is kept. England1444_11_13 holds 54 such pairs (truce=yes,
+	// last_war the leaving date: Varna's at 1444.11.11, Karaman's 1444.8.1, Lombardy's 1441.11.20), all of them this rule's.
+	std::vector<std::tuple<std::string, std::string, int>> history_truces;
 	if(frontend_ui) {
 		std::unordered_map<std::string, int> ended;
 		std::unordered_set<std::string> fighting, later;
@@ -1110,8 +1115,20 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			const auto path = files.resolve(entry);
 			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
 			if(document.nodes.empty()) continue;
-			struct step { int days; bool add; std::string tag; };
+			struct step { int days; bool add; bool attacker; std::string tag; };
 			std::vector<step> steps;
+			std::wstring war_name;
+			preview_catalog::history_war info{INT_MAX, {}, {}};
+			for(auto node = document.nodes[0].first_child; node; node = document.nodes[node].next_sibling) {
+				auto const& n = document.nodes[node];
+				if(!n.block && n.key == "name") war_name = preview_script_text(n.value);
+				if(n.block && n.key == "war_goal")
+					for(auto part = n.first_child; part; part = document.nodes[part].next_sibling) {
+						auto const& q = document.nodes[part];
+						if(q.key == "casus_belli") info.casus_belli = q.value;
+						else if(q.key == "type") info.war_goal = q.value;
+					}
+			}
 			for(auto node = document.nodes[0].first_child; node; node = document.nodes[node].next_sibling) {
 				auto const& n = document.nodes[node];
 				if(!n.block) continue;
@@ -1121,15 +1138,23 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					auto const& q = document.nodes[part];
 					if(q.block) continue;
 					const bool add = q.key == "add_attacker" || q.key == "add_defender";
-					if(add || q.key == "rem_attacker" || q.key == "rem_defender") steps.push_back({preview_calendar_days(date), add, q.value});
+					if(add || q.key == "rem_attacker" || q.key == "rem_defender")
+						steps.push_back({preview_calendar_days(date), add, q.key == "add_attacker" || q.key == "rem_attacker", q.value});
 				}
 			}
 			std::ranges::stable_sort(steps, {}, &step::days);
+			for(auto const& st : steps) if(st.add) { info.start_days = std::min(info.start_days, st.days); break; }
+			if(!war_name.empty() && info.start_days != INT_MAX) catalog.history_wars.emplace(war_name, std::move(info));
 			std::unordered_set<std::string> in;
+			std::unordered_map<std::string, bool> side; // attacker or not
 			for(auto const& st : steps) {
 				if(st.days > catalog.start_days) { later.insert(st.tag); continue; }
-				if(st.add) in.insert(st.tag);
-				else { in.erase(st.tag); auto& e = ended[st.tag]; e = std::max(e == 0 ? INT_MIN : e, st.days); }
+				if(st.add) { in.insert(st.tag); side[st.tag] = st.attacker; }
+				else if(in.erase(st.tag)) {
+					auto& e = ended[st.tag]; e = std::max(e == 0 ? INT_MIN : e, st.days);
+					for(auto const& other : in)
+						if(side[other] != st.attacker) history_truces.emplace_back(st.tag, other, st.days);
+				}
 			}
 			fighting.insert(in.begin(), in.end());
 		}
@@ -1891,6 +1916,97 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			}
 			catalog.event_documents.push_back(std::move(document));
 		}
+		// Scripted functions (common/scripted_functions; preview_scripted_function in eu4_preview_events.hpp).
+		for(auto const& entry : files.list("common/scripted_functions", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling) {
+				auto const& node = document->nodes[top];
+				if(!node.block) continue;
+				preview_catalog::scripted_function function{index, {}};
+				for(auto c = node.first_child; c; c = document->nodes[c].next_sibling) {
+					if(!document->nodes[c].block || document->nodes[c].key != "condition") continue;
+					preview_catalog::scripted_function_condition condition;
+					for(auto f = document->nodes[c].first_child; f; f = document->nodes[f].next_sibling) {
+						auto const& n = document->nodes[f];
+						if(n.key == "potential" && n.block) condition.potential = f;
+						else if(n.key == "allow" && n.block) condition.allow = f;
+						else if(n.key == "tooltip" && !n.block) condition.tooltip = n.value;
+					}
+					function.conditions.push_back(std::move(condition));
+				}
+				catalog.scripted_functions[node.key] = std::move(function);
+			}
+			catalog.event_documents.push_back(std::move(document));
+		}
+		// Parliament bribes (common/parliament_bribes; eu4_preview_parliament.hpp). A later file's bribe of the same key
+		// replaces the earlier one.
+		for(auto const& entry : files.list("common/parliament_bribes", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling) {
+				auto const& node = document->nodes[top];
+				if(!node.block) continue;
+				preview_catalog::parliament_bribe bribe{node.key, index};
+				bribe.name = term(bribe.key);
+				for(auto f = node.first_child; f; f = document->nodes[f].next_sibling) {
+					auto const& n = document->nodes[f];
+					if(n.key == "trigger") bribe.trigger = f;
+					else if(n.key == "effect") bribe.effect = f;
+					else if(n.key == "chance") bribe.chance = f;
+					else if(n.key == "ai_will_do") bribe.ai_will_do = f;
+				}
+				const auto same = std::ranges::find(catalog.parliament_bribes, bribe.key, &preview_catalog::parliament_bribe::key);
+				if(same != catalog.parliament_bribes.end()) *same = std::move(bribe);
+				else catalog.parliament_bribes.push_back(std::move(bribe));
+			}
+			catalog.event_documents.push_back(std::move(document));
+		}
+		// Parliament issues (common/parliament_issues; eu4_preview_parliament.hpp). A later file's issue of the same key
+		// replaces the earlier one (mods).
+		for(auto const& entry : files.list("common/parliament_issues", ".txt")) {
+			const auto path = files.resolve(entry);
+			auto document = std::make_shared<mercator::eu4::script::Document>(
+				mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path)));
+			if(document->nodes.empty()) continue;
+			const auto index = uint32_t(catalog.event_documents.size());
+			for(auto top = document->nodes[0].first_child; top; top = document->nodes[top].next_sibling) {
+				auto const& node = document->nodes[top];
+				if(!node.block) continue;
+				preview_catalog::parliament_issue issue{node.key, index};
+				issue.title = term(issue.key);
+				std::vector<std::pair<std::string, double>> modifier;
+				for(auto f = node.first_child; f; f = document->nodes[f].next_sibling) {
+					auto const& n = document->nodes[f];
+					if(!n.block) {
+						if(n.key == "category") issue.category = int(preview_script_number(n.value));
+						else if(n.key == "backing_percentage") issue.backing_percentage = int(preview_script_number(n.value));
+						else if(n.key == "effect_duration") issue.effect_duration = int(preview_script_number(n.value));
+						else if(n.key == "debate_duration") issue.debate_duration = int(preview_script_number(n.value));
+						continue;
+					}
+					if(n.key == "allow") issue.allow = f;
+					else if(n.key == "chance") issue.chance = f;
+					else if(n.key == "ai_will_do") issue.ai_will_do = f;
+					else if(n.key == "effect") issue.effect = f;
+					else if(n.key == "modifier")
+						for(auto m = n.first_child; m; m = document->nodes[m].next_sibling)
+							if(!document->nodes[m].block) modifier.emplace_back(document->nodes[m].key, preview_script_number(document->nodes[m].value));
+				}
+				catalog.modifier_texts.insert_or_assign("parliament_issue_" + issue.key, std::pair{issue.title, effect_text(modifier)});
+				catalog.named_modifiers["parliament_issue_" + issue.key] = std::move(modifier);
+				const auto existing = std::ranges::find(catalog.parliament_issues, issue.key, &preview_catalog::parliament_issue::key);
+				if(existing != catalog.parliament_issues.end()) *existing = std::move(issue);
+				else catalog.parliament_issues.push_back(std::move(issue));
+			}
+			catalog.event_documents.push_back(std::move(document));
+		}
 		// Defender of the faith tiers (common/defender_of_faith: level, [range_from, range_to[ countries of the faith).
 		for(auto const& entry : files.list("common/defender_of_faith", ".txt")) {
 			const auto path = files.resolve(entry);
@@ -2061,6 +2177,48 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 			"DETSIEG_NOTENOUGH", "EStopMissionReason_Retreating", "RECRUIT_GENERAL_IRO", "RECRUIT_GENERAL_DRO", "LEADER", "LEADER_ASSIGNED_TO_UNIT", "SELECT_LEADER", "SELECT_LEADER_IN_COMBAT", "NO_SELECT_LEADER_SHIP", "SELECT_LEADER_IN_HOSTILE_TERRITORY", "NO_LEADER", "BACK", "DISMISS", "CV_MILITARY_DISMISS_LEADER_NOTCOMM", "CV_MILITARY_DETACH", "CV_MILITARY_DETACH_LEADER_NOATTACHED"})
 			catalog.event_texts.try_emplace(key);
 		catalog.event_texts.try_emplace("HEADER_DECISIONS"); // the decisions page title ("Decisions and Policies")
+		// The province window's great project entries (eu4_preview_great_projects.hpp, FUN_141399a20 / FUN_14139ac40 / FUN_14139a460).
+		for(const char* key : {"LEDGER_GREAT_PROJECTS", "MONUMENT_TYPE_NAME", "CANAL_TYPE_NAME", "TIER_0_DESCRIPTION", "TIER_1_DESCRIPTION",
+				"TIER_2_DESCRIPTION", "TIER_3_DESCRIPTION", "WORSE_TIER_DESCRIPTION", "MATCHING_TIER_DESCRIPTION", "BETTER_TIER_DESCRIPTION",
+				"DOESNT_EXIST_TIER_DESCRIPTION", "UPGRADE_GREAT_PROJECT_COST", "CANNOT_UPGRADE_GREAT_PROJECT_ALREADY_AT_MAX", "SPEND_MONEY_TO_BOOST_PROGRESS",
+				"SPEND_MANPOWER_TO_BOOST_PROGRESS", "SHIFT_SPEND_MONEY_TO_BOOST_PROGRESS", "SHIFT_SPEND_MANPOWER_TO_BOOST_PROGRESS",
+				"CANNOT_SPEND_MONEY_TO_BOOST_PROGRESS_NOT_ENOUGH_CASH", "CANNOT_SPEND_MANPOWER_TO_BOOST_PROGRESS_NOT_ENOUGH_MANPOWER",
+				"CANNOT_BOOST_PROGRESS_NO_CONSTRUCTION", "CANNOT_BOOST_PROGRESS_FINISHED", "MOVE_GREAT_PROJECT", "GREAT_PROJECT_UPGRADE_CONSTRUCTION_DESC",
+				"CANCEL_GREAT_PROJECT_UPGRADE", "CANCEL_GREAT_PROJECT_UPGRADE_PROGRESS", "WARTITLE", "PEACETITLE", "WAR_PROGRESS_ICON_D",
+				"STARTED", "WAR_GOAL", "nowargoal", "CLOSE", "NAME", "NO_BATTLES_YET", "WAR_ENTHUSIASM_HIGH", "WAR_ENTHUSIASM_MEDIUM",
+				"WAR_ENTHUSIASM_LOW", "CASUS_BELLIS", "nocasusbelli", "nocasusbelli_desc", "CALL_ALLIES", "ENEMY_ALLIES", "CANCEL_OFFER"})
+			catalog.event_texts.try_emplace(key);
+		// The war overview's war goal (its type's name, common/wargoal_types) and the declare war dialog's casus bellis (each
+		// common/cb_types type's name and its _desc).
+		for(const auto folder : {"common/wargoal_types", "common/cb_types"})
+			for(auto const& entry : files.list(folder, ".txt")) {
+				const auto path = files.resolve(entry);
+				const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+				for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
+					if(document.nodes[top].block) {
+						catalog.event_texts.try_emplace(document.nodes[top].key);
+						catalog.event_texts.try_emplace(document.nodes[top].key + "_desc");
+					}
+			}
+		// The parliament window (eu4_preview_parliament.hpp; parliament.gui filled by FUN_1412c1520 / FUN_1412bfa40) and its
+		// name (FUN_140961e20): <TAG>_parliament_name, else <culture group>_parliament_name, else default_parliament_name.
+		for(const char* key : {"PARL_TITLE_TEXT", "PARL_NUM_SEATS", "START_DEBATE", "PW_RESET", "PAPACY_CLOSE", "PARLIAMENT_CHANCE_TO_WIN",
+				"PARLIAMENT_CHANCE_DEBATE_ENDS", "PARL_ISSUE_TITLE", "SELECT", "BACK", "PARLIAMENT_CURRENT_ISSUE_TITLE", "PARLIAMENT_ENACTED_ISSUE_TITLE",
+				"PARLIAMENT_BACKING_PROG", "PARLIAMENT_DEBATE_UNTIL", "START_DEBATE_TOOLTIP", "START_DEBATE_TOOLTIP_DELAYED", "RESET_DEBATE",
+				"PARLIAMENT_SEATS_TOOLTIP", "default_parliament_name", "N_REFORM_UPGRADES_AVAILABLE", "NEXT_UPGRADE_AVAILABLE", "NO_MORE_UPGRADES",
+				"ALREADY_REACHED_TOOLTIP", "REFORM_ENACT_FOR_FREE", "REFORM_LEVEL_TITLE", "REFORM_LEVEL_LOCKED", "REFORM_LEVEL_NEEDS_PREVIOUS_DESC",
+				"REFORM_UPGRADES_AVAILABLE", "REFORM_UPGRADES_AVAILABLE_DESC", "NEXT_DEBATE_ALLOWED", "RESET_DEBATE_DELAYED", "NO_ACTIVE_DEBATE",
+				"RESET_PARLIAMENT_DEBATE_COOLDOWN", "SEAT_BRIBE2"})
+			catalog.event_texts.try_emplace(key);
+		for(auto const& c : catalog.countries) {
+			if(!c.tag.empty()) catalog.event_texts.try_emplace(c.tag + "_parliament_name");
+		}
+		for(auto const& entry : files.list("common/cultures", ".txt")) { // culture groups, for <group>_parliament_name
+			const auto path = files.resolve(entry);
+			const auto document = mercator::eu4::script::parse(read_pdx_asset(path), mercator::eu4::display_path(path));
+			for(auto top = document.nodes.empty() ? 0 : document.nodes[0].first_child; top; top = document.nodes[top].next_sibling)
+				if(document.nodes[top].block) catalog.event_texts.try_emplace(document.nodes[top].key + "_parliament_name");
+		}
 		catalog.event_texts.try_emplace("ARMY_LEADER_LABEL"); // the military view's "Army: $CURR$/$FREE$$MISSION$"
 		catalog.event_texts.try_emplace("NAVY_LEADER_LABEL");
 		catalog.event_texts.try_emplace("UNIT_TECH"); // the military view's "<group> Unit Tech"
@@ -2152,6 +2310,7 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 					preview_catalog::great_project_def def;
 					def.document = document_index;
 					preview_read_great_project(document, top, def);
+					catalog.event_texts.try_emplace(document.nodes[top].key); // its name, for the province window
 					catalog.great_project_defs.insert_or_assign(document.nodes[top].key, std::move(def));
 				}
 				unsigned start = 0;
@@ -2389,7 +2548,12 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 				preview_catalog::age_def age{document.nodes[top].key, term(document.nodes[top].key), document_index};
 				for(auto f = document.nodes[top].first_child; f; f = document.nodes[f].next_sibling) {
 					if(document.nodes[f].block && document.nodes[f].key == "can_start") age.can_start = f;
-					if(document.nodes[f].block && document.nodes[f].key == "absolutism") age.absolutism = true;
+					if(document.nodes[f].block && document.nodes[f].key == "absolutism") {
+						age.absolutism = true;
+						for(auto a = document.nodes[f].first_child; a; a = document.nodes[a].next_sibling)
+							if(!document.nodes[a].block)
+								age.absolutism_actions.emplace_back(document.nodes[a].key, std::llround(std::strtod(document.nodes[a].value.c_str(), nullptr) * 1000.0));
+					}
 				}
 				catalog.age_defs.push_back(std::move(age));
 			}
@@ -3562,6 +3726,18 @@ inline std::unique_ptr<imported_eu4> import_eu4(sys::state& state, std::filesyst
 		std::unordered_map<std::string, unsigned> by_tag;
 		for(unsigned i = 1; i < catalog.countries.size(); ++i) by_tag.emplace(catalog.countries[i].tag, i);
 		catalog.tag_index = by_tag;
+		{
+			const int truce_days = int(catalog.defines.get("NDiplomacy.TRUCE_YEARS", 5.0) * 365.0);
+			for(auto const& [a, b, day] : history_truces) {
+				const auto first = by_tag.find(a), second = by_tag.find(b);
+				const int until = day + truce_days - catalog.start_days;
+				if(first == by_tag.end() || second == by_tag.end() || until <= 0) continue;
+				if(std::ranges::any_of(catalog.truces, [&](auto const& t) {
+					return (t.first == first->second && t.second == second->second) || (t.first == second->second && t.second == first->second); }))
+					continue;
+				catalog.truces.push_back({first->second, second->second, preview_day(until)});
+			}
+		}
 		for(auto const& tag : bookmark_tags)
 			if(const auto match = by_tag.find(tag); match != by_tag.end() && catalog.countries[match->second].owned)
 				catalog.bookmark_countries.push_back({match->second, std::ranges::find(bookmark_easy, tag) != bookmark_easy.end()});

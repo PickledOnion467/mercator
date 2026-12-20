@@ -244,20 +244,38 @@ inline void preview_discovery_month(preview_catalog& catalog) {
 	for(unsigned c = 1; c < catalog.countries.size(); ++c) if(catalog.countries[c].owned) living.push_back(c);
 	std::vector<char> explores(catalog.countries.size(), 0);
 	for(const auto c : living) explores[c] = preview_country_modifier(catalog.countries[c], "may_explore") > 0;
+	// The living countries' technology groups and religions, numbered: whether a province's tables hold each is looked up
+	// once a province, then kept as they fill, instead of two string lookups for every country.
+	std::vector<std::string const*> group_names, religion_names;
+	std::vector<uint16_t> group_of(catalog.countries.size(), 0), religion_of(catalog.countries.size(), 0);
+	const auto number_of = [](std::vector<std::string const*>& names, std::string const& name) {
+		const auto at = std::ranges::find_if(names, [&](auto const* n) { return *n == name; });
+		if(at != names.end()) return uint16_t(at - names.begin());
+		names.push_back(&name);
+		return uint16_t(names.size() - 1);
+	};
+	for(const auto c : living) {
+		group_of[c] = number_of(group_names, catalog.countries[c].technology_group_key);
+		religion_of[c] = number_of(religion_names, catalog.countries[c].religion_key);
+	}
+	std::vector<char> has_group(group_names.size()), has_religion(religion_names.size());
 	for(size_t p = 1; p < n; ++p) {
 		if(catalog.owners[p] || catalog.water_province[p] || catalog.impassable[p]) continue;
 		auto& groups = catalog.discovery_group_day[p];
 		auto& religions = catalog.discovery_religion_day[p];
+		for(size_t i = 0; i < group_names.size(); ++i) has_group[i] = groups.contains(*group_names[i]);
+		for(size_t i = 0; i < religion_names.size(); ++i) has_religion[i] = religions.contains(*religion_names[i]);
 		for(const auto c : living) {
 			auto const& k = catalog.countries[c];
 			if(k.technology_group_key.empty()) continue;
-			if(groups.contains(k.technology_group_key) && (k.religion_key.empty() || religions.contains(k.religion_key))) continue;
+			if(has_group[group_of[c]] && (k.religion_key.empty() || has_religion[religion_of[c]])) continue;
 			const bool own = std::ranges::any_of(catalog.province_profiles[p].discovered_by, [&](auto const& who) { return who == k.tag || who == k.technology_group_key; }) ||
 				(catalog.province_profiles[p].coastal && explores[c]) ||
 				(p < catalog.neighbors.size() && std::ranges::any_of(catalog.neighbors[p], [&](uint16_t q) { return q < catalog.owners.size() && catalog.owners[q] == c; }));
 			if(!own && !preview_discovery_spread(catalog, k, uint16_t(p))) continue;
 			groups.try_emplace(k.technology_group_key, today);
-			if(!k.religion_key.empty()) religions.try_emplace(k.religion_key, today);
+			has_group[group_of[c]] = 1;
+			if(!k.religion_key.empty()) { religions.try_emplace(k.religion_key, today); has_religion[religion_of[c]] = 1; }
 		}
 	}
 }
@@ -308,6 +326,8 @@ inline std::string preview_send_colonist_refusal(preview_catalog const& catalog,
 	for(const auto q : ports) d = std::min(d, double(preview_province_distance(catalog, q, p, map_size)));
 	if(distance) *distance = d;
 	if(ports.empty() || d > preview_colonial_range(catalog, catalog.countries[c])) return "COLONIAL_RANGE";
+	if(std::string const* failed = nullptr; !preview_scripted_function_province(catalog, "can_colonize_province", p, c, &failed))
+		return failed && !failed->empty() ? *failed : "[can_colonize_province]";
 	return {};
 }
 // The colonist's travel in days (FUN_140352c10: COLONIST_TIME (0.3) x (distance + 1) x max(0.1, 1 + envoy_travel_time) + 1).

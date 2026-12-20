@@ -4,6 +4,7 @@
 #include <execution>
 #include <queue>
 #include <random>
+#include "eu4_preview_scripted_functions.hpp"
 
 // Daily army movement and land battles on the EU4 model. Rules from the installed defines are cited; the constants EU4
 // compiles into the game are approximations and say so.
@@ -147,7 +148,8 @@ inline int64_t preview_ai_regiment_damage(preview_country const& c, preview_unit
 // no drill and the per-type factor FUN_140ae1330 is 1.0 without unit-type modifiers, which Mercator does not model. Army =
 // the sum of (s << 30) / (1000 << 15). Not modelled: the supply term (INSUFFICIENT_SUPPORT, armies above their
 // province's supply) and the x (0.25 + 0.75 x months / 18) for a unit type unlocked under 18 months ago.
-inline double preview_ai_land_strength(preview_catalog const& catalog, unsigned country) {
+// armies (optional): the country's land armies in catalog order, when the caller has them (preview_threat_inputs).
+inline double preview_ai_land_strength(preview_catalog const& catalog, unsigned country, std::vector<uint32_t> const* armies = nullptr) {
 	if(country == 0 || country >= catalog.countries.size()) return 0.0;
 	auto const& c = catalog.countries[country];
 	// The country's max morale (+0x9878) without the maintenance factor: with it, the 1445 save's threat lists (most AIs at
@@ -157,8 +159,7 @@ inline double preview_ai_land_strength(preview_catalog const& catalog, unsigned 
 	const int64_t morale_factor = preview_ai_taylor(morale, 4000, 6233, 2057, 82);
 	std::vector<int64_t> damage(catalog.unit_types.size(), -1);
 	int64_t total = 0;
-	for(auto const& army : catalog.armies) {
-		if(army.navy || army.owner != country) continue;
+	const auto count = [&](preview_army const& army) {
 		int64_t sum = 0;
 		for(auto const& regiment : army.units) {
 			if(regiment.type >= catalog.unit_types.size() || !catalog.unit_types[regiment.type].land()) continue;
@@ -168,14 +169,17 @@ inline double preview_ai_land_strength(preview_catalog const& catalog, unsigned 
 			sum += (s << 30) / 0x1f40000;
 		}
 		if(total + sum > 0) total += sum;
-	}
+	};
+	if(armies) for(const auto i : *armies) count(catalog.armies[i]);
+	else for(auto const& army : catalog.armies) if(!army.navy && army.owner == country) count(army);
 	return double(total) / 32768.0;
 }
 inline bool preview_at_war(preview_catalog const& catalog, unsigned a, unsigned b) {
 	if(!a || !b || a == b) return false;
 	for(auto const& war : catalog.wars) {
-		const bool a_att = std::ranges::find(war.attackers, a) != war.attackers.end(), a_def = std::ranges::find(war.defenders, a) != war.defenders.end();
-		const bool b_att = std::ranges::find(war.attackers, b) != war.attackers.end(), b_def = std::ranges::find(war.defenders, b) != war.defenders.end();
+		const bool a_att = preview_list_has(war.attackers, a), a_def = preview_list_has(war.defenders, a);
+		if(!a_att && !a_def) continue;
+		const bool b_att = preview_list_has(war.attackers, b), b_def = preview_list_has(war.defenders, b);
 		if((a_att && b_def) || (a_def && b_att)) return true;
 	}
 	return false;
@@ -755,6 +759,10 @@ inline std::string preview_force_march_refusal(preview_catalog const& catalog, s
 	if(army.forced_march) return "ALREADY_ON_FM";
 	if(!army.path.empty()) return "IS_MOVING_FM";
 	if(c.military.power[2] < preview_force_march_cost(catalog, c)) return "NOFM_NO_POINTS";
+	// can_order_force_march (common/scripted_functions; FUN_1403809e0 passes ROOT = the country, FROM = the army's
+	// province (unit +0xe8); a province FROM is not representable in preview_trigger_scope and is left empty).
+	if(std::string const* failed = nullptr; !preview_scripted_function_country(catalog, "can_order_force_march", army.owner, &failed))
+		return failed && !failed->empty() ? *failed : "[can_order_force_march]";
 	return {};
 }
 inline bool preview_toggle_force_march(preview_catalog& catalog, size_t army_index) {
@@ -1735,7 +1743,152 @@ inline std::vector<std::string_view> preview_scorch_refusals(preview_catalog con
 		out.push_back("NO_SCORCH_AT_WAR");
 	if(army.state == preview_army::activity::retreating) out.push_back("NO_SCORCH_RETREATING");
 	if(country < catalog.countries.size() && catalog.countries[country].military.power[2] < preview_scorch_cost(catalog, catalog.countries[country])) out.push_back("NOSE_NO_POINTS");
+	// can_scorch_earth (common/scripted_functions; FUN_140344a40 passes ROOT = the country, FROM = the army's province,
+	// which is left empty here as for force march).
+	if(std::string const* failed = nullptr; !preview_scripted_function_country(catalog, "can_scorch_earth", country, &failed))
+		out.push_back(failed && !failed->empty() ? std::string_view(*failed) : "[can_scorch_earth]"sv);
 	return out;
+}
+// Ordering an assault (eu4.exe's check FUN_140381070; a power-spending action, type 9, whose effect FUN_14023c960 starts
+// the assault). Refusals in eu4.exe's order: the province has no fort (NOAS_NO_FORT); the country controls it
+// (NOAS_YOU_ARE_DEFENDING); the siege is already assaulting (NOAS_ALREADY_ASSAULTING); no breach (NOAS_NO_BREACH); the
+// army's infantry below 10 thousandths (NOAS_NO_INFANTRY; the unit of FUN_140d72920's figure is inferred); the country
+// does not lead the siege (NOAS_NOT_LEADING; eu4.exe also lets an overlord with troops there lead, not modelled); the
+// army's morale below 0.5 (NOAS_LOW_MORALE); military power below the cost (NOAS_NO_POINTS); can_order_assault
+// (ROOT = the country, FROM = the province, left empty). Cost (FUN_140951980 type 9): PS_ASSAULT x (1 +
+// assault_fort_cost_modifier + local_assault_fort_cost_modifier), whole points. The local term is read from the
+// province's event modifiers (vanilla sets it only there; a mod's building carrying it is not counted). The define's
+// slot (DAT_14233f660) is taken to be PS_ASSAULT by its name; the slot is not traced.
+inline double preview_assault_cost(preview_catalog const& catalog, preview_country const& c, uint16_t province = 0) {
+	const int64_t factor = 1000 + std::llround(preview_force_march_modifier(c, "assault_fort_cost_modifier") * 1000.0) +
+		std::llround(preview_province_timed_modifier(catalog, province, "local_assault_fort_cost_modifier") * 1000.0);
+	return double(std::llround(catalog.defines.get("NCountry.PS_ASSAULT", 5.0) * 1000.0) * factor / 1000 / 1000);
+}
+inline std::string preview_assault_refusal(preview_catalog const& catalog, size_t index) {
+	if(index >= catalog.armies.size() || catalog.armies[index].navy) return "NOAS_NO_FORT";
+	auto const& army = catalog.armies[index];
+	const uint16_t p = army.location;
+	const unsigned country = army.owner;
+	if(p >= catalog.province_profiles.size() || country >= catalog.countries.size() || catalog.province_profiles[p].fort_level < 1.0) return "NOAS_NO_FORT";
+	const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+	const unsigned controller = p < catalog.controllers.size() && catalog.controllers[p] ? catalog.controllers[p] : owner;
+	if(controller == country) return "NOAS_YOU_ARE_DEFENDING";
+	const auto siege = std::ranges::find(catalog.sieges, p, &preview_catalog::siege::province);
+	if(siege != catalog.sieges.end() && siege->assaulting) return "NOAS_ALREADY_ASSAULTING";
+	if(siege == catalog.sieges.end() || siege->breaches < 1) return "NOAS_NO_BREACH";
+	double infantry = 0, morale = 0;
+	for(auto const& unit : army.units) {
+		if(unit.type < catalog.unit_types.size() && catalog.unit_types[unit.type].kind == "infantry") infantry += unit.strength;
+		morale += unit.morale;
+	}
+	if(std::llround(infantry * 1000.0) < 10) return "NOAS_NO_INFANTRY";
+	if(siege->besieger != country) return "NOAS_NOT_LEADING";
+	if(army.units.empty() || std::llround(morale / double(army.units.size()) * 1000.0) < 500) return "NOAS_LOW_MORALE";
+	auto const& c = catalog.countries[country];
+	if(c.military.power[2] < preview_assault_cost(catalog, c, p)) return "NOAS_NO_POINTS";
+	if(std::string const* failed = nullptr; !preview_scripted_function_country(catalog, "can_order_assault", country, &failed))
+		return failed && !failed->empty() ? *failed : "[can_order_assault]";
+	return {};
+}
+inline bool preview_order_assault(preview_catalog& catalog, size_t index) {
+	if(!preview_assault_refusal(catalog, index).empty()) return false;
+	auto const& army = catalog.armies[index];
+	auto& c = catalog.countries[army.owner];
+	c.military.power[2] -= preview_assault_cost(catalog, c, army.location);
+	std::ranges::find(catalog.sieges, army.location, &preview_catalog::siege::province)->assaulting = true;
+	return true;
+}
+// The AI's assaults (eu4.exe FUN_140156a10), for one country, values in thousandths. For each siege it leads that is
+// not assaulting, in order:
+//  - the enemies' men (thousands, whole regiments' men / 1000) in adjacent provinces (FUN_140150500) must not exceed the
+//    men in all the country's armies / 4000; enemies are those at war with it and the rebel, pirate and native tags;
+//  - the assault check (preview_assault_refusal) passes;
+//  - the assault score (FUN_14023cab0) is above 1499: (infantry men x ASSAULT_DEFENDER_LOSS x discipline x (1000 +
+//    tactics term), x the besiegers' strength-weighted morale (FUN_140d736b0; 0 below 200)) x 1000 / (garrison morale
+//    x max(500, 1000 + defensiveness + local_defensiveness - siege_ability) x ASSAULT_ATTACKER_LOSS x the holder's
+//    discipline x (garrison + 1000) x garrison / 1000), plus 100 when the garrison is under 250 men and under a fifth of
+//    the infantry, and 200 when under a twentieth of it (else 100 when under a tenth);
+//  - the besiegers' morale + 10, x 1000 / (their country's max land morale + 10), is at least 750;
+//  - no enemy army stands in the province;
+//  - the cost fits the AI's short-term military pool (country +0x3d0 -> +0x44, ai_pool[2]), which pays it.
+// Not modelled: the threat-map filter (DAT_14242ba00 / FUN_140198c70: risk over 2400 days below 0.3), and the
+// artillery barrage eu4.exe's army routine FUN_1400eab50 tries first (FUN_1401563b0). Daily, as eu4.exe's army AI
+// (FUN_1400ea250) runs every day while its country is at war. The besiegers' morale for the 750 test (a side virtual at +0x98) is taken as the same
+// strength-weighted morale.
+inline bool preview_ai_assaults(preview_catalog& catalog, unsigned country) {
+	if(country >= catalog.countries.size() ||
+		std::ranges::none_of(catalog.sieges, [&](auto const& s) { return s.besieger == country && !s.assaulting; })) return false;
+	auto const& d = catalog.defines;
+	const auto fp = [](double v) { return int64_t(std::llround(v * 1000.0)); };
+	const auto enemy_of = [&](unsigned owner) {
+		if(owner == country || owner >= catalog.countries.size()) return false;
+		const auto& tag = catalog.countries[owner].tag;
+		return tag == "REB"sv || tag == "PIR"sv || tag == "NAT"sv || preview_at_war(catalog, country, owner);
+	};
+	int64_t own_men = 0;
+	for(auto const& army : catalog.armies)
+		if(army.owner == country && !army.navy) for(auto const& unit : army.units) own_men += preview_regiment_men(unit);
+	const int64_t limit = own_men / 4000;
+	bool ordered = false;
+	for(auto& s : catalog.sieges) {
+		if(s.besieger != country || s.assaulting) continue;
+		const uint16_t p = s.province;
+		int64_t enemies = 0;
+		if(p < catalog.neighbors.size())
+			for(const auto q : catalog.neighbors[p])
+				for(auto const& army : catalog.armies) {
+					if(army.location != q || army.navy || !enemy_of(army.owner)) continue;
+					int64_t men = 0;
+					for(auto const& unit : army.units) men += preview_regiment_men(unit);
+					enemies += men / 1000;
+				}
+		if(enemies > limit) continue;
+		size_t index = catalog.armies.size();
+		for(size_t i = 0; i < catalog.armies.size(); ++i)
+			if(catalog.armies[i].location == p && catalog.armies[i].owner == country && !catalog.armies[i].navy && !catalog.armies[i].units.empty()) { index = i; break; }
+		if(index == catalog.armies.size() || !preview_assault_refusal(catalog, index).empty()) continue;
+		const unsigned owner = p < catalog.owners.size() ? catalog.owners[p] : 0u;
+		const unsigned holder = p < catalog.controllers.size() && catalog.controllers[p] ? catalog.controllers[p] : owner;
+		if(holder >= catalog.countries.size()) continue;
+		auto const& bc = catalog.countries[country];
+		auto const& hc = catalog.countries[holder];
+		int64_t infantry = 0, men = 0, morale_men = 0;
+		bool enemy_here = false;
+		for(auto const& army : catalog.armies) {
+			if(army.location != p || army.navy) continue;
+			if(army.owner != country) { enemy_here |= enemy_of(army.owner) && !army.units.empty(); continue; }
+			for(auto const& unit : army.units) {
+				const int64_t m = preview_regiment_men(unit);
+				men += m;
+				morale_men += fp(unit.morale) * m / 1000;
+				if(unit.type < catalog.unit_types.size() && catalog.unit_types[unit.type].kind == "infantry") infantry += m;
+			}
+		}
+		int64_t morale = men > 0 ? morale_men * 1000 / men : 0;
+		const bool rebels = bc.tag == "REB"sv || hc.tag == "REB"sv;
+		const int64_t tactics = rebels ? 0 : (fp(preview_siege_modifier(bc, "military_tactics")) - fp(preview_siege_modifier(hc, "military_tactics"))) * 250 / 1000;
+		int64_t attack = std::max<int64_t>(0, (infantry * fp(d.get("NMilitary.ASSAULT_DEFENDER_LOSS", .05)) / 1000) * (1000 + fp(preview_siege_modifier(bc, "discipline"))) / 1000 * (tactics + 1000) / 1000);
+		attack = attack * (morale < 200 ? 0 : morale) / 1000;
+		const int64_t garrison = int64_t(s.garrison);
+		const int64_t defence = std::max<int64_t>(500, 1000 + fp(preview_siege_modifier(hc, "defensiveness")) + fp(preview_siege_local(catalog, p, "local_defensiveness")) - fp(preview_siege_modifier(bc, "siege_ability")));
+		const int64_t hold = int64_t(s.garrison_morale) * (defence * (fp(d.get("NMilitary.ASSAULT_ATTACKER_LOSS", 1.0)) * ((1000 + fp(preview_siege_modifier(hc, "discipline"))) * ((garrison + 1000) * garrison / 1000) / 1000) / 1000) / 1000) / 1000;
+		int64_t score = hold == 0 ? -1 : attack * 1000 / hold;
+		if(garrison < 250 && garrison * 5 < infantry) score += 100;
+		if(garrison * 20 < infantry) score += 200;
+		else if(garrison * 10 < infantry) score += 100;
+		if(score <= 1499) continue;
+		const int64_t max_morale = fp(bc.military.land_morale);
+		if(max_morale + 10 == 0 || (morale + 10) * 1000 / (max_morale + 10) < 750) continue;
+		if(enemy_here) continue;
+		auto& c = catalog.countries[country];
+		const double cost = preview_assault_cost(catalog, c, p);
+		if(cost > c.ai_pool[2]) continue;
+		if(preview_order_assault(catalog, index)) {
+			preview_ai_pool_add(catalog.defines, c, 2, -int(cost));
+			ordered = true;
+		}
+	}
+	return ordered;
 }
 inline bool preview_scorch_earth(preview_catalog& catalog, size_t index, preview_day today) {
 	if(!preview_scorch_refusals(catalog, index).empty()) return false;
@@ -1879,31 +2032,104 @@ inline std::vector<std::pair<uint16_t, unsigned>> preview_advance_sieges(preview
 			preview_log_province(catalog, "SIEGETHEM", force.first, province);
 		}
 		auto& s = *found;
-		// Assaults (only through a breach): each day the usable attackers (up to ASSAULT_WIDTH_LIMIT x a full garrison) and
-		// the garrison exchange losses. ASSAULT_DEFENDER_LOSS (0.05) of the usable attackers x (d10 + ASSAULT_DICE_MODIFIER
-		// (5) x breaches) / 10 fall on the garrison, ASSAULT_ATTACKER_LOSS (1.0) x the garrison x d10 / 10 on the attackers.
-		// The defines are EU4's; how they combine is compiled in, so the formula is Mercator's approximation.
-		if(s.assaulting && s.breaches > 0 && level > 0) {
-			std::uniform_int_distribution<int> d10(1, 10);
+		// The assault (eu4.exe combat.cpp FUN_14023ce40), each day while ordered, in thousandths as the exe has them:
+		//  - every DAYS_PER_PHASE days both sides roll rand % COMBAT_DICE_SIDE;
+		//  - width W (men) = min(the besieger's infantry men here, the full garrison x ASSAULT_WIDTH_LIMIT);
+		//  - attacker value a = 25 + 25 x clamp(die + 2, 0, 21); defender value d likewise, its die + ASSAULT_DICE_MODIFIER
+		//    while there is no breach;
+		//  - with fewer garrison men than W, the garrison's morale (siege +0x50) falls by a;
+		//  - garrison loss = W x (1 + tactics term (FUN_1402416f0)) x discipline x a x ASSAULT_DEFENDER_LOSS x
+		//    max(0.1, 1 + assault_fort_ability + local_assault_fort_ability);
+		//  - attacker loss = garrison x the holder's discipline x d x ASSAULT_ATTACKER_LOSS / that max(0.1, ...) x
+		//    max(0.5, 1 + defensiveness + local_defensiveness - siege_ability) x (1 + garrison_damage +
+		//    local_garrison_damage); each infantry regiment in the army's order, until their men reach W, loses
+		//    loss x 1000 / W / 1000 men and d of morale (FUN_140addd70 / FUN_140ade280; a full regiment is 1,000,000);
+		//  - the assault stops (FUN_14023c960) when the garrison's morale or its men run out, or no infantry is left.
+		// Not modelled: assault_fort_ability on the regiments themselves (FUN_140d72b00 averages each regiment's own
+		// modifier set; Mercator's regiments have none), the leader's siege_ability, the fort term FUN_140a686b0 (behind a
+		// session flag), the base military tactics (only the modifiers, as preview_siege_phase_days).
+		if(s.assaulting && level > 0) {
 			auto const& d = catalog.defines;
-			const double usable = std::min(force.second, d.get("NMilitary.ASSAULT_WIDTH_LIMIT", 5.0) * garrison_full);
-			s.garrison = std::max(0.0, s.garrison - d.get("NMilitary.ASSAULT_DEFENDER_LOSS", .05) * usable * (d10(dice) + d.get("NMilitary.ASSAULT_DICE_MODIFIER", 5.0) * s.breaches) / 10.0);
-			double attacker_loss = d.get("NMilitary.ASSAULT_ATTACKER_LOSS", 1.0) * s.garrison * d10(dice) / 10.0;
+			const auto define = [&](char const* key, double fallback) { return int64_t(std::llround(d.get(key, fallback) * 1000.0)); };
+			auto const& bc = catalog.countries[s.besieger];
+			auto const& hc = catalog.countries[holder];
+			const auto fp = [](double v) { return int64_t(std::llround(v * 1000.0)); };
+			const int64_t phase_days = std::max<int64_t>(1, std::llround(d.get("NMilitary.DAYS_PER_PHASE", 3.0)));
+			const int sides = std::max(1, int(std::lround(d.get("NMilitary.COMBAT_DICE_SIDE", 10.0))));
+			if(s.assault_day < 0 || s.assault_day >= phase_days) {
+				s.attacker_die = int(dice() % unsigned(sides));
+				s.defender_die = int(dice() % unsigned(sides));
+				s.assault_day = 0;
+			}
+			++s.assault_day;
+			int64_t infantry = 0;
+			std::vector<preview_regiment*> foot;
 			for(auto& army : catalog.armies) {
 				if(army.location != province || army.owner != s.besieger || army.navy) continue;
-				for(auto& unit : army.units) {
-					const double take = std::min<double>(attacker_loss, unit.strength * 1000.0);
-					unit.strength -= float(take / 1000.0);
-					preview_war_record_loss(catalog, army.owner, province < catalog.controllers.size() ? catalog.controllers[province] : 0u, preview_loss_slot(catalog, unit.type), take);
-					attacker_loss -= take;
-				}
-				std::erase_if(army.units, [](auto const& u) { return u.strength <= .001f; });
+				for(auto& unit : army.units)
+					if(unit.type < catalog.unit_types.size() && catalog.unit_types[unit.type].kind == "infantry") { infantry += preview_regiment_men(unit); foot.push_back(&unit); }
 			}
+			const int64_t width = std::min<int64_t>(infantry, int64_t(garrison_full) * define("NMilitary.ASSAULT_WIDTH_LIMIT", 5.0) / 1000);
+			const int64_t a = 25 + 25 * std::clamp<int64_t>(s.attacker_die + 2, 0, 21);
+			const int64_t no_breach = s.breaches < 1 ? std::llround(d.get("NMilitary.ASSAULT_DICE_MODIFIER", 5.0)) : 0;
+			const int64_t dv = 25 + 25 * std::clamp<int64_t>(s.defender_die + 2 + no_breach, 0, 21);
+			const int64_t garrison_men = int64_t(s.garrison);
+			if(garrison_men < width) s.garrison_morale -= int(a);
+			const bool rebels = bc.tag == "REB"sv || hc.tag == "REB"sv;
+			const int64_t tactics = rebels ? 0 : (fp(preview_siege_modifier(bc, "military_tactics")) - fp(preview_siege_modifier(hc, "military_tactics"))) * 250 / 1000;
+			const int64_t b_discipline = 1000 + fp(preview_siege_modifier(bc, "discipline"));
+			const int64_t h_discipline = 1000 + fp(preview_siege_modifier(hc, "discipline"));
+			const int64_t ability = std::max<int64_t>(100, 1000 + fp(preview_siege_modifier(bc, "assault_fort_ability")) +
+				fp(preview_province_timed_modifier(catalog, province, "local_assault_fort_ability")));
+			const int64_t per_man = (1000 + tactics) * (b_discipline * (a * define("NMilitary.ASSAULT_DEFENDER_LOSS", .05) / 1000) / 1000) / 1000;
+			const int64_t garrison_loss = width * 1000 * per_man / 1000 * ability / 1000; // men x 1000
+			int64_t defence = 1000 + fp(preview_siege_modifier(hc, "defensiveness")) + fp(preview_siege_local(catalog, province, "local_defensiveness")) -
+				fp(preview_siege_modifier(bc, "siege_ability"));
+			defence = std::max<int64_t>(500, defence);
+			const int64_t ratio = defence * ((h_discipline * dv / 1000 * define("NMilitary.ASSAULT_ATTACKER_LOSS", 1.0) / 1000) * 1000 / ability) / 1000;
+			const int64_t damage = 1000 + fp(preview_siege_modifier(hc, "garrison_damage")) + fp(preview_province_timed_modifier(catalog, province, "local_garrison_damage"));
+			const int64_t attacker_loss = garrison_men * 1000 * ratio / 1000 * damage / 1000; // men x 1000
+			if(width > 0) {
+				const int64_t per_regiment = attacker_loss * 1000 / width; // loss per 1,000 men of width, men x 1000
+				int64_t counted = 0;
+				const unsigned enemy = holder;
+				for(auto* unit : foot) {
+					if(counted >= width) break;
+					counted += preview_regiment_men(*unit);
+					const double take = std::min<double>(double(per_regiment) / 1000.0, unit->strength * 1000.0);
+					unit->strength -= float(take / 1000.0);
+					unit->morale = std::max(0.f, unit->morale - float(dv) / 1000.f);
+					preview_war_record_loss(catalog, s.besieger, enemy, preview_loss_slot(catalog, unit->type), take);
+				}
+			}
+			for(auto& army : catalog.armies)
+				if(army.location == province && army.owner == s.besieger && !army.navy) std::erase_if(army.units, [](auto const& u) { return u.strength <= .001f; });
+			s.garrison = std::max(0.0, s.garrison - double(garrison_loss) / 1000.0);
 			if(s.garrison < rules.garrison_surrender) { s.stormed = true; changed.emplace_back(province, s.besieger); continue; }
+			bool any_infantry = false;
+			for(auto const& army : catalog.armies)
+				if(army.location == province && army.owner == s.besieger && !army.navy)
+					for(auto const& unit : army.units) any_infantry |= unit.type < catalog.unit_types.size() && catalog.unit_types[unit.type].kind == "infantry";
+			// Stopped with morale left (no infantry: "AssaultStopped3") the garrison also regains max morale / 3; run out of
+			// morale ("AssaultStopped1") it does not.
+			if(s.garrison_morale <= 0 || !any_infantry) {
+				if(s.garrison_morale > 0) {
+					const int max_morale = int(std::llround(hc.military.land_morale * 1000.0));
+					s.garrison_morale = std::min(max_morale, s.garrison_morale + max_morale / 3);
+				}
+				s.assaulting = false;
+				s.assault_day = -1;
+			}
 		}
 		if(++s.days < preview_siege_phase_days(catalog, rules, province, s.besieger, holder)) continue;
 		s.days = 0;
 		++s.phases;
+		// Each phase the garrison's morale regains the holder's max land morale / 3, capped at it (FUN_14023fce0). A new
+		// siege's morale is 0 (the constructor FUN_14023bf50 zeroes siege +0x50).
+		if(holder < catalog.countries.size()) {
+			const int max_morale = int(std::llround(catalog.countries[holder].military.land_morale * 1000.0));
+			s.garrison_morale = std::min(max_morale, s.garrison_morale + max_morale / 3);
+		}
 		bool taken = level <= 0;
 		if(level > 0) {
 			auto const& d = catalog.defines;
@@ -2123,18 +2349,19 @@ inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owne
 	auto const& d = catalog.defines;
 	const double dev_factor = d.get("NCountry.STATE_MAINTENANCE_DEV_FACTOR", .007), distance_factor = d.get("NCountry.STATE_MAINTENANCE_DISTANCE_FACTOR", .001);
 	const double continent_factor = d.get("NCountry.STATE_MAINTENANCE_CONTINENT_FACTOR", .25), culture_factor = d.get("NCountry.STATE_MAINTENANCE_CULTURE_FACTOR", .25);
-	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
-		if(catalog.owners[p] != owner) continue;
+	const double country_factor = preview_start_modifier(country, "state_maintenance_modifier");
+	const auto own_group = catalog.culture_group_of(country.culture_key);
+	for(const size_t p : preview_provinces_of(catalog.owners, owner, catalog.province_profiles.size())) {
 		auto const& profile = catalog.province_profiles[p];
 		if(profile.kind != preview_province_kind::land) continue;
 		if(only_area && profile.area != only_area) continue;
 		const double development = profile.development[0] + profile.development[1] + profile.development[2];
-		double factor = 1.0 + preview_start_modifier(country, "state_maintenance_modifier") + profile.local_state_maintenance; // + the province's local_state_maintenance_modifier (goods, buildings, modifiers)
+		double factor = 1.0 + country_factor + profile.local_state_maintenance; // + the province's local_state_maintenance_modifier (goods, buildings, modifiers)
 		if(profile.area && profile.area == home.area) factor -= .5;
 		if(profile.continent != home.continent) factor += continent_factor;
 		// STATE_MAINTENANCE_CULTURE_FACTOR only when the culture is not accepted and is of another culture group than the
 		// owner's primary culture (FUN_140a27d90: the +0x88 culture group test after FUN_1402fc3e0).
-		if(!accepted(profile.culture) && catalog.culture_group_of(profile.culture_key) != catalog.culture_group_of(country.culture_key)) factor += culture_factor;
+		if(!accepted(profile.culture) && catalog.culture_group_of(profile.culture_key) != own_group) factor += culture_factor;
 		const auto at = where(uint16_t(p));
 		const double h = std::pow(std::sin((at.x - home_at.x) / 2.0), 2.0) + std::cos(at.x) * std::cos(home_at.x) * std::pow(std::sin((at.y - home_at.y) / 2.0), 2.0);
 		factor += distance_factor * 2.0 * std::asin(std::sqrt(std::clamp(h, 0.0, 1.0))) * map_width / (2.0 * 3.14159265358979323846);
@@ -2148,8 +2375,7 @@ inline double preview_state_upkeep(preview_catalog const& catalog, unsigned owne
 // the rest carry modifiers from ideas or government.
 inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner) {
 	double cost = 0;
-	for(size_t p = 1; p < catalog.province_profiles.size() && p < catalog.owners.size(); ++p) {
-		if(catalog.owners[p] != owner) continue;
+	for(const size_t p : preview_provinces_of(catalog.owners, owner, catalog.province_profiles.size())) {
 		double fort = 0;
 		for(auto const& building : catalog.province_profiles[p].buildings)
 			if(building == "fort_15th"sv) fort += 1;
@@ -2164,7 +2390,7 @@ inline double preview_fort_upkeep(preview_catalog const& catalog, unsigned owner
 // A country's forts and how many are mothballed (FUN_140116420 counts the forts, FUN_14011ed70 the mothballed ones).
 inline std::pair<unsigned, unsigned> preview_fort_counts(preview_catalog const& catalog, unsigned country) {
 	unsigned forts = 0, mothballed = 0;
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.fort_levels.size()))
 		if(catalog.owners[p] == country && catalog.fort_levels[p]) {
 			++forts;
 			if(p < catalog.fort_mothballed.size() && catalog.fort_mothballed[p]) ++mothballed;
@@ -2175,7 +2401,7 @@ inline std::pair<unsigned, unsigned> preview_fort_counts(preview_catalog const& 
 // EU4's confirmation (CONFIRM_MOTHBALL_ALL_TITLE) and the mothballed garrison's depletion (sieges start at full garrison).
 inline void preview_set_all_forts_mothballed(preview_catalog& catalog, unsigned country, bool mothball) {
 	catalog.fort_mothballed.resize(catalog.owners.size(), 0);
-	for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p)
+	for(const size_t p : preview_provinces_of(catalog.owners, country, catalog.fort_levels.size()))
 		if(catalog.owners[p] == country && catalog.fort_levels[p]) catalog.fort_mothballed[p] = mothball ? 1 : 0;
 }
 // The AI mothballs forts (eu4.exe FUN_140157890, the fort minister; FUN_140144a30 marks the provinces within
@@ -2192,12 +2418,12 @@ inline void preview_ai_mothball(preview_catalog& catalog, unsigned player) {
 		const bool at_war = std::ranges::any_of(catalog.wars, [&](auto const& w) {
 			return std::ranges::find(w.attackers, id) != w.attackers.end() || std::ranges::find(w.defenders, id) != w.defenders.end(); });
 		if(at_war) {
-			for(size_t p = 1; p < catalog.owners.size(); ++p) if(catalog.owners[p] == id) catalog.fort_mothballed[p] = 0;
+			for(const size_t p : preview_provinces_of(catalog.owners, id)) if(catalog.owners[p] == id) catalog.fort_mothballed[p] = 0;
 			continue;
 		}
 		// Comparison mode: the save's mothballed forts in place of the approximation (the fort minister is not fully traced).
 		if(!catalog.rolled_mothballed.empty()) {
-			for(size_t p = 1; p < catalog.owners.size(); ++p)
+			for(const size_t p : preview_provinces_of(catalog.owners, id))
 				if(catalog.owners[p] == id) catalog.fort_mothballed[p] = catalog.rolled_mothballed.contains(uint16_t(p)) ? 1 : 0;
 			continue;
 		}
@@ -2208,7 +2434,7 @@ inline void preview_ai_mothball(preview_catalog& catalog, unsigned player) {
 			c.ai_personality == "ai_capitalist"sv ? d.get("NAIEconomy.FORT_FRACTION_CAPITALIST", .8) : 1.0);
 		while(preview_fort_upkeep(catalog, id) > fraction * income) {
 			size_t best = 0;
-			for(size_t p = 1; p < catalog.owners.size() && p < catalog.fort_levels.size(); ++p)
+			for(const size_t p : preview_provinces_of(catalog.owners, id, catalog.fort_levels.size()))
 				if(catalog.owners[p] == id && catalog.fort_levels[p] && !catalog.fort_mothballed[p] && (!best || catalog.fort_levels[p] > catalog.fort_levels[best]))
 					best = p;
 			if(!best) break;

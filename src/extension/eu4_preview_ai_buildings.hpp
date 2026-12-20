@@ -194,8 +194,7 @@ inline void preview_ai_fort_choice(preview_catalog const& catalog, unsigned id, 
 	int64_t development = 0;
 	int count = 0;
 	const auto is_fort_building = [&](std::string_view key) { const auto* b = preview_building(catalog, key); return b && b->influencing_fort; };
-	for(size_t p = 1; p < np; ++p) {
-		if(catalog.owners[p] != id) continue;
+	for(const size_t p : preview_provinces_of(catalog.owners, id, np)) {
 		owned.push_back(uint16_t(p));
 		auto const& prof = catalog.province_profiles[p];
 		development += prof.development[0] + prof.development[1] + prof.development[2];
@@ -416,8 +415,7 @@ inline bool preview_ai_buildings_day(preview_catalog& catalog, unsigned id, int 
 			preview_ai_fort_choice(catalog, id, year, best, fort_b, fort_p);
 			if(fort_b >= 0) { chosen_b = fort_b; chosen_p = fort_p; }
 		}
-		for(size_t p = 1; p < catalog.owners.size() && p < catalog.province_profiles.size(); ++p) {
-			if(catalog.owners[p] != id) continue;
+		for(const size_t p : preview_provinces_of(catalog.owners, id, catalog.province_profiles.size())) {
 			auto const& profile = catalog.province_profiles[p];
 			// The country's share of the node's power and the node's value (+0xb4 local + incoming).
 			double share = 0, node_value = 0, node_power = 0;

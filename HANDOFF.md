@@ -78,6 +78,15 @@ Questions the owner hasn't answered yet:
 
 ## 3. State now
 
+- **Engine optimisation (2026-12-19, the owner's current goal)**: about 1.7x faster day steps with PGO, 1.5x without,
+  results bit for bit the same. The 0.95 s freeze whenever a province changed hands is gone (669dca3), and the interface's
+  copy of the game takes 10 ms instead of 35 (7c5a969). Measurements, how to repeat them and what is left:
+  ENGINE_PERFORMANCE.md. Reference hashes on EU4 1.37.5, 1100 days: state 4A6B080FF366D7F8, units CD199F857443DCAD.
+  The owner allowed GPU testing again on 2026-12-19; run it with MERCATOR_HIDDEN_WINDOW=1. GPU-specific development is
+  still paused. The EU4 install is 1.37.5 again (1.31.0 on 18-19 December was a temporary, deliberate downgrade).
+- **Open bug, owner to decide**: preview_rebels_day starts a battle against nobody for a rebel army alone in its province,
+  every day (162,697 battles in 20 years). `if(attackers.empty()) continue;` fixes it but changes campaign results.
+
 Playable-campaign work (owner's direction of 2026-12-14), newest first:
 - **Great projects (2026-12-16)** (owner: "move on to great projects", mod compatible, vanilla included;
   eu4_preview_great_projects.hpp, preview_read_great_project and preview_great_project_modifiers in events.hpp). Every
@@ -88,9 +97,194 @@ Playable-campaign work (owner's direction of 2026-12-14), newest first:
   - months: FUN_1407d6a50 (months x (1 + 0x1f2 + 0x1f3));
   - tier change: FUN_1407d2cf0 (on_upgraded) and the add_great_project_tier effect FUN_14067efe0;
   - the repair and degradation defines are never read.
-  Chosen, not traced: paid at the start, counts down whole months, ends if the province changes hands.
-  Not done: the province-window panel, the map mode, building and moving, AI upgrades, upgrades in saves. Test:
-  mercator_sim_overrides (a synthetic mod project).
+  Upgrades are EU4 constructions (constructioncommands.cpp): an end date today + days (months stored as 30 days,
+  FUN_1408be8c0), price booked as expense 0x23 (EXPENSEGREATPROJECTS); money / manpower boosts (FUN_14026b8e0) spend
+  the NCountry.GREAT_PROJECT_*_REQUIRED_FOR_CONSTRUCTION_BOOST defines (manpower an integer define, money fixed point)
+  for *_BOOST_AMOUNT_IN_DAYS, shift up to 5. Province window: a great_projects list row per project
+  (FUN_141399a20's rules). Chosen, not traced: an upgrade ends if the province changes hands.
+  Not done: boost confirmation, cancelling, overlord upgrades in subjects, building and moving, AI
+  upgrades, upgrades in saves. Tests: mercator_sim_overrides (a synthetic mod project), mercator_gpu_eu4_interface (Paris
+  rows, the upgrade button, -great-projects.bmp).
+- **Great projects map mode (2026-12-16):** button 70, case 70 of FUN_1412f0b40 (0x1412f60c0): a province with
+  projects (0.2, min(1, 0.5 + sum(tier + 1) / 10), 0.2), any other grey 0.5. Test: -mapmode-great-projects.bmp.
+- **Diplomacy wars and truces (2026-12-16):** the relation list starts with GFX_diplomacy_war (ATWARWITH) and
+  GFX_diplomacy_truce (TRUCEWITH) rows, in FUN_140f01fb0's order. The first action reads Sue for Peace (PEACETITLE) at war,
+  else Declare War (WARTITLE), always drawn with frame 2 (the owner: the green frame is not used). Start truces come from
+  history/wars: leaving a war on or before the start gives a TRUCE_YEARS truce with each country then on the other side.
+  This gives 33 of England1444_11_13's 54 with no false ones. The other 21 are all dated 1444.11.11 (KNI-MAM, HUN-POL,
+  BRA-LUX, ARA-SIC, ...) and have no history war: their source is not found.
+- **Parliament window (2026-12-16):** parliament.gui's parliament_window in campaign.gui, opened from the reform view's
+  top-right button (countryreformview expand_administration_button's place; its art and EU4's rule for showing it are
+  not traced) for countries whose reforms carry has_parliament. Rules in eu4_preview_parliament.hpp: traced seat
+  backing (FUN_140964e70), chance to win (FUN_140962fe0), debate length and monthly end chance (FUN_140962ee0,
+  FUN_140968800), title PARL_TITLE_TEXT with <TAG>/<culture group>/default _parliament_name (FUN_140961e20), seat
+  and issue banner colours NGui PARLIAMENT_SEAT/DEBATE_COLOR. Mercator's choices: the issue draw (NUM_PARLIAMENT_ISSUES
+  + num_of_parliament_issues, 15 with the base value 10; weighted by `chance`), province-id seat order, losing costs
+  PARLIAMENT_PRESTIGE_HIT. Gaps: bribes, Reset, the next-debate cooldown, the issues' effect / on_issue_taken blocks,
+  influence_scaled_modifier, AI debates, saving the parliament state. Check: MERCATOR_START_TAG=ENG
+  MERCATOR_ARMY_STUDY=236 MERCATOR_ARMY_PANEL=1 MERCATOR_PARLIAMENT_STUDY=1 writes -parliament, -parliament-issues and
+  -parliament-debate captures.
+- **List rows in paint order (2026-12-16, owner: the Declare War dialog "in the wrong spot", under the diplomacy
+  actions):** mercator_repeat rows used to be painted after every other widget, so the diplomacy view's action list
+  drew over the Declare War dialog. Rows now paint as soon as their list's subtree ends (paint_repeat in
+  world_preview_ui_win.hpp), so later windows cover them as in EU4. The dialog's place is EU4's (290, -15) in the
+  diplomacy view; whether the owner meant another place is asked.
+- **Fort icons under the counters (2026-12-16, owner: "same with army shields"):** the fort map icons (GFX_fort_mapicon)
+  were drawn after the unit counters, so towers cut off army shields; they now draw first.
+- **Reform view as EU4 fills it (2026-12-16):** FUN_141057ba0 / FUN_141058c10: the rank name as title, "Reforms available"
+  (FUN_14040b350's count), "Next Reform Tier: <date>" (date approximated from this month's gain; +0x9a70 not traced),
+  every tier as "Tier N: name" with Reform available / Locked texts, and the list sized per if_resolution.
+- **Parliament start rule and Reset (2026-12-16):** a debate starts only when the enacted issue's effect years are over
+  (FUN_140960a00); Reset (FUN_1402a4c40) drops the debate without the prestige hit, fires on_parliament_debate_reset and
+  blocks the next reset for PARLIAMENT_RESET_COOLDOWN years (FUN_140964260). Won/lost debates fire
+  on_parliament_debate_succeeded / _failed. Not done: the confirm dialog, bribes, AI debates, saving.
+  List scrollbars now also paint when their list ends (they showed through later windows).
+- **Parliament bribes (2026-12-16):** common/parliament_bribes imported; each seat gets the bribe with the highest
+  1..weight x 100 draw among those whose trigger holds (FUN_140965100). An opposing seat's bribe button runs the
+  bribe's effect (scripted effects inlined by preview_expand_scripted_effects, which also splits statement
+  parameters such as "adm_power_cost = 16") and the seat backs the issue. New: current_debate,
+  current_size_of_parliament, adm/dip/mil_power_cost. Bribe command 0x31d0 traced: its check (0x1402a4880) only
+  needs an opposing seat holding a bribe - no price check; execute (FUN_1402a4250) sets backing, runs the effect,
+  and at a 100% chance to win resolves the debate at once (FUN_140963020: won when rand%100 < chance).
+- **Reform view position (owner):** centred on the government page (x -1, from EU4's gui offsets) and moved up to
+  y 88 so the page's header strip no longer shows above it.
+- **Reform view matched to the owner's EU4 capture (2026-12-16):** countryreformview.gui's gov_view_reform_level_entry_1-4
+  (110/180/260/340 tall by rows of 4 reforms, 62 px cells) via a new per-row height hook (repeat_row_height in the
+  list painter); every reform whose potential holds plus the taken one, framed with GFX_reform_selected_frame; the
+  taken reform's modifiers as a 3x2 icon/value grid in eu4.exe modifier order (eu4_modifier_order.hpp); Locked /
+  REFORM_LEVEL_LOCKED_DESC while progress < expand-administration cost (FUN_14040d7a0 / FUN_14040d940); "01 July 1455"
+  (two-digit day); integer progress. Whole-number modifier values (FUN_1408e6c70's bitmask set, e.g. governing_capacity
+  "+50") in preview_tradition_value_text. Tier counts match EU4 (3/7/6/5) only with the owner's enabled DLCs
+  (MERCATOR_DLCS=<file with dlc_enabled={...}>): Mercator enables every installed DLC by default, which adds House of
+  Lords (Domination) and Exile Colonial Companies (Golden Century). GPU suite not yet run on this (owner paused GPU work).
+- **Modifier display flags (2f2d142):** all 646 eu4.exe modifiers' flags (percent / positive-good / neutral / hidden)
+  from FUN_1408d84a0's disassembly (decompile drops FUN_1407247c0's EDX operand); eu4_modifier_order.hpp. Script and
+  json in C:/Users/user/Tools/ghidra_work (modifier_flags_from_disasm.py, modifier_flags.json).
+  Value text (preview_tradition_value_text) follows FUN_1408e6c70's branches: thousandths with digits cut (two-decimal
+  values +-5 first), no value for has_banners / has_carolean / local_has_<unit>, innovativeness 3/2 decimals,
+  autonomy 2-3 decimals, manpower x1000, sailors whole, tax_income + ducat sign, liberty desire 1 decimal + '%', piety
+  x100. Not reproduced: reduced_liberty_desire's colour negation (its effect in the decompile is unclear).
+- **Parliament offer and monthly check** (FUN_140965d80 / FUN_140965970 / FUN_140963df0): issues are offered one at a
+  time up to num_of_parliament_issues (modifier only: base_values' 10; NUM_PARLIAMENT_ISSUES unused, Mercator had
+  offered 15), skipping offered, disallowed and in-effect issues; score = chance x 1000 (cap 3e8), halved for a
+  category already added this call, then rand % (score/10) x 1000 + 1000; best wins. Monthly: a debate at 100%
+  resolves at once; the list is topped up monthly. The list is never cleared: ActivateParliamentIssue (FUN_140963f10)
+  and DropParliamentIssue (FUN_1409644c0) top it up, and a debate starting at 100% resolves at once. The monthly
+  check (FUN_140965970) only flags a recompute and FUN_140965d80 only adds, so an offered issue whose allow fails stays
+  listed (the AI's FUN_140966730 skips it).
+- Assault orders (preview_assault_refusal / preview_order_assault, FUN_140381070): eu4.exe's NOAS_* refusals in order,
+  and the power cost FUN_140951980 type 9 = PS_ASSAULT x (1 + assault_fort_cost_modifier + local_assault_fort_cost_
+  modifier). The order cannot be called off (the button used to toggle it, for free). The local modifier is read from
+  the province's event modifiers only (not buildings). Gaps: the define's slot (DAT_14233f660) is assumed to be PS_ASSAULT; an overlord leading the siege is not
+  modelled; the infantry threshold's unit (10 in FUN_140d72920's figure) is inferred. AI assaults:
+  eu4.exe's decision (FUN_140156a10), implemented 2026-12-16 as preview_ai_assaults (daily AI pass, verified: the army AI
+  FUN_1400ea250 runs again after 1 day while its country is at war (+0x289b), else rand % 3 + 2, and calls the army
+  routine FUN_1400eab50, which for an idle besieging army first tries FUN_1401563b0 (an artillery barrage on an
+  unbreached siege, PS_ARTILLERY_BARRAGE; not in Mercator) and only if that does nothing the assault; the threat-map
+  filter in step 1 is not modelled; the score's morale input FUN_140d736b0 is the besiegers'
+  strength-weighted morale, FUN_140d4cd10 the army's max morale, the budget the AI's short-term pool ai_pool[2]):
+  1. Candidates: the AI's besieging armies (army +0xc8 siege) whose siege is not assaulting (+0x74) and which the
+     country leads (first participant, siege obj +0x100), one per province, kept when the threat map (DAT_14242ba00,
+     FUN_140198c70 over the next 2400 days) gives risk / 1000 < 0.3.
+  2. Budget: the sum of men in all the AI's regiments / 4000 must be >= the enemy men (thousands) in adjacent land
+     provinces (FUN_140150500; enemies = the country's +0x1548 list or the rebel/pirate/native tags).
+  3. The assault check (FUN_140381070) passes and the assault score FUN_14023cab0 > 1499 (a ratio of the assaulting
+     force to the garrison, using two NMilitary defines at DAT_14233e400/404 not yet matched to names, siege +0x50,
+     garrison +0x400 and FUN_1402416f0/1402418c0/140241d70; bonus +100/+200 when the force is 5/10/20x the garrison).
+  4. (besieger morale + 10) x 1000 / (best unit figure from FUN_140d4cd10 + 10) >= 750.
+  5. No enemy army in the province (same enemy test as 2).
+  6. The cost (FUN_1409526d0, type 9) fits the AI's military budget (country +0x3d0 -> +0x44), which it reduces; then
+     command 0x165 (spend power) is posted.
+  The defines it uses are now named from the loader FUN_14048c940 (LEA R8,[global]; LEA RDX,[name]):
+  DAT_14233e3f4 ASSAULT_WIDTH_LIMIT, e3f8 ASSAULT_DICE_MODIFIER, e3fc PARTICIPATION_SCORE_UNFORTIFIED_MULT,
+  e400 ASSAULT_ATTACKER_LOSS, e404 ASSAULT_DEFENDER_LOSS, e40c PARTICIPATION_SCORE_SIEGE, e440 DAYS_PER_PHASE,
+  e4c0 COMBAT_DICE_SIDE, f660 PS_ASSAULT (so the assault cost's define is verified).
+- The daily assault itself (combat.cpp, FUN_14023ce40, traced 2026-12-16; now Mercator's). Values in thousandths:
+  - Every DAYS_PER_PHASE days each side rolls rand % COMBAT_DICE_SIDE (attacker side +0x20, defender +0x28, +0x18).
+  - Attacking width = min(infantry men, the fort's full garrison (FUN_140a0e860) / 1000 x ASSAULT_WIDTH_LIMIT).
+  - Attacker roll value a = 25 + 25 x clamp(attacker die + 2, 0, 21). Garrison loss = width x (1000 + tactics
+    term) x discipline x a x ASSAULT_DEFENDER_LOSS x max(100, infantry assault term + 1000 + assault_fort_ability +
+    local_assault_fort_ability) (the tactics term FUN_1402416f0 = (attacker military_tactics - defender's) x 0.25).
+  - Defender roll value d = 25 + 25 x clamp(defender die + 2 + (ASSAULT_DICE_MODIFIER when siege +0x60 < 1), 0, 21).
+    Attacker loss = garrison x defender discipline x d x ASSAULT_ATTACKER_LOSS / the max(100, ...) term x max(500,
+    1000 + defensiveness + local_defensiveness (FUN_1402418c0) - FUN_140241d70) x (2000 + garrison_damage +
+    local_garrison_damage) / 1000 terms, spread over the infantry regiments up to the width; each also loses d morale.
+  - siege +0x50 falls by a when the garrison is below the width; the assault stops (FUN_14023c960(siege, 0)) when
+    +0x50 reaches 0 or FUN_14023c9e0 <= 0, after which +0x50 regains country +0x9874 / 3 (capped at it).
+  Helpers (read 2026-12-16): FUN_140241d70 = the besieger's siege_ability (general + its leader's modifiers +
+  country); FUN_140d72b00 = assault_fort_ability averaged over the attacking regiments by strength (each regiment's
+  own modifier set); FUN_14023c9e0 = garrison / 1000 (men); FUN_140a686b0 = a fort term x DAT_14233fb3c / 100000
+  (only when a session flag allows); FUN_14023c960(siege, b) sets assaulting (+0x74) and resets the phase (+0x38).
+  Units: garrison (+0x400) is men x 1000 and the width is in men.
+  Siege +0x50 is the garrison's morale (logged "LandMorale" by the siege phase FUN_14023fce0, which adds the defender's
+  max land morale (country +0x9874) / 3 each phase, capped at it). During an assault it falls by the attacker's roll
+  value whenever the garrison has fewer men than the width; the assault stops at 0 morale or below 1,000 men.
+  Per-regiment loss: loss per man of width L = total attacker loss x 1000 / width; infantry regiments in turn (until
+  their men reach the width) lose L x 1000 / (the regiment's vtable +0x80 figure) men (FUN_140addd70 "LoseStrength"),
+  have morale set to morale - d (FUN_140ade280 "SetMorale"), and log ceil(L / 1000) casualties (FUN_140add730).
+  The regiment vtable is 0x141c40c38 (loaded by its constructors, e.g. FUN_140177a90); slot +0x80 (FUN_14059be60)
+  returns the constant 1,000,000, a full regiment's strength in fixed point (unit type +0x58 caps it).
+  Units (settled by FUN_140d72920, which sums regiment +0x28 for one unit kind): regiment strength is men (a full
+  regiment 1,000), the width is men, the garrison is men x 1000; per regiment the loss is total x 1000 / width men.
+  IMPLEMENTED 2026-12-16 in preview_advance_sieges (replacing the approximation); test "The assault day" checks a hand
+  computation. A siege's garrison morale starts at 0 (verified: the siege constructor FUN_14023bf50, vtable 0x141c4a168, zeroes
+  +0x50; its setup FUN_14023c140 leaves it), and the per-phase refill brings it up.
+  Not modelled: regiments' own assault_fort_ability, the leader's siege_ability, FUN_140a686b0, base military tactics.
+  The GPU-suite assault study (world_preview_win.cpp) has not been rerun against it.
+- **Age absolutism actions** (FUN_14008cd10, applied by FUN_1402a0a20): each age's absolutism block is imported
+  (age_def.absolutism_actions); preview_absolutism_action adds the change (x development / 20 with a province),
+  clamped to 0..max_absolutism. Applied: stability (player and AI), war_exhaustion, strengthen_government,
+  increase/decrease_autonomy_command, manual_seat_in_parliament. Not applied (action absent or not traced):
+  harsh_treatment, execute_rebel_acceptance_command. Automatic seats (FUN_14037a6a0, monthly for every parliament:
+  capital first, then 1/4 under half the target, else 1/12) take automatic_seat_in_parliament. debase_currency is
+  applied x charges (inlined in the debase command FUN_1405d4900).
+- **Scripted functions** (common/scripted_functions, eu4.exe FUN_140acccf0/FUN_140acd150): imported into
+  catalog.scripted_functions; `preview_scripted_function` / `_province` (eu4_preview_events.hpp) fail at the first
+  condition whose potential holds and allow does not (tooltip returned). Wired: can_increase_stability (player button,
+  its enabled state, AI buy), can_reduce_war_exhaustion, can_increase/decrease_autonomy, can_add_seat_in_parliament,
+  can_make_core, can_make_state, can_abandon_state, can_improve_tax/production/manpower, can_change_national_focus,
+  can_reduce_inflation (AI), can_declare_bankruptcy, can_colonize_province, can_order_force_march, can_scorch_earth,
+  can_order_assault (the last five return the failing tooltip as their refusal). Force march / scorch: eu4.exe (FUN_1403809e0 /
+  FUN_140344a40, assault FUN_140381070) passes ROOT = the country and FROM = the army's province; FROM is left empty (the trigger scope has
+  no province FROM), unlike the file's own "ROOT = province" comment for that section. Headers before eu4_preview_events.hpp use the declarations in eu4_preview_scripted_functions.hpp.
+  Not wired (feature absent or not traced): HRE ones, can_move_capital/_trade_port, exploit_*, change_culture,
+  sorties, seize/burn colony, estates, expel minority, release colonial nation, defender of faith, harsh treatment.
+- **AI parliament debates:** FUN_1400a7710 (daily AI pass): offered issues whose allow holds, score = ai_will_do weight
+  + rand(weight), best > 0 debated (preview_parliament_ai_day; issue ai_will_do now imported). Own per-day/country
+  generator so other dice and campaign_dice are untouched. Same function also: AI seats (target max(1,
+  num_owned_home_cores/5) capped by max_possible_parliament_seats; pick by development x capital/culture/religion/
+  continent factors, halved per held seat; a new seat rolls into an active debate) and AI bribes (only at a 0% chance
+  to win - eu4.exe compares percent x 1000 with 750 - at 100 x seats / 10000 a day over the whole years left; best
+  bribe ai_will_do x 100 + rand). Gap: the NEWSEATINPARLIAMENT message. Not yet checked on a real campaign (GPU headless run).
+- **Docked fleets at their ports (2026-12-16, owner report "ships are rendering on the land"):** every owned
+  province with a sea neighbour now takes positions.txt's port point as its port (eu4_preview_sites.hpp). The old
+  filter wanted the pixel under the point to be the province or a neighbouring sea zone. It dropped
+  London's port (its point falls on Kent by a pixel), so London's fleets stood at its land unit
+  position. In the 1444 start that was the only owned port lost; the other 366 coastal provinces without a port are
+  uncolonised. Uncolonised coastal provinces get a docking point too (catalog.unowned_ports, no port model). 13 edge provinces
+  (Alaska, Koryak, Namibia ...) still have none.
+  MERCATOR_MAP_DUMP now prints each province's port position after its unit position ("port x y :").
+- **Fleet counters (2026-12-16):** draw_army_counters uses mapicons.gui navy_mapicon for fleets (GFX_Navy_panel_bg at
+  (1, 21), relation (6, 27), strength (7, 29), morale bar (12, 33), GFX_Navy_shield_small (35 x 35) at (47, 18)); the
+  canvas is 54 tall for the flag. army_at shifts a fleet's plate 22 units left. The bar's -7 pivot shift is the
+  army's measured one, assumed for fleets. Check: MERCATOR_START_TAG=ENG MERCATOR_ARMY_STUDY=236 MERCATOR_ARMY_ZOOM=20.
+- **Declare War dialog (2026-12-16):** EU4's DeclareWarDialog copied from countrydiplomacyview.gui with its
+  if_resolution variants ("declare_war_dialog"; FUN_140ee6ac0 / 7290 / 78d0). Declare War in the diplomacy view opens it
+  (frontend.open_declare_war); the list is preview_declarable_casus_belli, the sides preview_war_sides; Declare War
+  calls preview_declare_war(cb, without_cb). Known renderer gap: a list row's sprites are cut at the list's left edge
+  even with clipping = "no" (text is not), so the allies list starts 33 px left of EU4's. `clipping = "no"` now turns
+  a list's clipping off.
+- **War overview (2026-12-16):** waroverview.gui in campaign.gui ("war_overview"), filled per FUN_141490320 and rows per
+  FUN_14148b710; a war icon opens it, Escape / Close shut it, goto_peace_view opens the peace offer. History wars take
+  their start year, casus belli and war goal from history/wars (catalog.history_wars, display only). Gaps: battle list,
+  participation ("-"), sorting, ticking war score, war goal progress, the economy column is the ledger balance.
+- **War icons (2026-12-16):** menubar.gui waroverview_shieldItem in WarOverviewButtonList, filled by FUN_1408137c0: one
+  per enemy war leader, its shield, the war score %, and GFX_war_enthusiasm_high/_medium/_low by its desire for peace against
+  NAI.WAR_ENTHUSIASM_HIGH/LOW_THRESHOLD (DAT_14233f1a0 / 19c). campaign.gui war_overview_buttons, with
+  mercator_repeat_across = "right". Clicking opens the peace offer (the war overview is not built yet).
+- **Main menu launch view (2026-12-16):** open_main_menu now runs after the loading's fit (which had replaced the
+  NFrontend camera with the whole flat map). MERCATOR_LAUNCH_CAPTURE=<file.bmp> (with MERCATOR_HIDDEN_WINDOW=1) saves a
+  normal launch's first frame and exits.
 - **Local autonomy map mode (2026-12-16)** (button 24, case 0x18 of FUN_1412f0b40, body 0x1412fcf46, read whole): the
   player's own provinces by autonomy / 100, (2t, 1, 0) below 0.5 and (1, 1 - 2(t - 0.5), 0) above; all others 0x7f grey.
   ghidra_scripts/JumpTableScan.java dumps any case of that switch (table 0x1412fd6bc, case = button id).

@@ -170,8 +170,11 @@ inline std::vector<std::pair<std::wstring, std::wstring>> preview_estate_modifie
 		}
 		const double shown = preview_fixed_term(value, scale);
 		if(shown == 0) continue;
+		// FUN_1408e6c70 writes no value for yes/no modifiers (eu4_modifier_hidden).
+		if(const auto flags = eu4_modifier_flags_of(key); flags && (*flags & eu4_modifier_hidden)) continue;
+		// Colour by the modifier's good side (eu4.exe's flags), so a cost or unrest increase reads red.
 		lines.emplace_back(simple_fs::utf8_to_native("gfx/interface/ideas_EU4/" + key + ".dds"),
-			std::wstring(shown > 0 ? L"\u00a7G" : L"\u00a7R") + simple_fs::utf8_to_native(preview_tradition_value_text(key, shown)) + L"\u00a7!");
+			simple_fs::utf8_to_native(preview_modifier_colour(key, shown)) + simple_fs::utf8_to_native(preview_tradition_value_text(key, shown)) + L"\u00a7!");
 	}
 	return lines;
 }
