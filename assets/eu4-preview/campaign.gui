@@ -26712,7 +26712,7 @@ guiTypes = {
 				position = { x = 55 y = 94 }
 				size = { x = 147 y = 20 }
 				font = "vic_18"
-				text = "Mercator 0.1.0"
+				text = "Mercator 0.2.0"
 				format = "center"
 			}
 			guiButtonType = {

@@ -90,11 +90,11 @@ footer p{max-width:90ch}
 <img src="img/now-economy.jpg" width="1600" height="669" alt="Mercator showing France on 11 November 1444 with the economy tab open over the political map of western Europe">
 </figure>
 </div></header>
-<div class="band" style="padding-top:0"><div class="wrap"><figcaption>The build of 16 December 2026: France on 11 November 1444, economy tab open. Every sprite and texture comes from the local EU4 installation.</figcaption></div></div>
+<div class="band" style="padding-top:0"><div class="wrap"><figcaption>The build of 19 December 2026: France on 11 November 1444, economy tab open. Every sprite and texture comes from the local EU4 installation.</figcaption></div></div>
 
 <section id="now" class="band deep"><div class="wrap">
 <h2>Today's build</h2>
-<p>The country tabs, the province window, the ledger, the game menu and the map modes draw from the game's own interface files. These were captured from the build of 16 December 2026.</p>
+<p>The country tabs, the province window, the ledger, the game menu and the map modes draw from the game's own interface files. These were captured from the build of 19 December 2026.</p>
 <div class="gallery" id="gallery"></div>
 </div></section>
 
@@ -102,8 +102,8 @@ footer p{max-width:90ch}
 <h2>Checked against a real campaign</h2>
 <p>Mercator starts the 1444 campaign and plays it forward, then compares country by country with a save from the real game about 80 days in. The rules come from tracing the game's own executable, and each one is documented with the function it came from.</p>
 <div class="figs">
-<div class="fig"><b>1,447</b><span>commits since 25 November 2026</span></div>
-<div class="fig"><b>100</b><span>source files in the EU4 layer, about 69,000 lines</span></div>
+<div class="fig"><b>1,500</b><span>commits since 25 November 2026</span></div>
+<div class="fig"><b>103</b><span>source files in the EU4 layer, about 71,000 lines</span></div>
 <div class="fig"><b>6,900</b><span>lines of traced rules and AI notes</span></div>
 </div>
 <div class="bars" id="bars"></div>
@@ -131,8 +131,8 @@ footer p{max-width:90ch}
 <section class="band"><div class="wrap">
 <h2>Commits by day</h2>
 <p>Gold for the November sessions that started it, red for December.</p>
-<div class="activity" id="activity" role="img" aria-label="Commits per day from 25 November to 16 December 2026, peaking at 207 on 1 December"></div>
-<div class="axis"><span>25 Nov</span><span>1 Dec: 207</span><span>16 Dec</span></div>
+<div class="activity" id="activity" role="img" aria-label="Commits per day from 25 November to 19 December 2026, peaking at 207 on 1 December"></div>
+<div class="axis"><span>25 Nov</span><span>1 Dec: 207</span><span>19 Dec</span></div>
 </div></section>
 
 <section id="builds" class="band deep"><div class="wrap">
@@ -164,7 +164,7 @@ cmake --build build --config Release --target Alice</code></pre>
 const shots=[
  ['now-lobby','Choosing a country in the 1444 start screen'],
  ['now-greatpowers','The great powers of the world'],
- ['now-province','The province window: Venice, with its buildings and trade values'],
+ ['now-province','The province window: Venice, with the Doge\'s Palace among its great projects'],
  ['now-trade','The trade tab, with France\'s merchants'],
  ['now-diplomacy','The diplomacy tab'],
  ['now-ledger','The ledger\'s nations table, by development'],
@@ -193,7 +193,7 @@ const studies=[
 ];
 document.getElementById('studies').innerHTML=studies.map(([t,d])=>`<li><b>${t}</b>${d}</li>`).join('');
 
-const days=[['25 Nov',84],['26 Nov',38],['27 Nov',36],['28 Nov',28],['29 Nov',84],['30 Nov',102],['1 Dec',207],['2 Dec',156],['3 Dec',0],['4 Dec',0],['5 Dec',67],['6 Dec',9],['7 Dec',18],['8 Dec',0],['9 Dec',133],['10 Dec',70],['11 Dec',28],['12 Dec',57],['13 Dec',121],['14 Dec',37],['15 Dec',117],['16 Dec',55]];
+const days=[['25 Nov',84],['26 Nov',38],['27 Nov',36],['28 Nov',28],['29 Nov',84],['30 Nov',102],['1 Dec',207],['2 Dec',156],['3 Dec',0],['4 Dec',0],['5 Dec',67],['6 Dec',9],['7 Dec',18],['8 Dec',0],['9 Dec',133],['10 Dec',70],['11 Dec',28],['12 Dec',57],['13 Dec',121],['14 Dec',37],['15 Dec',117],['16 Dec',93],['17 Dec',0],['18 Dec',0],['19 Dec',15]];
 document.getElementById('activity').innerHTML=days.map(([d,n])=>`<div title="${d}: ${n} commits" style="height:${(100*n/207).toFixed(1)}%"></div>`).join('');
 }
 </script>
